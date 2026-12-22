@@ -3221,6 +3221,185 @@ void RunTileProbe(ID3D12Device* device, const Config& cfg)
     cleanup();
 }
 
+// ---- Auto: hold a target frame rate (dlssnr/DlssNr_Auto.h has the logic) ------------------------
+// What Auto sets is volatile: Save ini keeps writing the user's own values, and switching Auto off puts them back.
+
+struct AutoRun
+{
+    DlssNrAuto::Controller controller;
+    bool active = false;
+    bool canScale = true;
+    LARGE_INTEGER last {};
+
+    // The user's settings, from before Auto took over.
+    std::optional<float> scale, pace, budget;
+    std::optional<uint32_t> interval;
+    std::optional<bool> cache, adaptive, async;
+
+    // What Auto last wrote. A setting that no longer matches was changed by hand, and stays.
+    float appliedScale = -1.0f;
+    float appliedPace = -1.0f;
+};
+
+AutoRun g_auto;
+std::mutex g_autoMutex;
+
+void AutoApply(Config& cfg)
+{
+    const DlssNrAuto::Level level = g_auto.controller.Current();
+    const float pace = 1.0f + 0.25f * (float) level.pace;
+    const bool wasCached = cfg.DlssNrCacheEnabled.value_or_default();
+
+    if (g_auto.canScale)
+    {
+        g_auto.appliedScale = (float) level.scale / 100.0f;
+        cfg.DlssNrWorkingScale.set_volatile_value(g_auto.appliedScale);
+    }
+
+    g_auto.appliedPace = pace;
+    cfg.DlssNrPace.set_volatile_value(pace);
+    cfg.DlssNrCacheEnabled.set_volatile_value(level.pace > 0);
+
+    if (level.pace > 0)
+    {
+        cfg.DlssNrCacheInterval.set_volatile_value((uint32_t) std::ceil(pace));
+        cfg.DlssNrCacheAdaptive.set_volatile_value(false);
+        cfg.DlssNrCacheBudgetMs.set_volatile_value(0.0f);
+        cfg.DlssNrCacheAsync.set_volatile_value(false);
+
+        // The edit held from before the cache was switched off belongs to another scene.
+        if (!wasCached && g_cache != nullptr)
+            g_cache->Invalidate();
+    }
+}
+
+// Under g_autoMutex.
+void AutoRestore(Config& cfg)
+{
+    if (!g_auto.active)
+        return;
+
+    g_auto.active = false;
+
+    if (g_auto.canScale && std::fabs(cfg.DlssNrWorkingScale.value_or_default() - g_auto.appliedScale) < 0.005f)
+        cfg.DlssNrWorkingScale = g_auto.scale;
+
+    if (std::fabs(cfg.DlssNrPace.value_or_default() - g_auto.appliedPace) < 0.005f)
+    {
+        const bool wasCached = cfg.DlssNrCacheEnabled.value_or_default();
+        cfg.DlssNrPace = g_auto.pace;
+        cfg.DlssNrCacheEnabled = g_auto.cache;
+        cfg.DlssNrCacheInterval = g_auto.interval;
+        cfg.DlssNrCacheAdaptive = g_auto.adaptive;
+        cfg.DlssNrCacheBudgetMs = g_auto.budget;
+        cfg.DlssNrCacheAsync = g_auto.async;
+
+        if (!wasCached && cfg.DlssNrCacheEnabled.value_or_default() && g_cache != nullptr)
+            g_cache->Invalidate();
+    }
+
+    LOG_INFO("DLSS-NR Auto: off, your settings are back");
+}
+
+// Once per rendered frame the pass runs on.
+void AutoTick(bool reset)
+{
+    Config& cfg = *Config::Instance();
+    std::lock_guard<std::mutex> lock(g_autoMutex);
+
+    if (!cfg.DlssNrAuto.value_or_default())
+    {
+        AutoRestore(cfg);
+        return;
+    }
+
+    LARGE_INTEGER now, frequency;
+    QueryPerformanceCounter(&now);
+    QueryPerformanceFrequency(&frequency);
+    double seconds = g_auto.last.QuadPart != 0
+                         ? (double) (now.QuadPart - g_auto.last.QuadPart) / (double) frequency.QuadPart
+                         : 0.0;
+    g_auto.last = now;
+
+    // A benchmark or a comparison sets the settings itself.
+    if (g_benchCompare >= 0 || ActiveCompare() != 0)
+        return;
+
+    // In the background many games slow themselves down; that says nothing about what they can do.
+    DWORD foreground = 0;
+    GetWindowThreadProcessId(GetForegroundWindow(), &foreground);
+
+    if (foreground != GetCurrentProcessId())
+        seconds = 0.0;
+
+    DlssNrAuto::Limits limits {};
+    limits.targetFps = std::clamp(cfg.DlssNrAutoFps.value_or_default(), 20.0f, 360.0f);
+    limits.priority = (int) std::min(cfg.DlssNrAutoPriority.value_or_default(), 2u);
+    limits.maxPace =
+        (int) std::lround((std::clamp(cfg.DlssNrAutoMaxPace.value_or_default(), 1.0f, 3.0f) - 1.0f) * 4.0f);
+    limits.maxScale = (int) std::lround(std::clamp(cfg.DlssNrAutoMaxScale.value_or_default(), 0.25f, 2.0f) * 100.0f);
+    limits.minScale = std::min(
+        (int) std::lround(std::clamp(cfg.DlssNrAutoMinScale.value_or_default(), 0.25f, 2.0f) * 100.0f),
+        limits.maxScale);
+    limits.canScale = !(EffPreSr(cfg) && !cfg.DlssNrPreSrReduced.value_or_default());
+
+    if (!g_auto.active)
+    {
+        g_auto.scale = cfg.DlssNrWorkingScale;
+        g_auto.pace = cfg.DlssNrPace;
+        g_auto.cache = cfg.DlssNrCacheEnabled;
+        g_auto.interval = cfg.DlssNrCacheInterval;
+        g_auto.adaptive = cfg.DlssNrCacheAdaptive;
+        g_auto.budget = cfg.DlssNrCacheBudgetMs;
+        g_auto.async = cfg.DlssNrCacheAsync;
+        g_auto.appliedScale = -1.0f;
+        g_auto.canScale = limits.canScale;
+
+        // Start from what is running, so switching Auto on changes as little as possible.
+        float pace = 1.0f;
+
+        if (cfg.DlssNrCacheEnabled.value_or_default())
+        {
+            pace = cfg.DlssNrPace.value_or_default();
+
+            if (pace <= 1.0f)
+                pace = (float) cfg.DlssNrCacheInterval.value_or_default();
+        }
+
+        g_auto.controller.Start(limits, std::clamp((int) std::lround((pace - 1.0f) * 4.0f), 0, 8),
+                                (int) std::lround(cfg.DlssNrWorkingScale.value_or_default() * 100.0f));
+        g_auto.active = true;
+        AutoApply(cfg);
+        LOG_INFO("DLSS-NR Auto: on, target {:.0f} fps, priority {}, Speed up to {:.2f}, model {}% to {}%",
+                 limits.targetFps, limits.priority, 1.0f + 0.25f * limits.maxPace, limits.minScale,
+                 limits.maxScale);
+        return;
+    }
+
+    // Pre-SR switched: hand the resolution back before leaving it alone.
+    if (g_auto.canScale && !limits.canScale)
+        cfg.DlssNrWorkingScale = g_auto.scale;
+
+    const bool limitsChanged = g_auto.canScale != limits.canScale;
+    g_auto.canScale = limits.canScale;
+    const DlssNrAuto::Level before = g_auto.controller.Current();
+    g_auto.controller.SetLimits(limits);
+
+    const bool quiet = reset || (cfg.DlssNrCacheEnabled.value_or_default() && g_cache != nullptr &&
+                                 g_cache->GetStatus().speed > 12.0f);
+    const bool stepped = g_auto.controller.Frame(seconds, quiet);
+    const DlssNrAuto::Level after = g_auto.controller.Current();
+
+    if (stepped || limitsChanged || after.pace != before.pace || after.scale != before.scale)
+    {
+        AutoApply(cfg);
+        LOG_INFO("DLSS-NR Auto: {:.1f} fps (target {:.0f}), DLSS 5 {:.2f} ms -> Speed {:.2f}, model {}%",
+                 g_auto.controller.Fps(), limits.targetFps, g_avgGpuTime, 1.0f + 0.25f * after.pace,
+                 g_auto.canScale ? after.scale
+                                 : (int) std::lround(cfg.DlssNrWorkingScale.value_or_default() * 100.0f));
+    }
+}
+
 } // namespace
 
 // ---------------------------------------------------------------------------------------------
@@ -3399,6 +3578,9 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
         ReportSkipOnce(g_nr.failed ? "it already failed this session" : "a resource was missing");
         return;
     }
+
+    // Before anything reads the settings it drives.
+    AutoTick(frame.Reset);
 
     ID3D12Resource* target = output;
 
@@ -5875,6 +6057,31 @@ BenchmarkStatus GetBenchmarkStatus()
 }
 
 CompareMode GetCompareMode() { return (CompareMode) g_userCompare; }
+
+AutoStatus GetAutoStatus()
+{
+    std::lock_guard<std::mutex> lock(g_autoMutex);
+    AutoStatus s {};
+    s.active = g_auto.active;
+
+    if (!s.active)
+        return s;
+
+    const DlssNrAuto::Level level = g_auto.controller.Current();
+    s.pace = 1.0f + 0.25f * (float) level.pace;
+    s.scale = level.scale;
+    s.canScale = g_auto.canScale;
+    s.fps = g_auto.controller.Fps();
+    s.state = g_auto.controller.Now();
+    return s;
+}
+
+void StopAuto(::Config* config)
+{
+    std::lock_guard<std::mutex> lock(g_autoMutex);
+    config->DlssNrAuto = false;
+    AutoRestore(*config);
+}
 
 void RequestSettleReset()
 {

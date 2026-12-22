@@ -290,8 +290,14 @@ static int TrailStepNow(Config* config)
 std::string CyclePace(Config* config)
 {
     const int next = (PaceIndex(config) + 1) % 9;
+    const bool wasAuto = config->DlssNrAuto.value_or_default();
+
+    // Speed by hand: your other settings come back first.
+    if (wasAuto)
+        DlssNr::StopAuto(config);
+
     ApplyPace(config, next);
-    return std::string("1 model run every ") + kPaceNames[next] + " frame(s)";
+    return std::string(wasAuto ? "Auto off. " : "") + "1 model run every " + kPaceNames[next] + " frame(s)";
 }
 
 std::string CycleTrail(Config* config)
@@ -301,14 +307,120 @@ std::string CycleTrail(Config* config)
     return "Step " + std::to_string(next) + " of 5" + (PaceIndex(config) == 0 ? " (no effect at speed 1)" : "");
 }
 
+static void SectionAuto(Config* config)
+{
+    ImGui::SeparatorText("Auto");
+
+    bool on = config->DlssNrAuto.value_or_default();
+
+    if (ImGui::Checkbox("Auto (hold a target frame rate)", &on))
+    {
+        if (on)
+            config->DlssNrAuto = true;
+        else
+            DlssNr::StopAuto(config);
+    }
+
+    HelpMarker("Changes Speed and the model's resolution while you play: lighter when the frame rate drops under"
+               "\nthe target, back towards best quality when it holds. A resolution change can cause a small hitch."
+               "\nNeeds Direct3D 12. Periphery is never touched. Your settings come back when you switch it off.");
+
+    int fps = (int) lroundf(config->DlssNrAutoFps.value_or_default());
+
+    if (ImGui::SliderInt("Target FPS", &fps, 30, 165))
+        config->DlssNrAutoFps = (float) fps;
+
+    HelpMarker("Rendered frames: frame generation is not counted.");
+
+    static const char* kPriorities[] = { "Keep sharpness", "Keep it clean", "Balanced" };
+    int priority = (int) std::min(config->DlssNrAutoPriority.value_or_default(), 2u);
+
+    if (ImGui::Combo("Priority", &priority, kPriorities, 3))
+        config->DlssNrAutoPriority = (uint32_t) priority;
+
+    HelpMarker("Keep sharpness: raises Speed first, lowers the resolution last (more trails)."
+               "\nKeep it clean: lowers the resolution first, raises Speed last (softer)."
+               "\nBalanced: a bit of each in turn.");
+
+    if (ImGui::TreeNode("Limits"))
+    {
+        int maxPace = std::clamp((int) lroundf((config->DlssNrAutoMaxPace.value_or_default() - 1.0f) * 4.0f), 0, 8);
+
+        if (ImGui::SliderInt("Max Speed", &maxPace, 0, 8, kPaceNames[maxPace], ImGuiSliderFlags_NoInput))
+            config->DlssNrAutoMaxPace = kPaces[maxPace];
+
+        int minScale = (int) lroundf(config->DlssNrAutoMinScale.value_or_default() * 100.0f);
+        int maxScale = (int) lroundf(config->DlssNrAutoMaxScale.value_or_default() * 100.0f);
+
+        if (ImGui::SliderInt("Min model resolution", &minScale, 30, 100, "%d%%"))
+        {
+            config->DlssNrAutoMinScale = minScale / 100.0f;
+
+            if (maxScale < minScale)
+                config->DlssNrAutoMaxScale = minScale / 100.0f;
+        }
+
+        if (ImGui::SliderInt("Max model resolution", &maxScale, 30, 100, "%d%%"))
+        {
+            config->DlssNrAutoMaxScale = maxScale / 100.0f;
+
+            if (minScale > maxScale)
+                config->DlssNrAutoMinScale = maxScale / 100.0f;
+        }
+
+        ImGui::TreePop();
+    }
+
+    const DlssNr::AutoStatus now = DlssNr::GetAutoStatus();
+
+    if (!config->DlssNrAuto.value_or_default())
+        return;
+
+    if (!now.active)
+    {
+        ImGui::TextDisabled("Waiting for Neural Rendering to run.");
+        return;
+    }
+
+    if (now.canScale)
+        ImGui::Text("Now: Speed %g, model %d%%, %.0f fps", now.pace, now.scale, now.fps);
+    else
+        ImGui::Text("Now: Speed %g, %.0f fps (resolution fixed by pre-SR)", now.pace, now.fps);
+
+    const char* note = "";
+
+    switch (now.state)
+    {
+    case DlssNrAuto::State::Measuring: note = "Measuring..."; break;
+    case DlssNrAuto::State::OnTarget: note = "Holding."; break;
+    case DlssNrAuto::State::Lightening: note = "Under target: lightening."; break;
+    case DlssNrAuto::State::Trying: note = "Trying a better setting."; break;
+    case DlssNrAuto::State::WaitingForCut: note = "Waiting for a fast move to change resolution."; break;
+    case DlssNrAuto::State::AtLimit: note = "Under target at the lightest setting allowed."; break;
+    case DlssNrAuto::State::OtherLimit: note = "Lightening does not help: something else limits the frame rate."; break;
+    }
+
+    ImGui::TextDisabled("%s", note);
+}
+
 static void SectionSimple(Config* config)
 {
+    SectionAuto(config);
+    ImGui::SeparatorText("Manual");
+
+    const bool automatic = config->DlssNrAuto.value_or_default();
     int pace = PaceIndex(config);
     const char* paceLabel = pace < 0 ? "Custom" : kPaceNames[pace];
     int shown = pace < 0 ? 0 : pace;
 
+    if (automatic)
+        ImGui::BeginDisabled();
+
     if (ImGui::SliderInt("Speed", &shown, 0, 8, paceLabel, ImGuiSliderFlags_NoInput))
         ApplyPace(config, shown);
+
+    if (automatic)
+        ImGui::EndDisabled();
 
     HelpMarker("Frames per model run. 1: the model sees every frame, no skip trails. 1.5: it runs two frames"
                "\nin three. Higher: cheaper, more trails. Fractions make the frame pacing slightly uneven.");
@@ -317,7 +429,8 @@ static void SectionSimple(Config* config)
     char label[32];
     snprintf(label, sizeof(label), step == 0 ? "Custom" : "%d / 5", step);
     int value = step == 0 ? 3 : step;
-    const bool idle = PaceIndex(config) == 0;
+    // With Auto on, Speed comes and goes: the step stays adjustable.
+    const bool idle = !automatic && PaceIndex(config) == 0;
 
     if (idle)
         ImGui::BeginDisabled();
@@ -343,6 +456,10 @@ static void SectionQuickSetup(Config* config)
     //   Performance  pre-SR, every other frame                        55 fps, detail x1.09, 0.58%
     auto preset = [&](unsigned int interval, float scale, float temporal, bool preSr)
     {
+        // A preset is a choice by hand.
+        if (config->DlssNrAuto.value_or_default())
+            DlssNr::StopAuto(config);
+
         config->DlssNrPace = 0.0f;
         config->DlssNrCacheEnabled = true;
         config->DlssNrCacheInterval = interval;
@@ -560,11 +677,26 @@ static void SectionQuickSetup(Config* config)
             const auto st = DlssNr::GetCacheStatus();
             const unsigned long long total = st.refreshes + st.cached;
 
+            // The counters run since the session began: show the share over about the last second instead.
+            static unsigned long long seenRuns = 0, seenTotal = 0;
+            static double recentShare = 0.0, seenAt = 0.0;
+            const double now = ImGui::GetTime();
+
+            if (total < seenTotal || now - seenAt > 1.0)
+            {
+                if (total > seenTotal && now - seenAt < 3.0)
+                    recentShare = 100.0 * (double) (st.refreshes - seenRuns) / (double) (total - seenTotal);
+                else if (total > 0)
+                    recentShare = 100.0 * (double) st.refreshes / (double) total;
+
+                seenRuns = st.refreshes, seenTotal = total, seenAt = now;
+            }
+
             if (total > 0)
             {
                 ImGui::TextColored(ImVec4(0.4f, 0.9f, 0.5f, 1.0f),
                                    "Model on %.0f%% of frames - %.2f ms average per frame",
-                                   100.0 * (double) st.refreshes / (double) total, st.averageMs);
+                                   recentShare, st.averageMs);
                 ImGui::TextDisabled("Last run: %s. Revealed since: %.1f%% (last frame %.1f%%).",
                                     st.lastRefreshReason, 100.0f * st.cumulativeRejected,
                                     100.0f * st.lastRejected);
@@ -575,21 +707,14 @@ static void SectionQuickSetup(Config* config)
             }
         }
 
-        int interval = (int) config->DlssNrCacheInterval.value_or_default();
+        const bool paced = config->DlssNrPace.value_or_default() > 1.0f;
 
-        if (ImGui::SliderInt("Max frames between runs", &interval, 1, 8))
-        {
-            config->DlssNrPace = 0.0f;
-            config->DlssNrCacheInterval = (uint32_t) std::clamp(interval, 1, 16);
-        }
+        if (paced)
+            ImGui::TextDisabled("How often the model runs is set by Speed, above.");
 
-        HelpMarker("The model runs at least once in this many frames. 2 halves its cost, 3 thirds"
-                   "\nit, and so on -- less the small cost of carrying the edit. 1 runs it every frame"
-                   "\n(the filters below still steady it).");
+        bool adaptive = !paced && config->DlssNrCacheAdaptive.value_or_default();
 
-        bool adaptive = config->DlssNrCacheAdaptive.value_or_default();
-
-        if (ImGui::Checkbox("Adapt to motion", &adaptive))
+        if (!paced && ImGui::Checkbox("Adapt to motion", &adaptive))
             config->DlssNrCacheAdaptive = adaptive;
 
         if (adaptive)
@@ -602,7 +727,8 @@ static void SectionQuickSetup(Config* config)
             ImGui::TextDisabled("(%s)", regimeNames[std::clamp(st.regime, 0, 2)]);
         }
 
-        HelpMarker("Changes how often the model runs with how much of the picture is changing, in"
+        if (!paced)
+            HelpMarker("Changes how often the model runs with how much of the picture is changing, in"
                    "\nthree steady regimes rather than runs fired early at random moments (an uneven"
                    "\nrhythm flickers by itself):"
                    "\n\n  standing still  -- half as often (up to 1 frame in 8): nothing to redo"

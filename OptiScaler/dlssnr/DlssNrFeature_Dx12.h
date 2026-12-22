@@ -1,6 +1,7 @@
 #pragma once
 
 #include <d3d12.h>
+#include <dlssnr/DlssNr_Auto.h>
 
 #include <optional>
 #include <string>
@@ -105,6 +106,21 @@ void RenderOverlay(float alpha);
 // The settings panel, drawn inside OptiScaler's menu.
 void RenderMenu(::Config* config, float menuResScale);
 void RenderPeripheryMenu(::Config* config, float menuResScale);
+
+// Auto (hold a target frame rate), for the menu.
+struct AutoStatus
+{
+    bool active = false; // driving the settings
+    float pace = 1.0f;   // Speed
+    int scale = 100;     // model resolution, percent
+    bool canScale = true;
+    double fps = 0.0;    // rendered, 0 until measured
+    DlssNrAuto::State state = DlssNrAuto::State::Measuring;
+};
+
+AutoStatus GetAutoStatus();
+// Switches Auto off and puts the user's settings back at once.
+void StopAuto(::Config* config);
 // Next speed / Trails-Stability step, for the hotkeys. Returns what to show on screen.
 std::string CyclePace(::Config* config);
 std::string CycleTrail(::Config* config);
