@@ -85,21 +85,39 @@ void PackMotion(uint3 id : SV_DispatchThreadID)
     Out[id.xy] = float4((ToPacked(previous) - ToPacked(uv)) * Packed, 0, 0);
 }
 
-// How the model shifted light and colour around the inner border nearest to uv, as a gain per channel.
-float3 Shift(float2 uv)
+static const float3 Luma = float3(0.2126, 0.7152, 0.0722);
+
+void AddSample(float2 at, inout float3 after, inout float3 before)
+{
+    float2 p = ToPacked(at);
+    after += max(B.SampleLevel(Linear, p, 0).rgb, 0.0);
+    before += max(D.SampleLevel(Linear, p, 0).rgb, 0.0);
+}
+
+// Applies to an uncovered pixel the model's overall light and colour shift. Half comes from near the
+// inner border, half from the whole covered area, so one strongly coloured object cannot tint the edge.
+float3 MatchColour(float3 colour, float2 uv)
 {
     float2 half = 0.5 * Zone * (1.0 - Fade);
     float2 anchor = clamp(uv, 0.5 - half, 0.5 + half);
-    float3 after = 0.001, before = 0.001;
+    float3 nearAfter = 0.0001, nearBefore = 0.0001, allAfter = 0.0001, allBefore = 0.0001;
     for (int y = 0; y < 4; ++y)
         for (int x = 0; x < 4; ++x)
         {
-            float2 at = anchor + (float2(x, y) - 1.5) * 0.05;
-            float2 p = ToPacked(clamp(at, 0.5 - half, 0.5 + half));
-            after += max(B.SampleLevel(Linear, p, 0).rgb, 0.0);
-            before += max(D.SampleLevel(Linear, p, 0).rgb, 0.0);
+            float2 step = float2(x, y) - 1.5;
+            AddSample(clamp(anchor + step * 0.1, 0.5 - half, 0.5 + half), nearAfter, nearBefore);
+            AddSample(0.5 + step / 2.0 * half, allAfter, allBefore);
         }
-    return clamp(after / before, 0.5, 2.0);
+
+    float light = 0.5 * (dot(nearAfter, Luma) / dot(nearBefore, Luma) + dot(allAfter, Luma) / dot(allBefore, Luma));
+    // Hue shift independent of brightness, kept small.
+    float3 tint = 0.5 * (nearAfter / dot(nearAfter, Luma) - nearBefore / dot(nearBefore, Luma) +
+                         allAfter / dot(allAfter, Luma) - allBefore / dot(allBefore, Luma));
+
+    float3 shifted = colour * clamp(light, 0.75, 1.3);
+    // Scaled by the pixel's own brightness: dark pixels cannot turn coloured.
+    shifted += clamp(tint, -0.08, 0.08) * dot(shifted, Luma);
+    return max(shifted, 0.0);
 }
 
 // A = untouched proxy, B = model output (packed), D = model input (packed).
@@ -119,7 +137,7 @@ void Unpack(uint3 id : SV_DispatchThreadID)
 
     float3 outside = base.rgb;
     if (weight < 1.0 && Match > 0.0)
-        outside *= lerp(1.0, Shift(uv), Match);
+        outside = lerp(outside, MatchColour(outside, uv), Match);
 
     float3 inside = outside;
     if (weight > 0.0)
