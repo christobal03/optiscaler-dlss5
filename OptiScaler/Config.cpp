@@ -335,6 +335,9 @@ bool Config::Reload(std::filesystem::path iniPath)
             DlssNrEdgeMatch.set_from_config(readFloat("DlssNr", "EdgeMatch"));
             DlssNrPeripheryOutline.set_from_config(readBool("DlssNr", "PeripheryOutline"));
             DlssNrPeripheryKey.set_from_config(readInt("DlssNr", "PeripheryKey"));
+            DlssNrPace.set_from_config(readFloat("DlssNr", "Pace"));
+            DlssNrPaceKey.set_from_config(readInt("DlssNr", "PaceKey"));
+            DlssNrTrailKey.set_from_config(readInt("DlssNr", "TrailKey"));
 
             if (auto v = readEnum<Scaler>("DlssNr", "ScalingDownscaler"))
                 DlssNrScalingDownscaler.set_from_config(*v);
@@ -1321,6 +1324,9 @@ bool Config::SaveIni()
     ini.SetValue("DlssNr", "EdgeMatch", GetFloatValue(Instance()->DlssNrEdgeMatch.value_for_config()).c_str());
     ini.SetValue("DlssNr", "PeripheryOutline", GetBoolValue(Instance()->DlssNrPeripheryOutline.value_for_config()).c_str());
     ini.SetValue("DlssNr", "PeripheryKey", GetIntValue(Instance()->DlssNrPeripheryKey.value_for_config()).c_str());
+    ini.SetValue("DlssNr", "Pace", GetFloatValue(Instance()->DlssNrPace.value_for_config()).c_str());
+    ini.SetValue("DlssNr", "PaceKey", GetIntValue(Instance()->DlssNrPaceKey.value_for_config()).c_str());
+    ini.SetValue("DlssNr", "TrailKey", GetIntValue(Instance()->DlssNrTrailKey.value_for_config()).c_str());
     ini.SetValue("DlssNr", "ScalingDownscaler", GetIntValue(Instance()->DlssNrScalingDownscaler).c_str());
     ini.SetValue("DlssNr", "AutoCapture", GetBoolValue(Instance()->DlssNrAutoCapture.value_for_config()).c_str());
 

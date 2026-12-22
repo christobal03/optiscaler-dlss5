@@ -174,6 +174,8 @@ static int lastKey = 0;
 static bool inputDlssNr = false;
 static bool inputDlssNrCompare = false;
 static bool inputPeriphery = false;
+static bool inputPace = false;
+static bool inputTrail = false;
 static bool capturingKey = false;
 static int selectedMenuTab = 0;
 
@@ -432,6 +434,8 @@ void MenuCommon::UpdateManualInput(HWND targetHwnd)
                       "Neural Rendering comparison key pressed, will be switching what it runs as");
         CheckShortcut(config->DlssNrPeripheryKey.value_or_default(), inputPeriphery,
                       "Periphery key pressed, will be toggling the active mode");
+        CheckShortcut(config->DlssNrPaceKey.value_or_default(), inputPace, "Speed key pressed");
+        CheckShortcut(config->DlssNrTrailKey.value_or_default(), inputTrail, "Trails/Stability key pressed");
     }
     else if (capturingKey)
     {
@@ -1647,6 +1651,18 @@ void MenuCommon::HandleMenuShortcuts(RenderMenuContext& ctx)
             ImGuiToast toast { ImGuiToastType::Info, 2000 };
             toast.setTitle("DLSS Neural Rendering");
             toast.setContent(config->DlssNrEnabled.value_or_default() ? "On" : "Off");
+            ImGui::InsertNotification(toast);
+        }
+
+        if (inputPace || inputTrail)
+        {
+            const bool speed = inputPace;
+            inputPace = inputTrail = false;
+            const std::string what = speed ? DlssNr::CyclePace(config) : DlssNr::CycleTrail(config);
+
+            ImGuiToast toast { ImGuiToastType::Info, 2000 };
+            toast.setTitle(speed ? "DLSS 5 speed" : "Trails <> Stability");
+            toast.setContent(what.c_str());
             ImGui::InsertNotification(toast);
         }
 
@@ -6358,7 +6374,16 @@ void MenuCommon::RenderInitFlagsSettings(RenderMenuContext& ctx)
 }
 
 // DLSS 5 Neural Rendering has its own tab; the panel itself lives in dlssnr/DlssNr_Menu.cpp.
-void MenuCommon::RenderDlssNrSettings(RenderMenuContext& ctx) { DlssNr::RenderMenu(ctx.config, ctx.menuResScale); }
+void MenuCommon::RenderDlssNrSettings(RenderMenuContext& ctx)
+{
+    DlssNr::RenderMenu(ctx.config, ctx.menuResScale);
+
+    ImGui::Spacing();
+    static auto paceKey = Keybind("Next speed", 17);
+    paceKey.Render(ctx.config->DlssNrPaceKey);
+    static auto trailKey = Keybind("Next Trails/Stability step", 18);
+    trailKey.Render(ctx.config->DlssNrTrailKey);
+}
 
 void MenuCommon::RenderPeripherySettings(RenderMenuContext& ctx)
 {

@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <cstdio>
 #include <fstream>
 
@@ -632,7 +633,13 @@ bool DlssNrEditCache_Dx12::BeginFrame(const Config& cfg, ID3D12Device* device, u
     // anti pop-in, which acts on the model's own answers, stays). In the background it is never every frame.
     const unsigned int intervalFloor = async ? kAsyncMinInterval : 1u;
 
-    if (std::max(std::clamp(cfg.DlssNrCacheInterval.value_or_default(), 1u, 16u), intervalFloor) <= 1)
+    // A fractional pace replaces the interval and everything that adapts it. Not with the background model.
+    const float pace = async ? 0.0f : std::clamp(cfg.DlssNrPace.value_or_default(), 0.0f, 3.0f);
+    const bool paced = pace > 1.0f;
+    const unsigned int configured =
+        paced ? (unsigned int) ceilf(pace) : std::clamp(cfg.DlssNrCacheInterval.value_or_default(), 1u, 16u);
+
+    if (std::max(configured, intervalFloor) <= 1)
         ghost = 0;
 
     _ghostFlags = ghost;
@@ -655,12 +662,15 @@ bool DlssNrEditCache_Dx12::BeginFrame(const Config& cfg, ID3D12Device* device, u
     _stillMax = std::clamp(cfg.DlssNrCacheStillMax.value_or_default(), 4u, 16u);
     _stillHold = cfg.DlssNrCacheStillHold.value_or_default();
 
-    const unsigned int interval = std::max(std::clamp(cfg.DlssNrCacheInterval.value_or_default(), 1u, 16u), intervalFloor);
-    const bool adaptive = cfg.DlssNrCacheAdaptive.value_or_default();
+    const unsigned int interval = std::max(configured, intervalFloor);
+    const bool adaptive = !paced && cfg.DlssNrCacheAdaptive.value_or_default();
     const float threshold = std::clamp(cfg.DlssNrCacheAdaptiveThreshold.value_or_default(), 0.001f, 1.0f);
     const bool bySpeed = adaptive && _adaptiveSpeed && interval > 1;
 
     const char* why = nullptr;
+
+    if (paced)
+        _paceCredit = std::min(_paceCredit + 1.0f / pace, 2.0f);
 
     // Steady in motion: past its end speed the edit is given back to the game's frame anyway, so the model's answer
     // is barely seen -- it runs one frame in eight there, and at its usual cadence the moment the view slows. The
@@ -668,7 +678,7 @@ bool DlssNrEditCache_Dx12::BeginFrame(const Config& cfg, ID3D12Device* device, u
     // range): the mean never quite reaches 30, so it engages at 80% of the end speed and at most 24, and lets go
     // a fifth lower, so it does not flicker on and off at the edge.
     const float fastAt = std::clamp(cfg.DlssNrMotionFadeEnd.value_or_default() * 0.8f, 1.0f, 24.0f);
-    const bool fastFaded = cfg.DlssNrMotionFadeSkipModel.value_or_default() &&
+    const bool fastFaded = !paced && cfg.DlssNrMotionFadeSkipModel.value_or_default() &&
                            cfg.DlssNrMotionFade.value_or_default() >= 0.75f && _speed >= 0.0f &&
                            _speed >= (_fastFaded ? fastAt * 0.8f : fastAt);
     const auto pickInterval = [&]() {
@@ -698,6 +708,13 @@ bool DlssNrEditCache_Dx12::BeginFrame(const Config& cfg, ID3D12Device* device, u
         why = "the game or the model reset";
     else if (_dumpWanted > 0 && !_dumpObserve)
         why = "measurement dump";
+    else if (paced)
+    {
+        _intervalNow = interval;
+
+        if (_paceCredit >= 0.999f)
+            why = "pace";
+    }
     else if (_frame - _lastRefresh >= (_intervalNow = pickInterval()))
         why = fastFaded       ? "interval (fast turn, given back: slower)"
               : _regime == 0 ? "interval (still: slower)"
@@ -723,6 +740,9 @@ bool DlssNrEditCache_Dx12::BeginFrame(const Config& cfg, ID3D12Device* device, u
         ++_cachedFrames;
         return false;
     }
+
+    // A scheduled run keeps the remainder, which is what makes the average fractional; any other restarts it.
+    _paceCredit = paced && why != nullptr && strcmp(why, "pace") == 0 ? std::max(_paceCredit - 1.0f, 0.0f) : 0.0f;
 
     _crossfade = 1.0f / (float) span;
     _guidedNow = false; // the model's own answer is left alone

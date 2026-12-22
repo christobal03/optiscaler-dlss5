@@ -390,6 +390,7 @@ class DlssNrEditCache_Dx12 : public Shader_Dx12
 
     bool _historyValid = false;
     unsigned long long _frame = 0;
+    float _paceCredit = 0.0f; // fractional cadence: a run is due at 1
     unsigned long long _lastRefresh = 0;
     unsigned long long _refreshes = 0;
     unsigned long long _cachedFrames = 0;

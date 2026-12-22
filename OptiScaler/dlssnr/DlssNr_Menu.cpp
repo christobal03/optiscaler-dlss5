@@ -182,6 +182,156 @@ static void SectionStatus(Config* config)
     }
 }
 
+// ---- Speed and Trails/Stability -----------------------------------------------------------------
+
+static const float kPaces[] = { 1.0f, 1.25f, 1.5f, 1.75f, 2.0f, 2.25f, 2.5f, 2.75f, 3.0f };
+static const char* kPaceNames[] = { "1", "1.25", "1.5", "1.75", "2", "2.25", "2.5", "2.75", "3" };
+
+// Index into kPaces, or -1 when the settings are not one of them.
+static int PaceIndex(Config* config)
+{
+    if (!config->DlssNrCacheEnabled.value_or_default())
+        return 0;
+
+    const float pace = config->DlssNrPace.value_or_default();
+
+    for (int i = 1; i < 9; ++i)
+        if (fabsf(pace - kPaces[i]) < 0.01f)
+            return i;
+
+    return -1;
+}
+
+static void ApplyPace(Config* config, int index)
+{
+    index = std::clamp(index, 0, 8);
+    config->DlssNrPace = kPaces[index];
+    config->DlssNrCacheEnabled = index > 0;
+
+    if (index > 0)
+    {
+        config->DlssNrCacheInterval = (uint32_t) ceilf(kPaces[index]);
+        config->DlssNrCacheAdaptive = false;
+        config->DlssNrCacheBudgetMs = 0.0f;
+        config->DlssNrCacheAsync = false;
+    }
+
+    DlssNr::RequestSettleReset();
+}
+
+struct TrailStep
+{
+    float detail, colour, print, temporal, light, halfLife, antiFlicker;
+    bool smooth, aging, guided, antiPop;
+    uint32_t history;
+};
+
+// 1 = fewest trails, 5 = steadiest. 3 is the fork's own defaults.
+static const TrailStep kTrailSteps[5] = {
+    { 0.75f, 0.25f, 0.10f, 0.0f, 0.0f, 3.0f, 0.0f, false, true, true, false, 2u },
+    { 0.85f, 0.35f, 0.17f, 0.25f, 0.5f, 6.0f, 0.3f, false, true, true, true, 1u },
+    { 1.0f, 0.5f, 0.25f, 0.5f, 0.95f, 8.0f, 0.5f, true, false, false, true, 1u },
+    { 1.0f, 0.8f, 0.4f, 0.65f, 0.95f, 8.0f, 0.4f, true, false, false, true, 1u },
+    { 1.0f, 1.2f, 0.6f, 0.8f, 0.95f, 8.0f, 0.3f, true, false, false, true, 1u },
+};
+
+static void ApplyTrailStep(Config* config, int step)
+{
+    const auto& s = kTrailSteps[std::clamp(step, 1, 5) - 1];
+    config->DlssNrCacheHighDecay = s.detail;
+    config->DlssNrCacheColourTolerance = s.colour;
+    config->DlssNrCacheFingerprint = true;
+    config->DlssNrCacheContext = true;
+    config->DlssNrCacheFingerprintTolerance = s.print;
+    config->DlssNrCacheSurfaceFill = true;
+    config->DlssNrCacheTemporal = s.temporal;
+    config->DlssNrCacheLowTemporal = s.light;
+    config->DlssNrCacheStabilize = s.antiFlicker;
+    config->DlssNrCacheCrossfade = s.smooth;
+    config->DlssNrCacheSoftRefresh = s.smooth;
+    config->DlssNrCacheAging = s.aging;
+    config->DlssNrCacheAgeHalfLife = s.halfLife;
+    config->DlssNrCacheAgeNeutral = false;
+    config->DlssNrCacheGuided = s.guided;
+    config->DlssNrCacheGuidedStrength = 1.0f;
+    config->DlssNrCacheAntiPop = s.antiPop;
+    config->DlssNrCacheModelHistory = s.history;
+    DlssNr::RequestSettleReset();
+}
+
+// 1..5, or 0 for custom settings.
+static int TrailStepNow(Config* config)
+{
+    auto same = [](float a, float b) { return fabsf(a - b) < 0.005f; };
+
+    for (int i = 0; i < 5; ++i)
+    {
+        const auto& s = kTrailSteps[i];
+
+        if (same(config->DlssNrCacheHighDecay.value_or_default(), s.detail) &&
+            same(config->DlssNrCacheColourTolerance.value_or_default(), s.colour) &&
+            same(config->DlssNrCacheFingerprintTolerance.value_or_default(), s.print) &&
+            same(config->DlssNrCacheTemporal.value_or_default(), s.temporal) &&
+            same(config->DlssNrCacheLowTemporal.value_or_default(), s.light) &&
+            same(config->DlssNrCacheStabilize.value_or_default(), s.antiFlicker) &&
+            config->DlssNrCacheCrossfade.value_or_default() == s.smooth &&
+            config->DlssNrCacheSoftRefresh.value_or_default() == s.smooth &&
+            config->DlssNrCacheAging.value_or_default() == s.aging &&
+            (!s.aging || same(config->DlssNrCacheAgeHalfLife.value_or_default(), s.halfLife)) &&
+            config->DlssNrCacheGuided.value_or_default() == s.guided &&
+            config->DlssNrCacheAntiPop.value_or_default() == s.antiPop &&
+            config->DlssNrCacheModelHistory.value_or_default() == s.history)
+            return i + 1;
+    }
+
+    return 0;
+}
+
+std::string CyclePace(Config* config)
+{
+    const int next = (PaceIndex(config) + 1) % 9;
+    ApplyPace(config, next);
+    return std::string("1 model run every ") + kPaceNames[next] + " frame(s)";
+}
+
+std::string CycleTrail(Config* config)
+{
+    const int next = TrailStepNow(config) % 5 + 1;
+    ApplyTrailStep(config, next);
+    return "Step " + std::to_string(next) + " of 5" + (PaceIndex(config) == 0 ? " (no effect at speed 1)" : "");
+}
+
+static void SectionSimple(Config* config)
+{
+    int pace = PaceIndex(config);
+    const char* paceLabel = pace < 0 ? "Custom" : kPaceNames[pace];
+    int shown = pace < 0 ? 0 : pace;
+
+    if (ImGui::SliderInt("Speed", &shown, 0, 8, paceLabel, ImGuiSliderFlags_NoInput))
+        ApplyPace(config, shown);
+
+    HelpMarker("Frames per model run. 1: the model sees every frame, no skip trails. 1.5: it runs two frames"
+               "\nin three. Higher: cheaper, more trails. Fractions make the frame pacing slightly uneven.");
+
+    int step = TrailStepNow(config);
+    char label[32];
+    snprintf(label, sizeof(label), step == 0 ? "Custom" : "%d / 5", step);
+    int value = step == 0 ? 3 : step;
+    const bool idle = PaceIndex(config) == 0;
+
+    if (idle)
+        ImGui::BeginDisabled();
+
+    if (ImGui::SliderInt("Trails <> Stability", &value, 1, 5, label, ImGuiSliderFlags_NoInput))
+        ApplyTrailStep(config, value);
+
+    HelpMarker("Left: fewer trails, more flicker. Right: steadier, more trails. 3: the fork's defaults."
+               "\nNothing to do at speed 1.");
+
+    if (idle)
+        ImGui::EndDisabled();
+}
+
 // Quick setup: a preset, where the model runs, its style, and how often it runs. Enough on its own.
 static void SectionQuickSetup(Config* config)
 {
@@ -193,6 +343,7 @@ static void SectionQuickSetup(Config* config)
     //   Performance  pre-SR, every other frame                        55 fps, detail x1.09, 0.58%
     auto preset = [&](unsigned int interval, float scale, float temporal, bool preSr)
     {
+        config->DlssNrPace = 0.0f;
         config->DlssNrCacheEnabled = true;
         config->DlssNrCacheInterval = interval;
         config->DlssNrCacheAdaptive = interval > 1;
@@ -427,7 +578,10 @@ static void SectionQuickSetup(Config* config)
         int interval = (int) config->DlssNrCacheInterval.value_or_default();
 
         if (ImGui::SliderInt("Max frames between runs", &interval, 1, 8))
+        {
+            config->DlssNrPace = 0.0f;
             config->DlssNrCacheInterval = (uint32_t) std::clamp(interval, 1, 16);
+        }
 
         HelpMarker("The model runs at least once in this many frames. 2 halves its cost, 3 thirds"
                    "\nit, and so on -- less the small cost of carrying the edit. 1 runs it every frame"
@@ -3082,6 +3236,16 @@ void RenderMenu(Config* config, float menuResScale)
         ImGui::Spacing();
         ImGui::PushItemWidth(220.0f * menuResScale);
 
+        SectionSimple(config);
+
+        ImGui::Spacing();
+
+        if (!ImGui::TreeNodeEx("Expert", ImGuiTreeNodeFlags_Framed | ImGuiTreeNodeFlags_SpanAvailWidth))
+        {
+            ImGui::PopItemWidth();
+            return;
+        }
+
         ImGui::SeparatorText("Quick setup");
         SectionQuickSetup(config);
 
@@ -3157,6 +3321,7 @@ void RenderMenu(Config* config, float menuResScale)
             ImGui::TreePop();
         }
 
+        ImGui::TreePop();
         ImGui::PopItemWidth();
     }
 }

@@ -399,6 +399,10 @@ class Config
     CustomOptional<float> DlssNrCentreFade { 0.15f };
     CustomOptional<float> DlssNrEdgeMatch { 0.7f };
     CustomOptional<bool> DlssNrPeripheryOutline { false };
+    // Model pace in frames per run, fractions allowed (1.5 = two frames in three). 0 = the cache's own cadence.
+    CustomOptional<float> DlssNrPace { 0.0f };
+    CustomOptional<int> DlssNrPaceKey { UnboundKey };
+    CustomOptional<int> DlssNrTrailKey { UnboundKey };
     CustomOptional<int> DlssNrPeripheryKey { UnboundKey };
 
     // Filter used for NR supersampling (working scale > 1): the model runs above native, and this is
