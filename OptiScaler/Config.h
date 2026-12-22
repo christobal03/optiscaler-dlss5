@@ -389,6 +389,9 @@ class Config
     // only the model's contribution is computed small and enlarged, so the picture underneath is
     // untouched whatever this is set to. 1.0 is full resolution and behaves exactly as before.
     CustomOptional<float> DlssNrWorkingScale { 1.0f };
+    CustomOptional<bool> DlssNrPeriphery { false };
+    CustomOptional<float> DlssNrPeripheryCenter { 0.8f };
+    CustomOptional<float> DlssNrPeripheryWork { 0.9f };
 
     // Filter used for NR supersampling (working scale > 1): the model runs above native, and this is
     // the downscaler that averages its answer back to native. Independent of OutputScalingDownscaler

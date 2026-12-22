@@ -324,6 +324,9 @@ bool Config::Reload(std::filesystem::path iniPath)
             DlssNrCompareTags.set_from_config(readBool("DlssNr", "CompareTags"));
             DlssNrTagScale.set_from_config(readFloat("DlssNr", "TagScale"));
             DlssNrWorkingScale.set_from_config(readFloat("DlssNr", "WorkingScale"));
+            DlssNrPeriphery.set_from_config(readBool("DlssNr", "Periphery"));
+            DlssNrPeripheryCenter.set_from_config(readFloat("DlssNr", "PeripheryCenter"));
+            DlssNrPeripheryWork.set_from_config(readFloat("DlssNr", "PeripheryWork"));
 
             if (auto v = readEnum<Scaler>("DlssNr", "ScalingDownscaler"))
                 DlssNrScalingDownscaler.set_from_config(*v);
@@ -1299,6 +1302,9 @@ bool Config::SaveIni()
     ini.SetValue("DlssNr", "TagScale",
                  GetFloatValue(Instance()->DlssNrTagScale.value_for_config()).c_str());
     ini.SetValue("DlssNr", "WorkingScale", GetFloatValue(Instance()->DlssNrWorkingScale.value_for_config()).c_str());
+    ini.SetValue("DlssNr", "Periphery", GetBoolValue(Instance()->DlssNrPeriphery.value_for_config()).c_str());
+    ini.SetValue("DlssNr", "PeripheryCenter", GetFloatValue(Instance()->DlssNrPeripheryCenter.value_for_config()).c_str());
+    ini.SetValue("DlssNr", "PeripheryWork", GetFloatValue(Instance()->DlssNrPeripheryWork.value_for_config()).c_str());
     ini.SetValue("DlssNr", "ScalingDownscaler", GetIntValue(Instance()->DlssNrScalingDownscaler).c_str());
     ini.SetValue("DlssNr", "AutoCapture", GetBoolValue(Instance()->DlssNrAutoCapture.value_for_config()).c_str());
 

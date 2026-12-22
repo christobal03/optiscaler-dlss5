@@ -1248,6 +1248,51 @@ static void GroupPerformance(Config* config)
         ImGui::TreePop();
     }
 
+    // Screen-periphery compression (from Optimizer FPS for DLSS5, MIT).
+    {
+        bool periphery = config->DlssNrPeriphery.value_or_default();
+
+        if (ImGui::Checkbox("Periphery compression", &periphery))
+            config->DlssNrPeriphery = periphery;
+
+        HelpMarker("The edges of the screen are compressed before the model runs and unpacked afterwards."
+                   "\nThe centre stays 1:1. DX12 path only; inactive with the background model or the proxy path.");
+
+        if (periphery)
+        {
+            // Applied on release: each new value rebuilds the model.
+            static int pendingCenter = -1, pendingWork = -1;
+            int center = pendingCenter >= 0
+                             ? pendingCenter
+                             : (int) lroundf(config->DlssNrPeripheryCenter.value_or_default() * 100.0f);
+            int work = pendingWork >= 0 ? pendingWork
+                                        : (int) lroundf(config->DlssNrPeripheryWork.value_or_default() * 100.0f);
+
+            if (ImGui::SliderInt("Untouched centre", &center, 50, 95, "%d%%"))
+                pendingCenter = center;
+
+            if (ImGui::IsItemDeactivatedAfterEdit() && pendingCenter >= 0)
+            {
+                config->DlssNrPeripheryCenter = pendingCenter / 100.0f;
+                pendingCenter = -1;
+            }
+
+            if (ImGui::SliderInt("Compressed size", &work, 55, 100, "%d%%"))
+                pendingWork = work;
+
+            if (ImGui::IsItemDeactivatedAfterEdit() && pendingWork >= 0)
+            {
+                config->DlssNrPeripheryWork = pendingWork / 100.0f;
+                pendingWork = -1;
+            }
+
+            const float c = std::clamp(config->DlssNrPeripheryCenter.value_or_default(), 0.5f, 0.95f);
+            const float w =
+                std::clamp(config->DlssNrPeripheryWork.value_or_default(), c + 0.25f * (1.0f - c), 1.0f);
+            ImGui::TextDisabled("Model processes about %.0f%% of the pixels", w * w * 100.0f);
+        }
+    }
+
     const bool preSrOn = config->DlssNrPreSr.value_or_default();
 
     // Any percentage, rather than a handful of steps somebody chose in advance. The lower bound

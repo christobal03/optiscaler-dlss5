@@ -31,6 +31,7 @@
 #include <format>
 #include "precompile/DlssNr_Shader.h"
 #include "../output_scaling/OS_Dx12.h"
+#include "DlssNr_Periphery_Dx12.h"
 
 namespace
 {
@@ -3580,8 +3581,20 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
 
     ReleaseSurfacesIfFormatChanged(desc.Format);
 
+    // Periphery compression: the model and its surfaces take the packed size. Not with the background
+    // model or the proxy path, which keep the full working size.
+    const bool periphery = cfg.DlssNrPeriphery.value_or_default() && !asyncWanted &&
+                           !cfg.DlssNrUseProxy.value_or_default();
+    const float periCenter = std::clamp(cfg.DlssNrPeripheryCenter.value_or_default(), 0.5f, 0.95f);
+    const float periWork =
+        std::clamp(cfg.DlssNrPeripheryWork.value_or_default(), periCenter + 0.25f * (1.0f - periCenter), 1.0f);
+    const unsigned int modelWidth = periphery ? DlssNrPeriphery_Dx12::Packed(workWidth, periWork) : workWidth;
+    const unsigned int modelHeight = periphery ? DlssNrPeriphery_Dx12::Packed(workHeight, periWork) : workHeight;
+
+    static unsigned int builtModelWidth = 0, builtModelHeight = 0;
     const bool resolutionChanged = g_nr.width != width || g_nr.height != height ||
-                                   g_nr.workWidth != workWidth || g_nr.workHeight != workHeight;
+                                   g_nr.workWidth != workWidth || g_nr.workHeight != workHeight ||
+                                   builtModelWidth != modelWidth || builtModelHeight != modelHeight;
 
     // The model reads its tuning once, while the feature is built, so a changed setting only takes
     // effect when the feature is rebuilt. TuningMatchesFeature was written to notice that and then
@@ -3622,6 +3635,8 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
         g_nr.hdrCopy = CreateScratch(device, desc.Format, width, height);
         g_nr.workWidth = workWidth;
         g_nr.workHeight = workHeight;
+        builtModelWidth = modelWidth;
+        builtModelHeight = modelHeight;
     }
 
     if (reduced && g_nr.colorSmall == nullptr)
@@ -3725,7 +3740,7 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
 
         g_nr.feature =
             g_nr.create(snippet->wstring().c_str(), State::Instance().NVNGX_ApplicationDataPath.c_str(),
-                        device, privateCreate ? createList : cmdList, g_nr.capabilityParams, workWidth, workHeight,
+                        device, privateCreate ? createList : cmdList, g_nr.capabilityParams, modelWidth, modelHeight,
                         (int) cfg.DlssNrPreset.value_or_default(),
                         cfg.DlssNrIntensity.value_or_default(), (int) EffStyle(cfg),
                         cfg.DlssNrLocalStructure.value_or_default(), cfg.DlssNrLocalTone.value_or_default(),
@@ -4631,7 +4646,7 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
             const uint32_t style = EffPassStyle(cfg, p + 1);
             g_nr.passFeature[p] =
                 g_nr.create(snip->wstring().c_str(), State::Instance().NVNGX_ApplicationDataPath.c_str(), device,
-                            cmdList, g_nr.capabilityParams, workWidth, workHeight,
+                            cmdList, g_nr.capabilityParams, modelWidth, modelHeight,
                             (int) cfg.DlssNrPreset.value_or_default(), cfg.DlssNrIntensity.value_or_default(),
                             (int) style, cfg.DlssNrLocalStructure.value_or_default(),
                             cfg.DlssNrLocalTone.value_or_default(), cfg.DlssNrSkinStructure.value_or_default(),
@@ -4651,48 +4666,101 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
 
     if (passesReady > 1 && g_nr.passIn == nullptr)
     {
-        g_nr.passIn = CreateScratch(device, desc.Format, workWidth, workHeight);
+        g_nr.passIn = CreateScratch(device, desc.Format, modelWidth, modelHeight);
 
         if (g_nr.passIn == nullptr)
             passesReady = 1;
     }
 
-    TileProbeTick(cmdList, device, cfg, modelInput, depthIn, motionIn, desc.Format, workWidth, workHeight, guideWidth,
-                  guideHeight, g_nr.guideMvScaleX * mvToWork, g_nr.guideMvScaleY * mvToWork);
+    // What the model is shown: the frame as is, or with its periphery compressed.
+    ID3D12Resource* evalColour = modelInput;
+    ID3D12Resource* evalDepth = depthIn;
+    ID3D12Resource* evalMotion = motionIn;
+    ID3D12Resource* evalOutput = g_nr.output;
+    unsigned int evalGuideW = guideWidth, evalGuideH = guideHeight;
+    float evalMvX = g_nr.guideMvScaleX * mvToWork, evalMvY = g_nr.guideMvScaleY * mvToWork;
+
+    static std::unique_ptr<DlssNrPeriphery_Dx12> peri;
+    // Replaced objects wait a few frames: the GPU may still be using them.
+    static std::unique_ptr<DlssNrPeriphery_Dx12> retired[8];
+    static unsigned int retireAt = 0;
+
+    if (periphery)
+    {
+        if (peri == nullptr || !peri->Matches(desc.Format, workWidth, workHeight, guideWidth, guideHeight,
+                                              periCenter, periWork))
+        {
+            retired[retireAt++ % 8] = std::move(peri);
+            peri = std::make_unique<DlssNrPeriphery_Dx12>();
+
+            if (!peri->Init(device, desc.Format, workWidth, workHeight, guideWidth, guideHeight, periCenter,
+                            periWork))
+            {
+                peri.reset();
+                g_nr.failed = true;
+                g_nr.reason = "the periphery compression could not be set up";
+                LOG_ERROR("DLSS-NR unavailable: {}", g_nr.reason);
+                Barrier(cmdList, target, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, outputArrival);
+                device->Release();
+                return;
+            }
+
+            g_nr.reset = true;
+            LOG_INFO("DLSS-NR periphery: model at {}x{} instead of {}x{}", modelWidth, modelHeight, workWidth,
+                     workHeight);
+        }
+
+        peri->Pack(cmdList, modelInput, depthIn, motionIn, evalMvX, evalMvY);
+        evalColour = peri->Colour();
+        evalDepth = peri->Depth();
+        evalMotion = peri->Motion();
+        evalOutput = peri->Output();
+        evalGuideW = peri->PackedGuideWidth();
+        evalGuideH = peri->PackedGuideHeight();
+        evalMvX = evalMvY = 1.0f; // already in packed pixels
+    }
+    else
+    {
+        TileProbeTick(cmdList, device, cfg, modelInput, depthIn, motionIn, desc.Format, workWidth, workHeight,
+                      guideWidth, guideHeight, evalMvX, evalMvY);
+    }
 
     int result = g_nr.evaluate(
-        cmdList, g_nr.feature, g_nr.capabilityParams, modelInput, depthIn, motionIn, g_nr.output,
-        workWidth, workHeight, guideWidth, guideHeight, g_nr.guideDepthInverted ? 1 : 0,
+        cmdList, g_nr.feature, g_nr.capabilityParams, evalColour, evalDepth, evalMotion, evalOutput,
+        modelWidth, modelHeight, evalGuideW, evalGuideH, g_nr.guideDepthInverted ? 1 : 0,
         g_nr.reset ? 1 : 0, cfg.DlssNrIntensity.value_or_default(),
         (int) EffStyle(cfg), cfg.DlssNrLocalStructure.value_or_default(),
         cfg.DlssNrLocalTone.value_or_default(), cfg.DlssNrSkinStructure.value_or_default(),
-        cfg.DlssNrAutoMask.value_or_default() ? 1 : 0, g_nr.guideMvScaleX * mvToWork,
-        g_nr.guideMvScaleY * mvToWork);
+        cfg.DlssNrAutoMask.value_or_default() ? 1 : 0, evalMvX,
+        evalMvY);
 
     for (unsigned int p = 1; p < passesReady && result == NVSDK_NGX_Result_Success; ++p)
     {
         // The previous pass's answer becomes this pass's input; the proxy the resolve compares
         // against is left untouched.
-        Barrier(cmdList, g_nr.output, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_COPY_SOURCE);
+        Barrier(cmdList, evalOutput, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_COPY_SOURCE);
         Barrier(cmdList, g_nr.passIn, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_COPY_DEST);
-        cmdList->CopyResource(g_nr.passIn, g_nr.output);
+        cmdList->CopyResource(g_nr.passIn, evalOutput);
         Barrier(cmdList, g_nr.passIn, D3D12_RESOURCE_STATE_COPY_DEST,
                 D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
-        Barrier(cmdList, g_nr.output, D3D12_RESOURCE_STATE_COPY_SOURCE, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+        Barrier(cmdList, evalOutput, D3D12_RESOURCE_STATE_COPY_SOURCE, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
 
         result = g_nr.evaluate(
-            cmdList, g_nr.passFeature[p], g_nr.capabilityParams, g_nr.passIn, depthIn, motionIn, g_nr.output,
-            workWidth, workHeight, guideWidth, guideHeight, g_nr.guideDepthInverted ? 1 : 0,
+            cmdList, g_nr.passFeature[p], g_nr.capabilityParams, g_nr.passIn, evalDepth, evalMotion, evalOutput,
+            modelWidth, modelHeight, evalGuideW, evalGuideH, g_nr.guideDepthInverted ? 1 : 0,
             (g_nr.reset || g_nr.passReset[p]) ? 1 : 0, cfg.DlssNrIntensity.value_or_default(),
             (int) g_nr.passStyle[p], cfg.DlssNrLocalStructure.value_or_default(),
             cfg.DlssNrLocalTone.value_or_default(), cfg.DlssNrSkinStructure.value_or_default(),
-            cfg.DlssNrAutoMask.value_or_default() ? 1 : 0, g_nr.guideMvScaleX * mvToWork,
-            g_nr.guideMvScaleY * mvToWork);
+            cfg.DlssNrAutoMask.value_or_default() ? 1 : 0, evalMvX,
+            evalMvY);
 
         g_nr.passReset[p] = false;
         Barrier(cmdList, g_nr.passIn, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE,
                 D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
     }
+
+    if (periphery)
+        peri->Unpack(cmdList, modelInput, g_nr.output);
 
     g_nr.passesRun = passesReady;
 
