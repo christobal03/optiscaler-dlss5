@@ -10,6 +10,7 @@ cbuffer C : register(b0)
     float2 Native; float2 Packed;
     float2 Center; float2 Work;
     float2 MvScale; uint2 Target;
+    uint Mode; float Fade;
 };
 Texture2D<float4> A : register(t0);
 Texture2D<float4> B : register(t1);
@@ -36,12 +37,14 @@ float UnpackR(float p, float c, float w)
 // Positions are 0..1 on both sides.
 float2 ToPacked(float2 uv)
 {
+    if (Mode == 1) return 0.5 + (uv - 0.5) / Work;
     float2 d = uv * 2.0 - 1.0;
     float2 r = float2(PackR(abs(d.x), Center.x, Work.x), PackR(abs(d.y), Center.y, Work.y));
     return 0.5 + 0.5 * sign(d) * r / Work;
 }
 float2 ToNative(float2 uv)
 {
+    if (Mode == 1) return 0.5 + (uv - 0.5) * Work;
     float2 d = uv * 2.0 - 1.0;
     float2 p = abs(d) * Work;
     float2 r = float2(UnpackR(p.x, Center.x, Work.x), UnpackR(p.y, Center.y, Work.y));
@@ -90,10 +93,24 @@ void PackMotion(uint3 id : SV_DispatchThreadID)
 void Unpack(uint3 id : SV_DispatchThreadID)
 {
     if (any(id.xy >= Target)) return;
-    float2 p = ToPacked((id.xy + 0.5) / Target);
+    float2 uv = (id.xy + 0.5) / Target;
+    float2 p = ToPacked(uv);
     float4 base = A.Load(int3(id.xy, 0));
+    float weight = 1.0;
+    if (Mode == 1)
+    {
+        // 0 at the zone's border and beyond, 1 once a fade width inside it.
+        float2 e = saturate((Work - abs(uv * 2.0 - 1.0)) / max(Fade * Work, 0.0001));
+        e = e * e * (3.0 - 2.0 * e);
+        weight = e.x * e.y;
+        if (weight <= 0.0)
+        {
+            Out[id.xy] = base;
+            return;
+        }
+    }
     float3 edit = B.SampleLevel(Linear, p, 0).rgb - D.SampleLevel(Linear, p, 0).rgb;
-    Out[id.xy] = float4(max(base.rgb + edit, 0.0), base.a);
+    Out[id.xy] = float4(max(base.rgb + edit * weight, 0.0), base.a);
 }
 )";
 
@@ -139,20 +156,20 @@ DlssNrPeriphery_Dx12::~DlssNrPeriphery_Dx12()
 }
 
 bool DlssNrPeriphery_Dx12::Matches(DXGI_FORMAT f, unsigned int w, unsigned int h, unsigned int gw, unsigned int gh,
-                                   float center, float work) const
+                                   const Setup& setup) const
 {
-    return f == _format && w == _w && h == _h && gw == _gw && gh == _gh && center == _center && work == _work;
+    return f == _format && w == _w && h == _h && gw == _gw && gh == _gh && setup == _setup;
 }
 
 bool DlssNrPeriphery_Dx12::Init(ID3D12Device* device, DXGI_FORMAT f, unsigned int w, unsigned int h,
-                                unsigned int gw, unsigned int gh, float center, float work)
+                                unsigned int gw, unsigned int gh, const Setup& setup)
 {
     _device = device;
     _format = f;
     _w = w, _h = h, _gw = gw, _gh = gh;
-    _center = center, _work = work;
-    _pw = Packed(w, work), _ph = Packed(h, work);
-    _pgw = Packed(gw, work), _pgh = Packed(gh, work);
+    _setup = setup;
+    _pw = Packed(w, setup.workX), _ph = Packed(h, setup.workY);
+    _pgw = Packed(gw, setup.workX), _pgh = Packed(gh, setup.workY);
 
     D3D12_DESCRIPTOR_RANGE ranges[2] {};
     ranges[0] = { D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 3, 0, 0, 0 };
@@ -230,7 +247,9 @@ DlssNrPeriphery_Dx12::Constants DlssNrPeriphery_Dx12::Base() const
     Constants c {};
     c.native[0] = (float) _w, c.native[1] = (float) _h;
     c.packed[0] = (float) _pw, c.packed[1] = (float) _ph;
-    c.center[0] = c.center[1] = _center;
+    c.center[0] = _setup.centerX, c.center[1] = _setup.centerY;
+    c.mode = _setup.centreOnly ? 1u : 0u;
+    c.fade = _setup.fade;
     // The work fraction actually obtained after rounding to even sizes.
     c.work[0] = (float) _pw / (float) _w;
     c.work[1] = (float) _ph / (float) _h;

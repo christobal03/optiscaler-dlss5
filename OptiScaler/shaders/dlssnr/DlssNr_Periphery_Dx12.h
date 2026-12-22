@@ -6,6 +6,15 @@
 class DlssNrPeriphery_Dx12
 {
   public:
+    struct Setup
+    {
+        bool centreOnly;          // crop the centre instead of compressing the edges
+        float centerX, centerY;   // compression: part of each axis kept 1:1
+        float workX, workY;       // part of each axis the model is given
+        float fade;               // centre only: blend width, as a part of the zone
+        bool operator==(const Setup&) const = default;
+    };
+
     ~DlssNrPeriphery_Dx12();
 
     static unsigned int Packed(unsigned int native, float work)
@@ -17,9 +26,9 @@ class DlssNrPeriphery_Dx12
     // Creates the pipeline and the packed surfaces. The caller must have released the previous object
     // (Retire) when any size or the colour format changes.
     bool Init(ID3D12Device* device, DXGI_FORMAT colourFormat, unsigned int width, unsigned int height,
-              unsigned int guideWidth, unsigned int guideHeight, float center, float work);
+              unsigned int guideWidth, unsigned int guideHeight, const Setup& setup);
     bool Matches(DXGI_FORMAT colourFormat, unsigned int width, unsigned int height, unsigned int guideWidth,
-                 unsigned int guideHeight, float center, float work) const;
+                 unsigned int guideHeight, const Setup& setup) const;
 
     // Inputs must be shader-readable. Leaves Colour/Depth/Motion shader-readable until Unpack.
     // mvScale converts the game's vectors to pixels of the (unpacked) model input.
@@ -44,6 +53,8 @@ class DlssNrPeriphery_Dx12
         float center[2], work[2];
         float mvScale[2];
         unsigned int target[2];
+        unsigned int mode;
+        float fade;
     };
     static constexpr UINT kSlots = 48;
     static constexpr UINT kViews = 4; // 3 SRV + 1 UAV
@@ -59,6 +70,6 @@ class DlssNrPeriphery_Dx12
     ID3D12Resource *_colour = nullptr, *_depth = nullptr, *_motion = nullptr, *_output = nullptr;
     DXGI_FORMAT _format = DXGI_FORMAT_UNKNOWN;
     unsigned int _w = 0, _h = 0, _gw = 0, _gh = 0, _pw = 0, _ph = 0, _pgw = 0, _pgh = 0;
-    float _center = 0, _work = 0;
+    Setup _setup {};
     UINT _slot = 0;
 };

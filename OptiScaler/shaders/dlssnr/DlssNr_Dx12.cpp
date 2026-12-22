@@ -3583,13 +3583,32 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
 
     // Periphery compression: the model and its surfaces take the packed size. Not with the background
     // model or the proxy path, which keep the full working size.
-    const bool periphery = cfg.DlssNrPeriphery.value_or_default() && !asyncWanted &&
+    const bool centreOnly = cfg.DlssNrCentreOnly.value_or_default();
+    const bool periphery = (centreOnly || cfg.DlssNrPeriphery.value_or_default()) && !asyncWanted &&
                            !cfg.DlssNrUseProxy.value_or_default();
-    const float periCenter = std::clamp(cfg.DlssNrPeripheryCenter.value_or_default(), 0.5f, 0.95f);
-    const float periWork =
-        std::clamp(cfg.DlssNrPeripheryWork.value_or_default(), periCenter + 0.25f * (1.0f - periCenter), 1.0f);
-    const unsigned int modelWidth = periphery ? DlssNrPeriphery_Dx12::Packed(workWidth, periWork) : workWidth;
-    const unsigned int modelHeight = periphery ? DlssNrPeriphery_Dx12::Packed(workHeight, periWork) : workHeight;
+    DlssNrPeriphery_Dx12::Setup periSetup {};
+    periSetup.centreOnly = centreOnly;
+
+    if (centreOnly)
+    {
+        periSetup.workX = std::clamp(cfg.DlssNrCentreZoneX.value_or_default(), 0.4f, 0.95f);
+        periSetup.workY = std::clamp(cfg.DlssNrCentreZoneY.value_or_default(), 0.4f, 0.95f);
+        periSetup.fade = std::clamp(cfg.DlssNrCentreFade.value_or_default(), 0.05f, 0.5f);
+    }
+    else
+    {
+        periSetup.centerX = std::clamp(cfg.DlssNrPeripheryCenter.value_or_default(), 0.5f, 0.95f);
+        periSetup.centerY = std::clamp(cfg.DlssNrPeripheryCenterY.value_or_default(), 0.5f, 0.95f);
+        periSetup.workX = std::clamp(cfg.DlssNrPeripheryWork.value_or_default(),
+                                     periSetup.centerX + 0.25f * (1.0f - periSetup.centerX), 1.0f);
+        periSetup.workY = std::clamp(cfg.DlssNrPeripheryWorkY.value_or_default(),
+                                     periSetup.centerY + 0.25f * (1.0f - periSetup.centerY), 1.0f);
+    }
+
+    const unsigned int modelWidth =
+        periphery ? DlssNrPeriphery_Dx12::Packed(workWidth, periSetup.workX) : workWidth;
+    const unsigned int modelHeight =
+        periphery ? DlssNrPeriphery_Dx12::Packed(workHeight, periSetup.workY) : workHeight;
 
     static unsigned int builtModelWidth = 0, builtModelHeight = 0;
     const bool resolutionChanged = g_nr.width != width || g_nr.height != height ||
@@ -4687,14 +4706,13 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
 
     if (periphery)
     {
-        if (peri == nullptr || !peri->Matches(desc.Format, workWidth, workHeight, guideWidth, guideHeight,
-                                              periCenter, periWork))
+        if (peri == nullptr ||
+            !peri->Matches(desc.Format, workWidth, workHeight, guideWidth, guideHeight, periSetup))
         {
             retired[retireAt++ % 8] = std::move(peri);
             peri = std::make_unique<DlssNrPeriphery_Dx12>();
 
-            if (!peri->Init(device, desc.Format, workWidth, workHeight, guideWidth, guideHeight, periCenter,
-                            periWork))
+            if (!peri->Init(device, desc.Format, workWidth, workHeight, guideWidth, guideHeight, periSetup))
             {
                 peri.reset();
                 g_nr.failed = true;

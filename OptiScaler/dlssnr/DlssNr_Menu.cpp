@@ -1248,51 +1248,6 @@ static void GroupPerformance(Config* config)
         ImGui::TreePop();
     }
 
-    // Screen-periphery compression (from Optimizer FPS for DLSS5, MIT).
-    {
-        bool periphery = config->DlssNrPeriphery.value_or_default();
-
-        if (ImGui::Checkbox("Periphery compression", &periphery))
-            config->DlssNrPeriphery = periphery;
-
-        HelpMarker("The edges of the screen are compressed before the model runs and unpacked afterwards."
-                   "\nThe centre stays 1:1. DX12 path only; inactive with the background model or the proxy path.");
-
-        if (periphery)
-        {
-            // Applied on release: each new value rebuilds the model.
-            static int pendingCenter = -1, pendingWork = -1;
-            int center = pendingCenter >= 0
-                             ? pendingCenter
-                             : (int) lroundf(config->DlssNrPeripheryCenter.value_or_default() * 100.0f);
-            int work = pendingWork >= 0 ? pendingWork
-                                        : (int) lroundf(config->DlssNrPeripheryWork.value_or_default() * 100.0f);
-
-            if (ImGui::SliderInt("Untouched centre", &center, 50, 95, "%d%%"))
-                pendingCenter = center;
-
-            if (ImGui::IsItemDeactivatedAfterEdit() && pendingCenter >= 0)
-            {
-                config->DlssNrPeripheryCenter = pendingCenter / 100.0f;
-                pendingCenter = -1;
-            }
-
-            if (ImGui::SliderInt("Compressed size", &work, 55, 100, "%d%%"))
-                pendingWork = work;
-
-            if (ImGui::IsItemDeactivatedAfterEdit() && pendingWork >= 0)
-            {
-                config->DlssNrPeripheryWork = pendingWork / 100.0f;
-                pendingWork = -1;
-            }
-
-            const float c = std::clamp(config->DlssNrPeripheryCenter.value_or_default(), 0.5f, 0.95f);
-            const float w =
-                std::clamp(config->DlssNrPeripheryWork.value_or_default(), c + 0.25f * (1.0f - c), 1.0f);
-            ImGui::TextDisabled("Model processes about %.0f%% of the pixels", w * w * 100.0f);
-        }
-    }
-
     const bool preSrOn = config->DlssNrPreSr.value_or_default();
 
     // Any percentage, rather than a handful of steps somebody chose in advance. The lower bound
@@ -2884,6 +2839,192 @@ static void GroupDeveloper(Config* config)
         ImGui::TextDisabled("Last dump: %u frames written.", st.dumpWritten);
 }
 
+// ---- Periphery tab ------------------------------------------------------------------------------
+
+// The zone the active mode leaves as it is (compression) or processes (centre only).
+static void DrawZoneOutline(Config* config, bool centreOnly)
+{
+    static const ImU32 colours[4] = { IM_COL32(60, 230, 110, 230), IM_COL32(240, 70, 70, 230),
+                                      IM_COL32(245, 215, 60, 230), IM_COL32(60, 210, 240, 230) };
+    const ImU32 colour = colours[std::clamp(config->DlssNrPeripheryOutlineColour.value_or_default(), 0, 3)];
+
+    float x = centreOnly ? std::clamp(config->DlssNrCentreZoneX.value_or_default(), 0.4f, 0.95f)
+                         : std::clamp(config->DlssNrPeripheryCenter.value_or_default(), 0.5f, 0.95f);
+    float y = centreOnly ? std::clamp(config->DlssNrCentreZoneY.value_or_default(), 0.4f, 0.95f)
+                         : std::clamp(config->DlssNrPeripheryCenterY.value_or_default(), 0.5f, 0.95f);
+
+    const ImVec2 size = ImGui::GetIO().DisplaySize;
+    ImDrawList* draw = ImGui::GetBackgroundDrawList();
+
+    auto rect = [&](float fx, float fy, ImU32 c, float thickness)
+    {
+        draw->AddRect(ImVec2(size.x * (1 - fx) * 0.5f, size.y * (1 - fy) * 0.5f),
+                      ImVec2(size.x * (1 + fx) * 0.5f, size.y * (1 + fy) * 0.5f), c, 0.0f, 0, thickness);
+    };
+
+    rect(x, y, colour, 3.0f);
+
+    // Inner line: where the effect reaches full strength.
+    if (centreOnly)
+    {
+        const float fade = std::clamp(config->DlssNrCentreFade.value_or_default(), 0.05f, 0.5f);
+        rect(x * (1 - fade), y * (1 - fade), (colour & 0x00FFFFFF) | 0x70000000, 1.0f);
+    }
+}
+
+// Percent slider written on release (each new value rebuilds the model). True while being dragged.
+static bool PercentSlider(const char* label, CustomOptional<float>& option, int mn, int mx, const char* tip)
+{
+    static std::unordered_map<std::string, int> pending;
+
+    ImGui::PushID(label);
+    const auto id = std::to_string(ImGui::GetID("v"));
+    auto it = pending.find(id);
+    int value = it != pending.end() ? it->second : (int) lroundf(option.value_or_default() * 100.0f);
+    value = std::clamp(value, mn, mx);
+
+    if (ImGui::SliderInt(label, &value, mn, mx, "%d%%", ImGuiSliderFlags_AlwaysClamp))
+        pending[id] = value;
+
+    const bool active = ImGui::IsItemActive();
+
+    if (ImGui::IsItemDeactivatedAfterEdit() && pending.count(id) != 0)
+    {
+        option = pending[id] / 100.0f;
+        pending.erase(id);
+    }
+
+    HelpMarker(tip);
+    ImGui::PopID();
+    return active;
+}
+
+static int MinimumSize(const CustomOptional<float>& centre)
+{
+    const float c = std::clamp(centre.value_or_default(), 0.5f, 0.95f);
+    return (int) ceilf((c + 0.25f * (1.0f - c)) * 100.0f - 0.01f);
+}
+
+void RenderPeripheryMenu(Config* config, float menuResScale)
+{
+    ImGui::PushItemWidth(220.0f * menuResScale);
+    ImGui::TextDisabled("Make DLSS 5 cheaper by treating the screen edges differently. DX12 only.");
+
+    if (config->DlssNrUseProxy.value_or_default())
+        ImGui::TextDisabled("Inactive while the proxy path is in use.");
+
+    bool outline = config->DlssNrPeripheryOutline.value_or_default();
+
+    if (ImGui::Checkbox("Show zone outline", &outline))
+        config->DlssNrPeripheryOutline = outline;
+
+    HelpMarker("Draws the zone's border on screen. It also appears while a slider is being moved.");
+
+    int colour = std::clamp(config->DlssNrPeripheryOutlineColour.value_or_default(), 0, 3);
+
+    if (ImGui::Combo("Outline colour", &colour, "Green\0Red\0Yellow\0Cyan\0"))
+        config->DlssNrPeripheryOutlineColour = colour;
+
+    if (ImGui::BeginTabBar("##peripheryModes"))
+    {
+        if (ImGui::BeginTabItem("Compression"))
+        {
+            bool on = config->DlssNrPeriphery.value_or_default();
+
+            if (ImGui::Checkbox("Enable compression", &on))
+            {
+                config->DlssNrPeriphery = on;
+
+                if (on)
+                    config->DlssNrCentreOnly = false;
+            }
+
+            HelpMarker("The whole screen gets DLSS 5. The edges are squeezed before the model runs and"
+                       " unpacked afterwards; the centre stays 1:1.");
+
+            static const char* names[3] = { "Quality", "Balanced", "Performance" };
+            static const float presets[3][2] = { { 0.8f, 0.9f }, { 0.7f, 0.8f }, { 0.6f, 0.7f } };
+
+            for (int i = 0; i < 3; ++i)
+            {
+                if (i > 0)
+                    ImGui::SameLine();
+
+                if (ImGui::Button(names[i]))
+                {
+                    config->DlssNrPeripheryCenter = presets[i][0];
+                    config->DlssNrPeripheryCenterY = presets[i][0];
+                    config->DlssNrPeripheryWork = presets[i][1];
+                    config->DlssNrPeripheryWorkY = presets[i][1];
+                }
+            }
+
+            HelpMarker("Quality: 80% centre, 90% size. Balanced: 70/80. Performance: 60/70.");
+
+            bool dragging = false;
+            const char* centreTip = "Part of the screen left untouched in the middle. Higher: a larger sharp"
+                                    " zone, but the remaining edges are squeezed harder.";
+            const char* sizeTip = "Size of the picture the model is given. This is what saves FPS. Lower:"
+                                  " cheaper, but less precise at the edges. Its minimum depends on the centre.";
+
+            dragging |= PercentSlider("Untouched centre (horizontal)", config->DlssNrPeripheryCenter, 50, 95,
+                                      centreTip);
+            dragging |= PercentSlider("Untouched centre (vertical)", config->DlssNrPeripheryCenterY, 50, 95,
+                                      centreTip);
+            dragging |= PercentSlider("Compressed size (horizontal)", config->DlssNrPeripheryWork,
+                                      MinimumSize(config->DlssNrPeripheryCenter), 100, sizeTip);
+            dragging |= PercentSlider("Compressed size (vertical)", config->DlssNrPeripheryWorkY,
+                                      MinimumSize(config->DlssNrPeripheryCenterY), 100, sizeTip);
+
+            if (dragging)
+                DrawZoneOutline(config, false);
+
+            const float w = std::max(config->DlssNrPeripheryWork.value_or_default(),
+                                     MinimumSize(config->DlssNrPeripheryCenter) / 100.0f);
+            const float h = std::max(config->DlssNrPeripheryWorkY.value_or_default(),
+                                     MinimumSize(config->DlssNrPeripheryCenterY) / 100.0f);
+            ImGui::TextDisabled("Model processes about %.0f%% of the pixels", w * h * 100.0f);
+            ImGui::EndTabItem();
+        }
+
+        if (ImGui::BeginTabItem("Centre only"))
+        {
+            bool on = config->DlssNrCentreOnly.value_or_default();
+
+            if (ImGui::Checkbox("Enable centre only", &on))
+            {
+                config->DlssNrCentreOnly = on;
+
+                if (on)
+                    config->DlssNrPeriphery = false;
+            }
+
+            HelpMarker("DLSS 5 runs on the middle of the screen only. The edges stay as the game drew them.");
+
+            bool dragging = false;
+            dragging |= PercentSlider("Processed zone (horizontal)", config->DlssNrCentreZoneX, 40, 95,
+                                      "Width of the zone that gets DLSS 5. Smaller: cheaper.");
+            dragging |= PercentSlider("Processed zone (vertical)", config->DlssNrCentreZoneY, 40, 95,
+                                      "Height of the zone that gets DLSS 5. Smaller: cheaper.");
+            dragging |= PercentSlider("Fade", config->DlssNrCentreFade, 5, 50,
+                                      "Width of the transition, inside the zone. Larger: less visible border,"
+                                      " but less of the zone at full strength.");
+
+            if (dragging)
+                DrawZoneOutline(config, true);
+
+            ImGui::TextDisabled("Model processes about %.0f%% of the pixels",
+                                config->DlssNrCentreZoneX.value_or_default() *
+                                    config->DlssNrCentreZoneY.value_or_default() * 100.0f);
+            ImGui::EndTabItem();
+        }
+
+        ImGui::EndTabBar();
+    }
+
+    ImGui::PopItemWidth();
+}
+
 void RenderMenu(Config* config, float menuResScale)
 {
     // DLSS Neural Rendering -----------------------------
@@ -2982,7 +3123,14 @@ void RenderMenu(Config* config, float menuResScale)
 // The line on screen: what Neural Rendering runs as and the frames the game renders per second. Shown
 // for a few seconds after every switch of the comparison key, during a benchmark, and all the time when
 // asked for -- never otherwise.
-bool OverlayWanted()
+static bool OutlineWanted()
+{
+    auto config = Config::Instance();
+    return config->DlssNrPeripheryOutline.value_or_default() && config->DlssNrEnabled.value_or_default() &&
+           (config->DlssNrPeriphery.value_or_default() || config->DlssNrCentreOnly.value_or_default());
+}
+
+static bool StatsWanted()
 {
     if (Config::Instance()->DlssNrShowStats.value_or_default())
         return true;
@@ -2993,9 +3141,14 @@ bool OverlayWanted()
     return DlssNr::GetLiveStats().benchmark;
 }
 
+bool OverlayWanted() { return OutlineWanted() || StatsWanted(); }
+
 void RenderOverlay(float alpha)
 {
-    if (!OverlayWanted())
+    if (OutlineWanted())
+        DrawZoneOutline(Config::Instance(), Config::Instance()->DlssNrCentreOnly.value_or_default());
+
+    if (!StatsWanted())
         return;
 
     const auto live = DlssNr::GetLiveStats();

@@ -327,6 +327,15 @@ bool Config::Reload(std::filesystem::path iniPath)
             DlssNrPeriphery.set_from_config(readBool("DlssNr", "Periphery"));
             DlssNrPeripheryCenter.set_from_config(readFloat("DlssNr", "PeripheryCenter"));
             DlssNrPeripheryWork.set_from_config(readFloat("DlssNr", "PeripheryWork"));
+            DlssNrPeripheryCenterY.set_from_config(readFloat("DlssNr", "PeripheryCenterY"));
+            DlssNrPeripheryWorkY.set_from_config(readFloat("DlssNr", "PeripheryWorkY"));
+            DlssNrCentreOnly.set_from_config(readBool("DlssNr", "CentreOnly"));
+            DlssNrCentreZoneX.set_from_config(readFloat("DlssNr", "CentreZoneX"));
+            DlssNrCentreZoneY.set_from_config(readFloat("DlssNr", "CentreZoneY"));
+            DlssNrCentreFade.set_from_config(readFloat("DlssNr", "CentreFade"));
+            DlssNrPeripheryOutline.set_from_config(readBool("DlssNr", "PeripheryOutline"));
+            DlssNrPeripheryOutlineColour.set_from_config(readInt("DlssNr", "PeripheryOutlineColour"));
+            DlssNrPeripheryKey.set_from_config(readInt("DlssNr", "PeripheryKey"));
 
             if (auto v = readEnum<Scaler>("DlssNr", "ScalingDownscaler"))
                 DlssNrScalingDownscaler.set_from_config(*v);
@@ -1305,6 +1314,15 @@ bool Config::SaveIni()
     ini.SetValue("DlssNr", "Periphery", GetBoolValue(Instance()->DlssNrPeriphery.value_for_config()).c_str());
     ini.SetValue("DlssNr", "PeripheryCenter", GetFloatValue(Instance()->DlssNrPeripheryCenter.value_for_config()).c_str());
     ini.SetValue("DlssNr", "PeripheryWork", GetFloatValue(Instance()->DlssNrPeripheryWork.value_for_config()).c_str());
+    ini.SetValue("DlssNr", "PeripheryCenterY", GetFloatValue(Instance()->DlssNrPeripheryCenterY.value_for_config()).c_str());
+    ini.SetValue("DlssNr", "PeripheryWorkY", GetFloatValue(Instance()->DlssNrPeripheryWorkY.value_for_config()).c_str());
+    ini.SetValue("DlssNr", "CentreOnly", GetBoolValue(Instance()->DlssNrCentreOnly.value_for_config()).c_str());
+    ini.SetValue("DlssNr", "CentreZoneX", GetFloatValue(Instance()->DlssNrCentreZoneX.value_for_config()).c_str());
+    ini.SetValue("DlssNr", "CentreZoneY", GetFloatValue(Instance()->DlssNrCentreZoneY.value_for_config()).c_str());
+    ini.SetValue("DlssNr", "CentreFade", GetFloatValue(Instance()->DlssNrCentreFade.value_for_config()).c_str());
+    ini.SetValue("DlssNr", "PeripheryOutline", GetBoolValue(Instance()->DlssNrPeripheryOutline.value_for_config()).c_str());
+    ini.SetValue("DlssNr", "PeripheryOutlineColour", GetIntValue(Instance()->DlssNrPeripheryOutlineColour.value_for_config()).c_str());
+    ini.SetValue("DlssNr", "PeripheryKey", GetIntValue(Instance()->DlssNrPeripheryKey.value_for_config()).c_str());
     ini.SetValue("DlssNr", "ScalingDownscaler", GetIntValue(Instance()->DlssNrScalingDownscaler).c_str());
     ini.SetValue("DlssNr", "AutoCapture", GetBoolValue(Instance()->DlssNrAutoCapture.value_for_config()).c_str());
 

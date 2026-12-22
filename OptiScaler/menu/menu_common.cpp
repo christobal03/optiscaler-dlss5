@@ -173,6 +173,7 @@ static CustomOptional<uint32_t> comboPreset { 0 };
 static int lastKey = 0;
 static bool inputDlssNr = false;
 static bool inputDlssNrCompare = false;
+static bool inputPeriphery = false;
 static bool capturingKey = false;
 static int selectedMenuTab = 0;
 
@@ -429,6 +430,8 @@ void MenuCommon::UpdateManualInput(HWND targetHwnd)
                       "Neural Rendering key pressed, will be toggling the pass");
         CheckShortcut(config->DlssNrCompareKey.value_or_default(), inputDlssNrCompare,
                       "Neural Rendering comparison key pressed, will be switching what it runs as");
+        CheckShortcut(config->DlssNrPeripheryKey.value_or_default(), inputPeriphery,
+                      "Periphery key pressed, will be toggling the active mode");
     }
     else if (capturingKey)
     {
@@ -1644,6 +1647,37 @@ void MenuCommon::HandleMenuShortcuts(RenderMenuContext& ctx)
             ImGuiToast toast { ImGuiToastType::Info, 2000 };
             toast.setTitle("DLSS Neural Rendering");
             toast.setContent(config->DlssNrEnabled.value_or_default() ? "On" : "Off");
+            ImGui::InsertNotification(toast);
+        }
+
+        if (inputPeriphery)
+        {
+            inputPeriphery = false;
+            static bool lastWasCentre = false;
+            const bool centre = config->DlssNrCentreOnly.value_or_default();
+            const bool compression = config->DlssNrPeriphery.value_or_default();
+            const char* what = "Off";
+
+            if (centre || compression)
+            {
+                lastWasCentre = centre;
+                config->DlssNrCentreOnly = false;
+                config->DlssNrPeriphery = false;
+            }
+            else if (lastWasCentre)
+            {
+                config->DlssNrCentreOnly = true;
+                what = "Centre only";
+            }
+            else
+            {
+                config->DlssNrPeriphery = true;
+                what = "Compression";
+            }
+
+            ImGuiToast toast { ImGuiToastType::Info, 2000 };
+            toast.setTitle("Periphery");
+            toast.setContent(what);
             ImGui::InsertNotification(toast);
         }
 
@@ -6346,6 +6380,15 @@ void MenuCommon::RenderInitFlagsSettings(RenderMenuContext& ctx)
 // DLSS 5 Neural Rendering has its own tab; the panel itself lives in dlssnr/DlssNr_Menu.cpp.
 void MenuCommon::RenderDlssNrSettings(RenderMenuContext& ctx) { DlssNr::RenderMenu(ctx.config, ctx.menuResScale); }
 
+void MenuCommon::RenderPeripherySettings(RenderMenuContext& ctx)
+{
+    DlssNr::RenderPeripheryMenu(ctx.config, ctx.menuResScale);
+
+    ImGui::Spacing();
+    static auto peripheryKey = Keybind("Periphery on/off", 16);
+    peripheryKey.Render(ctx.config->DlssNrPeripheryKey);
+}
+
 void MenuCommon::RenderMagnifierSettings(RenderMenuContext& ctx)
 {
     auto& state = ctx.state;
@@ -7969,6 +8012,7 @@ const MenuCommon::MenuBox* MenuCommon::GetMenuBoxes(size_t& count)
           [](RenderMenuContext& c) { if (IsUpscalerActive(c.currentFeature)) RenderCard(c, RenderMagnifierSettings); } },
 
         { "dlss5", "DLSS 5", "DLSS 5 Neural Rendering", [](RenderMenuContext& c) { RenderCard(c, RenderDlssNrSettings); } },
+        { "periphery", "Periphery", "Periphery", [](RenderMenuContext& c) { RenderCard(c, RenderPeripherySettings); } },
 
         { "fg_selection", "Frame Gen", "Frame Generation", [](RenderMenuContext& c) { RenderCard(c, RenderFrameGenerationSelection); } },
         { "fg_fsrfg", "Frame Gen", "FSR FG Settings", nullptr, RenderFrameGenerationRuntimeSettings },
@@ -8176,6 +8220,7 @@ void MenuCommon::RenderMainMenuTabs(RenderMenuContext& ctx)
         { "MAIN", "Custom", "Boxes picked in Menu > Custom Tab.", RenderCustomTab },
         { "MAIN", "Upscaling", "Backend, sharpness and output scaling.", RenderUpscalerStateMessage },
         { "MAIN", "DLSS 5", "Neural Rendering: presets, live comparison (F6) and benchmark." },
+        { "MAIN", "Periphery", "Cheaper DLSS 5: compressed edges or centre only." },
         { "MAIN", "Frame Gen", "Frame generation source, output and pacing." },
         { "MAIN", "Latency & FPS", "Frame limiter, low latency and V-Sync." },
         { "SYSTEM", "Textures", "Mipmap bias and anisotropic filtering." },

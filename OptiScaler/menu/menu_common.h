@@ -239,6 +239,7 @@ class MenuCommon
     static void RenderInitFlagsSettings(RenderMenuContext& ctx);
     static void RenderMagnifierSettings(RenderMenuContext& ctx);
     static void RenderDlssNrSettings(RenderMenuContext& ctx);
+    static void RenderPeripherySettings(RenderMenuContext& ctx);
     static void RenderQuirksSettings(RenderMenuContext& ctx);
     static void RenderAdvancedSettings(RenderMenuContext& ctx);
     static void RenderLoggingSettings(RenderMenuContext& ctx);
