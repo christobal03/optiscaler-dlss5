@@ -6,14 +6,32 @@
 class DlssNrPeriphery_Dx12
 {
   public:
+    // All values are parts of one screen axis.
     struct Setup
     {
-        bool centreOnly;          // crop the centre instead of compressing the edges
-        float centerX, centerY;   // compression: part of each axis kept 1:1
-        float workX, workY;       // part of each axis the model is given
-        float fade;               // centre only: blend width, as a part of the zone
-        bool operator==(const Setup&) const = default;
+        float zoneX, zoneY;     // area DLSS 5 covers; outside it the frame stays as the game drew it
+        float centerX, centerY; // part of that area kept 1:1
+        float workX, workY;     // size the area is given to the model at (1 = not compressed)
+        float fade;             // blend width, as a part of the area
+        float match;            // 0..1, how much of the model's colour shift is carried outside
     };
+
+    struct Axis
+    {
+        float zone, center, work;
+    };
+
+    // full: screen part at full quality. coverage: screen part DLSS 5 covers. edge: 0..1, edge quality.
+    static Axis Resolve(float full, float coverage, float edge)
+    {
+        const auto limit = [](float v, float lo, float hi) { return v < lo ? lo : (v > hi ? hi : v); };
+        Axis a {};
+        a.zone = limit(coverage, 0.6f, 1.0f);
+        a.center = limit(full / a.zone, 0.5f, 0.95f);
+        const float smallest = a.center + 0.25f * (1.0f - a.center);
+        a.work = smallest + limit(edge, 0.0f, 1.0f) * (1.0f - smallest);
+        return a;
+    }
 
     ~DlssNrPeriphery_Dx12();
 
@@ -29,6 +47,9 @@ class DlssNrPeriphery_Dx12
               unsigned int guideWidth, unsigned int guideHeight, const Setup& setup);
     bool Matches(DXGI_FORMAT colourFormat, unsigned int width, unsigned int height, unsigned int guideWidth,
                  unsigned int guideHeight, const Setup& setup) const;
+
+    // Fade and colour match only affect Unpack, so they change without rebuilding the model.
+    void SetBlend(float fade, float match) { _setup.fade = fade, _setup.match = match; }
 
     // Inputs must be shader-readable. Leaves Colour/Depth/Motion shader-readable until Unpack.
     // mvScale converts the game's vectors to pixels of the (unpacked) model input.
@@ -53,8 +74,8 @@ class DlssNrPeriphery_Dx12
         float center[2], work[2];
         float mvScale[2];
         unsigned int target[2];
-        unsigned int mode;
-        float fade;
+        float zone[2];
+        float fade, match;
     };
     static constexpr UINT kSlots = 48;
     static constexpr UINT kViews = 4; // 3 SRV + 1 UAV

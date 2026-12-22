@@ -1653,31 +1653,11 @@ void MenuCommon::HandleMenuShortcuts(RenderMenuContext& ctx)
         if (inputPeriphery)
         {
             inputPeriphery = false;
-            static bool lastWasCentre = false;
-            const bool centre = config->DlssNrCentreOnly.value_or_default();
-            const bool compression = config->DlssNrPeriphery.value_or_default();
-            const char* what = "Off";
-
-            if (centre || compression)
-            {
-                lastWasCentre = centre;
-                config->DlssNrCentreOnly = false;
-                config->DlssNrPeriphery = false;
-            }
-            else if (lastWasCentre)
-            {
-                config->DlssNrCentreOnly = true;
-                what = "Centre only";
-            }
-            else
-            {
-                config->DlssNrPeriphery = true;
-                what = "Compression";
-            }
+            config->DlssNrPeriphery = !config->DlssNrPeriphery.value_or_default();
 
             ImGuiToast toast { ImGuiToastType::Info, 2000 };
             toast.setTitle("Periphery");
-            toast.setContent(what);
+            toast.setContent(config->DlssNrPeriphery.value_or_default() ? "On" : "Off");
             ImGui::InsertNotification(toast);
         }
 
@@ -8220,7 +8200,7 @@ void MenuCommon::RenderMainMenuTabs(RenderMenuContext& ctx)
         { "MAIN", "Custom", "Boxes picked in Menu > Custom Tab.", RenderCustomTab },
         { "MAIN", "Upscaling", "Backend, sharpness and output scaling.", RenderUpscalerStateMessage },
         { "MAIN", "DLSS 5", "Neural Rendering: presets, live comparison (F6) and benchmark." },
-        { "MAIN", "Periphery", "Cheaper DLSS 5: compressed edges or centre only." },
+        { "MAIN", "Periphery", "Cheaper DLSS 5: lighter or no processing at the screen edges." },
         { "MAIN", "Frame Gen", "Frame generation source, output and pacing." },
         { "MAIN", "Latency & FPS", "Frame limiter, low latency and V-Sync." },
         { "SYSTEM", "Textures", "Mipmap bias and anisotropic filtering." },

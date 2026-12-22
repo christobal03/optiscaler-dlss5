@@ -3583,32 +3583,26 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
 
     // Periphery compression: the model and its surfaces take the packed size. Not with the background
     // model or the proxy path, which keep the full working size.
-    const bool centreOnly = cfg.DlssNrCentreOnly.value_or_default();
-    const bool periphery = (centreOnly || cfg.DlssNrPeriphery.value_or_default()) && !asyncWanted &&
+    const bool periphery = cfg.DlssNrPeriphery.value_or_default() && !asyncWanted &&
                            !cfg.DlssNrUseProxy.value_or_default();
-    DlssNrPeriphery_Dx12::Setup periSetup {};
-    periSetup.centreOnly = centreOnly;
-
-    if (centreOnly)
-    {
-        periSetup.workX = std::clamp(cfg.DlssNrCentreZoneX.value_or_default(), 0.4f, 0.95f);
-        periSetup.workY = std::clamp(cfg.DlssNrCentreZoneY.value_or_default(), 0.4f, 0.95f);
-        periSetup.fade = std::clamp(cfg.DlssNrCentreFade.value_or_default(), 0.05f, 0.5f);
-    }
-    else
-    {
-        periSetup.centerX = std::clamp(cfg.DlssNrPeripheryCenter.value_or_default(), 0.5f, 0.95f);
-        periSetup.centerY = std::clamp(cfg.DlssNrPeripheryCenterY.value_or_default(), 0.5f, 0.95f);
-        periSetup.workX = std::clamp(cfg.DlssNrPeripheryWork.value_or_default(),
-                                     periSetup.centerX + 0.25f * (1.0f - periSetup.centerX), 1.0f);
-        periSetup.workY = std::clamp(cfg.DlssNrPeripheryWorkY.value_or_default(),
-                                     periSetup.centerY + 0.25f * (1.0f - periSetup.centerY), 1.0f);
-    }
+    const auto periX = DlssNrPeriphery_Dx12::Resolve(cfg.DlssNrPeripheryCenter.value_or_default(),
+                                                     cfg.DlssNrCoverage.value_or_default(),
+                                                     cfg.DlssNrEdgeQuality.value_or_default());
+    const auto periY = DlssNrPeriphery_Dx12::Resolve(cfg.DlssNrPeripheryCenterY.value_or_default(),
+                                                     cfg.DlssNrCoverageY.value_or_default(),
+                                                     cfg.DlssNrEdgeQualityY.value_or_default());
+    const DlssNrPeriphery_Dx12::Setup periSetup {
+        periX.zone,   periY.zone,
+        periX.center, periY.center,
+        periX.work,   periY.work,
+        std::clamp(cfg.DlssNrCentreFade.value_or_default(), 0.05f, 0.5f),
+        std::clamp(cfg.DlssNrEdgeMatch.value_or_default(), 0.0f, 1.0f)
+    };
 
     const unsigned int modelWidth =
-        periphery ? DlssNrPeriphery_Dx12::Packed(workWidth, periSetup.workX) : workWidth;
+        periphery ? DlssNrPeriphery_Dx12::Packed(workWidth, periX.zone * periX.work) : workWidth;
     const unsigned int modelHeight =
-        periphery ? DlssNrPeriphery_Dx12::Packed(workHeight, periSetup.workY) : workHeight;
+        periphery ? DlssNrPeriphery_Dx12::Packed(workHeight, periY.zone * periY.work) : workHeight;
 
     static unsigned int builtModelWidth = 0, builtModelHeight = 0;
     const bool resolutionChanged = g_nr.width != width || g_nr.height != height ||
@@ -4728,6 +4722,7 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
                      workHeight);
         }
 
+        peri->SetBlend(periSetup.fade, periSetup.match);
         peri->Pack(cmdList, modelInput, depthIn, motionIn, evalMvX, evalMvY);
         evalColour = peri->Colour();
         evalDepth = peri->Depth();

@@ -390,16 +390,15 @@ class Config
     // untouched whatever this is set to. 1.0 is full resolution and behaves exactly as before.
     CustomOptional<float> DlssNrWorkingScale { 1.0f };
     CustomOptional<bool> DlssNrPeriphery { false };
-    CustomOptional<float> DlssNrPeripheryCenter { 0.8f };
-    CustomOptional<float> DlssNrPeripheryWork { 0.9f };
-    CustomOptional<float> DlssNrPeripheryCenterY { 0.8f };
-    CustomOptional<float> DlssNrPeripheryWorkY { 0.9f };
-    CustomOptional<bool> DlssNrCentreOnly { false };
-    CustomOptional<float> DlssNrCentreZoneX { 0.7f };
-    CustomOptional<float> DlssNrCentreZoneY { 0.7f };
+    CustomOptional<float> DlssNrPeripheryCenter { 0.7f };
+    CustomOptional<float> DlssNrPeripheryCenterY { 0.7f };
+    CustomOptional<float> DlssNrCoverage { 0.9f };
+    CustomOptional<float> DlssNrCoverageY { 0.9f };
+    CustomOptional<float> DlssNrEdgeQuality { 0.4f };
+    CustomOptional<float> DlssNrEdgeQualityY { 0.4f };
     CustomOptional<float> DlssNrCentreFade { 0.15f };
+    CustomOptional<float> DlssNrEdgeMatch { 0.7f };
     CustomOptional<bool> DlssNrPeripheryOutline { false };
-    CustomOptional<int> DlssNrPeripheryOutlineColour { 0 };
     CustomOptional<int> DlssNrPeripheryKey { UnboundKey };
 
     // Filter used for NR supersampling (working scale > 1): the model runs above native, and this is

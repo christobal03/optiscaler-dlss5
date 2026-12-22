@@ -326,15 +326,14 @@ bool Config::Reload(std::filesystem::path iniPath)
             DlssNrWorkingScale.set_from_config(readFloat("DlssNr", "WorkingScale"));
             DlssNrPeriphery.set_from_config(readBool("DlssNr", "Periphery"));
             DlssNrPeripheryCenter.set_from_config(readFloat("DlssNr", "PeripheryCenter"));
-            DlssNrPeripheryWork.set_from_config(readFloat("DlssNr", "PeripheryWork"));
             DlssNrPeripheryCenterY.set_from_config(readFloat("DlssNr", "PeripheryCenterY"));
-            DlssNrPeripheryWorkY.set_from_config(readFloat("DlssNr", "PeripheryWorkY"));
-            DlssNrCentreOnly.set_from_config(readBool("DlssNr", "CentreOnly"));
-            DlssNrCentreZoneX.set_from_config(readFloat("DlssNr", "CentreZoneX"));
-            DlssNrCentreZoneY.set_from_config(readFloat("DlssNr", "CentreZoneY"));
+            DlssNrCoverage.set_from_config(readFloat("DlssNr", "Coverage"));
+            DlssNrCoverageY.set_from_config(readFloat("DlssNr", "CoverageY"));
+            DlssNrEdgeQuality.set_from_config(readFloat("DlssNr", "EdgeQuality"));
+            DlssNrEdgeQualityY.set_from_config(readFloat("DlssNr", "EdgeQualityY"));
             DlssNrCentreFade.set_from_config(readFloat("DlssNr", "CentreFade"));
+            DlssNrEdgeMatch.set_from_config(readFloat("DlssNr", "EdgeMatch"));
             DlssNrPeripheryOutline.set_from_config(readBool("DlssNr", "PeripheryOutline"));
-            DlssNrPeripheryOutlineColour.set_from_config(readInt("DlssNr", "PeripheryOutlineColour"));
             DlssNrPeripheryKey.set_from_config(readInt("DlssNr", "PeripheryKey"));
 
             if (auto v = readEnum<Scaler>("DlssNr", "ScalingDownscaler"))
@@ -1313,15 +1312,14 @@ bool Config::SaveIni()
     ini.SetValue("DlssNr", "WorkingScale", GetFloatValue(Instance()->DlssNrWorkingScale.value_for_config()).c_str());
     ini.SetValue("DlssNr", "Periphery", GetBoolValue(Instance()->DlssNrPeriphery.value_for_config()).c_str());
     ini.SetValue("DlssNr", "PeripheryCenter", GetFloatValue(Instance()->DlssNrPeripheryCenter.value_for_config()).c_str());
-    ini.SetValue("DlssNr", "PeripheryWork", GetFloatValue(Instance()->DlssNrPeripheryWork.value_for_config()).c_str());
     ini.SetValue("DlssNr", "PeripheryCenterY", GetFloatValue(Instance()->DlssNrPeripheryCenterY.value_for_config()).c_str());
-    ini.SetValue("DlssNr", "PeripheryWorkY", GetFloatValue(Instance()->DlssNrPeripheryWorkY.value_for_config()).c_str());
-    ini.SetValue("DlssNr", "CentreOnly", GetBoolValue(Instance()->DlssNrCentreOnly.value_for_config()).c_str());
-    ini.SetValue("DlssNr", "CentreZoneX", GetFloatValue(Instance()->DlssNrCentreZoneX.value_for_config()).c_str());
-    ini.SetValue("DlssNr", "CentreZoneY", GetFloatValue(Instance()->DlssNrCentreZoneY.value_for_config()).c_str());
+    ini.SetValue("DlssNr", "Coverage", GetFloatValue(Instance()->DlssNrCoverage.value_for_config()).c_str());
+    ini.SetValue("DlssNr", "CoverageY", GetFloatValue(Instance()->DlssNrCoverageY.value_for_config()).c_str());
+    ini.SetValue("DlssNr", "EdgeQuality", GetFloatValue(Instance()->DlssNrEdgeQuality.value_for_config()).c_str());
+    ini.SetValue("DlssNr", "EdgeQualityY", GetFloatValue(Instance()->DlssNrEdgeQualityY.value_for_config()).c_str());
     ini.SetValue("DlssNr", "CentreFade", GetFloatValue(Instance()->DlssNrCentreFade.value_for_config()).c_str());
+    ini.SetValue("DlssNr", "EdgeMatch", GetFloatValue(Instance()->DlssNrEdgeMatch.value_for_config()).c_str());
     ini.SetValue("DlssNr", "PeripheryOutline", GetBoolValue(Instance()->DlssNrPeripheryOutline.value_for_config()).c_str());
-    ini.SetValue("DlssNr", "PeripheryOutlineColour", GetIntValue(Instance()->DlssNrPeripheryOutlineColour.value_for_config()).c_str());
     ini.SetValue("DlssNr", "PeripheryKey", GetIntValue(Instance()->DlssNrPeripheryKey.value_for_config()).c_str());
     ini.SetValue("DlssNr", "ScalingDownscaler", GetIntValue(Instance()->DlssNrScalingDownscaler).c_str());
     ini.SetValue("DlssNr", "AutoCapture", GetBoolValue(Instance()->DlssNrAutoCapture.value_for_config()).c_str());
