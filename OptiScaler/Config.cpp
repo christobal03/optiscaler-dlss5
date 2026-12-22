@@ -338,12 +338,13 @@ bool Config::Reload(std::filesystem::path iniPath)
             DlssNrPace.set_from_config(readFloat("DlssNr", "Pace"));
             DlssNrPaceKey.set_from_config(readInt("DlssNr", "PaceKey"));
             DlssNrTrailKey.set_from_config(readInt("DlssNr", "TrailKey"));
+            DlssNrAutoOnScreen.set_from_config(readBool("DlssNr", "AutoOnScreen"));
+            DlssNrPaceMotion.set_from_config(readBool("DlssNr", "PaceFollowsMotion"));
+            DlssNrCalmMoving.set_from_config(readFloat("DlssNr", "CalmMoving"));
+            DlssNrCalmShow.set_from_config(readBool("DlssNr", "CalmShow"));
             DlssNrAuto.set_from_config(readBool("DlssNr", "Auto"));
             DlssNrAutoFps.set_from_config(readFloat("DlssNr", "AutoFps"));
-            DlssNrAutoPriority.set_from_config(readUInt("DlssNr", "AutoPriority"));
             DlssNrAutoMaxPace.set_from_config(readFloat("DlssNr", "AutoMaxPace"));
-            DlssNrAutoMinScale.set_from_config(readFloat("DlssNr", "AutoMinScale"));
-            DlssNrAutoMaxScale.set_from_config(readFloat("DlssNr", "AutoMaxScale"));
 
             if (auto v = readEnum<Scaler>("DlssNr", "ScalingDownscaler"))
                 DlssNrScalingDownscaler.set_from_config(*v);
@@ -1333,12 +1334,13 @@ bool Config::SaveIni()
     ini.SetValue("DlssNr", "Pace", GetFloatValue(Instance()->DlssNrPace.value_for_config()).c_str());
     ini.SetValue("DlssNr", "PaceKey", GetIntValue(Instance()->DlssNrPaceKey.value_for_config()).c_str());
     ini.SetValue("DlssNr", "TrailKey", GetIntValue(Instance()->DlssNrTrailKey.value_for_config()).c_str());
+    ini.SetValue("DlssNr", "AutoOnScreen", GetBoolValue(Instance()->DlssNrAutoOnScreen.value_for_config()).c_str());
+    ini.SetValue("DlssNr", "PaceFollowsMotion", GetBoolValue(Instance()->DlssNrPaceMotion.value_for_config()).c_str());
+    ini.SetValue("DlssNr", "CalmMoving", GetFloatValue(Instance()->DlssNrCalmMoving.value_for_config()).c_str());
+    ini.SetValue("DlssNr", "CalmShow", GetBoolValue(Instance()->DlssNrCalmShow.value_for_config()).c_str());
     ini.SetValue("DlssNr", "Auto", GetBoolValue(Instance()->DlssNrAuto.value_for_config()).c_str());
     ini.SetValue("DlssNr", "AutoFps", GetFloatValue(Instance()->DlssNrAutoFps.value_for_config()).c_str());
-    ini.SetValue("DlssNr", "AutoPriority", GetIntValue(Instance()->DlssNrAutoPriority.value_for_config()).c_str());
     ini.SetValue("DlssNr", "AutoMaxPace", GetFloatValue(Instance()->DlssNrAutoMaxPace.value_for_config()).c_str());
-    ini.SetValue("DlssNr", "AutoMinScale", GetFloatValue(Instance()->DlssNrAutoMinScale.value_for_config()).c_str());
-    ini.SetValue("DlssNr", "AutoMaxScale", GetFloatValue(Instance()->DlssNrAutoMaxScale.value_for_config()).c_str());
     ini.SetValue("DlssNr", "ScalingDownscaler", GetIntValue(Instance()->DlssNrScalingDownscaler).c_str());
     ini.SetValue("DlssNr", "AutoCapture", GetBoolValue(Instance()->DlssNrAutoCapture.value_for_config()).c_str());
 

@@ -321,9 +321,9 @@ static void SectionAuto(Config* config)
             DlssNr::StopAuto(config);
     }
 
-    HelpMarker("Changes Speed and the model's resolution while you play: lighter when the frame rate drops under"
-               "\nthe target, back towards best quality when it holds. A resolution change can cause a small hitch."
-               "\nNeeds Direct3D 12. Periphery is never touched. Your settings come back when you switch it off.");
+    HelpMarker("Raises Speed when the frame rate drops under the target and lowers it again when it holds."
+               "\nThe resolution is never touched, so there is no hitch. Direct3D 12 only."
+               "\nYour settings come back when you switch it off.");
 
     int fps = (int) lroundf(config->DlssNrAutoFps.value_or_default());
 
@@ -332,44 +332,17 @@ static void SectionAuto(Config* config)
 
     HelpMarker("Rendered frames: frame generation is not counted.");
 
-    static const char* kPriorities[] = { "Keep sharpness", "Keep it clean", "Balanced" };
-    int priority = (int) std::min(config->DlssNrAutoPriority.value_or_default(), 2u);
+    int maxPace = std::clamp((int) lroundf((config->DlssNrAutoMaxPace.value_or_default() - 1.0f) * 4.0f), 0, 8);
 
-    if (ImGui::Combo("Priority", &priority, kPriorities, 3))
-        config->DlssNrAutoPriority = (uint32_t) priority;
+    if (ImGui::SliderInt("Max Speed", &maxPace, 0, 8, kPaceNames[maxPace], ImGuiSliderFlags_NoInput))
+        config->DlssNrAutoMaxPace = kPaces[maxPace];
 
-    HelpMarker("Keep sharpness: raises Speed first, lowers the resolution last (more trails)."
-               "\nKeep it clean: lowers the resolution first, raises Speed last (softer)."
-               "\nBalanced: a bit of each in turn.");
+    HelpMarker("The most frames per model run Auto may use. Higher holds heavier scenes, with more trails.");
 
-    if (ImGui::TreeNode("Limits"))
-    {
-        int maxPace = std::clamp((int) lroundf((config->DlssNrAutoMaxPace.value_or_default() - 1.0f) * 4.0f), 0, 8);
+    bool onScreen = config->DlssNrAutoOnScreen.value_or_default();
 
-        if (ImGui::SliderInt("Max Speed", &maxPace, 0, 8, kPaceNames[maxPace], ImGuiSliderFlags_NoInput))
-            config->DlssNrAutoMaxPace = kPaces[maxPace];
-
-        int minScale = (int) lroundf(config->DlssNrAutoMinScale.value_or_default() * 100.0f);
-        int maxScale = (int) lroundf(config->DlssNrAutoMaxScale.value_or_default() * 100.0f);
-
-        if (ImGui::SliderInt("Min model resolution", &minScale, 30, 100, "%d%%"))
-        {
-            config->DlssNrAutoMinScale = minScale / 100.0f;
-
-            if (maxScale < minScale)
-                config->DlssNrAutoMaxScale = minScale / 100.0f;
-        }
-
-        if (ImGui::SliderInt("Max model resolution", &maxScale, 30, 100, "%d%%"))
-        {
-            config->DlssNrAutoMaxScale = maxScale / 100.0f;
-
-            if (minScale > maxScale)
-                config->DlssNrAutoMinScale = maxScale / 100.0f;
-        }
-
-        ImGui::TreePop();
-    }
+    if (ImGui::Checkbox("Show Auto on screen", &onScreen))
+        config->DlssNrAutoOnScreen = onScreen;
 
     const DlssNr::AutoStatus now = DlssNr::GetAutoStatus();
 
@@ -382,10 +355,7 @@ static void SectionAuto(Config* config)
         return;
     }
 
-    if (now.canScale)
-        ImGui::Text("Now: Speed %g, model %d%%, %.0f fps", now.pace, now.scale, now.fps);
-    else
-        ImGui::Text("Now: Speed %g, %.0f fps (resolution fixed by pre-SR)", now.pace, now.fps);
+    ImGui::Text("Now: Speed %g, %.0f fps", now.pace, now.fps);
 
     const char* note = "";
 
@@ -395,8 +365,7 @@ static void SectionAuto(Config* config)
     case DlssNrAuto::State::OnTarget: note = "Holding."; break;
     case DlssNrAuto::State::Lightening: note = "Under target: lightening."; break;
     case DlssNrAuto::State::Trying: note = "Trying a better setting."; break;
-    case DlssNrAuto::State::WaitingForCut: note = "Waiting for a fast move to change resolution."; break;
-    case DlssNrAuto::State::AtLimit: note = "Under target at the lightest setting allowed."; break;
+    case DlssNrAuto::State::AtLimit: note = "Under target at Max Speed."; break;
     case DlssNrAuto::State::OtherLimit: note = "Lightening does not help: something else limits the frame rate."; break;
     }
 
@@ -442,6 +411,36 @@ static void SectionSimple(Config* config)
                "\nNothing to do at speed 1.");
 
     if (idle)
+        ImGui::EndDisabled();
+
+    // Speed above 1, or Auto which may go there.
+    const bool speeding = automatic || PaceIndex(config) != 0;
+
+    if (!speeding)
+        ImGui::BeginDisabled();
+
+    int calm = (int) lroundf(config->DlssNrCalmMoving.value_or_default() * 100.0f);
+
+    if (ImGui::SliderInt("Calm moving details", &calm, 0, 100, calm == 0 ? "Off" : "%d%%"))
+        config->DlssNrCalmMoving = calm / 100.0f;
+
+    HelpMarker("Against flickering hair at speed above 1: softens DLSS 5 where something moves differently from"
+               "\nits surroundings. Higher: less flicker there, and less of DLSS 5's effect there.");
+
+    bool show = config->DlssNrCalmShow.value_or_default();
+
+    if (ImGui::Checkbox("Show affected areas", &show))
+        config->DlssNrCalmShow = show;
+
+    bool follow = config->DlssNrPaceMotion.value_or_default();
+
+    if (ImGui::Checkbox("Speed follows movement", &follow))
+        config->DlssNrPaceMotion = follow;
+
+    HelpMarker("The model runs more often while the camera moves fast, where trails show, and less often when"
+               "\nit is calm. Half a step either side of Speed. Hair moving on its own may flicker more when calm.");
+
+    if (!speeding)
         ImGui::EndDisabled();
 }
 
@@ -3474,12 +3473,41 @@ static bool StatsWanted()
     return DlssNr::GetLiveStats().benchmark;
 }
 
-bool OverlayWanted() { return OutlineWanted() || StatsWanted(); }
+static bool AutoLineWanted()
+{
+    const Config* config = Config::Instance();
+    return config->DlssNrAuto.value_or_default() && config->DlssNrAutoOnScreen.value_or_default() &&
+           config->DlssNrEnabled.value_or_default() && DlssNr::GetAutoStatus().active;
+}
+
+static void DrawAutoLine(float alpha, bool belowStats)
+{
+    const DlssNr::AutoStatus now = DlssNr::GetAutoStatus();
+    const ImGuiViewport* vp = ImGui::GetMainViewport();
+    ImGui::SetNextWindowPos(ImVec2(vp->WorkPos.x + vp->WorkSize.x * 0.5f, vp->WorkPos.y + (belowStats ? 62.0f : 14.0f)),
+                            ImGuiCond_Always, ImVec2(0.5f, 0.0f));
+    ImGui::SetNextWindowBgAlpha(std::max(alpha, 0.6f));
+
+    if (ImGui::Begin("DlssNrAutoLine", nullptr,
+                     ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoDecoration |
+                         ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoFocusOnAppearing |
+                         ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoMove))
+    {
+        ImGui::Text("Auto: Speed %g  |  %.0f fps", now.pace, now.fps);
+    }
+
+    ImGui::End();
+}
+
+bool OverlayWanted() { return OutlineWanted() || StatsWanted() || AutoLineWanted(); }
 
 void RenderOverlay(float alpha)
 {
     if (OutlineWanted())
         DrawZoneOutline(Config::Instance());
+
+    if (AutoLineWanted())
+        DrawAutoLine(alpha, StatsWanted());
 
     if (!StatsWanted())
         return;

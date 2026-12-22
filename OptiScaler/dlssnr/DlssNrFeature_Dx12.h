@@ -112,8 +112,6 @@ struct AutoStatus
 {
     bool active = false; // driving the settings
     float pace = 1.0f;   // Speed
-    int scale = 100;     // model resolution, percent
-    bool canScale = true;
     double fps = 0.0;    // rendered, 0 until measured
     DlssNrAuto::State state = DlssNrAuto::State::Measuring;
 };

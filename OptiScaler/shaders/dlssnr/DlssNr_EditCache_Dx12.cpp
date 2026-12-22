@@ -670,7 +670,20 @@ bool DlssNrEditCache_Dx12::BeginFrame(const Config& cfg, ID3D12Device* device, u
     const char* why = nullptr;
 
     if (paced)
-        _paceCredit = std::min(_paceCredit + 1.0f / pace, 2.0f);
+    {
+        float step = pace;
+
+        // Speed follows movement: half a step more often in a fast turn, half a step less often when calm. The
+        // camera speed is the frame's mean motion, taken as at 1080 lines.
+        if (cfg.DlssNrPaceMotion.value_or_default() && _speed >= 0.0f && _height > 0)
+        {
+            const float pixels = _speed * 1080.0f / (float) _height;
+            const float moving = std::clamp((pixels - 1.0f) / 7.0f, 0.0f, 1.0f);
+            step = std::clamp(pace + 0.5f - moving, 1.0f, 3.0f);
+        }
+
+        _paceCredit = std::min(_paceCredit + 1.0f / step, 2.0f);
+    }
 
     // Steady in motion: past its end speed the edit is given back to the game's frame anyway, so the model's answer
     // is barely seen -- it runs one frame in eight there, and at its usual cadence the moment the view slows. The
