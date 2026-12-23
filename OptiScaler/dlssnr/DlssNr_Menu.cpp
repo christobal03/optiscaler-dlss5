@@ -421,6 +421,9 @@ static void SectionSimple(Config* config)
     if (!automatic && pace > 0 && pace % 4 != 0)
         ImGui::TextDisabled("May stutter with frame generation: prefer 1 or 2.");
 
+    if (config->DlssNrCacheEnabled.value_or_default() && DlssNr::GetAutoStatus().starting)
+        ImGui::TextDisabled("Safe start: Speed comes in after a few seconds.");
+
     int step = TrailStepNow(config);
     char label[32];
     snprintf(label, sizeof(label), step == 0 ? "Custom" : "%d / 5", step);

@@ -691,6 +691,9 @@ class Config
     // of on the game's: a creation recorded into the game's frame could hang the GPU, and with frame generation
     // running it did (re-enabling DLSS 5 before the upscaler). Off is the game's list, as before.
     CustomOptional<bool> DlssNrPrivateCreate { true };
+    // The edit cache (Speed, Auto) starts a few seconds after the model, once the game has settled, instead of on
+    // the first frame. Off is from the first frame, as before.
+    CustomOptional<bool> DlssNrSafeStart { true };
 
     // Region mask: DLSS 5 kept off part of the picture, chosen by depth. 0 off (the frame as before), 1 the
     // scenery only (what stands near the camera -- the character -- stays as the game drew it), 2 the

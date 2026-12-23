@@ -515,7 +515,13 @@ bool EffPreSr(const Config& cfg)
     return m != 1 && (m == kCompareOtherPlacement ? !saved : saved);
 }
 
-bool EffCache(const Config& cfg) { return ActiveCompare() != 1 && cfg.DlssNrCacheEnabled.value_or_default(); }
+// Safe start: the edit cache waits until the model has run steadily for a few seconds (SafeStartTick).
+bool g_cacheHeld = false;
+
+bool EffCache(const Config& cfg)
+{
+    return ActiveCompare() != 1 && cfg.DlssNrCacheEnabled.value_or_default() && !g_cacheHeld;
+}
 
 float EffWorkScale(const Config& cfg) { return ActiveCompare() == 1 ? 1.0f : cfg.DlssNrWorkingScale.value_or_default(); }
 
@@ -3301,6 +3307,49 @@ void AutoRestore(Config& cfg)
     LOG_INFO("DLSS-NR Auto: off, your settings are back");
 }
 
+// Safe start. With the edit cache saved as on, it ran from the very first frame of the next launch, while the game
+// was still starting; Silent Hill 2 crashed there, and did not with the cache switched on later from the menu. So
+// that is what happens now at every launch: the model runs on every frame until it has done so for five seconds
+// and 120 frames, then the cache (Speed, Auto) comes in. A new output size starts the wait again; before the
+// upscaler the size may change every frame, and is not looked at.
+void SafeStartTick(const Config& cfg, unsigned int width, unsigned int height)
+{
+    static LARGE_INTEGER since {}, last {};
+    static unsigned long long runsAt = 0;
+    static unsigned int seenWidth = 0, seenHeight = 0;
+    static bool ready = false;
+
+    LARGE_INTEGER now, frequency;
+    QueryPerformanceCounter(&now);
+    QueryPerformanceFrequency(&frequency);
+
+    const bool resized = !g_preSrDispatch && (width != seenWidth || height != seenHeight);
+    // A loading screen before the wait is over: not steady yet.
+    const bool gap = !ready && now.QuadPart - last.QuadPart > frequency.QuadPart;
+    last = now;
+
+    if (resized || gap)
+    {
+        ready = false;
+        since = now;
+        runsAt = g_modelRuns;
+
+        if (!g_preSrDispatch)
+        {
+            seenWidth = width;
+            seenHeight = height;
+        }
+    }
+
+    if (!ready && now.QuadPart - since.QuadPart >= 5 * frequency.QuadPart && g_modelRuns - runsAt >= 120)
+    {
+        ready = true;
+        LOG_INFO("DLSS-NR safe start: the model runs steadily, the edit cache may start");
+    }
+
+    g_cacheHeld = !ready && cfg.DlssNrSafeStart.value_or_default();
+}
+
 // Once per rendered frame the pass runs on.
 void AutoTick()
 {
@@ -3377,7 +3426,7 @@ void AutoTick()
     DWORD foreground = 0;
     GetWindowThreadProcessId(GetForegroundWindow(), &foreground);
 
-    if (foreground != GetCurrentProcessId() || !g_meterRead.valid)
+    if (foreground != GetCurrentProcessId() || !g_meterRead.valid || g_cacheHeld)
         return;
 
     // What the model adds to the frames it runs in, passes and Periphery included.
@@ -3733,6 +3782,9 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
     const auto workWidth = (unsigned int) (width * workScale + 0.5f);
     const auto workHeight = (unsigned int) (height * workScale + 0.5f);
     const bool reduced = workWidth != width || workHeight != height;
+
+    // Before anything asks whether the edit cache is on.
+    SafeStartTick(cfg, width, height);
 
     // CacheAsync: the run recorded on the last frame goes to our queue now (AsyncSubmit); one whose frame no
     // longer matches this one is let go first.
@@ -6126,6 +6178,7 @@ AutoStatus GetAutoStatus()
         return s;
 
     s.active = g_auto.active;
+    s.starting = g_cacheHeld;
     s.load = g_loadRead;
     s.frames = g_meterRead;
 
