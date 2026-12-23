@@ -107,12 +107,14 @@ void RenderOverlay(float alpha);
 void RenderMenu(::Config* config, float menuResScale);
 void RenderPeripheryMenu(::Config* config, float menuResScale);
 
-// Auto (hold a target frame rate), for the menu.
+// Auto (keep the GPU's load under a limit) and what the frames look like, for the menu and the line on screen.
 struct AutoStatus
 {
-    bool active = false; // driving the settings
-    float pace = 1.0f;   // Speed
-    double fps = 0.0;    // rendered, 0 until measured
+    bool active = false;   // Auto is driving Speed
+    int pace = 1;          // the Speed it chose
+    double load = -1.0;    // GPU load, percent; negative when unknown
+    double expected = 0.0; // the load expected with Speed one step lower; 0 at Speed 1
+    DlssNrAuto::FrameMeter::Reading frames;
     DlssNrAuto::State state = DlssNrAuto::State::Measuring;
 };
 

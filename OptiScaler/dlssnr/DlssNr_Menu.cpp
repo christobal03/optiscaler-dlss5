@@ -307,13 +307,26 @@ std::string CycleTrail(Config* config)
     return "Step " + std::to_string(next) + " of 5" + (PaceIndex(config) == 0 ? " (no effect at speed 1)" : "");
 }
 
+// "smooth", or the long and the short frames when they differ enough to be felt.
+static std::string EvennessText(const DlssNrAuto::FrameMeter::Reading& frames)
+{
+    if (!frames.uneven)
+        return "smooth";
+
+    char text[48];
+    snprintf(text, sizeof(text), "uneven (%.0f / %.0f ms)", frames.slowMs, frames.fastMs);
+    return text;
+}
+
 static void SectionAuto(Config* config)
 {
+    const DlssNr::AutoStatus now = DlssNr::GetAutoStatus();
+
     ImGui::SeparatorText("Auto");
 
     bool on = config->DlssNrAuto.value_or_default();
 
-    if (ImGui::Checkbox("Auto (hold a target frame rate)", &on))
+    if (ImGui::Checkbox("Auto (keep the GPU load under a limit)", &on))
     {
         if (on)
             config->DlssNrAuto = true;
@@ -321,55 +334,65 @@ static void SectionAuto(Config* config)
             DlssNr::StopAuto(config);
     }
 
-    HelpMarker("Raises Speed when the frame rate drops under the target and lowers it again when it holds."
-               "\nThe resolution is never touched, so there is no hitch. Direct3D 12 only."
+    HelpMarker("Lets 2 or 3 frames share one model run when the GPU is too busy, and goes back when there is room."
+               "\nYou set the frame rate: limiter, V-Sync, frame generation. Without any limit the GPU is always"
+               "\nfull and Auto stays at Max Speed. Direct3D 12, NVIDIA driver."
                "\nYour settings come back when you switch it off.");
 
-    int fps = (int) lroundf(config->DlssNrAutoFps.value_or_default());
+    int maxLoad = std::clamp((int) lroundf(config->DlssNrAutoMaxLoad.value_or_default()), 50, 99);
 
-    if (ImGui::SliderInt("Target FPS", &fps, 30, 165))
-        config->DlssNrAutoFps = (float) fps;
+    if (ImGui::SliderInt("Max GPU load", &maxLoad, 50, 99, "%d%%"))
+        config->DlssNrAutoMaxLoad = (float) maxLoad;
 
-    HelpMarker("Rendered frames: frame generation is not counted.");
+    int maxPace = std::clamp((int) lroundf(config->DlssNrAutoMaxPace.value_or_default()), 1, 3);
 
-    int maxPace = std::clamp((int) lroundf((config->DlssNrAutoMaxPace.value_or_default() - 1.0f) * 4.0f), 0, 8);
-
-    if (ImGui::SliderInt("Max Speed", &maxPace, 0, 8, kPaceNames[maxPace], ImGuiSliderFlags_NoInput))
-        config->DlssNrAutoMaxPace = kPaces[maxPace];
+    if (ImGui::SliderInt("Max Speed", &maxPace, 1, 3, "x%d", ImGuiSliderFlags_NoInput))
+        config->DlssNrAutoMaxPace = (float) maxPace;
 
     HelpMarker("The most frames per model run Auto may use. Higher holds heavier scenes, with more trails.");
 
-    bool onScreen = config->DlssNrAutoOnScreen.value_or_default();
-
-    if (ImGui::Checkbox("Show Auto on screen", &onScreen))
-        config->DlssNrAutoOnScreen = onScreen;
-
-    const DlssNr::AutoStatus now = DlssNr::GetAutoStatus();
-
-    if (!config->DlssNrAuto.value_or_default())
-        return;
-
-    if (!now.active)
+    if (config->DlssNrAuto.value_or_default())
     {
-        ImGui::TextDisabled("Waiting for Neural Rendering to run.");
-        return;
+        const char* note = "Waiting for Neural Rendering to run.";
+        char room[96];
+
+        if (now.active)
+        {
+            switch (now.state)
+            {
+            case DlssNrAuto::State::Measuring: note = "Measuring..."; break;
+            case DlssNrAuto::State::Holding: note = "Holding."; break;
+            case DlssNrAuto::State::TooHigh: note = "GPU load over the limit."; break;
+            case DlssNrAuto::State::WaitingRoom:
+                snprintf(room, sizeof(room), "x%d would put the GPU at about %.0f%%.", now.pace - 1, now.expected);
+                note = now.expected > 0.0 ? room : "Measuring...";
+                break;
+            case DlssNrAuto::State::AtLimit:
+                note = "GPU still full at Max Speed: lower the load, or set an FPS limit.";
+                break;
+            case DlssNrAuto::State::NoReading: note = "The driver gives no GPU load: Auto does nothing."; break;
+            }
+
+            if (now.load >= 0.0)
+                ImGui::Text("Now: x%d, GPU %.0f%%", now.pace, now.load);
+            else
+                ImGui::Text("Now: x%d", now.pace);
+        }
+
+        ImGui::TextDisabled("%s", note);
     }
 
-    ImGui::Text("Now: Speed %g, %.0f fps", now.pace, now.fps);
+    bool onScreen = config->DlssNrStatusLine.value_or_default();
 
-    const char* note = "";
+    if (ImGui::Checkbox("Show status on screen", &onScreen))
+        config->DlssNrStatusLine = onScreen;
 
-    switch (now.state)
-    {
-    case DlssNrAuto::State::Measuring: note = "Measuring..."; break;
-    case DlssNrAuto::State::OnTarget: note = "Holding."; break;
-    case DlssNrAuto::State::Lightening: note = "Under target: lightening."; break;
-    case DlssNrAuto::State::Trying: note = "Trying a better setting."; break;
-    case DlssNrAuto::State::AtLimit: note = "Under target at Max Speed."; break;
-    case DlssNrAuto::State::OtherLimit: note = "Lightening does not help: something else limits the frame rate."; break;
-    }
+    HelpMarker("Real speed (frames per model run, counted), rendered frames per second without frame generation,"
+               "\nGPU load, and whether the frames last equally long. Uneven frames feel choppy whatever the"
+               "\nframe rate, more so with frame generation: a lighter model (1 pass, Periphery) evens them out.");
 
-    ImGui::TextDisabled("%s", note);
+    if (now.frames.valid)
+        ImGui::Text("Frames: %s", EvennessText(now.frames).c_str());
 }
 
 static void SectionSimple(Config* config)
@@ -392,7 +415,11 @@ static void SectionSimple(Config* config)
         ImGui::EndDisabled();
 
     HelpMarker("Frames per model run. 1: the model sees every frame, no skip trails. 1.5: it runs two frames"
-               "\nin three. Higher: cheaper, more trails. Fractions make the frame pacing slightly uneven.");
+               "\nin three. Higher: cheaper, more trails.");
+
+    // 1, 2 and 3 repeat the same rhythm; the steps between do not.
+    if (!automatic && pace > 0 && pace % 4 != 0)
+        ImGui::TextDisabled("May stutter with frame generation: prefer 1 or 2.");
 
     int step = TrailStepNow(config);
     char label[32];
@@ -413,35 +440,18 @@ static void SectionSimple(Config* config)
     if (idle)
         ImGui::EndDisabled();
 
-    // Speed above 1, or Auto which may go there.
-    const bool speeding = automatic || PaceIndex(config) != 0;
+    int clean = (int) lroundf(config->DlssNrCleanOutlines.value_or_default() * 100.0f);
 
-    if (!speeding)
-        ImGui::BeginDisabled();
+    if (ImGui::SliderInt("Clean outlines", &clean, 0, 100, clean == 0 ? "Off" : "%d%%"))
+        config->DlssNrCleanOutlines = clean / 100.0f;
 
-    int calm = (int) lroundf(config->DlssNrCalmMoving.value_or_default() * 100.0f);
+    HelpMarker("Against the light arc that trails behind a character when the view turns: takes DLSS 5's light rim"
+               "\noff the scenery just behind close objects. The character itself is not touched.");
 
-    if (ImGui::SliderInt("Calm moving details", &calm, 0, 100, calm == 0 ? "Off" : "%d%%"))
-        config->DlssNrCalmMoving = calm / 100.0f;
-
-    HelpMarker("Against flickering hair at speed above 1: softens DLSS 5 where something moves differently from"
-               "\nits surroundings. Higher: less flicker there, and less of DLSS 5's effect there.");
-
-    bool show = config->DlssNrCalmShow.value_or_default();
+    bool show = config->DlssNrCleanOutlinesShow.value_or_default();
 
     if (ImGui::Checkbox("Show affected areas", &show))
-        config->DlssNrCalmShow = show;
-
-    bool follow = config->DlssNrPaceMotion.value_or_default();
-
-    if (ImGui::Checkbox("Speed follows movement", &follow))
-        config->DlssNrPaceMotion = follow;
-
-    HelpMarker("The model runs more often while the camera moves fast, where trails show, and less often when"
-               "\nit is calm. Half a step either side of Speed. Hair moving on its own may flicker more when calm.");
-
-    if (!speeding)
-        ImGui::EndDisabled();
+        config->DlssNrCleanOutlinesShow = show;
 }
 
 // Quick setup: a preset, where the model runs, its style, and how often it runs. Enough on its own.
@@ -3476,8 +3486,8 @@ static bool StatsWanted()
 static bool AutoLineWanted()
 {
     const Config* config = Config::Instance();
-    return config->DlssNrAuto.value_or_default() && config->DlssNrAutoOnScreen.value_or_default() &&
-           config->DlssNrEnabled.value_or_default() && DlssNr::GetAutoStatus().active;
+    return config->DlssNrStatusLine.value_or_default() && config->DlssNrEnabled.value_or_default() &&
+           DlssNr::GetAutoStatus().frames.valid;
 }
 
 static void DrawAutoLine(float alpha, bool belowStats)
@@ -3493,7 +3503,19 @@ static void DrawAutoLine(float alpha, bool belowStats)
                          ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoFocusOnAppearing |
                          ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoMove))
     {
-        ImGui::Text("Auto: Speed %g  |  %.0f fps", now.pace, now.fps);
+        // Counted over the last frames, to the nearest twentieth.
+        ImGui::Text("%s x%g  |  %.0f fps", now.active ? "Auto:" : "DLSS 5:", round(now.frames.pace * 20.0) / 20.0,
+                    now.frames.fps);
+
+        if (now.load >= 0.0)
+        {
+            ImGui::SameLine();
+            ImGui::Text(" |  GPU %.0f%%", now.load);
+        }
+
+        ImGui::SameLine();
+        ImGui::TextColored(now.frames.uneven ? ImVec4(1.0f, 0.65f, 0.3f, 1.0f) : ImVec4(0.45f, 0.9f, 0.5f, 1.0f),
+                           " |  %s", EvennessText(now.frames).c_str());
     }
 
     ImGui::End();

@@ -32,7 +32,8 @@
 #include "precompile/DlssNr_Shader.h"
 #include "../output_scaling/OS_Dx12.h"
 #include "DlssNr_Periphery_Dx12.h"
-#include "DlssNr_Calm_Dx12.h"
+#include "DlssNr_Outline_Dx12.h"
+#include <dlssnr/DlssNr_GpuLoad.h>
 
 namespace
 {
@@ -411,7 +412,7 @@ std::unique_ptr<DlssNr_Dx12> g_compose;
 // The temporal edit cache, and the joint bilateral upsampler that shares its shader. Created on first
 // use only -- with both options off nothing of it exists.
 std::unique_ptr<DlssNrEditCache_Dx12> g_cache;
-std::unique_ptr<DlssNrCalm_Dx12> g_calm;
+std::unique_ptr<DlssNrOutline_Dx12> g_outline;
 
 // CacheAsync: the model on a compute queue of our own, in parallel with the game's frame. See AsyncLaunch for
 // the frame-by-frame flow. Nothing of it exists until it is switched on.
@@ -3223,7 +3224,7 @@ void RunTileProbe(ID3D12Device* device, const Config& cfg)
     cleanup();
 }
 
-// ---- Auto: hold a target frame rate (dlssnr/DlssNr_Auto.h has the logic) ------------------------
+// ---- Auto: keep the GPU's load under a limit (dlssnr/DlssNr_Auto.h has the logic) ---------------
 // What Auto sets is volatile: Save ini keeps writing the user's own values, and switching Auto off puts them back.
 
 struct AutoRun
@@ -3244,17 +3245,25 @@ struct AutoRun
 AutoRun g_auto;
 std::mutex g_autoMutex;
 
+// Under g_autoMutex: what the frames and the GPU look like, Auto or not. Read once a second.
+DlssNr::GpuLoad g_gpuLoad;
+DlssNrAuto::FrameMeter g_meter;
+DlssNrAuto::FrameMeter::Reading g_meterRead;
+double g_loadRead = -1.0;
+double g_sinceRead = 0.0;
+unsigned long long g_modelRuns = 0; // model runs so far
+unsigned long long g_modelRunsSeen = 0;
+
 void AutoApply(Config& cfg)
 {
-    const int step = g_auto.controller.Step();
-    const float pace = 1.0f + 0.25f * (float) step;
+    const float pace = (float) g_auto.controller.Pace();
     const bool wasCached = cfg.DlssNrCacheEnabled.value_or_default();
 
     g_auto.appliedPace = pace;
     cfg.DlssNrPace.set_volatile_value(pace);
-    cfg.DlssNrCacheEnabled.set_volatile_value(step > 0);
+    cfg.DlssNrCacheEnabled.set_volatile_value(pace > 1.0f);
 
-    if (step > 0)
+    if (pace > 1.0f)
     {
         cfg.DlssNrCacheInterval.set_volatile_value((uint32_t) std::ceil(pace));
         cfg.DlssNrCacheAdaptive.set_volatile_value(false);
@@ -3298,35 +3307,41 @@ void AutoTick()
     Config& cfg = *Config::Instance();
     std::lock_guard<std::mutex> lock(g_autoMutex);
 
+    LARGE_INTEGER now, frequency;
+    QueryPerformanceCounter(&now);
+    QueryPerformanceFrequency(&frequency);
+    const double seconds = g_auto.last.QuadPart != 0
+                               ? (double) (now.QuadPart - g_auto.last.QuadPart) / (double) frequency.QuadPart
+                               : 0.0;
+    g_auto.last = now;
+
+    // The frame that just ended, and whether the model ran in it.
+    g_meter.Add(seconds, g_modelRuns != g_modelRunsSeen);
+    g_modelRunsSeen = g_modelRuns;
+    g_sinceRead += seconds;
+
+    double span = 0.0;
+
+    if (g_sinceRead >= 1.0)
+    {
+        span = std::min(g_sinceRead, 2.0);
+        g_sinceRead = 0.0;
+        g_loadRead = g_gpuLoad.Read();
+        g_meterRead = g_meter.Read();
+    }
+
     if (!cfg.DlssNrAuto.value_or_default())
     {
         AutoRestore(cfg);
         return;
     }
 
-    LARGE_INTEGER now, frequency;
-    QueryPerformanceCounter(&now);
-    QueryPerformanceFrequency(&frequency);
-    double seconds = g_auto.last.QuadPart != 0
-                         ? (double) (now.QuadPart - g_auto.last.QuadPart) / (double) frequency.QuadPart
-                         : 0.0;
-    g_auto.last = now;
-
     // A benchmark or a comparison sets the settings itself.
     if (g_benchCompare >= 0 || ActiveCompare() != 0)
         return;
 
-    // In the background many games slow themselves down; that says nothing about what they can do.
-    DWORD foreground = 0;
-    GetWindowThreadProcessId(GetForegroundWindow(), &foreground);
-
-    if (foreground != GetCurrentProcessId())
-        seconds = 0.0;
-
-    DlssNrAuto::Limits limits {};
-    limits.targetFps = std::clamp(cfg.DlssNrAutoFps.value_or_default(), 20.0f, 360.0f);
-    limits.maxStep =
-        (int) std::lround((std::clamp(cfg.DlssNrAutoMaxPace.value_or_default(), 1.0f, 3.0f) - 1.0f) * 4.0f);
+    const int maxPace = std::clamp((int) std::lround(cfg.DlssNrAutoMaxPace.value_or_default()), 1, 3);
+    const double maxLoad = std::clamp(cfg.DlssNrAutoMaxLoad.value_or_default(), 50.0f, 99.0f);
 
     if (!g_auto.active)
     {
@@ -3348,24 +3363,31 @@ void AutoTick()
                 pace = (float) cfg.DlssNrCacheInterval.value_or_default();
         }
 
-        g_auto.controller.Start(limits, std::clamp((int) std::lround((pace - 1.0f) * 4.0f), 0, 8));
+        g_auto.controller.Start((int) std::lround(pace), maxPace);
         g_auto.active = true;
         AutoApply(cfg);
-        LOG_INFO("DLSS-NR Auto: on, target {:.0f} fps, Speed up to {:.2f}", limits.targetFps,
-                 1.0f + 0.25f * limits.maxStep);
+        LOG_INFO("DLSS-NR Auto: on, GPU load up to {:.0f}%, Speed up to x{}", maxLoad, maxPace);
         return;
     }
 
-    const int before = g_auto.controller.Step();
-    g_auto.controller.SetLimits(limits);
-    g_auto.controller.Frame(seconds);
+    if (span <= 0.0)
+        return;
 
-    if (g_auto.controller.Step() != before)
+    // In the background many games slow themselves down; that says nothing about what they need.
+    DWORD foreground = 0;
+    GetWindowThreadProcessId(GetForegroundWindow(), &foreground);
+
+    if (foreground != GetCurrentProcessId() || !g_meterRead.valid)
+        return;
+
+    // What the model adds to the frames it runs in, passes and Periphery included.
+    const double modelMs = std::max(0.0, g_costRefresh - g_costCached);
+
+    if (g_auto.controller.Sample(span, g_loadRead, maxLoad, maxPace, modelMs, g_meterRead.fps))
     {
         AutoApply(cfg);
-        LOG_INFO("DLSS-NR Auto: {:.1f} fps (target {:.0f}), DLSS 5 {:.2f} ms -> Speed {:.2f}",
-                 g_auto.controller.Fps(), limits.targetFps, g_avgGpuTime,
-                 1.0f + 0.25f * g_auto.controller.Step());
+        LOG_INFO("DLSS-NR Auto: GPU {:.0f}% (limit {:.0f}%), {:.1f} fps, model {:.2f} ms -> Speed x{}", g_loadRead,
+                 maxLoad, g_meterRead.fps, modelMs, g_auto.controller.Pace());
     }
 }
 
@@ -4441,32 +4463,26 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
         Barrier(cmdList, g_nr.maskEdited, read, rest);
     };
 
-    // Calm moving details (DlssNr_Calm_Dx12.h): after everything else, on every frame, the edit is softened where
-    // something moves differently from its surroundings. Output only, like the region mask.
-    auto calmMoving = [&](ID3D12Resource* original, D3D12_RESOURCE_STATES originalState,
-                          ID3D12Resource* depthReadable, ID3D12Resource* motionReadable)
+    // Clean outlines (DlssNr_Outline_Dx12.h): on every model run, before the edit cache stores the answer, the light
+    // rim the model leaves on the scenery just behind a close object is taken out of it.
+    auto cleanOutlines = [&](ID3D12Resource* original, ID3D12Resource* depthReadable)
     {
-        const float strength = std::clamp(cfg.DlssNrCalmMoving.value_or_default(), 0.0f, 1.0f);
-        const bool show = cfg.DlssNrCalmShow.value_or_default();
-
-        // Nothing to calm with the model on every frame -- unless Auto may raise Speed at any moment, and the look
-        // should not change when it does.
-        if (!EffCache(cfg) && !cfg.DlssNrAuto.value_or_default())
-            return;
+        const float strength = std::clamp(cfg.DlssNrCleanOutlines.value_or_default(), 0.0f, 1.0f);
+        const bool show = cfg.DlssNrCleanOutlinesShow.value_or_default();
 
         if ((strength <= 0.0f && !show) || original == nullptr || depthReadable == nullptr ||
-            motionReadable == nullptr || cfg.DlssNrCompare.value_or_default() == 1 ||
-            cfg.DlssNrDebugView.value_or_default() != 0 || g_capture.isActive())
+            cfg.DlssNrCompare.value_or_default() == 1 || cfg.DlssNrDebugView.value_or_default() != 0 ||
+            g_capture.isActive())
             return;
 
-        if (g_calm == nullptr)
+        if (g_outline == nullptr)
         {
-            auto calm = std::make_unique<DlssNrCalm_Dx12>();
+            auto outline = std::make_unique<DlssNrOutline_Dx12>();
 
-            if (!calm->Init(device))
-                LOG_WARN("DLSS-NR: Calm moving details could not be set up");
+            if (!outline->Init(device))
+                LOG_WARN("DLSS-NR: Clean outlines could not be set up");
 
-            g_calm = std::move(calm);
+            g_outline = std::move(outline);
         }
 
         const D3D12_RESOURCE_DESC td = target->GetDesc();
@@ -4482,7 +4498,7 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
         if (g_nr.maskEdited == nullptr)
             g_nr.maskEdited = CreateScratch(device, td.Format, (unsigned int) td.Width, td.Height);
 
-        if (g_nr.maskEdited == nullptr || !g_calm->Ready())
+        if (g_nr.maskEdited == nullptr || !g_outline->Ready())
             return;
 
         constexpr auto read = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
@@ -4493,27 +4509,16 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
         cmdList->CopyResource(g_nr.maskEdited, target);
         Barrier(cmdList, target, D3D12_RESOURCE_STATE_COPY_SOURCE, rest);
         Barrier(cmdList, g_nr.maskEdited, D3D12_RESOURCE_STATE_COPY_DEST, read);
-        Barrier(cmdList, original, originalState, read);
 
-        DlssNrCalm_Dx12::Constants c {};
+        DlssNrOutline_Dx12::Constants c {};
         c.guide[0] = (float) guideWidth;
         c.guide[1] = (float) guideHeight;
-        c.mvScale[0] = g_nr.guideMvScaleX;
-        c.mvScale[1] = g_nr.guideMvScaleY;
         c.strength = strength;
         c.depthInverted = g_nr.guideDepthInverted ? 1.0f : 0.0f;
         c.show = show ? 1.0f : 0.0f;
-        g_calm->Run(cmdList, g_nr.maskEdited, original, depthReadable, motionReadable, target, c);
+        g_outline->Run(cmdList, g_nr.maskEdited, original, depthReadable, target, c);
 
-        Barrier(cmdList, original, read, originalState);
         Barrier(cmdList, g_nr.maskEdited, read, rest);
-    };
-
-    auto finishFrame = [&](ID3D12Resource* original, D3D12_RESOURCE_STATES originalState,
-                           ID3D12Resource* depthReadable, ID3D12Resource* motionReadable)
-    {
-        regionMask(original, originalState, depthReadable, motionReadable);
-        calmMoving(original, originalState, depthReadable, motionReadable);
     };
 
     if (cacheActive && !cacheRefresh)
@@ -4571,7 +4576,7 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
                 Barrier(cmdList, g_async.composed, read, rest);
 
                 if (landed)
-                    finishFrame(g_async.keep, rest, depthIn, motionIn);
+                    regionMask(g_async.keep, rest, depthIn, motionIn);
             }
 
             AsyncRelease(cmdList);
@@ -4585,7 +4590,7 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
             ID3D12Resource* keep = asyncOn ? g_async.keep : g_nr.hdrCopy;
 
             if (g_cache->RunCached(cmdList, device, target, keep, cacheInputs(depthIn, motionIn)))
-                finishFrame(keep, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, depthIn, motionIn);
+                regionMask(keep, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, depthIn, motionIn);
         }
 
         g_cache->EndFrame(cmdList);
@@ -5068,6 +5073,8 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
 
     if (result == NVSDK_NGX_Result_Success)
     {
+        ++g_modelRuns;
+
         // Resolve takes the difference between what the model returned and what it was shown, and adds
         // that back to the frame. At strength zero the result is what the upscaler produced, exactly, and
         // anything the model left alone is untouched rather than round-tripped through the curve.
@@ -5188,11 +5195,14 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
             Barrier(cmdList, g_nr.outputNative, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE,
                     D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
 
+        // hdrCopy is shader-readable here, as the resolve just read it.
+        cleanOutlines(g_nr.hdrCopy, depthIn);
+
         // A refresh: store what the model just did, so the frames until the next one can carry it.
         if (cacheActive)
             g_cache->CaptureRefresh(cmdList, device, target, g_nr.hdrCopy, cacheIn);
 
-        finishFrame(g_nr.hdrCopy, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE, depthIn, motionIn);
+        regionMask(g_nr.hdrCopy, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE, depthIn, motionIn);
 
         // On-demand capture works in this path too: the staging copy still holds the frame as the
         // upscaler produced it, and the edited frame is the output itself. The write happens a few
@@ -6106,14 +6116,26 @@ AutoStatus GetAutoStatus()
 {
     std::lock_guard<std::mutex> lock(g_autoMutex);
     AutoStatus s {};
-    s.active = g_auto.active;
 
-    if (!s.active)
+    // Nothing from a pass that stopped running.
+    LARGE_INTEGER now, frequency;
+    QueryPerformanceCounter(&now);
+    QueryPerformanceFrequency(&frequency);
+
+    if (g_auto.last.QuadPart == 0 || now.QuadPart - g_auto.last.QuadPart > frequency.QuadPart)
         return s;
 
-    s.pace = 1.0f + 0.25f * (float) g_auto.controller.Step();
-    s.fps = g_auto.controller.Fps();
-    s.state = g_auto.controller.Now();
+    s.active = g_auto.active;
+    s.load = g_loadRead;
+    s.frames = g_meterRead;
+
+    if (s.active)
+    {
+        s.pace = g_auto.controller.Pace();
+        s.expected = g_auto.controller.Expected();
+        s.state = g_auto.controller.Now();
+    }
+
     return s;
 }
 
@@ -7034,7 +7056,7 @@ void Shutdown()
 
     g_capture.release();
     g_cache.reset();
-    g_calm.reset();
+    g_outline.reset();
     g_avgGpuTime = 0.0;
     g_gpuTime.reset();
     g_ngxTime.reset();

@@ -401,16 +401,15 @@ class Config
     CustomOptional<bool> DlssNrPeripheryOutline { false };
     // Model pace in frames per run, fractions allowed (1.5 = two frames in three). 0 = the cache's own cadence.
     CustomOptional<float> DlssNrPace { 0.0f };
-    // Auto: hold a target frame rate by driving Speed, up to a limit.
+    // Auto: keep the GPU's load under a limit by driving Speed (x1, x2, x3), up to a limit.
     CustomOptional<bool> DlssNrAuto { false };
-    CustomOptional<float> DlssNrAutoFps { 60.0f };
-    CustomOptional<float> DlssNrAutoMaxPace { 1.5f };
-    CustomOptional<bool> DlssNrAutoOnScreen { true };
-    // Speed goes a little faster or slower with the camera's motion.
-    CustomOptional<bool> DlssNrPaceMotion { false };
-    // Softens the edit where something moves differently from its surroundings. 0 = off.
-    CustomOptional<float> DlssNrCalmMoving { 0.0f };
-    CustomOptional<bool> DlssNrCalmShow { false };
+    CustomOptional<float> DlssNrAutoMaxLoad { 95.0f };
+    CustomOptional<float> DlssNrAutoMaxPace { 2.0f };
+    // Real speed, frame rate, GPU load and evenness of the frames, on screen while playing.
+    CustomOptional<bool> DlssNrStatusLine { true };
+    // Takes the model's light rim off the scenery just behind close objects. 0 = off.
+    CustomOptional<float> DlssNrCleanOutlines { 0.0f };
+    CustomOptional<bool> DlssNrCleanOutlinesShow { false };
     CustomOptional<int> DlssNrPaceKey { UnboundKey };
     CustomOptional<int> DlssNrTrailKey { UnboundKey };
     CustomOptional<int> DlssNrPeripheryKey { UnboundKey };
