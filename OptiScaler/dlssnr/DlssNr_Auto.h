@@ -111,16 +111,25 @@ class Controller
     State Now() const { return _state; }
     // The load expected one step slower (more model runs), percent. 0 at Speed 1.
     double Expected() const { return _expected; }
+    // The Speed it would lower to.
+    int Slower() const { return _pace - 1 >= _apart ? std::max(_pace - 1, 1) : 1; }
 
     // About once a second. load: percent, negative when unknown. modelMs: what a frame with the model costs the
-    // GPU more than one without. Returns true when Pace() changed.
-    bool Sample(double seconds, double load, double maxLoad, int maxPace, double modelMs, double fps)
+    // GPU more than one without. apart: the lowest Speed above 1 that leaves each model pass a frame of its own (Spread
+    // passes); those under it are passed over. Returns true when Pace() changed.
+    bool Sample(double seconds, double load, double maxLoad, int maxPace, double modelMs, double fps, int apart = 1)
     {
         _maxPace = std::clamp(maxPace, 1, 4);
         _expected = 0.0;
 
         if (_pace > _maxPace)
             return Move(_maxPace);
+
+        // Out of reach of Max Speed, the passes run together whatever is chosen.
+        _apart = apart <= _maxPace ? apart : 1;
+
+        if (_pace > 1 && _pace < _apart)
+            return Move(_apart);
 
         if (load < 0.0)
         {
@@ -136,7 +145,7 @@ class Controller
         }
 
         if (_pace > 1 && modelMs > 0.0 && fps > 0.0)
-            _expected = load + modelMs * fps / 10.0 * (1.0 / (_pace - 1) - 1.0 / _pace);
+            _expected = load + modelMs * fps / 10.0 * (1.0 / Slower() - 1.0 / _pace);
 
         if (load > maxLoad)
         {
@@ -151,7 +160,7 @@ class Controller
             }
 
             _state = State::TooHigh;
-            return _over >= kRaiseAfter ? Move(_pace + 1) : false;
+            return _over >= kRaiseAfter ? Move(std::max(_pace + 1, _apart)) : false;
         }
 
         _over = 0.0;
@@ -160,7 +169,7 @@ class Controller
         {
             _under += seconds;
             _state = State::Holding;
-            return _under >= kLowerAfter ? Move(_pace - 1) : false;
+            return _under >= kLowerAfter ? Move(Slower()) : false;
         }
 
         _under = 0.0;
@@ -184,6 +193,7 @@ class Controller
     State _state = State::Measuring;
     int _pace = 1;
     int _maxPace = 2;
+    int _apart = 1;
     double _over = 0.0;
     double _under = 0.0;
     double _settle = 0.0;

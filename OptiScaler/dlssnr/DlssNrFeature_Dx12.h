@@ -117,6 +117,7 @@ struct AutoStatus
     int pace = 1;          // the Speed it chose
     double load = -1.0;    // GPU load, percent; negative when unknown
     double expected = 0.0; // the load expected with Speed one step lower; 0 at Speed 1
+    int slower = 1;        // that step
     DlssNrAuto::FrameMeter::Reading frames;
     GpuLoad::Memory memory;
     std::string gpuName;
@@ -124,7 +125,8 @@ struct AutoStatus
     double otherFrameMs = 0.0; // and on the others
     bool spread = false;       // Spread passes is at work: each pass on a frame of its own
     double firstPassMs = 0.0;
-    double secondPassMs = 0.0;
+    double secondPassMs = 0.0; // the last one
+    double middlePassMs = 0.0; // 0 unless there are three
     unsigned int guide[2] {};  // the depth the game hands over, and its motion vectors: width and height in use
     unsigned int motion[2] {};
     DlssNrAuto::State state = DlssNrAuto::State::Measuring;

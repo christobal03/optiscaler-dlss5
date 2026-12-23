@@ -11,6 +11,8 @@
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <mutex>
 #include <string>
 
@@ -33,6 +35,7 @@ class Journal
         vsnprintf(text, sizeof(text), format, args);
         va_end(args);
         Put(_file->events[_file->eventCount++ % kEvents], text);
+        FlushViewOfFile(_file, sizeof(File)); // rare, and a computer that has to be switched off keeps them too
     }
 
     void Frame(const char* text)
@@ -43,7 +46,7 @@ class Journal
             Put(_file->frames[_file->frameCount++ % kFrames], text);
     }
 
-    // The run before this one, as text; empty when there was none.
+    // The two runs before this one, as text, the last first; empty when there was none.
     std::string Previous()
     {
         std::lock_guard<std::mutex> lock(_mutex);
@@ -142,6 +145,21 @@ class Journal
             Read(_previous, _file->events, kEvents, _file->eventCount);
             _previous += "Its last frames:\n";
             Read(_previous, _file->frames, kFrames, _file->frameCount);
+
+            // Starting the game once more must not lose the run that crashed: the one before is kept as text.
+            const auto older = folder / L"older-run.txt";
+            std::string before;
+            {
+                std::ifstream in(older, std::ios::binary);
+                before.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+            }
+            {
+                std::ofstream out(older, std::ios::binary | std::ios::trunc);
+                out << _previous;
+            }
+
+            if (!before.empty() && before.size() < 32768)
+                _previous += "\nAnd the one before it. " + before;
         }
 
         memset(_file, 0, sizeof(File));

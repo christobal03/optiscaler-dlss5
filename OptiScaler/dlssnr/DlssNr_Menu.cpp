@@ -372,7 +372,7 @@ static void SectionAuto(Config* config)
             case DlssNrAuto::State::Holding: note = "Holding."; break;
             case DlssNrAuto::State::TooHigh: note = "GPU load over the limit."; break;
             case DlssNrAuto::State::WaitingRoom:
-                snprintf(room, sizeof(room), "x%d would put the GPU at about %.0f%%.", now.pace - 1, now.expected);
+                snprintf(room, sizeof(room), "x%d would put the GPU at about %.0f%%.", now.slower, now.expected);
                 note = now.expected > 0.0 ? room : "Measuring...";
                 break;
             case DlssNrAuto::State::AtLimit:
@@ -467,27 +467,45 @@ static void SectionSimple(Config* config)
     if (idle)
         ImGui::EndDisabled();
 
-    const bool twoPasses = config->DlssNrPasses.value_or_default() == 2;
-    ImGui::BeginDisabled(!twoPasses);
+    const int passes = (int) config->DlssNrPasses.value_or_default();
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextUnformatted("Passes");
+
+    for (int p = 1; p <= 3; ++p)
+    {
+        ImGui::SameLine();
+
+        if (ImGui::RadioButton(p == 1 ? "1" : p == 2 ? "2" : "3", passes == p))
+            config->DlssNrPasses = (uint32_t) p;
+    }
+
+    HelpMarker("How many times the model runs on its own answer: more detail each time, and one more model's cost and"
+               "\nvideo memory (about 0.3 GB at 1080p). 1 or 2 for most games; 3 is for fast cards.");
+
+    const bool several = passes == 2 || passes == 3;
+    ImGui::BeginDisabled(!several);
     bool spread = config->DlssNrSpreadPasses.value_or_default();
 
-    if (ImGui::Checkbox("Spread the 2 passes over 2 frames", &spread))
+    if (ImGui::Checkbox("Spread the passes, one per frame", &spread))
         config->DlssNrSpreadPasses = spread;
 
     ImGui::EndDisabled();
-    HelpMarker("For Model passes at 2 (under Expert): one pass per frame instead of both on the same long frame."
-               "\nSame work on the GPU, evener frames. At Speed 2 every frame carries one pass."
-               "\nNeeds Speed 2 or more, after the upscaler, model resolution 100% or less.");
+    HelpMarker("With 2 or 3 passes: one per frame instead of all on the same long frame. Same work on the GPU, evener"
+               "\nframes. 2 passes need Speed 2 or more, 3 passes Speed 3 or more."
+               "\nOnly after the upscaler, with a model resolution of 100% or less.");
 
-    if (twoPasses && spread && config->DlssNrEnabled.value_or_default())
+    if (several && spread && config->DlssNrEnabled.value_or_default())
     {
         const auto status = DlssNr::GetAutoStatus();
 
-        if (status.spread)
+        if (status.spread && passes == 3)
+            ImGui::TextDisabled("Spread: %.0f, %.0f and %.0f ms.", status.firstPassMs, status.middlePassMs,
+                                status.secondPassMs);
+        else if (status.spread)
             ImGui::TextDisabled("Spread: first pass %.0f ms, second pass %.0f ms.", status.firstPassMs,
                                 status.secondPassMs);
         else
-            ImGui::TextDisabled("Not spread now: needs Speed 2 or more, after the upscaler.");
+            ImGui::TextDisabled("Not spread now: needs Speed %d or more, after the upscaler.", passes);
     }
 
     int clean = (int) lroundf(config->DlssNrCleanOutlines.value_or_default() * 100.0f);
@@ -829,10 +847,12 @@ static std::string ReportText(Config* config)
     line("From the game: depth %ux%u, motion %ux%u", now.guide[0], now.guide[1], now.motion[0], now.motion[1]);
     line("Cost on the GPU: %.2f ms average, %.2f ms with the model, %.2f ms without", live.nrMs, now.modelFrameMs,
          now.otherFrameMs);
-    if (now.spread)
+    if (now.spread && now.middlePassMs > 0.0)
+        line("Passes spread over 3 frames: %.2f ms, %.2f ms, %.2f ms", now.firstPassMs, now.middlePassMs, now.secondPassMs);
+    else if (now.spread)
         line("Passes spread over 2 frames: first %.2f ms, second %.2f ms", now.firstPassMs, now.secondPassMs);
     else if (config->DlssNrSpreadPasses.value_or_default())
-        line("Passes spread over 2 frames: ticked, not at work");
+        line("Passes spread: ticked, not at work");
 
     line("Speed: set %g, real %.2f, Auto %s (max load %.0f%%, max x%.0f)",
          config->DlssNrCacheEnabled.value_or_default() ? std::max(config->DlssNrPace.value_or_default(), 1.0f) : 1.0f,
@@ -1879,8 +1899,9 @@ static void GroupPerformance(Config* config)
 {
     int passes = (int) std::clamp(config->DlssNrPasses.value_or_default(), 1u, 30u);
 
-    if (ImGui::SliderInt("Model passes", &passes, 1, 30))
-        config->DlssNrPasses = (uint32_t) std::clamp(passes, 1, 30);
+    // Up to 3 here, as above; the ini file still takes more.
+    if (ImGui::SliderInt("Model passes", &passes, 1, 3))
+        config->DlssNrPasses = (uint32_t) std::clamp(passes, 1, 3);
 
     HelpMarker("Multi-pass, as in RenoDX: the model runs again on its own answer, each pass on a"
                "\nmodel of its own with its own temporal history, and the result is composed once"

@@ -209,8 +209,11 @@ class DlssNrEditCache_Dx12 : public Shader_Dx12
     Status GetStatus() const;
     // With a whole or fractional Speed of 2 or more: whether the next frame is the model's turn (unless the game
     // resets first). Below 2 its turns can follow each other, and there is no frame between to use.
-    bool RunsNext() const { return _paceNow >= 2.0f && _paceCredit + 1.0f / _paceNow >= 0.999f; }
-    bool SpreadPace() const { return _paceNow >= 2.0f; }
+    // The same, `frames` from now.
+    bool RunsWithin(int frames) const { return _paceNow >= 2.0f && _paceCredit + (float) frames / _paceNow >= 0.999f; }
+    bool RunsNext() const { return RunsWithin(1); }
+    // Whether so many passes fit on frames of their own between two of its turns.
+    bool SpreadPace(unsigned int passes) const { return _paceNow >= (float) passes; }
 
   private:
     struct Retired
@@ -394,7 +397,10 @@ class DlssNrEditCache_Dx12 : public Shader_Dx12
     ID3D12Resource* _dummySrv = nullptr;
     ID3D12Resource* _dummyUav = nullptr;
 
-    // This frame's exposure texture, bound to every pass at t10 (a stand-in when there is none).
+    // This frame's exposure texture, bound to every pass at t10 (a stand-in when there is none). It is the game's, and
+    // the game may destroy it as soon as the frame is over: set by every way into a frame, and never kept to the next.
+    // Kept, the first pass of a model run (the motion's accumulation) made a view of the frame before's texture -- gone,
+    // when the game had just left its menu to load a level. Silent Hill 2 lost the GPU there.
     ID3D12Resource* _exposure = nullptr;
 
     std::vector<Retired> _retired;

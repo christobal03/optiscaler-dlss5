@@ -181,7 +181,9 @@ static void SpreadBarrier(ID3D12GraphicsCommandList* list, ID3D12Resource* r, D3
 
 DlssNrSpread_Dx12::~DlssNrSpread_Dx12()
 {
-    IUnknown* all[] = { _root, _pso[0], _pso[1], _pso[2], _heap, _kept, _shown, _chain[0], _chain[1] };
+    IUnknown* all[] = { _root,  _pso[0], _pso[1],          _pso[2],          _heap,
+                         _kept,  _shown,  _track[0].sum[0], _track[0].sum[1], _track[1].sum[0],
+                         _track[1].sum[1] };
 
     for (IUnknown* u : all)
         if (u != nullptr)
@@ -244,10 +246,11 @@ bool DlssNrSpread_Dx12::Init(ID3D12Device* device)
 }
 
 bool DlssNrSpread_Dx12::Create(DXGI_FORMAT format, unsigned int width, unsigned int height,
-                               unsigned int motionWidth, unsigned int motionHeight)
+                               unsigned int motionWidth, unsigned int motionHeight, unsigned int tracks)
 {
     _format = format;
     _w = width, _h = height, _mw = motionWidth, _mh = motionHeight;
+    _count = std::min(tracks, 2u);
 
     auto create = [this](DXGI_FORMAT f, unsigned int w, unsigned int h, ID3D12Resource** out)
     {
@@ -266,16 +269,19 @@ bool DlssNrSpread_Dx12::Create(DXGI_FORMAT format, unsigned int width, unsigned 
                                                           IID_PPV_ARGS(out)));
     };
 
+    for (unsigned int i = 0; i < _count; ++i)
+        for (ID3D12Resource*& r : _track[i].sum)
+            if (!create(DXGI_FORMAT_R32G32_FLOAT, motionWidth, motionHeight, &r))
+                return false;
+
     // _kept last: it is what Ensure looks at.
     return create(format, width, height, &_shown) &&
-           create(DXGI_FORMAT_R32G32_FLOAT, motionWidth, motionHeight, &_chain[0]) &&
-           create(DXGI_FORMAT_R32G32_FLOAT, motionWidth, motionHeight, &_chain[1]) &&
            create(DXGI_FORMAT_R16G16B16A16_FLOAT, width, height, &_kept);
 }
 
 void DlssNrSpread_Dx12::Run(ID3D12GraphicsCommandList* list, int shader, const Guides& g, ID3D12Resource* a,
                             ID3D12Resource* b, ID3D12Resource* out, unsigned int width, unsigned int height,
-                            bool restart)
+                            bool restart, float lastWidth, float lastHeight)
 {
     const UINT step = _device->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
     const UINT base = (_slot++ % kSlots) * kViews;
@@ -311,7 +317,7 @@ void DlssNrSpread_Dx12::Run(ID3D12GraphicsCommandList* list, int shader, const G
     c.target[0] = width, c.target[1] = height;
     c.depthInverted = g.depthInverted ? 1.0f : 0.0f;
     c.restart = restart ? 1.0f : 0.0f;
-    c.lastMotion[0] = _lastMotionW, c.lastMotion[1] = _lastMotionH;
+    c.lastMotion[0] = lastWidth, c.lastMotion[1] = lastHeight;
     c.hasTurn = g.turn != nullptr ? 1.0f : 0.0f;
 
     list->SetDescriptorHeaps(1, &_heap);
@@ -324,28 +330,35 @@ void DlssNrSpread_Dx12::Run(ID3D12GraphicsCommandList* list, int shader, const G
 
 void DlssNrSpread_Dx12::Chain(ID3D12GraphicsCommandList* list, const Guides& g)
 {
-    if (!_chained)
-        return;
+    for (unsigned int i = 0; i < _count; ++i)
+    {
+        Track& t = _track[i];
 
-    const int next = 1 - _at;
-    SpreadBarrier(list, _chain[_at], kSpreadRest, kSpreadRead);
-    Run(list, 2, g, nullptr, _chain[_at], _chain[next], (unsigned int) g.motionWidth, (unsigned int) g.motionHeight,
-        _empty);
-    SpreadBarrier(list, _chain[_at], kSpreadRead, kSpreadRest);
-    _at = next;
-    _empty = false;
-    _lastMotionW = g.motionWidth, _lastMotionH = g.motionHeight;
+        if (!t.chained)
+            continue;
+
+        const int next = 1 - t.at;
+        SpreadBarrier(list, t.sum[t.at], kSpreadRest, kSpreadRead);
+        Run(list, 2, g, nullptr, t.sum[t.at], t.sum[next], (unsigned int) g.motionWidth, (unsigned int) g.motionHeight,
+            t.empty, t.lastW, t.lastH);
+        SpreadBarrier(list, t.sum[t.at], kSpreadRead, kSpreadRest);
+        t.at = next;
+        t.empty = false;
+        t.lastW = g.motionWidth, t.lastH = g.motionHeight;
+    }
 }
 
-ID3D12Resource* DlssNrSpread_Dx12::BeginMotion(ID3D12GraphicsCommandList* list)
+ID3D12Resource* DlssNrSpread_Dx12::BeginMotion(ID3D12GraphicsCommandList* list, int track)
 {
-    SpreadBarrier(list, _chain[_at], kSpreadRest, kSpreadRead);
-    return _chain[_at];
+    Track& t = _track[track];
+    SpreadBarrier(list, t.sum[t.at], kSpreadRest, kSpreadRead);
+    return t.sum[t.at];
 }
 
-void DlssNrSpread_Dx12::EndMotion(ID3D12GraphicsCommandList* list)
+void DlssNrSpread_Dx12::EndMotion(ID3D12GraphicsCommandList* list, int track)
 {
-    SpreadBarrier(list, _chain[_at], kSpreadRead, kSpreadRest);
+    Track& t = _track[track];
+    SpreadBarrier(list, t.sum[t.at], kSpreadRead, kSpreadRest);
 }
 
 void DlssNrSpread_Dx12::Keep(ID3D12GraphicsCommandList* list, ID3D12Resource* answer, ID3D12Resource* proxy,

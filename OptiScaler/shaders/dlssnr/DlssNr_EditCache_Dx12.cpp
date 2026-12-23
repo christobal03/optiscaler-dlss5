@@ -538,6 +538,7 @@ bool DlssNrEditCache_Dx12::BeginFrame(const Config& cfg, ID3D12Device* device, u
                                       bool asyncBusy)
 {
     ++_frame;
+    _exposure = nullptr;
     _async = async;
 
     if (!async)
@@ -1568,6 +1569,7 @@ ID3D12Resource* DlssNrEditCache_Dx12::ModelMotion(ID3D12GraphicsCommandList* cmd
                                                   const DlssNrCacheInputs& in, bool& resetModel)
 {
     resetModel = false;
+    _exposure = in.useGameExposure ? in.exposure : nullptr;
 
     // CacheAsync: the background answer is carried from this frame on, whatever the model is handed.
     if (_modelHistory == 2)
@@ -1750,6 +1752,7 @@ bool DlssNrEditCache_Dx12::ConsumeAsync(ID3D12GraphicsCommandList* cmd, ID3D12De
 void DlssNrEditCache_Dx12::EndFrame(ID3D12GraphicsCommandList* cmd)
 {
     StampEnd(cmd);
+    _exposure = nullptr;
 
     // Readable for the frame; back to its resting state, as every resource here ends a frame.
     if (_dilatedIsSrv && _dilatedMv != nullptr)
