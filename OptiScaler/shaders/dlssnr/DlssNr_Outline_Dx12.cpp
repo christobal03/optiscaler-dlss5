@@ -33,10 +33,22 @@ void Add(float2 p, float here, inout float3 edited, inout float3 original, inout
     count += 1.0;
 }
 
+// How close things are in this picture: the mean of 1 / distance over an 8 x 8 grid of it. Every thread of a group
+// reads one spot of the grid, so it costs one read a pixel. The sky counts for nothing and a hand or a weapon at
+// the lens for little, and being a ratio it needs no knowledge of the game's near plane or units.
+groupshared float g_near[64];
+
 [numthreads(8, 8, 1)]
-void Main(uint3 id : SV_DispatchThreadID)
+void Main(uint3 id : SV_DispatchThreadID, uint index : SV_GroupIndex)
 {
+    g_near[index] = Near((float2(index % 8, index / 8) + 0.5) / 8.0 * Target);
+    GroupMemoryBarrierWithGroupSync();
+
     if (any(id.xy >= Target)) return;
+
+    float typical = 0.0;
+    for (int g = 0; g < 64; ++g)
+        typical += g_near[g] / 64.0;
     float2 p = id.xy + 0.5;
     float here = Near(p);
     float R = Target.y * 0.025;
@@ -45,18 +57,22 @@ void Main(uint3 id : SV_DispatchThreadID)
     // to half; beside a branch, only the few directions that cross it.
     float covered = 0.0;
     float2 toward = 0.0;
+    float closest = 0.0;
     for (int i = 0; i < 16; ++i)
     {
         float angle = (i + 0.5) * 0.39269908;
         float2 dir = float2(cos(angle), sin(angle));
         float2 q = p + dir * R;
-        if (Inside(q) && Near(q) > here * 1.6 + 0.00001)
+        float there = Inside(q) ? Near(q) : 0.0;
+        if (there > here * 1.6 + 0.00001)
         {
+            closest = max(closest, there);
             covered += 1.0 / 16.0;
             toward += dir;
         }
     }
-    float mask = smoothstep(0.25, 0.37, covered);
+    // Only beside what stands close for this picture: far trees against the fog have no rim worth the work.
+    float mask = smoothstep(0.25, 0.37, covered) * smoothstep(0.7, 1.1, closest / max(typical, 0.000001));
     if (mask <= 0.0 || dot(toward, toward) < 0.01) return;
 
     float2 away = -normalize(toward);

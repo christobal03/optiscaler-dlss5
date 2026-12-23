@@ -2,6 +2,8 @@
 
 #include <d3d12.h>
 #include <dlssnr/DlssNr_Auto.h>
+#include <dlssnr/DlssNr_GpuLoad.h>
+#include <string>
 
 #include <optional>
 #include <string>
@@ -116,6 +118,10 @@ struct AutoStatus
     double load = -1.0;    // GPU load, percent; negative when unknown
     double expected = 0.0; // the load expected with Speed one step lower; 0 at Speed 1
     DlssNrAuto::FrameMeter::Reading frames;
+    GpuLoad::Memory memory;
+    std::string gpuName;
+    double modelFrameMs = 0.0; // the pass on frames the model runs on, GPU, averaged; 0 until Speed is above 1
+    double otherFrameMs = 0.0; // and on the others
     DlssNrAuto::State state = DlssNrAuto::State::Measuring;
 };
 

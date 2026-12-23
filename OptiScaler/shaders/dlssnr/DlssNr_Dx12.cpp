@@ -3256,6 +3256,7 @@ DlssNr::GpuLoad g_gpuLoad;
 DlssNrAuto::FrameMeter g_meter;
 DlssNrAuto::FrameMeter::Reading g_meterRead;
 double g_loadRead = -1.0;
+DlssNr::GpuLoad::Memory g_memoryRead;
 double g_sinceRead = 0.0;
 unsigned long long g_modelRuns = 0; // model runs so far
 unsigned long long g_modelRunsSeen = 0;
@@ -3376,7 +3377,11 @@ void AutoTick()
         span = std::min(g_sinceRead, 2.0);
         g_sinceRead = 0.0;
         g_loadRead = g_gpuLoad.Read();
-        g_meterRead = g_meter.Read();
+        g_memoryRead = g_gpuLoad.ReadMemory();
+
+        // The last full reading stays through a pause: loading, or the game left for another window.
+        if (const auto read = g_meter.Read(); read.valid)
+            g_meterRead = read;
     }
 
     if (!cfg.DlssNrAuto.value_or_default())
@@ -3389,7 +3394,7 @@ void AutoTick()
     if (g_benchCompare >= 0 || ActiveCompare() != 0)
         return;
 
-    const int maxPace = std::clamp((int) std::lround(cfg.DlssNrAutoMaxPace.value_or_default()), 1, 3);
+    const int maxPace = std::clamp((int) std::lround(cfg.DlssNrAutoMaxPace.value_or_default()), 1, 4);
     const double maxLoad = std::clamp(cfg.DlssNrAutoMaxLoad.value_or_default(), 50.0f, 99.0f);
 
     if (!g_auto.active)
@@ -6174,13 +6179,17 @@ AutoStatus GetAutoStatus()
     QueryPerformanceCounter(&now);
     QueryPerformanceFrequency(&frequency);
 
-    if (g_auto.last.QuadPart == 0 || now.QuadPart - g_auto.last.QuadPart > frequency.QuadPart)
+    if (g_auto.last.QuadPart == 0 || now.QuadPart - g_auto.last.QuadPart > 3 * frequency.QuadPart)
         return s;
 
     s.active = g_auto.active;
     s.starting = g_cacheHeld;
     s.load = g_loadRead;
     s.frames = g_meterRead;
+    s.memory = g_memoryRead;
+    s.gpuName = g_gpuLoad.Name();
+    s.modelFrameMs = g_costRefresh;
+    s.otherFrameMs = g_costCached;
 
     if (s.active)
     {

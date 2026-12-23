@@ -20,6 +20,11 @@
 #include <cmath>
 #include <shaders/dlssnr/DlssNr_Periphery_Dx12.h>
 #include <cstdio>
+#include <charconv>
+#include <filesystem>
+#include <fstream>
+#include <optional>
+#include <BuildInfo.h>
 
 namespace DlssNr
 {
@@ -184,8 +189,9 @@ static void SectionStatus(Config* config)
 
 // ---- Speed and Trails/Stability -----------------------------------------------------------------
 
-static const float kPaces[] = { 1.0f, 1.25f, 1.5f, 1.75f, 2.0f, 2.25f, 2.5f, 2.75f, 3.0f };
-static const char* kPaceNames[] = { "1", "1.25", "1.5", "1.75", "2", "2.25", "2.5", "2.75", "3" };
+static const float kPaces[] = { 1.0f, 1.25f, 1.5f, 1.75f, 2.0f, 2.25f, 2.5f, 2.75f, 3.0f, 4.0f, 6.0f, 8.0f };
+static constexpr int kPaceCount = (int) std::size(kPaces);
+static const char* kPaceNames[] = { "1", "1.25", "1.5", "1.75", "2", "2.25", "2.5", "2.75", "3", "4", "6", "8" };
 
 // Index into kPaces, or -1 when the settings are not one of them.
 static int PaceIndex(Config* config)
@@ -195,7 +201,7 @@ static int PaceIndex(Config* config)
 
     const float pace = config->DlssNrPace.value_or_default();
 
-    for (int i = 1; i < 9; ++i)
+    for (int i = 1; i < kPaceCount; ++i)
         if (fabsf(pace - kPaces[i]) < 0.01f)
             return i;
 
@@ -204,7 +210,7 @@ static int PaceIndex(Config* config)
 
 static void ApplyPace(Config* config, int index)
 {
-    index = std::clamp(index, 0, 8);
+    index = std::clamp(index, 0, kPaceCount - 1);
     config->DlssNrPace = kPaces[index];
     config->DlssNrCacheEnabled = index > 0;
 
@@ -289,7 +295,7 @@ static int TrailStepNow(Config* config)
 
 std::string CyclePace(Config* config)
 {
-    const int next = (PaceIndex(config) + 1) % 9;
+    const int next = (PaceIndex(config) + 1) % kPaceCount;
     const bool wasAuto = config->DlssNrAuto.value_or_default();
 
     // Speed by hand: your other settings come back first.
@@ -310,11 +316,12 @@ std::string CycleTrail(Config* config)
 // "smooth", or the long and the short frames when they differ enough to be felt.
 static std::string EvennessText(const DlssNrAuto::FrameMeter::Reading& frames)
 {
-    if (!frames.uneven)
+    if (frames.uneven == 0)
         return "smooth";
 
     char text[48];
-    snprintf(text, sizeof(text), "uneven (%.0f / %.0f ms)", frames.slowMs, frames.fastMs);
+    snprintf(text, sizeof(text), "%s (%.0f / %.0f ms)", frames.uneven == 1 ? "slightly uneven" : "choppy",
+             frames.slowMs, frames.fastMs);
     return text;
 }
 
@@ -344,12 +351,13 @@ static void SectionAuto(Config* config)
     if (ImGui::SliderInt("Max GPU load", &maxLoad, 50, 99, "%d%%"))
         config->DlssNrAutoMaxLoad = (float) maxLoad;
 
-    int maxPace = std::clamp((int) lroundf(config->DlssNrAutoMaxPace.value_or_default()), 1, 3);
+    int maxPace = std::clamp((int) lroundf(config->DlssNrAutoMaxPace.value_or_default()), 1, 4);
 
-    if (ImGui::SliderInt("Max Speed", &maxPace, 1, 3, "x%d", ImGuiSliderFlags_NoInput))
+    if (ImGui::SliderInt("Max Speed", &maxPace, 1, 4, "x%d", ImGuiSliderFlags_NoInput))
         config->DlssNrAutoMaxPace = (float) maxPace;
 
-    HelpMarker("The most frames per model run Auto may use. Higher holds heavier scenes, with more trails.");
+    HelpMarker("The most frames per model run Auto may use. Higher holds heavier scenes, with more trails."
+               "\nx4 is used only from about 34 rendered fps: below that its edits get too old.");
 
     if (config->DlssNrAuto.value_or_default())
     {
@@ -388,11 +396,20 @@ static void SectionAuto(Config* config)
         config->DlssNrStatusLine = onScreen;
 
     HelpMarker("Real speed (frames per model run, counted), rendered frames per second without frame generation,"
-               "\nGPU load, and whether the frames last equally long. Uneven frames feel choppy whatever the"
-               "\nframe rate, more so with frame generation: a lighter model (1 pass, Periphery) evens them out.");
+               "\nGPU load, and whether the frames last equally long. Slightly uneven is hard to see. Choppy is felt"
+               "\nwhatever the frame rate: a lighter model (1 pass, Periphery, lower resolution) evens it out.");
 
     if (now.frames.valid)
         ImGui::Text("Frames: %s", EvennessText(now.frames).c_str());
+
+    if (now.memory.totalGb > 0.0)
+    {
+        ImGui::Text("Video memory: %.1f of %.1f GB", now.memory.usedGb, now.memory.totalGb);
+
+        if (now.memory.Full())
+            ImGui::TextColored(ImVec4(1.0f, 0.65f, 0.3f, 1.0f),
+                               "Nearly full: this causes stutter. Lower the game's textures, or use 1 model pass.");
+    }
 }
 
 static void SectionSimple(Config* config)
@@ -408,7 +425,7 @@ static void SectionSimple(Config* config)
     if (automatic)
         ImGui::BeginDisabled();
 
-    if (ImGui::SliderInt("Speed", &shown, 0, 8, paceLabel, ImGuiSliderFlags_NoInput))
+    if (ImGui::SliderInt("Speed", &shown, 0, kPaceCount - 1, paceLabel, ImGuiSliderFlags_NoInput))
         ApplyPace(config, shown);
 
     if (automatic)
@@ -418,8 +435,13 @@ static void SectionSimple(Config* config)
                "\nin three. Higher: cheaper, more trails.");
 
     // 1, 2 and 3 repeat the same rhythm; the steps between do not.
-    if (!automatic && pace > 0 && pace % 4 != 0)
+    if (!automatic && pace > 0 && kPaces[pace] != floorf(kPaces[pace]))
         ImGui::TextDisabled("May stutter with frame generation: prefer 1 or 2.");
+
+    // What trails is an edit's age in time, not in frames: 8 at 90 fps is as fresh as 3 at 30.
+    if (const auto frames = DlssNr::GetAutoStatus().frames;
+        pace > 0 && frames.valid && frames.fps > 0.0 && kPaces[pace] / frames.fps > DlssNrAuto::Controller::kMaxAge)
+        ImGui::TextDisabled("Old edits (up to %.2f s): more ghosting likely.", kPaces[pace] / frames.fps);
 
     if (config->DlssNrCacheEnabled.value_or_default() && DlssNr::GetAutoStatus().starting)
         ImGui::TextDisabled("Safe start: Speed comes in after a few seconds.");
@@ -455,6 +477,358 @@ static void SectionSimple(Config* config)
 
     if (ImGui::Checkbox("Show affected areas", &show))
         config->DlssNrCleanOutlinesShow = show;
+}
+
+// ---- Profiles: the look and the cost of DLSS 5, shared between games ---------------------------------------------
+// One small text file each under %LOCALAPPDATA%, outside any game's folder, so every game sees the same ones. What
+// belongs to one game stays out: exposure and white point, the region mask's distances, keys, debug views.
+
+template <typename Visit> static void VisitProfile(Config& c, Visit&& visit)
+{
+    visit("PreSr", c.DlssNrPreSr);
+    visit("PreSrReduced", c.DlssNrPreSrReduced);
+    visit("TransferStrength", c.DlssNrTransferStrength);
+    visit("ColourStrength", c.DlssNrColourStrength);
+    visit("Transfer", c.DlssNrTransfer);
+    visit("WorkingScale", c.DlssNrWorkingScale);
+    visit("Periphery", c.DlssNrPeriphery);
+    visit("PeripheryCenter", c.DlssNrPeripheryCenter);
+    visit("PeripheryCenterY", c.DlssNrPeripheryCenterY);
+    visit("Coverage", c.DlssNrCoverage);
+    visit("CoverageY", c.DlssNrCoverageY);
+    visit("EdgeQuality", c.DlssNrEdgeQuality);
+    visit("EdgeQualityY", c.DlssNrEdgeQualityY);
+    visit("CentreFade", c.DlssNrCentreFade);
+    visit("EdgeMatch", c.DlssNrEdgeMatch);
+    visit("Pace", c.DlssNrPace);
+    visit("Auto", c.DlssNrAuto);
+    visit("AutoMaxPace", c.DlssNrAutoMaxPace);
+    visit("AutoMaxLoad", c.DlssNrAutoMaxLoad);
+    visit("CleanOutlines", c.DlssNrCleanOutlines);
+    visit("Passes", c.DlssNrPasses);
+    visit("PassStyles", c.DlssNrPassStyles);
+    visit("Preset", c.DlssNrPreset);
+    visit("Intensity", c.DlssNrIntensity);
+    visit("Style", c.DlssNrStyle);
+    visit("LocalStructure", c.DlssNrLocalStructure);
+    visit("LocalTone", c.DlssNrLocalTone);
+    visit("SkinStructure", c.DlssNrSkinStructure);
+    visit("CacheEnabled", c.DlssNrCacheEnabled);
+    visit("CacheInterval", c.DlssNrCacheInterval);
+    visit("CacheAdaptive", c.DlssNrCacheAdaptive);
+    visit("CacheAdaptiveThreshold", c.DlssNrCacheAdaptiveThreshold);
+    visit("CacheDepthTolerance", c.DlssNrCacheDepthTolerance);
+    visit("CacheColourTolerance", c.DlssNrCacheColourTolerance);
+    visit("CacheHighDecay", c.DlssNrCacheHighDecay);
+    visit("CacheRefreshBlend", c.DlssNrCacheRefreshBlend);
+    visit("CacheLowGain", c.DlssNrCacheLowGain);
+    visit("CacheHighGain", c.DlssNrCacheHighGain);
+    visit("CacheBilateral", c.DlssNrCacheBilateral);
+    visit("CacheStabilize", c.DlssNrCacheStabilize);
+    visit("CacheDespeckle", c.DlssNrCacheDespeckle);
+    visit("CacheCrossfade", c.DlssNrCacheCrossfade);
+    visit("CacheTemporal", c.DlssNrCacheTemporal);
+    visit("CacheLowTemporal", c.DlssNrCacheLowTemporal);
+    visit("CacheModelHistory", c.DlssNrCacheModelHistory);
+    visit("CacheFingerprint", c.DlssNrCacheFingerprint);
+    visit("CacheContext", c.DlssNrCacheContext);
+    visit("CacheFingerprintTolerance", c.DlssNrCacheFingerprintTolerance);
+    visit("CacheSoftRefresh", c.DlssNrCacheSoftRefresh);
+    visit("CacheSurfaceFill", c.DlssNrCacheSurfaceFill);
+    visit("CacheCrossfadeFrames", c.DlssNrCacheCrossfadeFrames);
+    visit("CacheGuided", c.DlssNrCacheGuided);
+    visit("CacheGuidedStrength", c.DlssNrCacheGuidedStrength);
+    visit("CacheAging", c.DlssNrCacheAging);
+    visit("CacheAgeHalfLife", c.DlssNrCacheAgeHalfLife);
+    visit("CacheAgeNeutral", c.DlssNrCacheAgeNeutral);
+    visit("CacheAdaptiveSpeed", c.DlssNrCacheAdaptiveSpeed);
+    visit("CacheAdaptiveMin", c.DlssNrCacheAdaptiveMin);
+    visit("CacheAntiPop", c.DlssNrCacheAntiPop);
+    visit("CacheAntiPopRate", c.DlssNrCacheAntiPopRate);
+    visit("CacheMotionPriority", c.DlssNrCacheMotionPriority);
+    visit("CacheBudgetMs", c.DlssNrCacheBudgetMs);
+    visit("CacheStillMax", c.DlssNrCacheStillMax);
+    visit("CacheStillHold", c.DlssNrCacheStillHold);
+    visit("CacheNoiseAware", c.DlssNrCacheNoiseAware);
+    visit("CacheAsync", c.DlssNrCacheAsync);
+    visit("FGSync", c.DlssNrFGSync);
+    visit("MotionFade", c.DlssNrMotionFade);
+    visit("MotionFadeStart", c.DlssNrMotionFadeStart);
+    visit("MotionFadeEnd", c.DlssNrMotionFadeEnd);
+    visit("MotionFadeSkipModel", c.DlssNrMotionFadeSkipModel);
+    visit("JbuUpsample", c.DlssNrJbuUpsample);
+    visit("JbuSigma", c.DlssNrJbuSigma);
+    visit("SpeckleCleanup", c.FGSpeckleCleanup);
+    visit("SpeckleCleanupStrength", c.FGSpeckleCleanupStrength);
+}
+
+static std::filesystem::path ProfilePath(int slot)
+{
+    wchar_t base[MAX_PATH] = {};
+    const DWORD n = GetEnvironmentVariableW(L"LOCALAPPDATA", base, MAX_PATH);
+
+    if (n == 0 || n >= MAX_PATH)
+        return {};
+
+    return std::filesystem::path(base) / L"OptiScaler-DLSS5" / (L"profile" + std::to_wstring(slot + 1) + L".txt");
+}
+
+template <typename T> static std::string ProfileText(const std::optional<T>& value)
+{
+    if (!value.has_value())
+        return "auto";
+
+    if constexpr (std::is_same_v<T, bool>)
+        return *value ? "true" : "false";
+    else if constexpr (std::is_same_v<T, std::string>)
+        return *value;
+    else if constexpr (std::is_same_v<T, float>)
+    {
+        // Whatever the system's language writes for a decimal point.
+        char text[32] = {};
+        const auto end = std::to_chars(text, text + sizeof(text) - 1, *value);
+        return std::string(text, end.ptr);
+    }
+    else
+        return std::to_string(*value);
+}
+
+// False when the text is not a value of that kind; the setting is then left as it is.
+template <typename T> static bool ProfileValue(const std::string& text, std::optional<T>& value)
+{
+    if (text == "auto")
+    {
+        value.reset();
+        return true;
+    }
+
+    if constexpr (std::is_same_v<T, bool>)
+    {
+        if (text != "true" && text != "false")
+            return false;
+
+        value = text == "true";
+        return true;
+    }
+    else if constexpr (std::is_same_v<T, std::string>)
+    {
+        value = text;
+        return true;
+    }
+    else
+    {
+        T parsed {};
+        const auto end = std::from_chars(text.data(), text.data() + text.size(), parsed);
+
+        if (end.ec != std::errc() || end.ptr != text.data() + text.size())
+            return false;
+
+        value = parsed;
+        return true;
+    }
+}
+
+static bool SaveProfile(Config* config, int slot)
+{
+    const auto path = ProfilePath(slot);
+    std::error_code error;
+
+    if (path.empty())
+        return false;
+
+    std::filesystem::create_directories(path.parent_path(), error);
+    std::ofstream out(path, std::ios::trunc);
+
+    SYSTEMTIME t {};
+    GetLocalTime(&t);
+    char date[32];
+    snprintf(date, sizeof(date), "%04d-%02d-%02d", t.wYear, t.wMonth, t.wDay);
+
+    // The first line is what the menu shows.
+    const auto& state = State::Instance();
+    out << "from " << (state.gameName.empty() ? state.gameExe : state.gameName) << ", " << date << "\n";
+
+    // The user's own values, not what Auto is running at the moment.
+    VisitProfile(*config, [&](const char* key, auto& setting)
+                 { out << key << "=" << ProfileText(setting.value_for_config()) << "\n"; });
+
+    out.flush();
+    return out.good();
+}
+
+static bool LoadProfile(Config* config, int slot)
+{
+    std::ifstream in(ProfilePath(slot));
+    std::string line;
+
+    if (!in || !std::getline(in, line))
+        return false;
+
+    std::unordered_map<std::string, std::string> values;
+
+    while (std::getline(in, line))
+        if (const auto at = line.find('='); at != std::string::npos)
+            values[line.substr(0, at)] = line.substr(at + 1);
+
+    // Auto first hands back what it borrowed, or it would later restore the settings of before the profile.
+    DlssNr::StopAuto(config);
+
+    VisitProfile(*config,
+                 [&](const char* key, auto& setting)
+                 {
+                     const auto found = values.find(key);
+
+                     if (found == values.end())
+                         return;
+
+                     auto value = setting.value_for_config();
+
+                     if (ProfileValue(found->second, value))
+                         setting = value;
+                 });
+
+    DlssNr::RequestSettleReset();
+    return true;
+}
+
+static std::string ProfileTitle(int slot)
+{
+    std::ifstream in(ProfilePath(slot));
+    std::string line;
+    return in && std::getline(in, line) ? line : std::string();
+}
+
+static void SectionProfiles(Config* config)
+{
+    if (!ImGui::TreeNode("Profiles (shared between games)"))
+        return;
+
+    HelpMarker("Keeps DLSS 5's look and speed settings to use in another game. Exposure, keys and region distances"
+               "\nstay each game's own. After Load, use Save Settings to keep them in this game.");
+
+    static std::string titles[3];
+    static bool read = false;
+    static int asking = -1;
+    static std::string note;
+
+    if (!read)
+    {
+        for (int i = 0; i < 3; ++i)
+            titles[i] = ProfileTitle(i);
+
+        read = true;
+    }
+
+    for (int i = 0; i < 3; ++i)
+    {
+        ImGui::PushID(i);
+        const bool used = !titles[i].empty();
+
+        if (ImGui::SmallButton(asking == i ? "Replace it?" : "Save"))
+        {
+            // A second click to write over one.
+            if (used && asking != i)
+                asking = i;
+            else
+            {
+                note = SaveProfile(config, i) ? "Saved." : "The profile could not be written.";
+                titles[i] = ProfileTitle(i);
+                asking = -1;
+            }
+        }
+
+        ImGui::SameLine();
+        ImGui::BeginDisabled(!used);
+
+        if (ImGui::SmallButton("Load"))
+        {
+            note = LoadProfile(config, i) ? "Loaded. Save Settings keeps it in this game."
+                                          : "The profile could not be read.";
+            asking = -1;
+        }
+
+        ImGui::EndDisabled();
+        ImGui::SameLine();
+        ImGui::Text("%d  %s", i + 1, used ? titles[i].c_str() : "(empty)");
+        ImGui::PopID();
+    }
+
+    if (!note.empty())
+        ImGui::TextDisabled("%s", note.c_str());
+
+    ImGui::TreePop();
+}
+
+// Everything needed to understand how DLSS 5 runs here, as text to paste somewhere.
+static std::string ReportText(Config* config)
+{
+    const auto now = DlssNr::GetAutoStatus();
+    const auto live = DlssNr::GetLiveStats();
+    const auto& state = State::Instance();
+    std::string text;
+
+    auto line = [&](const char* format, auto... args)
+    {
+        char buffer[256];
+        snprintf(buffer, sizeof(buffer), format, args...);
+        text += buffer;
+        text += "\n";
+    };
+
+    static const char* kStyles[] = { "default", "natural", "cinematic" };
+    line("DLSS 5 report - %s (%s)", state.gameName.empty() ? "?" : state.gameName.c_str(), state.gameExe.c_str());
+    line("OptiScaler %s", BuildInfo::ProductVersion());
+    line("GPU: %s, load %.0f%%, video memory %.1f / %.1f GB", now.gpuName.empty() ? "?" : now.gpuName.c_str(),
+         now.load, now.memory.usedGb, now.memory.totalGb);
+
+    if (now.frames.valid)
+        line("Frames: %.1f fps rendered, %s, long %.1f ms, short %.1f ms", now.frames.fps,
+             EvennessText(now.frames).c_str(), now.frames.slowMs, now.frames.fastMs);
+    else
+        line("Frames: not measured");
+
+    line("Model: %ux%u, %u pass(es), resolution %.0f%%, style %s, %s the upscaler", live.modelWidth, live.modelHeight,
+         live.passes, config->DlssNrWorkingScale.value_or_default() * 100.0f, kStyles[std::min(live.style, 2u)],
+         live.preSr ? "before" : "after");
+    line("Cost on the GPU: %.2f ms average, %.2f ms with the model, %.2f ms without", live.nrMs, now.modelFrameMs,
+         now.otherFrameMs);
+    line("Speed: set %g, real %.2f, Auto %s (max load %.0f%%, max x%.0f)",
+         config->DlssNrCacheEnabled.value_or_default() ? std::max(config->DlssNrPace.value_or_default(), 1.0f) : 1.0f,
+         now.frames.pace, config->DlssNrAuto.value_or_default() ? "on" : "off",
+         config->DlssNrAutoMaxLoad.value_or_default(), config->DlssNrAutoMaxPace.value_or_default());
+    line("Trails <> Stability: %d, model history %u", TrailStepNow(config),
+         config->DlssNrCacheModelHistory.value_or_default());
+    line("Clean outlines: %.0f%%, speckle cleanup %s", config->DlssNrCleanOutlines.value_or_default() * 100.0f,
+         config->FGSpeckleCleanup.value_or_default() ? "on" : "off");
+
+    if (config->DlssNrPeriphery.value_or_default())
+        line("Periphery: centre %.2f x %.2f, coverage %.2f x %.2f, edge %.2f x %.2f",
+             config->DlssNrPeripheryCenter.value_or_default(), config->DlssNrPeripheryCenterY.value_or_default(),
+             config->DlssNrCoverage.value_or_default(), config->DlssNrCoverageY.value_or_default(),
+             config->DlssNrEdgeQuality.value_or_default(), config->DlssNrEdgeQualityY.value_or_default());
+    else
+        line("Periphery: off");
+
+    return text;
+}
+
+static void SectionReport(Config* config)
+{
+    static double copiedAt = -10.0;
+
+    if (ImGui::SmallButton("Copy report"))
+    {
+        ImGui::SetClipboardText(ReportText(config).c_str());
+        copiedAt = ImGui::GetTime();
+    }
+
+    HelpMarker("Copies this game's DLSS 5 settings and measurements as text, to paste in a message.");
+
+    if (ImGui::GetTime() - copiedAt < 3.0)
+    {
+        ImGui::SameLine();
+        ImGui::TextDisabled("Copied.");
+    }
 }
 
 // Quick setup: a preset, where the model runs, its style, and how often it runs. Enough on its own.
@@ -3375,6 +3749,9 @@ void RenderMenu(Config* config, float menuResScale)
         ImGui::PushItemWidth(220.0f * menuResScale);
 
         SectionSimple(config);
+        ImGui::Spacing();
+        SectionReport(config);
+        SectionProfiles(config);
 
         ImGui::Spacing();
 
@@ -3517,8 +3894,15 @@ static void DrawAutoLine(float alpha, bool belowStats)
         }
 
         ImGui::SameLine();
-        ImGui::TextColored(now.frames.uneven ? ImVec4(1.0f, 0.65f, 0.3f, 1.0f) : ImVec4(0.45f, 0.9f, 0.5f, 1.0f),
-                           " |  %s", EvennessText(now.frames).c_str());
+        const ImVec4 colours[3] = { ImVec4(0.45f, 0.9f, 0.5f, 1.0f), ImVec4(0.9f, 0.9f, 0.5f, 1.0f),
+                                    ImVec4(1.0f, 0.65f, 0.3f, 1.0f) };
+        ImGui::TextColored(colours[std::clamp(now.frames.uneven, 0, 2)], " |  %s", EvennessText(now.frames).c_str());
+
+        if (now.memory.Full())
+        {
+            ImGui::SameLine();
+            ImGui::TextColored(colours[2], " |  VRAM full");
+        }
     }
 
     ImGui::End();

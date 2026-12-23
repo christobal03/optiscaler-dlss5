@@ -37,7 +37,55 @@ class GpuLoad
         return load;
     }
 
+    struct Memory
+    {
+        double usedGb = 0.0; // by everything on the card
+        double totalGb = 0.0; // 0 when the driver does not say
+        bool Full() const { return totalGb > 0.0 && totalGb - usedGb < 0.3; }
+    };
+
+    // The first card's: with one NVIDIA card, the one the game runs on.
+    Memory ReadMemory()
+    {
+        if (!_tried)
+            Init();
+
+        Memory m {};
+
+        if (_count == 0 || _readMemory == nullptr)
+            return m;
+
+        MemoryInfo info {};
+        info.version = (unsigned int) sizeof(MemoryInfo) | (1u << 16);
+
+        if (_readMemory(_gpus[0], &info) != 0 || info.dedicated == 0 || info.free > info.dedicated)
+            return m;
+
+        constexpr double gb = 1024.0 * 1024.0 * 1024.0;
+        m.totalGb = (double) info.dedicated / gb;
+        m.usedGb = (double) (info.dedicated - info.free) / gb;
+        return m;
+    }
+
+    const char* Name() const { return _name; }
+
   private:
+    // NV_GPU_MEMORY_INFO_EX_V1, in bytes.
+    struct MemoryInfo
+    {
+        unsigned int version;
+        alignas(8) unsigned long long dedicated;
+        unsigned long long availableAtStart;
+        unsigned long long system;
+        unsigned long long shared;
+        unsigned long long free;
+        unsigned long long evictedSize;
+        unsigned long long evictions;
+        unsigned long long promotedSize;
+        unsigned long long promotions;
+    };
+    static_assert(sizeof(MemoryInfo) == 80);
+
     struct Info
     {
         unsigned int version;
@@ -54,6 +102,8 @@ class GpuLoad
     using Initialize = int (*)();
     using EnumGpus = int (*)(void**, unsigned int*);
     using ReadInfo = int (*)(void*, Info*);
+    using ReadMemoryInfo = int (*)(void*, MemoryInfo*);
+    using GetName = int (*)(void*, char*);
 
     void Init()
     {
@@ -81,12 +131,20 @@ class GpuLoad
         if (enumerate(_gpus, &_count) != 0)
             _count = 0;
 
-        if (_count > 0)
-            _read = read;
+        if (_count == 0)
+            return;
+
+        _read = read;
+        _readMemory = reinterpret_cast<ReadMemoryInfo>(query(0xc0599498));
+
+        if (const auto name = reinterpret_cast<GetName>(query(0xceee8e9f)); name == nullptr || name(_gpus[0], _name) != 0)
+            _name[0] = 0;
     }
 
     bool _tried = false;
     ReadInfo _read = nullptr;
+    ReadMemoryInfo _readMemory = nullptr;
+    char _name[64] = {}; // NvAPI_ShortString
     void* _gpus[64] = {}; // NVAPI_MAX_PHYSICAL_GPUS
     unsigned int _count = 0;
 };

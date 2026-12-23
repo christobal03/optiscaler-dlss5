@@ -1,6 +1,6 @@
 #pragma once
 
-// Auto: keep the GPU's load under a limit by choosing how many frames share one model run: 1, 2 or 3. Whole
+// Auto: keep the GPU's load under a limit by choosing how many frames share one model run: 1 to 4. Whole
 // numbers only, so the rhythm of long and short frames stays the same. The frame rate is the user's business
 // (limiter, V-Sync, frame generation); Auto never looks at it as a goal.
 //
@@ -24,7 +24,7 @@ class FrameMeter
         double pace = 1.0;   // frames per model run, counted
         double slowMs = 0.0; // the long frames
         double fastMs = 0.0; // the short ones
-        bool uneven = false;
+        int uneven = 0;      // 0 smooth, 1 measurable but hard to see, 2 felt
     };
 
     void Add(double seconds, bool ranModel)
@@ -66,7 +66,9 @@ class FrameMeter
         r.pace = runs > 0 ? (double) kFrames / runs : 0.0;
         r.fastMs = sorted[kFrames / 10];
         r.slowMs = sorted[kFrames - 1 - kFrames / 10];
-        r.uneven = r.slowMs > r.fastMs * 1.25 && r.slowMs - r.fastMs > 1.5;
+        // Set by eye in Silent Hill 2 with frame generation: 39 / 28 ms looked smooth, 55 / 13 ms did not.
+        const double gap = r.slowMs - r.fastMs;
+        r.uneven = r.slowMs > r.fastMs * 1.7 && gap > 3.0 ? 2 : r.slowMs > r.fastMs * 1.25 && gap > 1.5 ? 1 : 0;
         return r;
     }
 
@@ -94,10 +96,11 @@ class Controller
     static constexpr double kLowerAfter = 5.0; // seconds with room before lowering it
     static constexpr double kSettle = 3.0;     // the driver's reading is a one-second mean: let it catch up
     static constexpr double kMargin = 5.0;     // percent of room wanted on top when lowering
+    static constexpr double kMaxAge = 0.12;    // seconds: 4 frames per run only while its edits stay this fresh
 
     void Start(int pace, int maxPace)
     {
-        _maxPace = std::clamp(maxPace, 1, 3);
+        _maxPace = std::clamp(maxPace, 1, 4);
         _pace = std::clamp(pace, 1, _maxPace);
         _over = _under = 0.0;
         _settle = 1.0;
@@ -113,7 +116,7 @@ class Controller
     // GPU more than one without. Returns true when Pace() changed.
     bool Sample(double seconds, double load, double maxLoad, int maxPace, double modelMs, double fps)
     {
-        _maxPace = std::clamp(maxPace, 1, 3);
+        _maxPace = std::clamp(maxPace, 1, 4);
         _expected = 0.0;
 
         if (_pace > _maxPace)
@@ -140,7 +143,8 @@ class Controller
             _under = 0.0;
             _over += seconds;
 
-            if (_pace >= _maxPace)
+            // Three frames at 30 fps already make an edit a tenth of a second old; a fourth waits for a faster game.
+            if (_pace >= _maxPace || (_pace == 3 && (fps <= 0.0 || 4.0 / fps > kMaxAge)))
             {
                 _state = State::AtLimit;
                 return false;
