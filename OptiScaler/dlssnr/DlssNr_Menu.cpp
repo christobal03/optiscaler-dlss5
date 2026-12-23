@@ -854,6 +854,9 @@ static std::string ReportText(Config* config)
     else
         line("Periphery: off");
 
+    if (const auto last = DlssNr::LastRun(); !last.empty())
+        text += "\n" + last;
+
     return text;
 }
 
@@ -867,7 +870,8 @@ static void SectionReport(Config* config)
         copiedAt = ImGui::GetTime();
     }
 
-    HelpMarker("Copies this game's DLSS 5 settings and measurements as text, to paste in a message.");
+    HelpMarker("Copies this game's DLSS 5 settings and measurements as text, to paste in a message."
+               "\nAfter a crash, start the game again and copy it: what happened last is in there.");
 
     if (ImGui::GetTime() - copiedAt < 3.0)
     {

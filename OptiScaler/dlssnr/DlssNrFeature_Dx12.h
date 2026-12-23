@@ -131,6 +131,11 @@ struct AutoStatus
 };
 
 AutoStatus GetAutoStatus();
+// The game made or let go one of its own DLSS features (super resolution, frame generation): it is loading or has
+// changed its settings. Safe start begins again.
+void NoteGameFeature(bool made, unsigned int feature);
+// What DLSS 5 did in the run before this one, up to its last frame (DlssNr_Journal.h).
+std::string LastRun();
 // Switches Auto off and puts the user's settings back at once.
 void StopAuto(::Config* config);
 // Next speed / Trails-Stability step, for the hotkeys. Returns what to show on screen.

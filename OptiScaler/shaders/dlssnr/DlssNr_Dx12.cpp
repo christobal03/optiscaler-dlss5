@@ -38,6 +38,7 @@
 #include "DlssNr_Turn_Dx12.h"
 #include <atomic>
 #include <dlssnr/DlssNr_GpuLoad.h>
+#include <dlssnr/DlssNr_Journal.h>
 
 namespace
 {
@@ -539,6 +540,8 @@ bool EffPreSr(const Config& cfg)
 
 // Safe start: the edit cache waits until the model has run steadily for a few seconds (SafeStartTick).
 bool g_cacheHeld = false;
+std::atomic<bool> g_gameChanged = false; // the game made or let go a DLSS feature of its own
+DlssNr::Journal g_journal;
 
 bool EffCache(const Config& cfg)
 {
@@ -562,8 +565,7 @@ uint32_t EffStyle(const Config& cfg)
 // How many times the model runs on a frame it runs on. Vanilla is one pass, as OptiScaler ships it.
 unsigned int EffPasses(const Config& cfg)
 {
-    // Safe start holds the second pass back too: the game's first seconds are when everything is being rebuilt.
-    if (ActiveCompare() == 1 || g_cacheHeld)
+    if (ActiveCompare() == 1)
         return 1;
 
     const unsigned int p = g_benchPasses > 0 ? (unsigned int) g_benchPasses : cfg.DlssNrPasses.value_or_default();
@@ -3334,8 +3336,10 @@ void AutoRestore(Config& cfg)
 // Safe start. With the edit cache saved as on, it ran from the very first frame of the next launch, while the game
 // was still starting; Silent Hill 2 crashed there, and did not with the cache switched on later from the menu. So
 // that is what happens now at every launch: the model runs on every frame until it has done so for five seconds
-// and 120 frames, then the cache (Speed, Auto) comes in. A new output size starts the wait again; before the
-// upscaler the size may change every frame, and is not looked at.
+// and 120 frames, then the cache (Speed, Auto) and the second pass come in. The main menu alone used to be enough for
+// that, and starting a game from it met the crash again: a loading (no frame for a second, or the game making or
+// letting go a DLSS feature) now starts the wait again at any time, and so does a new output size -- except before the
+// upscaler, where the size may change every frame.
 void SafeStartTick(const Config& cfg, unsigned int width, unsigned int height)
 {
     static LARGE_INTEGER since {}, last {};
@@ -3348,12 +3352,15 @@ void SafeStartTick(const Config& cfg, unsigned int width, unsigned int height)
     QueryPerformanceFrequency(&frequency);
 
     const bool resized = !g_preSrDispatch && (width != seenWidth || height != seenHeight);
-    // A loading screen before the wait is over: not steady yet.
-    const bool gap = !ready && now.QuadPart - last.QuadPart > frequency.QuadPart;
+    const double away = last.QuadPart != 0 ? (double) (now.QuadPart - last.QuadPart) / (double) frequency.QuadPart : 0.0;
+    const bool gap = away > 1.0;
+    const bool changed = g_gameChanged.exchange(false);
     last = now;
 
-    if (resized || gap)
+    if (resized || gap || changed)
     {
+        g_journal.Event("safe start: waiting (%ux%u, %.1f s without a frame%s%s)", width, height, away,
+                        resized ? ", new size" : "", changed ? ", the game changed DLSS" : "");
         ready = false;
         since = now;
         runsAt = g_modelRuns;
@@ -3369,6 +3376,7 @@ void SafeStartTick(const Config& cfg, unsigned int width, unsigned int height)
     {
         ready = true;
         LOG_INFO("DLSS-NR safe start: the model runs steadily, the edit cache may start");
+        g_journal.Event("safe start: over, Speed and the second pass may start");
     }
 
     g_cacheHeld = !ready && cfg.DlssNrSafeStart.value_or_default();
@@ -4045,6 +4053,8 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
         RecordBuiltTuning(cfg);
         LOG_INFO("DLSS-NR running at {}x{}, guides {}x{} (preset {}, intensity {}, style {})", width,
                  height, guideWidth, guideHeight, g_nr.builtPreset, g_nr.builtIntensity, g_nr.builtStyle);
+        g_journal.Event("model built at %ux%u, frame %ux%u, game %ux%u, on %s", modelWidth, modelHeight, width, height,
+                        guideWidth, guideHeight, privateCreate ? "our queue" : "the game's frame");
 
         // Creating and evaluating a feature in the same command list is the dice-roll that hung the
         // GPU (every crash died on a creation frame). The creation goes through the game's own submit
@@ -5230,6 +5240,9 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
     // main feature; until it is ready the frame simply runs the passes that are.
     const unsigned int passesWanted = EffPasses(cfg);
 
+    // Safe start holds the later passes back too, without letting go of those already built.
+    const bool passesHeld = g_cacheHeld;
+
     for (unsigned int p = passesWanted; p < kMaxPasses; ++p)
     {
         if (p > 0 && g_nr.passFeature[p] != nullptr)
@@ -5253,6 +5266,12 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
 
     for (unsigned int p = 1; p < passesWanted; ++p)
     {
+        if (passesHeld)
+        {
+            g_nr.passReset[p] = true; // what it remembers is from before
+            continue;
+        }
+
         if (g_nr.passFeature[p] != nullptr)
         {
             passesReady = p + 1;
@@ -5290,6 +5309,8 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
 
             g_nr.passReset[p] = true;
             g_nr.passStyle[p] = style;
+            g_journal.Event("pass %u %s at %ux%u, on %s", p + 1, g_nr.passFeature[p] != nullptr ? "built" : "NOT built",
+                            modelWidth, modelHeight, privateCreate ? "our queue" : "the game's frame");
 
             static const char* names[] = { "Default", "Natural", "Cinematic" };
             LOG_INFO("DLSS-NR: pass {} {} at {}x{} ({}), first evaluated next frame", p + 1,
@@ -5689,9 +5710,32 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
 
 namespace
 {
+// One line a frame, for the journal. Written once the frame is recorded, so a frame that hangs the GPU is in it.
+void NoteFrame(const Config& cfg)
+{
+    static LARGE_INTEGER last {};
+    LARGE_INTEGER now, frequency;
+    QueryPerformanceCounter(&now);
+    QueryPerformanceFrequency(&frequency);
+    const double ms = last.QuadPart != 0 ? 1000.0 * (double) (now.QuadPart - last.QuadPart) / (double) frequency.QuadPart : 0.0;
+    last = now;
+
+    static const char* const kinds[] = { "model, no cache", "model", "carried", "background", "carried + first pass",
+                                         "second pass" };
+    char text[112];
+    snprintf(text, sizeof(text), "%7.1f ms  %s, %u pass(es), %ux%u%s%s%s%s", ms, kinds[std::clamp(g_frameKind, 0, 5)],
+             g_nr.passesRun, g_nr.width, g_nr.height, g_cacheHeld ? ", waiting" : "",
+             cfg.DlssNrPeriphery.value_or_default() ? ", periphery" : "",
+             cfg.DlssNrCleanTurns.value_or_default() ? ", turns" : "",
+             cfg.DlssNrCacheFarMerge.value_or_default() > 0.0f ? ", far" : "");
+    g_journal.Frame(text);
+}
+
 // The end of the pass's GPU timing, shared by the model path and the edit cache's cached frames.
 void FinishPassTiming(ID3D12GraphicsCommandList* cmdList, ID3D12CommandQueue* timingQueue)
 {
+    NoteFrame(*Config::Instance());
+
     if (g_gpuTime != nullptr)
     {
         g_timeKind[g_timeStarts % 3] = g_frameKind;
@@ -6578,6 +6622,14 @@ AutoStatus GetAutoStatus()
 
     return s;
 }
+
+void NoteGameFeature(bool made, unsigned int feature)
+{
+    g_gameChanged = true;
+    g_journal.Event("the game %s its DLSS feature %u", made ? "made" : "let go", feature);
+}
+
+std::string LastRun() { return g_journal.Previous(); }
 
 void StopAuto(::Config* config)
 {
