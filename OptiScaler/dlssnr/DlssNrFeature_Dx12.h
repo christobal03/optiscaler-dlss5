@@ -125,6 +125,8 @@ struct AutoStatus
     bool spread = false;       // Spread passes is at work: each pass on a frame of its own
     double firstPassMs = 0.0;
     double secondPassMs = 0.0;
+    unsigned int guide[2] {};  // the depth the game hands over, and its motion vectors: width and height in use
+    unsigned int motion[2] {};
     DlssNrAuto::State state = DlssNrAuto::State::Measuring;
 };
 

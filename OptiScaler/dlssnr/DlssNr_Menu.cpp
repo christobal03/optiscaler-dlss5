@@ -376,7 +376,9 @@ static void SectionAuto(Config* config)
                 note = now.expected > 0.0 ? room : "Measuring...";
                 break;
             case DlssNrAuto::State::AtLimit:
-                note = "GPU still full at Max Speed: lower the load, or set an FPS limit.";
+                note = now.pace == 3 && config->DlssNrAutoMaxPace.value_or_default() > 3
+                           ? "GPU still full, and x4 would leave trails at this frame rate: use Periphery."
+                           : "GPU still full at Max Speed: lower the load, or set an FPS limit.";
                 break;
             case DlssNrAuto::State::NoReading: note = "The driver gives no GPU load: Auto does nothing."; break;
             }
@@ -496,6 +498,14 @@ static void SectionSimple(Config* config)
     HelpMarker("Against the light arc that trails behind a character when the view turns: takes DLSS 5's light rim"
                "\noff the scenery just behind close objects. The character itself is not touched.");
 
+    bool turns = config->DlssNrCleanTurns.value_or_default();
+
+    if (ImGui::Checkbox("Clean turns", &turns))
+        config->DlssNrCleanTurns = turns;
+
+    HelpMarker("Against streaks on a face that turns, at Speed above 1: the detail DLSS 5 has not drawn yet for the"
+               "\npart coming into view stays soft until its next run, instead of being stretched from beside it.");
+
     bool show = config->DlssNrCleanOutlinesShow.value_or_default();
 
     if (ImGui::Checkbox("Show affected areas", &show))
@@ -528,6 +538,7 @@ template <typename Visit> static void VisitProfile(Config& c, Visit&& visit)
     visit("AutoMaxPace", c.DlssNrAutoMaxPace);
     visit("AutoMaxLoad", c.DlssNrAutoMaxLoad);
     visit("CleanOutlines", c.DlssNrCleanOutlines);
+    visit("CleanTurns", c.DlssNrCleanTurns);
     visit("Passes", c.DlssNrPasses);
     visit("SpreadPasses", c.DlssNrSpreadPasses);
     visit("PassStyles", c.DlssNrPassStyles);
@@ -542,6 +553,7 @@ template <typename Visit> static void VisitProfile(Config& c, Visit&& visit)
     visit("CacheAdaptive", c.DlssNrCacheAdaptive);
     visit("CacheAdaptiveThreshold", c.DlssNrCacheAdaptiveThreshold);
     visit("CacheDepthTolerance", c.DlssNrCacheDepthTolerance);
+    visit("CacheFarMerge", c.DlssNrCacheFarMerge);
     visit("CacheColourTolerance", c.DlssNrCacheColourTolerance);
     visit("CacheHighDecay", c.DlssNrCacheHighDecay);
     visit("CacheRefreshBlend", c.DlssNrCacheRefreshBlend);
@@ -814,6 +826,7 @@ static std::string ReportText(Config* config)
     line("Model: %ux%u, %u pass(es), resolution %.0f%%, style %s, %s the upscaler", live.modelWidth, live.modelHeight,
          live.passes, config->DlssNrWorkingScale.value_or_default() * 100.0f, kStyles[std::min(live.style, 2u)],
          live.preSr ? "before" : "after");
+    line("From the game: depth %ux%u, motion %ux%u", now.guide[0], now.guide[1], now.motion[0], now.motion[1]);
     line("Cost on the GPU: %.2f ms average, %.2f ms with the model, %.2f ms without", live.nrMs, now.modelFrameMs,
          now.otherFrameMs);
     if (now.spread)
@@ -829,6 +842,9 @@ static std::string ReportText(Config* config)
          config->DlssNrCacheModelHistory.value_or_default());
     line("Clean outlines: %.0f%%, speckle cleanup %s", config->DlssNrCleanOutlines.value_or_default() * 100.0f,
          config->FGSpeckleCleanup.value_or_default() ? "on" : "off");
+
+    line("Clean turns %s, far scenery as one %.2f", config->DlssNrCleanTurns.value_or_default() ? "on" : "off",
+         config->DlssNrCacheFarMerge.value_or_default());
 
     if (config->DlssNrPeriphery.value_or_default())
         line("Periphery: centre %.2f x %.2f, coverage %.2f x %.2f, edge %.2f x %.2f",
@@ -3387,6 +3403,15 @@ static void GroupAdvancedCache(Config* config)
                    "\nregime; a twentieth of it counts as standing still. Lower switches to the fast"
                    "\nregime sooner.");
     }
+
+    float farMerge = config->DlssNrCacheFarMerge.value_or_default();
+
+    if (ImGui::SliderFloat("Far scenery as one", &farMerge, 0.0f, 1.0f, farMerge <= 0.0f ? "Off" : "%.2f"))
+        config->DlssNrCacheFarMerge = std::clamp(farMerge, 0.0f, 1.0f);
+
+    HelpMarker("Against dark dots on distant trees in fog, at Speed above 1: far scenery counts as one surface,"
+               "\nso leaves and the sky behind them share their edit. Higher starts closer to the camera. If edits"
+               "\nslide off things in the middle distance, lower it. Off compares every depth, as before.");
 
     float depthTol = config->DlssNrCacheDepthTolerance.value_or_default();
 

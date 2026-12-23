@@ -34,6 +34,9 @@
 #include "DlssNr_Periphery_Dx12.h"
 #include "DlssNr_Outline_Dx12.h"
 #include "DlssNr_Spread_Dx12.h"
+#include "DlssNr_FarDepth_Dx12.h"
+#include "DlssNr_Turn_Dx12.h"
+#include <atomic>
 #include <dlssnr/DlssNr_GpuLoad.h>
 
 namespace
@@ -414,6 +417,13 @@ std::unique_ptr<DlssNr_Dx12> g_compose;
 // use only -- with both options off nothing of it exists.
 std::unique_ptr<DlssNrEditCache_Dx12> g_cache;
 std::unique_ptr<DlssNrOutline_Dx12> g_outline;
+std::unique_ptr<DlssNrFarDepth_Dx12> g_farDepth;
+std::unique_ptr<DlssNrTurn_Dx12> g_turn;
+std::atomic<unsigned int> g_guideSizes[4]; // depth and motion, width and height, for the report
+unsigned long long g_turnAt = 0; // the last frame (g_farFrame) it was measured on
+bool g_turnRan = false;          // the model ran on that frame
+unsigned long long g_farFrame = 0; // frames this pass is reached on
+unsigned long long g_farAt = 0;    // the last one it was made on
 
 // Spread passes (DlssNr_Spread_Dx12.h). The clock counts the frames this pass is reached on.
 std::unique_ptr<DlssNrSpread_Dx12> g_spread;
@@ -4394,6 +4404,84 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
         g_jitterValid = false;
     }
 
+    // The far scenery as one surface (DlssNr_FarDepth_Dx12.h), once a frame, for the cache and for Spread passes.
+    // Not with the background model, which compares with the game's own depth kept from its launch frame.
+    ++g_farFrame;
+    ID3D12Resource* farDepth = nullptr;
+    bool farTried = false;
+
+    auto farMerged = [&](ID3D12Resource* depthReadable)
+    {
+        const float merge = std::clamp(cfg.DlssNrCacheFarMerge.value_or_default(), 0.0f, 1.0f);
+
+        if (farTried || merge <= 0.0f || asyncOn || depthReadable == nullptr)
+            return farDepth;
+
+        farTried = true;
+
+        if (g_farDepth == nullptr)
+        {
+            g_farDepth = std::make_unique<DlssNrFarDepth_Dx12>();
+
+            if (!g_farDepth->Init(device))
+                LOG_WARN("DLSS-NR: the far scenery's depth could not be set up; the game's own is used");
+        }
+
+        const D3D12_RESOURCE_DESC dd = depthReadable->GetDesc();
+
+        if (!g_farDepth->Ready() || !g_farDepth->Ensure((unsigned int) dd.Width, dd.Height,
+                                                        [](ID3D12Resource*& r) { ParkNrResource(r); }))
+            return farDepth;
+
+        farDepth = g_farDepth->Run(cmdList, depthReadable, guideWidth, guideHeight, g_nr.guideDepthInverted, merge,
+                                   frame.Reset || g_farAt + 1 != g_farFrame);
+        g_farAt = g_farFrame;
+        return farDepth;
+    };
+
+    // Clean turns (DlssNr_Turn_Dx12.h): what turned since last frame, measured once a frame.
+    DlssNrTurn_Dx12* turnMap = nullptr;
+    bool turnTried = false;
+
+    auto turnMeasured = [&](const DlssNrCacheInputs& in)
+    {
+        if (turnTried || !cfg.DlssNrCleanTurns.value_or_default() || !cacheActive || asyncOn || in.depth == nullptr ||
+            in.motion == nullptr)
+            return turnMap;
+
+        turnTried = true;
+
+        if (g_turn == nullptr)
+        {
+            g_turn = std::make_unique<DlssNrTurn_Dx12>();
+
+            if (!g_turn->Init(device))
+                LOG_WARN("DLSS-NR: Clean turns could not be set up");
+        }
+
+        const D3D12_RESOURCE_DESC dd = in.depth->GetDesc();
+
+        if (!g_turn->Ready() || !g_turn->Ensure((unsigned int) dd.Width, dd.Height,
+                                                [](ID3D12Resource*& r) { ParkNrResource(r); }))
+            return turnMap;
+
+        DlssNrTurn_Dx12::Guides g {};
+        g.depth = in.depth;
+        g.motion = in.motion;
+        g.guideWidth = (float) in.depthWidth;
+        g.guideHeight = (float) in.depthHeight;
+        g.motionWidth = (float) in.motionWidth;
+        g.motionHeight = (float) in.motionHeight;
+        g.mvToUvX = in.mvScaleX / (float) std::max(in.motionWidth, 1u);
+        g.mvToUvY = in.mvScaleY / (float) std::max(in.motionHeight, 1u);
+        g.depthInverted = in.depthInverted;
+        g_turn->Measure(cmdList, g, frame.Reset || g_turnRan || g_turnAt + 1 != g_farFrame);
+        g_turnAt = g_farFrame;
+        g_turnRan = cacheRefresh;
+        turnMap = g_turn.get();
+        return turnMap;
+    };
+
     // What the cache needs to know about this frame's guides, once they have been made readable.
     auto cacheInputs = [&](ID3D12Resource* depthReadable, ID3D12Resource* motionReadable)
     {
@@ -4426,6 +4514,17 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
         in.maxRatio = cfg.DlssNrMaxRatio.value_or_default();
         in.jitterDeltaX = jitterDeltaX;
         in.jitterDeltaY = jitterDeltaY;
+
+        g_guideSizes[0] = in.depthWidth, g_guideSizes[1] = in.depthHeight;
+        g_guideSizes[2] = in.motionWidth, g_guideSizes[3] = in.motionHeight;
+        in.turn = turnMeasured(in); // on the game's own depth, before the far scenery is merged
+
+        if (ID3D12Resource* merged = farMerged(depthReadable); merged != nullptr)
+        {
+            in.depth = merged;
+            in.depthInverted = true; // as it is written, whatever the game's is
+        }
+
         return in;
     };
 
@@ -4620,15 +4719,17 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
     {
         const DlssNrCacheInputs in = cacheInputs(depthReadable, motionReadable);
         DlssNrSpread_Dx12::Guides g {};
-        g.depth = depthReadable;
+        g.depth = in.depth;
         g.motion = motionReadable;
         g.guideWidth = (float) guideWidth;
         g.guideHeight = (float) guideHeight;
         g.motionWidth = (float) in.motionWidth;
         g.motionHeight = (float) in.motionHeight;
-        g.mvToUvX = g_nr.guideMvScaleX / (float) std::max(width, 1u);
-        g.mvToUvY = g_nr.guideMvScaleY / (float) std::max(height, 1u);
-        g.depthInverted = g_nr.guideDepthInverted;
+        // The scale gives pixels of the motion texture, which may be smaller than the frame -- as the cache reads it.
+        g.mvToUvX = in.mvScaleX / (float) std::max(in.motionWidth, 1u);
+        g.mvToUvY = in.mvScaleY / (float) std::max(in.motionHeight, 1u);
+        g.depthInverted = in.depthInverted;
+        g.turn = in.turn != nullptr ? in.turn->Map() : nullptr;
         return g;
     };
 
@@ -6450,6 +6551,8 @@ AutoStatus GetAutoStatus()
     s.spread = SpreadLive();
     s.firstPassMs = g_costFirst;
     s.secondPassMs = g_costSecond;
+    s.guide[0] = g_guideSizes[0], s.guide[1] = g_guideSizes[1];
+    s.motion[0] = g_guideSizes[2], s.motion[1] = g_guideSizes[3];
     s.modelFrameMs = g_costRefresh;
     s.otherFrameMs = g_costCached;
 
@@ -7381,6 +7484,10 @@ void Shutdown()
     g_capture.release();
     g_cache.reset();
     g_outline.reset();
+    g_farDepth.reset();
+    g_turn.reset();
+    g_turnAt = 0;
+    g_farAt = 0;
     g_spread.reset();
     g_spreadAhead = false;
     g_spreadBroken = false;

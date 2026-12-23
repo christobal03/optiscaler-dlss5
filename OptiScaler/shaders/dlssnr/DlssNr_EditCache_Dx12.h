@@ -42,6 +42,7 @@
 #include <vector>
 
 class Config;
+class DlssNrTurn_Dx12;
 
 // What the caller knows about this frame's guides. Every resource is in NON_PIXEL_SHADER_RESOURCE
 // on the way in and is left there.
@@ -58,6 +59,9 @@ struct DlssNrCacheInputs
     float mvScaleX = 1.0f;
     float mvScaleY = 1.0f;
     bool depthInverted = false;
+
+    // Clean turns: this frame's map of what turned, already measured. Null when off.
+    DlssNrTurn_Dx12* turn = nullptr;
 
     // The buffer's own "1.0", so the ratio floor is in the right units.
     float whitePoint = 1.0f;
@@ -243,6 +247,13 @@ class DlssNrEditCache_Dx12 : public Shader_Dx12
 
     void TemporalPass(ID3D12GraphicsCommandList* cmd, ID3D12Resource* target, ID3D12Resource* original,
                       const DlssNrCacheInputs& in, ID3D12Resource* edit);
+
+    // Clean turns: the edit with the stretched detail taken out (it trades places with _histEdit), and the depth the
+    // temporal stabiliser compares with, pushed away where a surface turned.
+    ID3D12Resource* _turnEdit = nullptr;
+    ID3D12Resource* _turnGuide = nullptr;
+    bool _turned = false; // _turnGuide is this frame's
+    void TurnPass(ID3D12GraphicsCommandList* cmd, ID3D12Device* device, const DlssNrCacheInputs& in, bool refresh);
 
     // CacheAsync: the background answer carried to this frame, as the capture reads it.
     bool _async = false;

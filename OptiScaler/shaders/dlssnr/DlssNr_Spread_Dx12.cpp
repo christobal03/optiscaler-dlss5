@@ -8,11 +8,13 @@ cbuffer C : register(b0)
     float2 GuideSize; float2 MotionSize;
     float2 MvToUv; uint2 Target;
     float DepthInverted; float Restart; float2 LastMotion;
+    float HasTurn; float3 Pad;
 };
 Texture2D<float4> A : register(t0);
 Texture2D<float4> B : register(t1);
 Texture2D<float4> Depth : register(t2);
 Texture2D<float4> Motion : register(t3);
+Texture2D<float4> Turn : register(t4);
 RWTexture2D<float4> Out : register(u0);
 
 // Proportional to 1 / distance, so a tolerance on it is a tolerance on the distance.
@@ -91,7 +93,11 @@ void Lay(uint3 id : SV_DispatchThreadID)
         total = 0.0;
         Sample4(own, here, sum, total);
     }
-    if (total < 0.05)
+    // Part of a face that was turned away: what the motion points at is its neighbour, stretched.
+    float right = HasTurn > 0.5 ? Turn.Load(int3(g, 0)).x : 1.0;
+    float3 carried = total > 0.0 ? sum / total : 0.0;
+    bool hidden = total < 0.05;
+    if (hidden || right < 0.98)
     {
         sum = 0.0;
         total = 0.0;
@@ -105,6 +111,7 @@ void Lay(uint3 id : SV_DispatchThreadID)
     }
 
     float3 change = total > 0.0 ? sum / total : 0.0;
+    if (!hidden) change = total > 0.0 ? lerp(change, carried, right) : carried * right;
     Out[id.xy] = float4(max(frame.rgb + change, 0.0), frame.a);
 }
 
@@ -278,7 +285,8 @@ void DlssNrSpread_Dx12::Run(ID3D12GraphicsCommandList* list, int shader, const G
     gpu.ptr += (UINT64) base * step;
 
     // A shader that does not read an input is given one that is readable anyway.
-    ID3D12Resource* in[kInputs] = { a != nullptr ? a : g.motion, b != nullptr ? b : g.motion, g.depth, g.motion };
+    ID3D12Resource* in[kInputs] = { a != nullptr ? a : g.motion, b != nullptr ? b : g.motion, g.depth, g.motion,
+                                    g.turn != nullptr ? g.turn : g.motion };
 
     for (ID3D12Resource* r : in)
     {
@@ -304,6 +312,7 @@ void DlssNrSpread_Dx12::Run(ID3D12GraphicsCommandList* list, int shader, const G
     c.depthInverted = g.depthInverted ? 1.0f : 0.0f;
     c.restart = restart ? 1.0f : 0.0f;
     c.lastMotion[0] = _lastMotionW, c.lastMotion[1] = _lastMotionH;
+    c.hasTurn = g.turn != nullptr ? 1.0f : 0.0f;
 
     list->SetDescriptorHeaps(1, &_heap);
     list->SetComputeRootSignature(_root);

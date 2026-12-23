@@ -1,6 +1,7 @@
 #include "pch.h"
 
 #include "DlssNr_EditCache_Dx12.h"
+#include "DlssNr_Turn_Dx12.h"
 
 #include <Config.h>
 #include <State.h>
@@ -296,7 +297,8 @@ void DlssNrEditCache_Dx12::ReleaseAll(bool immediately)
                                &_histMeta[1],  &_context,      &_contextPrev,  &_guideSum[0],   &_guideSum[1],
                                &_guideCoef[0], &_dilatedMv,    &_regNow,       &_regPrev,
                                &_guideCoef[1], &_guidedOut,    &_levelGuideCoarse[0], &_levelGuideCoarse[1],
-                               &_asyncWarp,    &_pulse[0],     &_pulse[1],     &_pulseStats };
+                               &_asyncWarp,    &_pulse[0],     &_pulse[1],     &_pulseStats,
+                               &_turnEdit,     &_turnGuide };
 
     for (ID3D12Resource** r : all)
     {
@@ -1312,6 +1314,33 @@ void DlssNrEditCache_Dx12::ApplyPass(ID3D12GraphicsCommandList* cmd, ID3D12Resou
     }
 }
 
+void DlssNrEditCache_Dx12::TurnPass(ID3D12GraphicsCommandList* cmd, ID3D12Device* device, const DlssNrCacheInputs& in,
+                                    bool refresh)
+{
+    _turned = false;
+
+    if (in.turn == nullptr)
+    {
+        Park(_turnEdit);
+        Park(_turnGuide);
+        return;
+    }
+
+    if (_turnEdit == nullptr)
+        _turnEdit = CreateTexture(device, DXGI_FORMAT_R16G16B16A16_FLOAT, _width, _height, true, kUav);
+
+    if (_turnGuide == nullptr)
+        _turnGuide = CreateTexture(device, DXGI_FORMAT_R32_FLOAT, _width, _height, true, kUav);
+
+    if (_turnEdit == nullptr || _turnGuide == nullptr)
+        return;
+
+    in.turn->Fade(cmd, _histEdit[_cur], _crossfadeOn ? _histTarget[_cur] : nullptr, _histGuide[_cur], _turnEdit,
+                  _turnGuide, _width, _height, refresh, _depthTol);
+    std::swap(_histEdit[_cur], _turnEdit);
+    _turned = true;
+}
+
 void DlssNrEditCache_Dx12::TemporalPass(ID3D12GraphicsCommandList* cmd, ID3D12Resource* target,
                                         ID3D12Resource* original, const DlssNrCacheInputs& in, ID3D12Resource* edit)
 {
@@ -1328,7 +1357,8 @@ void DlssNrEditCache_Dx12::TemporalPass(ID3D12GraphicsCommandList* cmd, ID3D12Re
 
     Barrier(cmd, edit, kUav, kSrv);
     Barrier(cmd, prev, kUav, kSrv);
-    Barrier(cmd, _histGuide[_cur], kUav, kSrv);
+    ID3D12Resource* guide = _turned ? _turnGuide : _histGuide[_cur];
+    Barrier(cmd, guide, kUav, kSrv);
     Barrier(cmd, _histGuide[1 - _cur], kUav, kSrv);
 
     if (contexts)
@@ -1381,7 +1411,7 @@ void DlssNrEditCache_Dx12::TemporalPass(ID3D12GraphicsCommandList* cmd, ID3D12Re
         c.RegionalReady = 1u;
     }
 
-    ID3D12Resource* srv[kSrvCount] = { nullptr, _histGuide[_cur], original, in.depth, in.motion,
+    ID3D12Resource* srv[kSrvCount] = { nullptr, guide, original, in.depth, in.motion,
                                        edit,    prev,             _histGuide[1 - _cur] };
     srv[13] = contexts ? _context : nullptr;
     srv[18] = contexts ? _contextPrev : nullptr;
@@ -1404,7 +1434,7 @@ void DlssNrEditCache_Dx12::TemporalPass(ID3D12GraphicsCommandList* cmd, ID3D12Re
 
     Barrier(cmd, edit, kSrv, kUav);
     Barrier(cmd, prev, kSrv, kUav);
-    Barrier(cmd, _histGuide[_cur], kSrv, kUav);
+    Barrier(cmd, guide, kSrv, kUav);
     Barrier(cmd, _histGuide[1 - _cur], kSrv, kUav);
 
     _finalCur = 1 - _finalCur;
@@ -1512,6 +1542,7 @@ bool DlssNrEditCache_Dx12::RunCached(ID3D12GraphicsCommandList* cmd, ID3D12Devic
     }
 
     _cur = next;
+    TurnPass(cmd, device, in, false);
 
     // keep now holds the untouched frame; the apply reads it and writes target.
     Barrier(cmd, keep, kUav, kSrv);
@@ -1632,6 +1663,7 @@ bool DlssNrEditCache_Dx12::CaptureRefresh(ID3D12GraphicsCommandList* cmd, ID3D12
     const bool wasValid = _historyValid;
     _cur = next;
     _historyValid = true;
+    TurnPass(cmd, device, in, true);
 
     if (_dumpWanted > 0 && !_dumpObserve)
         DumpRecord(cmd, device, target, original, in);

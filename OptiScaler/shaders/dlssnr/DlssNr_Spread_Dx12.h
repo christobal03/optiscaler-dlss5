@@ -19,6 +19,7 @@ class DlssNrSpread_Dx12
         float motionWidth, motionHeight;
         float mvToUvX, mvToUvY; // the game's vectors to parts of the screen
         bool depthInverted;
+        ID3D12Resource* turn; // Clean turns' map (DlssNr_Turn_Dx12.h), shader-readable, or null
     };
 
     ~DlssNrSpread_Dx12();
@@ -77,9 +78,11 @@ class DlssNrSpread_Dx12
         unsigned int target[2];
         float depthInverted, restart;
         float lastMotion[2];
+        float hasTurn;
+        float pad[3];
     };
     static constexpr UINT kSlots = 48;
-    static constexpr UINT kInputs = 4;
+    static constexpr UINT kInputs = 5;
     static constexpr UINT kViews = kInputs + 1;
 
     bool Create(DXGI_FORMAT format, unsigned int width, unsigned int height, unsigned int motionWidth,

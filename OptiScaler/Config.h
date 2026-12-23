@@ -407,6 +407,11 @@ class Config
     CustomOptional<float> DlssNrAutoMaxPace { 2.0f };
     // Real speed, frame rate, GPU load and evenness of the frames, on screen while playing.
     CustomOptional<bool> DlssNrStatusLine { true };
+    // The edit cache takes everything further than 1 / this times the picture's typical distance for one surface:
+    // distant leaves against the sky otherwise change side with every jitter. 0 = the game's depth as it is.
+    CustomOptional<float> DlssNrCacheFarMerge { 0.4f };
+    // Takes stretched detail off surfaces that turn between two model runs, above all faces.
+    CustomOptional<bool> DlssNrCleanTurns { true };
     // Two model passes on two frames instead of one, with Speed at 2 or more.
     CustomOptional<bool> DlssNrSpreadPasses { false };
     // Takes the model's light rim off the scenery just behind close objects. 0 = off.
