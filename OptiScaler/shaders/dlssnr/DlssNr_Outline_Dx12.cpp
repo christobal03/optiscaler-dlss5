@@ -73,6 +73,27 @@ void Main(uint3 id : SV_DispatchThreadID, uint index : SV_GroupIndex)
     }
     // Only beside what stands close for this picture: far trees against the fog have no rim worth the work.
     float mask = smoothstep(0.25, 0.37, covered) * smoothstep(0.7, 1.1, closest / max(typical, 0.000001));
+
+    // A thin thing crosses the ring in one or two places only, like a branch: a bow, a barrel, a strand of hair. Its
+    // rim counts when it is as close as a character is, and a second ring inside the first finds it all along.
+    if (mask < 1.0)
+    {
+        float thin = covered * 16.0;
+        for (int k = 0; k < 16; ++k)
+        {
+            float angle = k * 0.39269908;
+            float2 dir = float2(cos(angle), sin(angle));
+            float2 q = p + dir * R * 0.45;
+            float there = Inside(q) ? Near(q) : 0.0;
+            if (there > here * 1.6 + 0.00001)
+            {
+                closest = max(closest, there);
+                thin += 1.0;
+                toward += dir * 0.45;
+            }
+        }
+        mask = max(mask, smoothstep(0.4, 2.0, thin) * smoothstep(1.3, 1.8, closest / max(typical, 0.000001)));
+    }
     if (mask <= 0.0 || dot(toward, toward) < 0.01) return;
 
     float2 away = -normalize(toward);

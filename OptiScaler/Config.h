@@ -390,12 +390,12 @@ class Config
     // untouched whatever this is set to. 1.0 is full resolution and behaves exactly as before.
     CustomOptional<float> DlssNrWorkingScale { 1.0f };
     CustomOptional<bool> DlssNrPeriphery { false };
-    CustomOptional<float> DlssNrPeripheryCenter { 0.7f };
-    CustomOptional<float> DlssNrPeripheryCenterY { 0.7f };
-    CustomOptional<float> DlssNrCoverage { 0.9f };
-    CustomOptional<float> DlssNrCoverageY { 0.9f };
-    CustomOptional<float> DlssNrEdgeQuality { 0.4f };
-    CustomOptional<float> DlssNrEdgeQualityY { 0.4f };
+    CustomOptional<float> DlssNrPeripheryCenter { 0.3f };
+    CustomOptional<float> DlssNrPeripheryCenterY { 0.3f };
+    CustomOptional<float> DlssNrCoverage { 1.0f };
+    CustomOptional<float> DlssNrCoverageY { 1.0f };
+    CustomOptional<float> DlssNrEdgeQuality { 0.64f };
+    CustomOptional<float> DlssNrEdgeQualityY { 0.64f };
     CustomOptional<float> DlssNrCentreFade { 0.15f };
     CustomOptional<float> DlssNrEdgeMatch { 0.7f };
     CustomOptional<bool> DlssNrPeripheryOutline { false };
@@ -701,8 +701,9 @@ class Config
     // The edit cache (Speed, Auto) starts a few seconds after the model, once the game has settled, instead of on
     // the first frame. Off is from the first frame, as before.
     CustomOptional<bool> DlssNrSafeStart { true };
-    // Has Windows record what the GPU does, to be read when it is lost (DlssNr_GpuTrace.h). A few percent of the GPU.
-    CustomOptional<bool> DlssNrCrashTrace { true };
+    // Has Windows record what the GPU does, to be read when it is lost (DlssNr_GpuTrace.h). A few percent of the GPU, so
+    // it is off until a game has lost it once; that game is then recorded by itself.
+    CustomOptional<bool> DlssNrCrashTrace { false };
 
     // Region mask: DLSS 5 kept off part of the picture, chosen by depth. 0 off (the frame as before), 1 the
     // scenery only (what stands near the camera -- the character -- stays as the game drew it), 2 the

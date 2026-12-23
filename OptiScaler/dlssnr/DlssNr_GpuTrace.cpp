@@ -15,7 +15,7 @@ namespace DlssNr::GpuTrace
 {
 static std::atomic<bool> g_on = false;
 
-static std::filesystem::path TracePath()
+static std::filesystem::path InFolder(const std::wstring& name)
 {
     wchar_t base[MAX_PATH] = {};
     const DWORD n = GetEnvironmentVariableW(L"LOCALAPPDATA", base, MAX_PATH);
@@ -23,12 +23,24 @@ static std::filesystem::path TracePath()
     if (n == 0 || n >= MAX_PATH)
         return {};
 
-    return std::filesystem::path(base) / L"OptiScaler-DLSS5" / L"gpu-crash.txt";
+    return std::filesystem::path(base) / L"OptiScaler-DLSS5" / name;
+}
+
+static std::filesystem::path TracePath() { return InFolder(L"gpu-crash.txt"); }
+
+// There once this game has lost the GPU: from then on it is recorded.
+static std::filesystem::path LostPath()
+{
+    wchar_t exe[MAX_PATH] = {};
+    GetModuleFileNameW(nullptr, exe, MAX_PATH);
+    return InFolder(L"lost-" + std::filesystem::path(exe).stem().wstring() + L".txt");
 }
 
 void Enable()
 {
-    if (!Config::Instance()->DlssNrCrashTrace.value_or_default())
+    std::error_code error;
+
+    if (!Config::Instance()->DlssNrCrashTrace.value_or_default() && !std::filesystem::exists(LostPath(), error))
         return;
 
     ID3D12DeviceRemovedExtendedDataSettings1* names = nullptr;
@@ -213,7 +225,9 @@ static void Write(ID3D12Device* device)
         out += "Windows recorded nothing.\n";
     }
 
-    if (address == 0)
+    if (!g_on)
+        out += "Not recorded this time. This game is recorded from its next launch on.\n";
+    else if (address == 0)
         out += "No memory fault recorded.\n";
 
     const auto path = TracePath();
@@ -225,6 +239,7 @@ static void Write(ID3D12Device* device)
     std::filesystem::create_directories(path.parent_path(), error);
     std::ofstream file(path, std::ios::binary | std::ios::trunc);
     file << out;
+    std::ofstream(LostPath()) << "This game lost the GPU: CrashTrace is on for it. Delete this file to stop that.\n";
 }
 
 struct Watched
@@ -248,7 +263,7 @@ void Watch(ID3D12Device* device)
 {
     static ID3D12Device* seen = nullptr;
 
-    if (!g_on || device == nullptr || device == seen)
+    if (device == nullptr || device == seen)
         return;
 
     seen = device;

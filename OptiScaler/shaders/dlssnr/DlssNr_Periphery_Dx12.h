@@ -27,7 +27,7 @@ class DlssNrPeriphery_Dx12
         const auto limit = [](float v, float lo, float hi) { return v < lo ? lo : (v > hi ? hi : v); };
         Axis a {};
         a.zone = limit(coverage, 0.6f, 1.0f);
-        a.center = limit(full / a.zone, 0.5f, 0.95f);
+        a.center = limit(full / a.zone, 0.1f, 0.95f);
         const float smallest = a.center + 0.25f * (1.0f - a.center);
         a.work = smallest + limit(edge, 0.0f, 1.0f) * (1.0f - smallest);
         return a;

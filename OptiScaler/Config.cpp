@@ -331,6 +331,28 @@ bool Config::Reload(std::filesystem::path iniPath)
             DlssNrCoverageY.set_from_config(readFloat("DlssNr", "CoverageY"));
             DlssNrEdgeQuality.set_from_config(readFloat("DlssNr", "EdgeQuality"));
             DlssNrEdgeQualityY.set_from_config(readFloat("DlssNr", "EdgeQualityY"));
+
+            // The presets as they were before they eased off over the whole picture: saved ones become today's.
+            {
+                struct Zones { float full, coverage, edge; };
+                static constexpr Zones was[] = { { 0.8f, 1.0f, 0.5f }, { 0.7f, 0.9f, 0.4f }, { 0.6f, 0.8f, 0.2f } };
+                static constexpr Zones now[] = { { 0.5f, 1.0f, 0.8f }, { 0.3f, 1.0f, 0.64f }, { 0.2f, 1.0f, 0.47f } };
+                auto same = [](const CustomOptional<float>& v, float w)
+                { return v.has_value() && v.value() > w - 0.005f && v.value() < w + 0.005f; };
+
+                for (int i = 0; i < 3; ++i)
+                {
+                    if (same(DlssNrPeripheryCenter, was[i].full) && same(DlssNrPeripheryCenterY, was[i].full) &&
+                        same(DlssNrCoverage, was[i].coverage) && same(DlssNrCoverageY, was[i].coverage) &&
+                        same(DlssNrEdgeQuality, was[i].edge) && same(DlssNrEdgeQualityY, was[i].edge))
+                    {
+                        DlssNrPeripheryCenter = DlssNrPeripheryCenterY = now[i].full;
+                        DlssNrCoverage = DlssNrCoverageY = now[i].coverage;
+                        DlssNrEdgeQuality = DlssNrEdgeQualityY = now[i].edge;
+                        break;
+                    }
+                }
+            }
             DlssNrCentreFade.set_from_config(readFloat("DlssNr", "CentreFade"));
             DlssNrEdgeMatch.set_from_config(readFloat("DlssNr", "EdgeMatch"));
             DlssNrPeripheryOutline.set_from_config(readBool("DlssNr", "PeripheryOutline"));

@@ -315,10 +315,11 @@ std::string CycleTrail(Config* config)
 }
 
 // "smooth", or the long and the short frames when they differ enough to be felt.
-static std::string EvennessText(const DlssNrAuto::FrameMeter::Reading& frames)
+static std::string EvennessText(const DlssNrAuto::FrameMeter::Reading& frames, double load)
 {
+    // Even frames, but as many as the GPU can make and no more: under the frame rate wanted, and it is felt.
     if (frames.uneven == 0)
-        return "smooth";
+        return load >= 98.0 ? "GPU full" : "smooth";
 
     char text[48];
     snprintf(text, sizeof(text), "%s (%.0f / %.0f ms)", frames.uneven == 1 ? "slightly uneven" : "choppy",
@@ -403,7 +404,7 @@ static void SectionAuto(Config* config)
                "\nwhatever the frame rate: a lighter model (1 pass, Periphery, lower resolution) evens it out.");
 
     if (now.frames.valid)
-        ImGui::Text("Frames: %s", EvennessText(now.frames).c_str());
+        ImGui::Text("Frames: %s", EvennessText(now.frames, now.load).c_str());
 
     if (now.memory.totalGb > 0.0)
     {
@@ -840,7 +841,7 @@ static std::string ReportText(Config* config)
 
     if (now.frames.valid)
         line("Frames: %.1f fps rendered, %s, long %.1f ms, short %.1f ms", now.frames.fps,
-             EvennessText(now.frames).c_str(), now.frames.slowMs, now.frames.fastMs);
+             EvennessText(now.frames, now.load).c_str(), now.frames.slowMs, now.frames.fastMs);
     else
         line("Frames: not measured");
 
@@ -3599,9 +3600,12 @@ struct PeripheryPreset
     float full, coverage, edge;
 };
 
-static const PeripheryPreset kPeripheryPresets[] = { { "Quality", 0.8f, 1.0f, 0.5f },
-                                                     { "Balanced", 0.7f, 0.9f, 0.4f },
-                                                     { "Performance", 0.6f, 0.8f, 0.2f } };
+// Full quality in the middle, easing off towards the edges, everywhere covered. They used to keep 60 to 80% of the
+// screen whole and squeeze the rest into a narrow band (a third of the detail at its rim, then none): the same cost, and
+// the step showed as soon as the view moved.
+static const PeripheryPreset kPeripheryPresets[] = { { "Quality", 0.5f, 1.0f, 0.8f },
+                                                     { "Balanced", 0.3f, 1.0f, 0.64f },
+                                                     { "Performance", 0.2f, 1.0f, 0.47f } };
 
 static DlssNrPeriphery_Dx12::Axis PeripheryAxis(Config* config, bool vertical)
 {
@@ -3699,13 +3703,25 @@ static void DrawZoneDiagram(Config* config, float scale)
     };
 
     box(1.0f, 1.0f, IM_COL32(80, 80, 80, 255));
-    box(x.zone, y.zone, IM_COL32(190, 115, 35, 255));
-    box(x.zone * x.center, y.zone * y.center, IM_COL32(45, 150, 80, 255));
+
+    // The model's resolution, from the rim to the middle: orange at a third of the screen's, green at all of it.
+    for (int i = 0; i <= 24; ++i)
+    {
+        const float t = 1.0f - (float) i / 24.0f; // 1 at the rim, 0 where full quality starts
+        const float k = std::min((x.work - x.center) / (1.0f - x.center), (y.work - y.center) / (1.0f - y.center));
+        const float part = k / (k + (1.0f - k) * t);
+        const float green = std::clamp((part * part - 0.33f) / 0.67f, 0.0f, 1.0f);
+        box(x.zone * (x.center + (1.0f - x.center) * t), y.zone * (y.center + (1.0f - y.center) * t),
+            IM_COL32((int) (190 - 145 * green), (int) (115 + 35 * green), (int) (35 + 45 * green), 255));
+    }
+
     ImGui::Dummy(size);
 
     ImGui::TextColored(ImVec4(0.35f, 0.9f, 0.5f, 1.0f), "Green: DLSS 5, full quality");
-    ImGui::TextColored(ImVec4(1.0f, 0.65f, 0.25f, 1.0f), "Orange: DLSS 5, compressed");
-    ImGui::TextDisabled("Grey: no DLSS 5");
+    ImGui::TextColored(ImVec4(1.0f, 0.65f, 0.25f, 1.0f), "Orange: DLSS 5, coarser");
+
+    if (x.zone < 0.999f || y.zone < 0.999f)
+        ImGui::TextDisabled("Grey: no DLSS 5");
 }
 
 // Percent slider written on release (size changes rebuild the model). True while being dragged.
@@ -3774,20 +3790,21 @@ void RenderPeripheryMenu(Config* config, float menuResScale)
     if (ImGui::TreeNodeEx("Advanced", ImGuiTreeNodeFlags_Framed | ImGuiTreeNodeFlags_SpanAvailWidth))
     {
         bool dragging = false;
-        const char* fullTip = "Middle of the screen where DLSS 5 runs at full quality. At most 95% of the coverage.";
+        const char* fullTip = "Middle of the screen where DLSS 5 runs at full quality. From there it eases off to the edge: a smaller"
+                              " middle makes the change softer, a larger one steeper.";
         const char* coverTip = "How far DLSS 5 reaches. Beyond it the picture is the game's own. 100%: everywhere.";
-        const char* edgeTip = "Quality of the orange band. Higher: better looking. Lower: more FPS.";
+        const char* edgeTip = "Quality kept at the edges. Higher: better looking. Lower: more FPS.";
 
         ImGui::SeparatorText("Horizontal");
         ImGui::PushID("h");
-        dragging |= PercentSlider("Full quality area", config->DlssNrPeripheryCenter, 30, 95, fullTip);
+        dragging |= PercentSlider("Full quality area", config->DlssNrPeripheryCenter, 10, 95, fullTip);
         dragging |= PercentSlider("DLSS 5 coverage", config->DlssNrCoverage, 60, 100, coverTip);
         dragging |= PercentSlider("Edge quality", config->DlssNrEdgeQuality, 0, 100, edgeTip);
         ImGui::PopID();
 
         ImGui::SeparatorText("Vertical");
         ImGui::PushID("v");
-        dragging |= PercentSlider("Full quality area", config->DlssNrPeripheryCenterY, 30, 95, fullTip);
+        dragging |= PercentSlider("Full quality area", config->DlssNrPeripheryCenterY, 10, 95, fullTip);
         dragging |= PercentSlider("DLSS 5 coverage", config->DlssNrCoverageY, 60, 100, coverTip);
         dragging |= PercentSlider("Edge quality", config->DlssNrEdgeQualityY, 0, 100, edgeTip);
         ImGui::PopID();
@@ -3981,7 +3998,7 @@ static void DrawAutoLine(float alpha, bool belowStats)
         ImGui::SameLine();
         const ImVec4 colours[3] = { ImVec4(0.45f, 0.9f, 0.5f, 1.0f), ImVec4(0.9f, 0.9f, 0.5f, 1.0f),
                                     ImVec4(1.0f, 0.65f, 0.3f, 1.0f) };
-        ImGui::TextColored(colours[std::clamp(now.frames.uneven, 0, 2)], " |  %s", EvennessText(now.frames).c_str());
+        ImGui::TextColored(colours[std::clamp(std::max(now.frames.uneven, now.load >= 98.0 ? 1 : 0), 0, 2)], " |  %s", EvennessText(now.frames, now.load).c_str());
 
         if (now.memory.Full())
         {

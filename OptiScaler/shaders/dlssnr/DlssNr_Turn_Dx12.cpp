@@ -123,6 +123,24 @@ void Measure(uint3 id : SV_DispatchThreadID)
         }
     }
 
+    // Beside something much nearer that moves another way, the model's answer carries that thing's rim. Left alone, the
+    // smoothing over time keeps one copy of it for every model run, a step apart: a fan of ghosts behind a bow when the
+    // view turns. Forgotten here, and for as long as this spot is not drawn again.
+    bool beside = false;
+    for (int k = 0; k < 28 && !beside; ++k)
+    {
+        bool inner = k < 12;
+        float angle = inner ? k * 0.52359878 : (k - 11.5) * 0.39269908;
+        int2 t = here + int2(round(float2(cos(angle), sin(angle)) * GuideSize.y * (inner ? 0.010 : 0.022)));
+        if (any(t < 0) || any(t >= int2(GuideSize))) continue;
+        if (Near(t) > n0 * 1.6 + 0.00001)
+        {
+            float2 apart = Shift(t) - v0;
+            beside = dot(apart, apart) > 0.25;
+        }
+    }
+    if (beside) calm = 0.0;
+
     float before = 1.0;
 
     if (Restart < 0.5)
@@ -152,9 +170,10 @@ void Fade(uint3 id : SV_DispatchThreadID)
     else if (HasTarget > 0.5)
         edit = lerp(float4(D.Load(int3(id.xy, 0)).rgb, 1.0), edit, map.z);
 
+    // On a model run, all that was gathered since the last one: the old answer is still in the smoothing until then.
+    float calm = Refresh > 0.5 ? min(map.y, map.z) : map.y;
     Out[id.xy] = edit;
-    OutGuide[id.xy] = E.Load(int3(id.xy, 0)).x *
-                      (1.0 + Tolerance * (1.6 - 0.6 * map.y) * saturate((1.0 - map.y) * 10.0));
+    OutGuide[id.xy] = E.Load(int3(id.xy, 0)).x * (1.0 + Tolerance * (1.6 - 0.6 * calm) * saturate((1.0 - calm) * 10.0));
 }
 )";
 

@@ -6,7 +6,10 @@
 // distance is the same as the rest of the face, so the cache's depth test lets it through, and the smoothing over
 // time then holds on to it for many frames: streaks along the turn.
 //
-// Measure finds those places from the motion alone, once a frame. Fade takes the wrong detail out of the cache's
+// The scenery beside something close is the other case: the model draws a rim there, and it is carried away with the
+// scenery when the view turns.
+//
+// Measure finds those places from the depth and the motion, once a frame. Fade takes the wrong detail out of the cache's
 // textures; Spread passes reads the same map.
 #include <d3d12.h>
 
