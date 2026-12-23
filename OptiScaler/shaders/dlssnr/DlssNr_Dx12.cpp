@@ -562,7 +562,8 @@ uint32_t EffStyle(const Config& cfg)
 // How many times the model runs on a frame it runs on. Vanilla is one pass, as OptiScaler ships it.
 unsigned int EffPasses(const Config& cfg)
 {
-    if (ActiveCompare() == 1)
+    // Safe start holds the second pass back too: the game's first seconds are when everything is being rebuilt.
+    if (ActiveCompare() == 1 || g_cacheHeld)
         return 1;
 
     const unsigned int p = g_benchPasses > 0 ? (unsigned int) g_benchPasses : cfg.DlssNrPasses.value_or_default();
@@ -5268,13 +5269,25 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
             // The first pass's tuning, and the pass's own style: inherited by default, so a later pass refines
             // the same look (RenoDX's default), or chosen per pass to stack looks (Natural + Default + Cinematic).
             const uint32_t style = EffPassStyle(cfg, p + 1);
+
+            // PrivateCreate, as for the main feature: finished before the game's frame goes on. This one was still
+            // recorded into the game's list, beside the first pass's evaluate -- the known hang, met at launch and
+            // whenever the model was rebuilt (a Periphery change) with two passes and frame generation.
+            ID3D12GraphicsCommandList* createList =
+                cfg.DlssNrPrivateCreate.value_or_default() ? PrivateCreateBegin(device) : nullptr;
+            const bool privateCreate = createList != nullptr;
+
             g_nr.passFeature[p] =
                 g_nr.create(snip->wstring().c_str(), State::Instance().NVNGX_ApplicationDataPath.c_str(), device,
-                            cmdList, g_nr.capabilityParams, modelWidth, modelHeight,
+                            privateCreate ? createList : cmdList, g_nr.capabilityParams, modelWidth, modelHeight,
                             (int) cfg.DlssNrPreset.value_or_default(), cfg.DlssNrIntensity.value_or_default(),
                             (int) style, cfg.DlssNrLocalStructure.value_or_default(),
                             cfg.DlssNrLocalTone.value_or_default(), cfg.DlssNrSkinStructure.value_or_default(),
                             cfg.DlssNrAutoMask.value_or_default() ? 1 : 0, 1);
+
+            if (privateCreate && !PrivateCreateEnd())
+                LOG_WARN("DLSS-NR: pass {}'s creation on our queue could not be confirmed", p + 1);
+
             g_nr.passReset[p] = true;
             g_nr.passStyle[p] = style;
 
