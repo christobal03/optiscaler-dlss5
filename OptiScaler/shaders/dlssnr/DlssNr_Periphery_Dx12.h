@@ -55,6 +55,8 @@ class DlssNrPeriphery_Dx12
     // mvScale converts the game's vectors to pixels of the (unpacked) model input.
     void Pack(ID3D12GraphicsCommandList* list, ID3D12Resource* colour, ID3D12Resource* depth,
               ID3D12Resource* motion, float mvScaleX, float mvScaleY);
+    // Another picture of the same size as colour, compressed into target (UAV), which has the packed size.
+    void PackColour(ID3D12GraphicsCommandList* list, ID3D12Resource* colour, ID3D12Resource* target);
     // target (UAV) = proxy + the model's edit, brought back to the unpacked positions.
     void Unpack(ID3D12GraphicsCommandList* list, ID3D12Resource* proxy, ID3D12Resource* target);
 

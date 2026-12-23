@@ -407,6 +407,8 @@ class Config
     CustomOptional<float> DlssNrAutoMaxPace { 2.0f };
     // Real speed, frame rate, GPU load and evenness of the frames, on screen while playing.
     CustomOptional<bool> DlssNrStatusLine { true };
+    // Two model passes on two frames instead of one, with Speed at 2 or more.
+    CustomOptional<bool> DlssNrSpreadPasses { false };
     // Takes the model's light rim off the scenery just behind close objects. 0 = off.
     CustomOptional<float> DlssNrCleanOutlines { 0.0f };
     CustomOptional<bool> DlssNrCleanOutlinesShow { false };

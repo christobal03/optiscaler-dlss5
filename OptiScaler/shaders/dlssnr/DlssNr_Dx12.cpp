@@ -33,6 +33,7 @@
 #include "../output_scaling/OS_Dx12.h"
 #include "DlssNr_Periphery_Dx12.h"
 #include "DlssNr_Outline_Dx12.h"
+#include "DlssNr_Spread_Dx12.h"
 #include <dlssnr/DlssNr_GpuLoad.h>
 
 namespace
@@ -414,6 +415,15 @@ std::unique_ptr<DlssNr_Dx12> g_compose;
 std::unique_ptr<DlssNrEditCache_Dx12> g_cache;
 std::unique_ptr<DlssNrOutline_Dx12> g_outline;
 
+// Spread passes (DlssNr_Spread_Dx12.h). The clock counts the frames this pass is reached on.
+std::unique_ptr<DlssNrSpread_Dx12> g_spread;
+unsigned long long g_spreadClock = 0;
+unsigned long long g_spreadKeptAt = 0;   // frame whose first pass is kept
+unsigned long long g_spreadSecondAt = 0; // last frame a second pass ran on its own
+unsigned long long g_spreadChainAt = 0;  // last frame followed by the first pass's motion
+bool g_spreadAhead = false;              // the first pass last ran ahead, not together with the second
+bool g_spreadBroken = false;             // could not be set up: both passes run together
+
 // CacheAsync: the model on a compute queue of our own, in parallel with the game's frame. See AsyncLaunch for
 // the frame-by-frame flow. Nothing of it exists until it is switched on.
 struct AsyncState
@@ -483,6 +493,8 @@ double g_avgGpuTime = 0.0;
 // starts late from a ring of three, so the kind travels with its slot.
 double g_costRefresh = 0.0;
 double g_costCached = 0.0;
+double g_costFirst = 0.0;  // Spread passes: a frame with the first pass
+double g_costSecond = 0.0; // and one with the second
 int g_frameKind = 0;
 int g_timeKind[3] = {};
 unsigned int g_timeStarts = 0;
@@ -3351,6 +3363,9 @@ void SafeStartTick(const Config& cfg, unsigned int width, unsigned int height)
     g_cacheHeld = !ready && cfg.DlssNrSafeStart.value_or_default();
 }
 
+// Whether the two passes are running on frames of their own just now.
+bool SpreadLive() { return g_spreadSecondAt != 0 && g_spreadClock - g_spreadSecondAt <= 9; }
+
 // Once per rendered frame the pass runs on.
 void AutoTick()
 {
@@ -3435,7 +3450,9 @@ void AutoTick()
         return;
 
     // What the model adds to the frames it runs in, passes and Periphery included.
-    const double modelMs = std::max(0.0, g_costRefresh - g_costCached);
+    const double modelMs = SpreadLive()
+                               ? std::max(0.0, g_costFirst - g_costCached) + std::max(0.0, g_costSecond - g_costCached)
+                               : std::max(0.0, g_costRefresh - g_costCached);
 
     if (g_auto.controller.Sample(span, g_loadRead, maxLoad, maxPace, modelMs, g_meterRead.fps))
     {
@@ -4578,6 +4595,192 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
         Barrier(cmdList, g_nr.maskEdited, read, rest);
     };
 
+    static std::unique_ptr<DlssNrPeriphery_Dx12> peri;
+    // Replaced objects wait a few frames: the GPU may still be using them.
+    static std::unique_ptr<DlssNrPeriphery_Dx12> retired[8];
+    static unsigned int retireAt = 0;
+
+    // Spread passes: two passes, each on a frame of its own. Anything it does not cover -- the background model,
+    // pre-SR (every frame is another sample of the scene), supersampling, a second pass not built yet or of another
+    // style, Speed under 2 -- runs both passes together, as without it.
+    ++g_spreadClock;
+    const bool spreadOn = cfg.DlssNrSpreadPasses.value_or_default() && !g_spreadBroken && EffPasses(cfg) == 2 &&
+                          cacheActive && !asyncWanted && !g_preSrDispatch && workScale <= 1.0f &&
+                          g_cache->SpreadPace() && g_nr.passFeature[1] != nullptr &&
+                          g_nr.passStyle[1] == EffPassStyle(cfg, 2);
+    const bool secondOnly = spreadOn && cacheRefresh && g_spread != nullptr && g_spreadKeptAt != 0 &&
+                            g_spreadKeptAt + 1 == g_spreadClock && !frame.Reset && !g_nr.reset &&
+                            !g_nr.passReset[1] && g_nr.passIn != nullptr;
+
+    if (g_spread != nullptr && (!cfg.DlssNrSpreadPasses.value_or_default() || EffPasses(cfg) != 2))
+        g_spread->Free([](ID3D12Resource*& r) { ParkNrResource(r); });
+
+    // The game's own guides of this frame, before the cache swaps the motion for the accumulated one.
+    auto spreadGuides = [&](ID3D12Resource* depthReadable, ID3D12Resource* motionReadable)
+    {
+        const DlssNrCacheInputs in = cacheInputs(depthReadable, motionReadable);
+        DlssNrSpread_Dx12::Guides g {};
+        g.depth = depthReadable;
+        g.motion = motionReadable;
+        g.guideWidth = (float) guideWidth;
+        g.guideHeight = (float) guideHeight;
+        g.motionWidth = (float) in.motionWidth;
+        g.motionHeight = (float) in.motionHeight;
+        g.mvToUvX = g_nr.guideMvScaleX / (float) std::max(width, 1u);
+        g.mvToUvY = g_nr.guideMvScaleY / (float) std::max(height, 1u);
+        g.depthInverted = g_nr.guideDepthInverted;
+        return g;
+    };
+
+    // Ready to work this frame: made, of the right size, and this frame's motion added to what the first pass missed.
+    auto spreadPrepare = [&](const DlssNrSpread_Dx12::Guides& g)
+    {
+        if (g_spread == nullptr)
+        {
+            g_spread = std::make_unique<DlssNrSpread_Dx12>();
+
+            if (!g_spread->Init(device))
+                g_spreadBroken = true;
+        }
+
+        if (!g_spreadBroken &&
+            !g_spread->Ensure(desc.Format, workWidth, workHeight, (unsigned int) g.motion->GetDesc().Width,
+                              g.motion->GetDesc().Height, [](ID3D12Resource*& r) { ParkNrResource(r); }))
+            g_spreadBroken = true;
+
+        if (g_spreadBroken)
+        {
+            LOG_WARN("DLSS-NR: Spread passes could not be set up; both passes run together");
+            return false;
+        }
+
+        if (g_spreadChainAt + 1 != g_spreadClock)
+            g_spread->Break();
+
+        g_spread->Chain(cmdList, g);
+        g_spreadChainAt = g_spreadClock;
+        return true;
+    };
+
+    // The first pass on the frame before the model's turn. Nothing of it is shown: this frame gets the carried edit
+    // like any other between two runs. Called with the frame untouched; leaves every surface as it found it.
+    auto firstPassAhead = [&](ID3D12Resource* depthReadable, ID3D12Resource* motionReadable)
+    {
+        const DlssNrSpread_Dx12::Guides g = spreadGuides(depthReadable, motionReadable);
+
+        if (!spreadPrepare(g) || !g_cache->RunsNext())
+            return;
+
+        // The packed surfaces are made on a full run.
+        if (periphery && (peri == nullptr || !peri->Matches(desc.Format, workWidth, workHeight, guideWidth,
+                                                            guideHeight, periSetup)))
+            return;
+
+        if (g_nr.output == nullptr || (reduced && g_nr.colorSmall == nullptr))
+            return;
+
+        constexpr auto read = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
+        constexpr auto rest = D3D12_RESOURCE_STATE_UNORDERED_ACCESS;
+
+        // The model's view of the frame, as on a full run.
+        DlssNrConstants encode {};
+        encode.Mode = DlssNrMode_Encode;
+        encode.Passthrough = isHdrBuffer ? 0u : 1u;
+        encode.WhitePoint = whitePoint;
+        encode.UseGameExposure = useGameExposure;
+        encode.ExposurePreMul = exposurePreMul;
+        encode.ReversibleMode = cfg.DlssNrReversibleMode.value_or_default();
+        encode.Width = width;
+        encode.Height = height;
+        Barrier(cmdList, target, rest, read);
+        DispatchPass(cmdList, encode, target, nullptr, nullptr, nullptr, exposureTex, g_nr.colorCopy, g_nr.hdrCopy);
+        Barrier(cmdList, target, read, rest);
+        Barrier(cmdList, g_nr.colorCopy, rest, read);
+
+        ID3D12Resource* shown = g_nr.colorCopy;
+
+        if (reduced)
+        {
+            DlssNrConstants down {};
+            down.Mode = DlssNrMode_Downsample;
+            down.Width = workWidth;
+            down.Height = workHeight;
+            DispatchPass(cmdList, down, shown, nullptr, nullptr, nullptr, nullptr, g_nr.colorSmall, nullptr);
+            Barrier(cmdList, g_nr.colorSmall, rest, read);
+            shown = g_nr.colorSmall;
+        }
+
+        // Its history is moved by the motion since it last ran -- its own count, one frame off the second pass's.
+        const uint32_t historyMode = cfg.DlssNrCacheModelHistory.value_or_default();
+        const bool followed = g_spread->Chained();
+        const bool resetFirst = historyMode == 2 || !followed;
+        ID3D12Resource* since = historyMode == 1 && followed ? g_spread->BeginMotion(cmdList) : nullptr;
+        ID3D12Resource* moved = since != nullptr ? since : motionReadable;
+
+        const float toWork = width != 0 ? (float) workWidth / (float) width : 1.0f;
+        ID3D12Resource* inColour = shown;
+        ID3D12Resource* inDepth = depthReadable;
+        ID3D12Resource* inMotion = moved;
+        ID3D12Resource* out = g_nr.output;
+        unsigned int guideW = guideWidth, guideH = guideHeight;
+        float mvX = g_nr.guideMvScaleX * toWork, mvY = g_nr.guideMvScaleY * toWork;
+
+        if (periphery)
+        {
+            peri->SetBlend(periSetup.fade, periSetup.match);
+            peri->Pack(cmdList, shown, depthReadable, moved, mvX, mvY);
+            inColour = peri->Colour();
+            inDepth = peri->Depth();
+            inMotion = peri->Motion();
+            out = peri->Output();
+            guideW = peri->PackedGuideWidth();
+            guideH = peri->PackedGuideHeight();
+            mvX = mvY = 1.0f;
+        }
+
+        SetExtras(cfg, nullptr, nullptr, 0, 0, 0, 0);
+        const int result = g_nr.evaluate(
+            cmdList, g_nr.feature, g_nr.capabilityParams, inColour, inDepth, inMotion, out, modelWidth, modelHeight,
+            guideW, guideH, g_nr.guideDepthInverted ? 1 : 0, resetFirst ? 1 : 0,
+            cfg.DlssNrIntensity.value_or_default(), (int) EffStyle(cfg), cfg.DlssNrLocalStructure.value_or_default(),
+            cfg.DlssNrLocalTone.value_or_default(), cfg.DlssNrSkinStructure.value_or_default(),
+            cfg.DlssNrAutoMask.value_or_default() ? 1 : 0, mvX, mvY);
+
+        if (periphery)
+            peri->Unpack(cmdList, shown, g_nr.output);
+
+        if (since != nullptr)
+            g_spread->EndMotion(cmdList);
+
+        if (result == NVSDK_NGX_Result_Success)
+        {
+            Barrier(cmdList, g_nr.output, rest, read);
+            g_spread->Keep(cmdList, g_nr.output, shown, g);
+            Barrier(cmdList, g_nr.output, read, rest);
+            g_spread->Restart();
+            g_spreadKeptAt = g_spreadClock;
+            g_frameKind = 4;
+        }
+        else
+        {
+            // The full run that follows says what is wrong, if it still is.
+            g_spread->Break();
+            LOG_WARN("DLSS-NR: the first pass could not run ahead (0x{:X})", (uint32_t) result);
+        }
+
+        g_spreadAhead = true;
+
+        if (reduced)
+            Barrier(cmdList, g_nr.colorSmall, read, rest);
+
+        Barrier(cmdList, g_nr.colorCopy, read, rest);
+        // hdrCopy was written and is written again by the cache.
+        D3D12_RESOURCE_BARRIER written {};
+        written.Type = D3D12_RESOURCE_BARRIER_TYPE_UAV;
+        written.UAV.pResource = g_nr.hdrCopy;
+        cmdList->ResourceBarrier(1, &written);
+    };
+
     if (cacheActive && !cacheRefresh)
     {
         // A cached frame: no encode, no model, no resolve. The carried edit is laid on the frame the
@@ -4643,6 +4846,9 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
         }
         else if (depthIn != nullptr && motionIn != nullptr)
         {
+            if (spreadOn)
+                firstPassAhead(depthIn, motionIn);
+
             // CacheAsync holds the launch frame in hdrCopy until its answer lands; the cache keeps its own copy.
             ID3D12Resource* keep = asyncOn ? g_async.keep : g_nr.hdrCopy;
 
@@ -4786,6 +4992,22 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
     // the game's own one-frame vectors.
     DlssNrCacheInputs cacheIn {};
     bool resetModel = false;
+
+    // Spread passes: this frame's motion joins what the first pass has missed, and the change it made on the frame
+    // before is laid on this one. Before the cache swaps the motion for the accumulated one.
+    ID3D12Resource* firstLaid = nullptr;
+
+    if (secondOnly)
+    {
+        const DlssNrSpread_Dx12::Guides g = spreadGuides(depthIn, motionIn);
+
+        if (spreadPrepare(g) && g_spread->HasKept())
+            firstLaid = g_spread->Lay(cmdList, modelInput, g);
+    }
+
+    // Both passes together after the first ran ahead: their histories no longer agree on what they last saw.
+    if (firstLaid == nullptr && g_spreadAhead)
+        g_nr.reset = true;
 
     if (cacheActive)
     {
@@ -4981,11 +5203,6 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
     unsigned int evalGuideW = guideWidth, evalGuideH = guideHeight;
     float evalMvX = g_nr.guideMvScaleX * mvToWork, evalMvY = g_nr.guideMvScaleY * mvToWork;
 
-    static std::unique_ptr<DlssNrPeriphery_Dx12> peri;
-    // Replaced objects wait a few frames: the GPU may still be using them.
-    static std::unique_ptr<DlssNrPeriphery_Dx12> retired[8];
-    static unsigned int retireAt = 0;
-
     if (periphery)
     {
         if (peri == nullptr ||
@@ -5026,7 +5243,7 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
                       guideWidth, guideHeight, evalMvX, evalMvY);
     }
 
-    int result = g_nr.evaluate(
+    int result = firstLaid != nullptr ? (int) NVSDK_NGX_Result_Success : g_nr.evaluate(
         cmdList, g_nr.feature, g_nr.capabilityParams, evalColour, evalDepth, evalMotion, evalOutput,
         modelWidth, modelHeight, evalGuideW, evalGuideH, g_nr.guideDepthInverted ? 1 : 0,
         g_nr.reset ? 1 : 0, cfg.DlssNrIntensity.value_or_default(),
@@ -5039,15 +5256,33 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
     {
         // The previous pass's answer becomes this pass's input; the proxy the resolve compares
         // against is left untouched.
-        Barrier(cmdList, evalOutput, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_COPY_SOURCE);
-        Barrier(cmdList, g_nr.passIn, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_COPY_DEST);
-        cmdList->CopyResource(g_nr.passIn, evalOutput);
-        Barrier(cmdList, g_nr.passIn, D3D12_RESOURCE_STATE_COPY_DEST,
-                D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
-        Barrier(cmdList, evalOutput, D3D12_RESOURCE_STATE_COPY_SOURCE, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+        ID3D12Resource* passColour = g_nr.passIn;
+
+        if (firstLaid != nullptr && !periphery)
+        {
+            // Spread passes: the first pass ran on the frame before; its change is already on this one.
+            passColour = firstLaid;
+            Barrier(cmdList, g_nr.passIn, D3D12_RESOURCE_STATE_UNORDERED_ACCESS,
+                    D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+        }
+        else if (firstLaid != nullptr)
+        {
+            peri->PackColour(cmdList, firstLaid, g_nr.passIn);
+            Barrier(cmdList, g_nr.passIn, D3D12_RESOURCE_STATE_UNORDERED_ACCESS,
+                    D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+        }
+        else
+        {
+            Barrier(cmdList, evalOutput, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_COPY_SOURCE);
+            Barrier(cmdList, g_nr.passIn, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_COPY_DEST);
+            cmdList->CopyResource(g_nr.passIn, evalOutput);
+            Barrier(cmdList, g_nr.passIn, D3D12_RESOURCE_STATE_COPY_DEST,
+                    D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+            Barrier(cmdList, evalOutput, D3D12_RESOURCE_STATE_COPY_SOURCE, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+        }
 
         result = g_nr.evaluate(
-            cmdList, g_nr.passFeature[p], g_nr.capabilityParams, g_nr.passIn, evalDepth, evalMotion, evalOutput,
+            cmdList, g_nr.passFeature[p], g_nr.capabilityParams, passColour, evalDepth, evalMotion, evalOutput,
             modelWidth, modelHeight, evalGuideW, evalGuideH, g_nr.guideDepthInverted ? 1 : 0,
             (g_nr.reset || g_nr.passReset[p]) ? 1 : 0, cfg.DlssNrIntensity.value_or_default(),
             (int) g_nr.passStyle[p], cfg.DlssNrLocalStructure.value_or_default(),
@@ -5064,6 +5299,26 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
         peri->Unpack(cmdList, modelInput, g_nr.output);
 
     g_nr.passesRun = passesReady;
+
+    if (firstLaid != nullptr)
+    {
+        g_spread->EndLay(cmdList);
+        g_spreadSecondAt = g_spreadClock;
+        g_frameKind = 5;
+    }
+    else
+    {
+        // The first pass ran on this frame: what it misses is counted from here.
+        g_spreadAhead = false;
+
+        if (g_spread != nullptr)
+        {
+            g_spread->Restart();
+            g_spreadChainAt = g_spreadClock;
+        }
+    }
+
+    g_spreadKeptAt = 0;
 
     if (g_ngxTime != nullptr)
         g_ngxTime->End(cmdList);
@@ -5345,7 +5600,11 @@ void FinishPassTiming(ID3D12GraphicsCommandList* cmdList, ID3D12CommandQueue* ti
 
                 // The reading is the frame two starts ago: its kind is in the slot after this one.
                 const int kind = g_timeKind[(g_timeStarts + 1) % 3];
-                double& cost = kind == 1 ? g_costRefresh : kind == 3 ? g_costLand : g_costCached;
+                double& cost = kind == 1   ? g_costRefresh
+                               : kind == 3 ? g_costLand
+                               : kind == 4 ? g_costFirst
+                               : kind == 5 ? g_costSecond
+                                           : g_costCached;
 
                 if (kind != 0)
                     cost = cost <= 0.0 ? ms.value() : cost * 0.9 + ms.value() * 0.1;
@@ -6188,6 +6447,9 @@ AutoStatus GetAutoStatus()
     s.frames = g_meterRead;
     s.memory = g_memoryRead;
     s.gpuName = g_gpuLoad.Name();
+    s.spread = SpreadLive();
+    s.firstPassMs = g_costFirst;
+    s.secondPassMs = g_costSecond;
     s.modelFrameMs = g_costRefresh;
     s.otherFrameMs = g_costCached;
 
@@ -7119,6 +7381,10 @@ void Shutdown()
     g_capture.release();
     g_cache.reset();
     g_outline.reset();
+    g_spread.reset();
+    g_spreadAhead = false;
+    g_spreadBroken = false;
+    g_spreadKeptAt = 0;
     g_avgGpuTime = 0.0;
     g_gpuTime.reset();
     g_ngxTime.reset();

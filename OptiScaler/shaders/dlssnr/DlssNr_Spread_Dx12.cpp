@@ -1,0 +1,358 @@
+#include "pch.h"
+#include "DlssNr_Spread_Dx12.h"
+#include "../Shader_Common.h"
+
+static const char* kSpreadHlsl = R"(
+cbuffer C : register(b0)
+{
+    float2 GuideSize; float2 MotionSize;
+    float2 MvToUv; uint2 Target;
+    float DepthInverted; float Restart; float2 LastMotion;
+};
+Texture2D<float4> A : register(t0);
+Texture2D<float4> B : register(t1);
+Texture2D<float4> Depth : register(t2);
+Texture2D<float4> Motion : register(t3);
+RWTexture2D<float4> Out : register(u0);
+
+// Proportional to 1 / distance, so a tolerance on it is a tolerance on the distance.
+float NearTexel(int2 t)
+{
+    float d = Depth.Load(int3(clamp(t, 0, int2(GuideSize) - 1), 0)).r;
+    return DepthInverted > 0.5 ? d : 1.0 - d;
+}
+float Near(float2 uv) { return NearTexel(int2(uv * GuideSize)); }
+
+// The game's vector there, as a part of the screen: added to a place it gives where that was a frame ago.
+float2 Moved(float2 uv)
+{
+    return Motion.Load(int3(clamp(int2(uv * MotionSize), 0, int2(MotionSize) - 1), 0)).xy * MvToUv;
+}
+
+// What the first pass changed (A its answer, B what it was shown), and how near each spot was.
+[numthreads(8, 8, 1)]
+void Keep(uint3 id : SV_DispatchThreadID)
+{
+    if (any(id.xy >= Target)) return;
+    float2 uv = (id.xy + 0.5) / Target;
+    Out[id.xy] = float4(A.Load(int3(id.xy, 0)).rgb - B.Load(int3(id.xy, 0)).rgb, Near(uv));
+}
+
+// One spot of the kept change, if it is there and on the same surface.
+void Take(int2 t, float here, float weight, inout float3 sum, inout float total)
+{
+    if (any(t < 0) || any(t >= int2(Target)) || weight <= 0.0) return;
+    float4 k = B.Load(int3(t, 0));
+    if (abs(k.a - here) > 0.15 * max(k.a, here) + 0.00001) return;
+    sum += k.rgb * weight;
+    total += weight;
+}
+
+void Sample4(float2 uv, float here, inout float3 sum, inout float total)
+{
+    float2 at = uv * Target - 0.5;
+    int2 t = int2(floor(at));
+    float2 f = at - floor(at);
+    Take(t, here, (1.0 - f.x) * (1.0 - f.y), sum, total);
+    Take(t + int2(1, 0), here, f.x * (1.0 - f.y), sum, total);
+    Take(t + int2(0, 1), here, (1.0 - f.x) * f.y, sum, total);
+    Take(t + int2(1, 1), here, f.x * f.y, sum, total);
+}
+
+// The first pass's change of the frame before (B), carried here along the motion and laid on this frame (A): what
+// the second pass is shown. A spot that was hidden takes the mean change of the same surface around it.
+[numthreads(8, 8, 1)]
+void Lay(uint3 id : SV_DispatchThreadID)
+{
+    if (any(id.xy >= Target)) return;
+    float2 uv = (id.xy + 0.5) / Target;
+    float here = Near(uv);
+    float4 frame = A.Load(int3(id.xy, 0));
+
+    // The nearest of the neighbours leads, so an outline moves with its object...
+    int2 g = int2(uv * GuideSize);
+    int2 lead = g;
+    float nearest = -1.0;
+    for (int y = -1; y <= 1; ++y)
+        for (int x = -1; x <= 1; ++x)
+        {
+            float n = NearTexel(g + int2(x, y));
+            if (n > nearest) { nearest = n; lead = g + int2(x, y); }
+        }
+
+    float3 sum = 0.0;
+    float total = 0.0;
+    float2 own = uv + Moved(uv);
+    Sample4(uv + Moved((clamp(lead, 0, int2(GuideSize) - 1) + 0.5) / GuideSize), here, sum, total);
+    // ...and the scenery just beside it with itself.
+    if (total < 0.25)
+    {
+        sum = 0.0;
+        total = 0.0;
+        Sample4(own, here, sum, total);
+    }
+    if (total < 0.05)
+    {
+        sum = 0.0;
+        total = 0.0;
+        for (int r = 0; r < 2; ++r)
+            for (int i = 0; i < 8; ++i)
+            {
+                float angle = (i + 0.5 * r) * 0.78539816;
+                float2 off = float2(cos(angle), sin(angle)) * Target.y * (r == 0 ? 0.012 : 0.035);
+                Take(int2(own * Target + off), here, 1.0, sum, total);
+            }
+    }
+
+    float3 change = total > 0.0 ? sum / total : 0.0;
+    Out[id.xy] = float4(max(frame.rgb + change, 0.0), frame.a);
+}
+
+// The first pass runs once in several frames: the motion since its last run, in the game's own units (B so far).
+[numthreads(8, 8, 1)]
+void Chain(uint3 id : SV_DispatchThreadID)
+{
+    if (any(id.xy >= Target)) return;
+    float2 mv = Motion.Load(int3(id.xy, 0)).xy;
+    float2 before = 0.0;
+    if (Restart < 0.5)
+    {
+        // The vectors' part of their texture may have been another size a frame ago (dynamic resolution).
+        float2 was = (id.xy + 0.5) / MotionSize + mv * MvToUv;
+        if (all(was >= 0.0) && all(was <= 1.0))
+        {
+            float2 at = was * LastMotion - 0.5;
+            int2 t = int2(floor(at));
+            float2 f = at - floor(at);
+            int2 last = int2(LastMotion) - 1;
+            float2 a = B.Load(int3(clamp(t, 0, last), 0)).xy;
+            float2 b = B.Load(int3(clamp(t + int2(1, 0), 0, last), 0)).xy;
+            float2 c = B.Load(int3(clamp(t + int2(0, 1), 0, last), 0)).xy;
+            float2 d = B.Load(int3(clamp(t + int2(1, 1), 0, last), 0)).xy;
+            before = lerp(lerp(a, b, f.x), lerp(c, d, f.x), f.y);
+        }
+    }
+    Out[id.xy] = float4(mv + before, 0.0, 0.0);
+}
+)";
+
+static constexpr auto kSpreadRead = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
+static constexpr auto kSpreadRest = D3D12_RESOURCE_STATE_UNORDERED_ACCESS;
+
+static DXGI_FORMAT SpreadViewFormat(DXGI_FORMAT f)
+{
+    switch (f)
+    {
+    case DXGI_FORMAT_R32G8X24_TYPELESS:
+    case DXGI_FORMAT_D32_FLOAT_S8X24_UINT:
+    case DXGI_FORMAT_R32_FLOAT_X8X24_TYPELESS: return DXGI_FORMAT_R32_FLOAT_X8X24_TYPELESS;
+    case DXGI_FORMAT_R24G8_TYPELESS:
+    case DXGI_FORMAT_D24_UNORM_S8_UINT:
+    case DXGI_FORMAT_R24_UNORM_X8_TYPELESS: return DXGI_FORMAT_R24_UNORM_X8_TYPELESS;
+    case DXGI_FORMAT_D32_FLOAT:
+    case DXGI_FORMAT_R32_TYPELESS: return DXGI_FORMAT_R32_FLOAT;
+    case DXGI_FORMAT_D16_UNORM:
+    case DXGI_FORMAT_R16_TYPELESS: return DXGI_FORMAT_R16_UNORM;
+    case DXGI_FORMAT_R16G16_TYPELESS: return DXGI_FORMAT_R16G16_FLOAT;
+    case DXGI_FORMAT_R32G32_TYPELESS: return DXGI_FORMAT_R32G32_FLOAT;
+    case DXGI_FORMAT_R16G16B16A16_TYPELESS: return DXGI_FORMAT_R16G16B16A16_FLOAT;
+    case DXGI_FORMAT_R10G10B10A2_TYPELESS: return DXGI_FORMAT_R10G10B10A2_UNORM;
+    case DXGI_FORMAT_R8G8B8A8_TYPELESS: return DXGI_FORMAT_R8G8B8A8_UNORM;
+    case DXGI_FORMAT_B8G8R8A8_TYPELESS: return DXGI_FORMAT_B8G8R8A8_UNORM;
+    default: return f;
+    }
+}
+
+static void SpreadBarrier(ID3D12GraphicsCommandList* list, ID3D12Resource* r, D3D12_RESOURCE_STATES from,
+                             D3D12_RESOURCE_STATES to)
+{
+    D3D12_RESOURCE_BARRIER b {};
+    b.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+    b.Transition = { r, D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES, from, to };
+    list->ResourceBarrier(1, &b);
+}
+
+DlssNrSpread_Dx12::~DlssNrSpread_Dx12()
+{
+    IUnknown* all[] = { _root, _pso[0], _pso[1], _pso[2], _heap, _kept, _shown, _chain[0], _chain[1] };
+
+    for (IUnknown* u : all)
+        if (u != nullptr)
+            u->Release();
+}
+
+bool DlssNrSpread_Dx12::Init(ID3D12Device* device)
+{
+    _device = device;
+
+    D3D12_DESCRIPTOR_RANGE ranges[2] {};
+    ranges[0] = { D3D12_DESCRIPTOR_RANGE_TYPE_SRV, kInputs, 0, 0, 0 };
+    ranges[1] = { D3D12_DESCRIPTOR_RANGE_TYPE_UAV, 1, 0, 0, kInputs };
+
+    D3D12_ROOT_PARAMETER params[2] {};
+    params[0].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
+    params[0].DescriptorTable = { 2, ranges };
+    params[1].ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS;
+    params[1].Constants = { 0, 0, sizeof(Constants) / 4 };
+
+    D3D12_ROOT_SIGNATURE_DESC rs { 2, params, 0, nullptr, D3D12_ROOT_SIGNATURE_FLAG_NONE };
+    ID3DBlob* blob = nullptr;
+    ID3DBlob* error = nullptr;
+    HRESULT hr = D3D12SerializeRootSignature(&rs, D3D_ROOT_SIGNATURE_VERSION_1, &blob, &error);
+
+    if (SUCCEEDED(hr))
+        hr = device->CreateRootSignature(0, blob->GetBufferPointer(), blob->GetBufferSize(), IID_PPV_ARGS(&_root));
+
+    if (blob != nullptr)
+        blob->Release();
+
+    if (error != nullptr)
+        error->Release();
+
+    if (FAILED(hr))
+        return false;
+
+    const char* entries[3] = { "Keep", "Lay", "Chain" };
+
+    for (int i = 0; i < 3; ++i)
+    {
+        ID3DBlob* cs = CompileShader(kSpreadHlsl, entries[i], "cs_5_0");
+
+        if (cs == nullptr)
+            return false;
+
+        D3D12_COMPUTE_PIPELINE_STATE_DESC pd {};
+        pd.pRootSignature = _root;
+        pd.CS = { cs->GetBufferPointer(), cs->GetBufferSize() };
+        hr = device->CreateComputePipelineState(&pd, IID_PPV_ARGS(&_pso[i]));
+        cs->Release();
+
+        if (FAILED(hr))
+            return false;
+    }
+
+    D3D12_DESCRIPTOR_HEAP_DESC hd { D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV, kSlots * kViews,
+                                    D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE, 0 };
+    return SUCCEEDED(device->CreateDescriptorHeap(&hd, IID_PPV_ARGS(&_heap)));
+}
+
+bool DlssNrSpread_Dx12::Create(DXGI_FORMAT format, unsigned int width, unsigned int height,
+                               unsigned int motionWidth, unsigned int motionHeight)
+{
+    _format = format;
+    _w = width, _h = height, _mw = motionWidth, _mh = motionHeight;
+
+    auto create = [this](DXGI_FORMAT f, unsigned int w, unsigned int h, ID3D12Resource** out)
+    {
+        D3D12_HEAP_PROPERTIES heap {};
+        heap.Type = D3D12_HEAP_TYPE_DEFAULT;
+        D3D12_RESOURCE_DESC d {};
+        d.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
+        d.Width = w;
+        d.Height = h;
+        d.DepthOrArraySize = 1;
+        d.MipLevels = 1;
+        d.Format = f;
+        d.SampleDesc.Count = 1;
+        d.Flags = D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS;
+        return SUCCEEDED(_device->CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &d, kSpreadRest, nullptr,
+                                                          IID_PPV_ARGS(out)));
+    };
+
+    // _kept last: it is what Ensure looks at.
+    return create(format, width, height, &_shown) &&
+           create(DXGI_FORMAT_R32G32_FLOAT, motionWidth, motionHeight, &_chain[0]) &&
+           create(DXGI_FORMAT_R32G32_FLOAT, motionWidth, motionHeight, &_chain[1]) &&
+           create(DXGI_FORMAT_R16G16B16A16_FLOAT, width, height, &_kept);
+}
+
+void DlssNrSpread_Dx12::Run(ID3D12GraphicsCommandList* list, int shader, const Guides& g, ID3D12Resource* a,
+                            ID3D12Resource* b, ID3D12Resource* out, unsigned int width, unsigned int height,
+                            bool restart)
+{
+    const UINT step = _device->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
+    const UINT base = (_slot++ % kSlots) * kViews;
+    auto cpu = _heap->GetCPUDescriptorHandleForHeapStart();
+    auto gpu = _heap->GetGPUDescriptorHandleForHeapStart();
+    cpu.ptr += (SIZE_T) base * step;
+    gpu.ptr += (UINT64) base * step;
+
+    // A shader that does not read an input is given one that is readable anyway.
+    ID3D12Resource* in[kInputs] = { a != nullptr ? a : g.motion, b != nullptr ? b : g.motion, g.depth, g.motion };
+
+    for (ID3D12Resource* r : in)
+    {
+        D3D12_SHADER_RESOURCE_VIEW_DESC v {};
+        v.Format = SpreadViewFormat(r->GetDesc().Format);
+        v.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
+        v.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+        v.Texture2D.MipLevels = 1;
+        _device->CreateShaderResourceView(r, &v, cpu);
+        cpu.ptr += step;
+    }
+
+    D3D12_UNORDERED_ACCESS_VIEW_DESC u {};
+    u.Format = SpreadViewFormat(out->GetDesc().Format);
+    u.ViewDimension = D3D12_UAV_DIMENSION_TEXTURE2D;
+    _device->CreateUnorderedAccessView(out, nullptr, &u, cpu);
+
+    Constants c {};
+    c.guide[0] = g.guideWidth, c.guide[1] = g.guideHeight;
+    c.motion[0] = g.motionWidth, c.motion[1] = g.motionHeight;
+    c.mvToUv[0] = g.mvToUvX, c.mvToUv[1] = g.mvToUvY;
+    c.target[0] = width, c.target[1] = height;
+    c.depthInverted = g.depthInverted ? 1.0f : 0.0f;
+    c.restart = restart ? 1.0f : 0.0f;
+    c.lastMotion[0] = _lastMotionW, c.lastMotion[1] = _lastMotionH;
+
+    list->SetDescriptorHeaps(1, &_heap);
+    list->SetComputeRootSignature(_root);
+    list->SetPipelineState(_pso[shader]);
+    list->SetComputeRootDescriptorTable(0, gpu);
+    list->SetComputeRoot32BitConstants(1, sizeof(Constants) / 4, &c, 0);
+    list->Dispatch((width + 7) / 8, (height + 7) / 8, 1);
+}
+
+void DlssNrSpread_Dx12::Chain(ID3D12GraphicsCommandList* list, const Guides& g)
+{
+    if (!_chained)
+        return;
+
+    const int next = 1 - _at;
+    SpreadBarrier(list, _chain[_at], kSpreadRest, kSpreadRead);
+    Run(list, 2, g, nullptr, _chain[_at], _chain[next], (unsigned int) g.motionWidth, (unsigned int) g.motionHeight,
+        _empty);
+    SpreadBarrier(list, _chain[_at], kSpreadRead, kSpreadRest);
+    _at = next;
+    _empty = false;
+    _lastMotionW = g.motionWidth, _lastMotionH = g.motionHeight;
+}
+
+ID3D12Resource* DlssNrSpread_Dx12::BeginMotion(ID3D12GraphicsCommandList* list)
+{
+    SpreadBarrier(list, _chain[_at], kSpreadRest, kSpreadRead);
+    return _chain[_at];
+}
+
+void DlssNrSpread_Dx12::EndMotion(ID3D12GraphicsCommandList* list)
+{
+    SpreadBarrier(list, _chain[_at], kSpreadRead, kSpreadRest);
+}
+
+void DlssNrSpread_Dx12::Keep(ID3D12GraphicsCommandList* list, ID3D12Resource* answer, ID3D12Resource* proxy,
+                             const Guides& g)
+{
+    Run(list, 0, g, answer, proxy, _kept, _w, _h, false);
+    _hasKept = true;
+}
+
+ID3D12Resource* DlssNrSpread_Dx12::Lay(ID3D12GraphicsCommandList* list, ID3D12Resource* proxy, const Guides& g)
+{
+    SpreadBarrier(list, _kept, kSpreadRest, kSpreadRead);
+    Run(list, 1, g, proxy, _kept, _shown, _w, _h, false);
+    SpreadBarrier(list, _kept, kSpreadRead, kSpreadRest);
+    SpreadBarrier(list, _shown, kSpreadRest, kSpreadRead);
+    return _shown;
+}
+
+void DlssNrSpread_Dx12::EndLay(ID3D12GraphicsCommandList* list) { SpreadBarrier(list, _shown, kSpreadRead, kSpreadRest); }

@@ -342,6 +342,7 @@ bool Config::Reload(std::filesystem::path iniPath)
             DlssNrAutoMaxPace.set_from_config(readFloat("DlssNr", "AutoMaxPace"));
             DlssNrAutoMaxLoad.set_from_config(readFloat("DlssNr", "AutoMaxLoad"));
             DlssNrStatusLine.set_from_config(readBool("DlssNr", "StatusLine"));
+            DlssNrSpreadPasses.set_from_config(readBool("DlssNr", "SpreadPasses"));
             DlssNrCleanOutlines.set_from_config(readFloat("DlssNr", "CleanOutlines"));
             DlssNrCleanOutlinesShow.set_from_config(readBool("DlssNr", "CleanOutlinesShow"));
 
@@ -1338,6 +1339,7 @@ bool Config::SaveIni()
     ini.SetValue("DlssNr", "AutoMaxPace", GetFloatValue(Instance()->DlssNrAutoMaxPace.value_for_config()).c_str());
     ini.SetValue("DlssNr", "AutoMaxLoad", GetFloatValue(Instance()->DlssNrAutoMaxLoad.value_for_config()).c_str());
     ini.SetValue("DlssNr", "StatusLine", GetBoolValue(Instance()->DlssNrStatusLine.value_for_config()).c_str());
+    ini.SetValue("DlssNr", "SpreadPasses", GetBoolValue(Instance()->DlssNrSpreadPasses.value_for_config()).c_str());
     ini.SetValue("DlssNr", "CleanOutlines", GetFloatValue(Instance()->DlssNrCleanOutlines.value_for_config()).c_str());
     ini.SetValue("DlssNr", "CleanOutlinesShow", GetBoolValue(Instance()->DlssNrCleanOutlinesShow.value_for_config()).c_str());
     ini.SetValue("DlssNr", "ScalingDownscaler", GetIntValue(Instance()->DlssNrScalingDownscaler).c_str());

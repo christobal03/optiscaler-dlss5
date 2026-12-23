@@ -122,6 +122,9 @@ struct AutoStatus
     std::string gpuName;
     double modelFrameMs = 0.0; // the pass on frames the model runs on, GPU, averaged; 0 until Speed is above 1
     double otherFrameMs = 0.0; // and on the others
+    bool spread = false;       // Spread passes is at work: each pass on a frame of its own
+    double firstPassMs = 0.0;
+    double secondPassMs = 0.0;
     DlssNrAuto::State state = DlssNrAuto::State::Measuring;
 };
 

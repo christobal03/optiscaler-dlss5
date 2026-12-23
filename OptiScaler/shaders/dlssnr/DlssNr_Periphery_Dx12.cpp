@@ -347,6 +347,12 @@ void DlssNrPeriphery_Dx12::Pack(ID3D12GraphicsCommandList* list, ID3D12Resource*
                          D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
 }
 
+void DlssNrPeriphery_Dx12::PackColour(ID3D12GraphicsCommandList* list, ID3D12Resource* colour,
+                                      ID3D12Resource* target)
+{
+    Run(list, _pso[0], Base(), colour, nullptr, nullptr, target);
+}
+
 void DlssNrPeriphery_Dx12::Unpack(ID3D12GraphicsCommandList* list, ID3D12Resource* proxy, ID3D12Resource* target)
 {
     PeripheryBarrier(list, _output, D3D12_RESOURCE_STATE_UNORDERED_ACCESS,

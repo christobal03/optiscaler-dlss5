@@ -636,6 +636,7 @@ bool DlssNrEditCache_Dx12::BeginFrame(const Config& cfg, ID3D12Device* device, u
     // A fractional pace replaces the interval and everything that adapts it. Not with the background model.
     const float pace = async ? 0.0f : std::clamp(cfg.DlssNrPace.value_or_default(), 0.0f, 8.0f);
     const bool paced = pace > 1.0f;
+    _paceNow = paced ? pace : 0.0f;
     const unsigned int configured =
         paced ? (unsigned int) ceilf(pace) : std::clamp(cfg.DlssNrCacheInterval.value_or_default(), 1u, 16u);
 

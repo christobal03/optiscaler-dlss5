@@ -465,6 +465,29 @@ static void SectionSimple(Config* config)
     if (idle)
         ImGui::EndDisabled();
 
+    const bool twoPasses = config->DlssNrPasses.value_or_default() == 2;
+    ImGui::BeginDisabled(!twoPasses);
+    bool spread = config->DlssNrSpreadPasses.value_or_default();
+
+    if (ImGui::Checkbox("Spread the 2 passes over 2 frames", &spread))
+        config->DlssNrSpreadPasses = spread;
+
+    ImGui::EndDisabled();
+    HelpMarker("For Model passes at 2 (under Expert): one pass per frame instead of both on the same long frame."
+               "\nSame work on the GPU, evener frames. At Speed 2 every frame carries one pass."
+               "\nNeeds Speed 2 or more, after the upscaler, model resolution 100% or less.");
+
+    if (twoPasses && spread && config->DlssNrEnabled.value_or_default())
+    {
+        const auto status = DlssNr::GetAutoStatus();
+
+        if (status.spread)
+            ImGui::TextDisabled("Spread: first pass %.0f ms, second pass %.0f ms.", status.firstPassMs,
+                                status.secondPassMs);
+        else
+            ImGui::TextDisabled("Not spread now: needs Speed 2 or more, after the upscaler.");
+    }
+
     int clean = (int) lroundf(config->DlssNrCleanOutlines.value_or_default() * 100.0f);
 
     if (ImGui::SliderInt("Clean outlines", &clean, 0, 100, clean == 0 ? "Off" : "%d%%"))
@@ -506,6 +529,7 @@ template <typename Visit> static void VisitProfile(Config& c, Visit&& visit)
     visit("AutoMaxLoad", c.DlssNrAutoMaxLoad);
     visit("CleanOutlines", c.DlssNrCleanOutlines);
     visit("Passes", c.DlssNrPasses);
+    visit("SpreadPasses", c.DlssNrSpreadPasses);
     visit("PassStyles", c.DlssNrPassStyles);
     visit("Preset", c.DlssNrPreset);
     visit("Intensity", c.DlssNrIntensity);
@@ -792,6 +816,11 @@ static std::string ReportText(Config* config)
          live.preSr ? "before" : "after");
     line("Cost on the GPU: %.2f ms average, %.2f ms with the model, %.2f ms without", live.nrMs, now.modelFrameMs,
          now.otherFrameMs);
+    if (now.spread)
+        line("Passes spread over 2 frames: first %.2f ms, second %.2f ms", now.firstPassMs, now.secondPassMs);
+    else if (config->DlssNrSpreadPasses.value_or_default())
+        line("Passes spread over 2 frames: ticked, not at work");
+
     line("Speed: set %g, real %.2f, Auto %s (max load %.0f%%, max x%.0f)",
          config->DlssNrCacheEnabled.value_or_default() ? std::max(config->DlssNrPace.value_or_default(), 1.0f) : 1.0f,
          now.frames.pace, config->DlssNrAuto.value_or_default() ? "on" : "off",

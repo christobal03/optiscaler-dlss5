@@ -203,6 +203,10 @@ class DlssNrEditCache_Dx12 : public Shader_Dx12
     bool DumpActive() const { return _dumpWanted > 0; }
 
     Status GetStatus() const;
+    // With a whole or fractional Speed of 2 or more: whether the next frame is the model's turn (unless the game
+    // resets first). Below 2 its turns can follow each other, and there is no frame between to use.
+    bool RunsNext() const { return _paceNow >= 2.0f && _paceCredit + 1.0f / _paceNow >= 0.999f; }
+    bool SpreadPace() const { return _paceNow >= 2.0f; }
 
   private:
     struct Retired
@@ -391,6 +395,7 @@ class DlssNrEditCache_Dx12 : public Shader_Dx12
     bool _historyValid = false;
     unsigned long long _frame = 0;
     float _paceCredit = 0.0f; // fractional cadence: a run is due at 1
+    float _paceNow = 0.0f;    // frames per run this frame; 0 when something else sets the cadence
     unsigned long long _lastRefresh = 0;
     unsigned long long _refreshes = 0;
     unsigned long long _cachedFrames = 0;
