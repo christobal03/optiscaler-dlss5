@@ -212,6 +212,14 @@ bool Wanted()
 
 } // namespace
 
+// Whether the game's resources are recorded at all. It used to be so whenever DLSS 5 was saved as on, scan or not, so
+// that the scan could be chosen later: up to 64 of the game's small resources were held by a reference of ours from
+// the moment they were made. A game that frees a heap while such a resource is still alive -- as Unreal does when it
+// leaves its menu to load a level -- leaves it pointing at freed memory, and the GPU is lost: the crash Cyberpunk had
+// at feature teardown, and Silent Hill 2 when starting a game with DLSS 5 already on at launch. Nearly nobody uses the
+// scan, so it is now only recorded for those who chose it, from the next launch on.
+bool Capturing() { return Config::Instance()->DlssNrEnabled.value_or_default() && Wanted(); }
+
 // Everything the two entry points share: does this description look like a number rather than a
 // picture, and if so what is it.
 //
@@ -305,7 +313,7 @@ void Adopt(ID3D12Resource* resource, const std::string& shape, unsigned int byte
 
 void NoteResource(const D3D12_RESOURCE_DESC* desc, ID3D12Resource* resource)
 {
-    if (!Config::Instance()->DlssNrEnabled.value_or_default())
+    if (!Capturing())
         return;
 
     if (desc == nullptr || resource == nullptr)
@@ -349,17 +357,8 @@ unsigned int Examined()
 
 void NoteUav(ID3D12Resource* resource, const D3D12_UNORDERED_ACCESS_VIEW_DESC* desc)
 {
-    // Deliberately NOT gated on the scan setting, and that was a real bug rather than a nicety.
-    //
-    // An engine creates its eye adaptation view once, when it builds its render targets, which is
-    // long before anybody opens a menu and ticks a box. Gating the recording meant every candidate
-    // was thrown away before the scan could want it, and the readout then said "nothing matched
-    // yet -- play for a few seconds", which is advice that could never come true no matter how long
-    // anyone played.
-    //
-    // Recording is a resource description and a pointer. What is genuinely risky -- reading a buffer
-    // the game owns, on an assumption about its state -- lives in Tick, and that is still gated.
-    if (!Config::Instance()->DlssNrEnabled.value_or_default())
+    // An engine makes its eye adaptation view once, when it starts: a scan chosen from the menu finds it at the next launch.
+    if (!Capturing())
         return;
 
     if (resource == nullptr)
@@ -400,7 +399,7 @@ void Tick(ID3D12Device* device, ID3D12GraphicsCommandList* cmdList)
 
     if (g_scan.tracked.empty())
     {
-        g_scan.status = "no buffer in this game is shaped like an exposure";
+        g_scan.status = "nothing found yet: save the settings and restart the game with the scan chosen";
         return;
     }
 

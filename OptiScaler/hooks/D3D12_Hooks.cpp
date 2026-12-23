@@ -2296,13 +2296,13 @@ static void HookToDevice(ID3D12Device* InDevice)
 
         // The resource creation hooks were installed only for the Unreal atomics spoof, which meant
         // that in every other game they were absent -- and the exposure scan, which needs to see the
-        // game's resources, silently saw nothing at all. Neural Rendering now asks for them too.
+        // game's resources, silently saw nothing at all. It asks for them too, when it is the one chosen.
         //
         // The two conditions are kept apart on purpose: the spoof also needs CheckFeatureSupport and
         // GetResourceAllocationInfo, which the scan has no use for, and attaching a detour nobody
         // asked for is how a hook becomes a bug report in a game nobody was thinking about.
         const bool wantSpoof = Config::Instance()->UESpoofIntelAtomics64.value_or_default();
-        const bool wantScan = Config::Instance()->DlssNrEnabled.value_or_default();
+        const bool wantScan = DlssNr::ExposureScan::Capturing();
 
         if (wantSpoof)
         {

@@ -145,6 +145,9 @@ std::string SerializeAnchors();
 // Release the scan's references to captured resources (call at feature teardown -- see the .cpp).
 void ReleaseTrackedResources();
 
+// Whether the game's resources are recorded: only when the scan was chosen.
+bool Capturing();
+
 void Shutdown();
 
 } // namespace ExposureScan

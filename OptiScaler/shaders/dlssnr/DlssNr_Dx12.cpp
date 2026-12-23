@@ -541,6 +541,7 @@ bool EffPreSr(const Config& cfg)
 // Safe start: the edit cache waits until the model has run steadily for a few seconds (SafeStartTick).
 bool g_cacheHeld = false;
 std::atomic<bool> g_gameChanged = false; // the game made or let go a DLSS feature of its own
+std::atomic<bool> g_gameMade = false;    // it made one: the first frames after a loading
 DlssNr::Journal g_journal;
 
 bool EffCache(const Config& cfg)
@@ -3385,6 +3386,36 @@ void SafeStartTick(const Config& cfg, unsigned int width, unsigned int height)
 // Whether the two passes are running on frames of their own just now.
 bool SpreadLive() { return g_spreadSecondAt != 0 && g_spreadClock - g_spreadSecondAt <= 9; }
 
+// The first second after the game made its DLSS feature, DLSS 5 records nothing at all. Silent Hill 2 lost the GPU on the
+// very first frame after a loading, with the cache and the second pass already waiting: whatever is still being freed or
+// moved then, this pass is not in the way. It comes in under the fade from black.
+bool StandAside(const Config& cfg)
+{
+    static LARGE_INTEGER since {};
+    static unsigned int frames = 0;
+    static bool aside = false;
+
+    LARGE_INTEGER now, frequency;
+    QueryPerformanceCounter(&now);
+    QueryPerformanceFrequency(&frequency);
+
+    if (g_gameMade.exchange(false) && cfg.DlssNrSafeStart.value_or_default())
+    {
+        g_journal.Event("standing aside: the game has just made its DLSS feature");
+        aside = true;
+        since = now;
+        frames = 0;
+    }
+
+    if (aside && ++frames > 20 && now.QuadPart - since.QuadPart >= frequency.QuadPart)
+    {
+        g_journal.Event("standing aside: over after %u frames", frames - 1);
+        aside = false;
+    }
+
+    return aside;
+}
+
 // Once per rendered frame the pass runs on.
 void AutoTick()
 {
@@ -3662,6 +3693,9 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
 
     // Before anything reads the settings it drives.
     AutoTick();
+
+    if (StandAside(cfg))
+        return;
 
     ID3D12Resource* target = output;
 
@@ -6626,6 +6660,10 @@ AutoStatus GetAutoStatus()
 void NoteGameFeature(bool made, unsigned int feature)
 {
     g_gameChanged = true;
+
+    if (made)
+        g_gameMade = true;
+
     g_journal.Event("the game %s its DLSS feature %u", made ? "made" : "let go", feature);
 }
 
