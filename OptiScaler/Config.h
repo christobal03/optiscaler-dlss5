@@ -701,6 +701,8 @@ class Config
     // The edit cache (Speed, Auto) starts a few seconds after the model, once the game has settled, instead of on
     // the first frame. Off is from the first frame, as before.
     CustomOptional<bool> DlssNrSafeStart { true };
+    // Has Windows record what the GPU does, to be read when it is lost (DlssNr_GpuTrace.h). A few percent of the GPU.
+    CustomOptional<bool> DlssNrCrashTrace { true };
 
     // Region mask: DLSS 5 kept off part of the picture, chosen by depth. 0 off (the frame as before), 1 the
     // scenery only (what stands near the camera -- the character -- stays as the game drew it), 2 the

@@ -427,6 +427,7 @@ bool Config::Reload(std::filesystem::path iniPath)
             DlssNrFGSync.set_from_config(readBool("DlssNr", "FGSync"));
             DlssNrPrivateCreate.set_from_config(readBool("DlssNr", "PrivateCreate"));
             DlssNrSafeStart.set_from_config(readBool("DlssNr", "SafeStart"));
+            DlssNrCrashTrace.set_from_config(readBool("DlssNr", "CrashTrace"));
             DlssNrRegionMask.set_from_config(readUInt("DlssNr", "RegionMask"));
             DlssNrRegionMaskDistance.set_from_config(readFloat("DlssNr", "RegionMaskDistance"));
             DlssNrRegionMaskSoftness.set_from_config(readFloat("DlssNr", "RegionMaskSoftness"));
@@ -1444,6 +1445,7 @@ bool Config::SaveIni()
     ini.SetValue("DlssNr", "FGSync", GetBoolValue(Instance()->DlssNrFGSync.value_for_config()).c_str());
     ini.SetValue("DlssNr", "PrivateCreate", GetBoolValue(Instance()->DlssNrPrivateCreate.value_for_config()).c_str());
     ini.SetValue("DlssNr", "SafeStart", GetBoolValue(Instance()->DlssNrSafeStart.value_for_config()).c_str());
+    ini.SetValue("DlssNr", "CrashTrace", GetBoolValue(Instance()->DlssNrCrashTrace.value_for_config()).c_str());
     ini.SetValue("DlssNr", "RegionMask", GetIntValue(Instance()->DlssNrRegionMask.value_for_config()).c_str());
     ini.SetValue("DlssNr", "RegionMaskDistance",
                  GetFloatValue(Instance()->DlssNrRegionMaskDistance.value_for_config()).c_str());

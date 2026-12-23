@@ -39,6 +39,7 @@
 #include <atomic>
 #include <dlssnr/DlssNr_GpuLoad.h>
 #include <dlssnr/DlssNr_Journal.h>
+#include <dlssnr/DlssNr_GpuTrace.h>
 
 namespace
 {
@@ -544,6 +545,8 @@ bool EffPreSr(const Config& cfg)
 bool g_cacheHeld = false;
 std::atomic<bool> g_gameChanged = false; // the game made or let go a DLSS feature of its own
 std::atomic<bool> g_gameMade = false;    // it made one: the first frames after a loading
+std::atomic<bool> g_gameRemade = false;  // it made its upscaler again, later on: a level was loaded
+bool g_heldForLoad = false;              // under g_autoMutex or the pass: safe start waits for that
 DlssNr::Journal g_journal;
 
 bool EffCache(const Config& cfg)
@@ -1739,6 +1742,10 @@ ID3D12Resource* CreateScratch(ID3D12Device* device, DXGI_FORMAT format, unsigned
     ID3D12Resource* res = nullptr;
     device->CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &desc,
                                     D3D12_RESOURCE_STATE_UNORDERED_ACCESS, nullptr, IID_PPV_ARGS(&res));
+
+    if (res != nullptr)
+        res->SetName(L"DLSS 5 surface");
+
     return res;
 }
 
@@ -3343,6 +3350,55 @@ void AutoRestore(Config& cfg)
 // that, and starting a game from it met the crash again: a loading (no frame for a second, or the game making or
 // letting go a DLSS feature) now starts the wait again at any time, and so does a new output size -- except before the
 // upscaler, where the size may change every frame.
+//
+// And not in the main menu at all. The GPU was still lost on the way from the menu into a level with nothing of this pass
+// recorded for a second before: it takes the cache having run in the menu, whatever the reason. So the first wait lasts
+// until the game has loaded a level, which shows as its upscaler being made a second time. Not every game does that:
+// one that has is remembered (a small file beside the profiles), and for the others the wait ends after 45 seconds.
+std::filesystem::path RemadePath()
+{
+    wchar_t base[MAX_PATH] = {}, exe[MAX_PATH] = {};
+    const DWORD n = GetEnvironmentVariableW(L"LOCALAPPDATA", base, MAX_PATH);
+    GetModuleFileNameW(nullptr, exe, MAX_PATH);
+
+    if (n == 0 || n >= MAX_PATH)
+        return {};
+
+    return std::filesystem::path(base) / L"OptiScaler-DLSS5" /
+           (L"loads-" + std::filesystem::path(exe).stem().wstring() + L".txt");
+}
+
+bool LevelLoaded(double seconds)
+{
+    static int known = -1; // whether this game makes its upscaler again when it loads
+    static bool loaded = false;
+    static double waited = 0.0;
+    std::error_code error;
+
+    if (known < 0)
+        known = std::filesystem::exists(RemadePath(), error) ? 1 : 0;
+
+    if (loaded)
+        return true;
+
+    if (g_gameRemade)
+    {
+        loaded = true;
+
+        if (known == 0)
+        {
+            std::filesystem::create_directories(RemadePath().parent_path(), error);
+            std::ofstream(RemadePath()) << "This game makes its DLSS feature again when it loads a level.\n";
+        }
+
+        return true;
+    }
+
+    waited += std::min(seconds, 1.0);
+    loaded = known == 0 && waited >= 45.0;
+    return loaded;
+}
+
 void SafeStartTick(const Config& cfg, unsigned int width, unsigned int height)
 {
     static LARGE_INTEGER since {}, last {};
@@ -3375,7 +3431,10 @@ void SafeStartTick(const Config& cfg, unsigned int width, unsigned int height)
         }
     }
 
-    if (!ready && now.QuadPart - since.QuadPart >= 5 * frequency.QuadPart && g_modelRuns - runsAt >= 120)
+    const bool loaded = LevelLoaded(away);
+    g_heldForLoad = !loaded;
+
+    if (!ready && loaded && now.QuadPart - since.QuadPart >= 5 * frequency.QuadPart && g_modelRuns - runsAt >= 120)
     {
         ready = true;
         LOG_INFO("DLSS-NR safe start: the model runs steadily, the edit cache may start");
@@ -3712,8 +3771,22 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
     // Before anything reads the settings it drives.
     AutoTick();
 
+    if (ID3D12Device* own = nullptr; output->GetDevice(IID_PPV_ARGS(&own)) == S_OK && own != nullptr)
+    {
+        DlssNr::GpuTrace::Watch(own);
+        own->Release();
+    }
+
     if (StandAside(cfg))
         return;
+
+    // Closed on every way out.
+    struct Marks
+    {
+        ID3D12GraphicsCommandList* list;
+        explicit Marks(ID3D12GraphicsCommandList* l) : list(l) { DlssNr::GpuTrace::Mark(list, L"DLSS 5 begins"); }
+        ~Marks() { DlssNr::GpuTrace::Mark(list, L"DLSS 5 ends"); }
+    } marks(cmdList);
 
     ID3D12Resource* target = output;
 
@@ -4935,6 +5008,7 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
         }
 
         SetExtras(cfg, nullptr, nullptr, 0, 0, 0, 0);
+        DlssNr::GpuTrace::Mark(cmdList, L"model, pass ahead");
         const int result = g_nr.evaluate(
             cmdList, pass > 0 ? g_nr.passFeature[pass] : g_nr.feature, g_nr.capabilityParams, inColour, inDepth, inMotion,
             out, modelWidth, modelHeight, guideW, guideH, g_nr.guideDepthInverted ? 1 : 0, resetPass ? 1 : 0,
@@ -5473,6 +5547,8 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
                       guideWidth, guideHeight, evalMvX, evalMvY);
     }
 
+    DlssNr::GpuTrace::Mark(cmdList, L"model");
+
     int result = firstLaid != nullptr ? (int) NVSDK_NGX_Result_Success : g_nr.evaluate(
         cmdList, g_nr.feature, g_nr.capabilityParams, evalColour, evalDepth, evalMotion, evalOutput,
         modelWidth, modelHeight, evalGuideW, evalGuideH, g_nr.guideDepthInverted ? 1 : 0,
@@ -5511,6 +5587,7 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
             Barrier(cmdList, evalOutput, D3D12_RESOURCE_STATE_COPY_SOURCE, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
         }
 
+        DlssNr::GpuTrace::Mark(cmdList, L"model, later pass");
         result = g_nr.evaluate(
             cmdList, g_nr.passFeature[p], g_nr.capabilityParams, passColour, evalDepth, evalMotion, evalOutput,
             modelWidth, modelHeight, evalGuideW, evalGuideH, g_nr.guideDepthInverted ? 1 : 0,
@@ -6699,6 +6776,7 @@ AutoStatus GetAutoStatus()
 
     s.active = g_auto.active;
     s.starting = g_cacheHeld;
+    s.inMenu = g_cacheHeld && g_heldForLoad;
     s.load = g_loadRead;
     s.frames = g_meterRead;
     s.memory = g_memoryRead;
@@ -6729,6 +6807,20 @@ void NoteGameFeature(bool made, unsigned int feature)
 
     if (made)
         g_gameMade = true;
+
+    // Super resolution (1) or ray reconstruction (13), again and not in the same breath as the first time.
+    if (made && (feature == 1 || feature == 13))
+    {
+        static LARGE_INTEGER first {};
+        LARGE_INTEGER now, frequency;
+        QueryPerformanceCounter(&now);
+        QueryPerformanceFrequency(&frequency);
+
+        if (first.QuadPart == 0)
+            first = now;
+        else if (now.QuadPart - first.QuadPart > 3 * frequency.QuadPart)
+            g_gameRemade = true;
+    }
 
     g_journal.Event("the game %s its DLSS feature %u", made ? "made" : "let go", feature);
 }

@@ -1,5 +1,6 @@
 #include "pch.h"
 #include "DlssNr_Turn_Dx12.h"
+#include <dlssnr/DlssNr_GpuTrace.h>
 #include "../Shader_Common.h"
 
 static const char* kTurnHlsl = R"(
@@ -316,6 +317,7 @@ void DlssNrTurn_Dx12::Run(ID3D12GraphicsCommandList* list, int shader, const Con
         cpu.ptr += step;
     }
 
+    DlssNr::GpuTrace::Mark(list, L"turns");
     list->SetDescriptorHeaps(1, &_heap);
     list->SetComputeRootSignature(_root);
     list->SetPipelineState(_pso[shader]);

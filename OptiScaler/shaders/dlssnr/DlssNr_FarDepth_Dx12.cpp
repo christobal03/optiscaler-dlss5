@@ -1,5 +1,6 @@
 #include "pch.h"
 #include "DlssNr_FarDepth_Dx12.h"
+#include <dlssnr/DlssNr_GpuTrace.h>
 #include "../Shader_Common.h"
 
 static const char* kFarHlsl = R"(
@@ -213,6 +214,7 @@ ID3D12Resource* DlssNrFarDepth_Dx12::Run(ID3D12GraphicsCommandList* list, ID3D12
     c.merge = merge;
     c.restart = restart || _fresh ? 1.0f : 0.0f;
 
+    DlssNr::GpuTrace::Mark(list, L"far");
     list->SetDescriptorHeaps(1, &_heap);
     list->SetComputeRootSignature(_root);
     list->SetComputeRootDescriptorTable(0, gpu);

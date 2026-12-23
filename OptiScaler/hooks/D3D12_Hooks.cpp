@@ -1,6 +1,7 @@
 #include "pch.h"
 #include "D3D12_Hooks.h"
 #include <dlssnr/DlssNr_ExposureScan.h>
+#include <dlssnr/DlssNr_GpuTrace.h>
 
 #include <Util.h>
 #include <Config.h>
@@ -1453,6 +1454,8 @@ static HRESULT hkD3D12CreateDevice(IUnknown* pAdapter, D3D_FEATURE_LEVEL Minimum
         debugController->Release();
     }
 #endif
+    DlssNr::GpuTrace::Enable();
+
     // Diagnostics (FGSyncedDred): breadcrumbs and page faults, read back by Util::GetDeviceRemovedReason.
     if (Config::Instance()->FGSyncedDred.value_or_default())
     {
@@ -1617,6 +1620,8 @@ static HRESULT hkCreateDevice(ID3D12DeviceFactory* pFactory, IUnknown* pAdapter,
         LOG_DEBUG("Calling from hkD3D12CreateDevice, calling original CreateDevice");
         return o_CreateDevice(pFactory, pAdapter, MinimumFeatureLevel, riid, ppDevice);
     }
+
+    DlssNr::GpuTrace::Enable();
 
 #ifdef ENABLE_DEBUG_LAYER_DX12
     LOG_WARN("Debug layers active!");

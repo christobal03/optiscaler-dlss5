@@ -114,6 +114,7 @@ struct AutoStatus
 {
     bool active = false;   // Auto is driving Speed
     bool starting = false; // safe start: Speed waits for the game to settle
+    bool inMenu = false;   // and for it to load a level first
     int pace = 1;          // the Speed it chose
     double load = -1.0;    // GPU load, percent; negative when unknown
     double expected = 0.0; // the load expected with Speed one step lower; 0 at Speed 1

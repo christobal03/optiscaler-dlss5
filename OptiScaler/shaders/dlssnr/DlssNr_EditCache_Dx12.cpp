@@ -2,6 +2,7 @@
 
 #include "DlssNr_EditCache_Dx12.h"
 #include "DlssNr_Turn_Dx12.h"
+#include <dlssnr/DlssNr_GpuTrace.h>
 
 #include <Config.h>
 #include <State.h>
@@ -58,6 +59,7 @@ ID3D12Resource* CreateTexture(ID3D12Device* device, DXGI_FORMAT format, unsigned
                                                IID_PPV_ARGS(&res))))
         return nullptr;
 
+    res->SetName(L"DLSS 5 edit cache");
     return res;
 }
 
@@ -1043,6 +1045,12 @@ bool DlssNrEditCache_Dx12::Pass(ID3D12GraphicsCommandList* cmd, const DlssNrCach
 
     if (!CreateConstantsBuffer(_device, _constantBuffers[slot], constants, heap.GetCbvCPU(0)))
         return false;
+
+    static const wchar_t* const names[] = { L"cache 0", L"cache 1", L"cache 2", L"cache 3", L"cache 4", L"cache 5", L"cache 6",
+                                            L"cache 7", L"cache 8", L"cache 9", L"cache 10", L"cache 11", L"cache 12",
+                                            L"cache 13", L"cache 14", L"cache 15", L"cache 16", L"cache 17", L"cache 18",
+                                            L"cache 19" };
+    DlssNr::GpuTrace::Mark(cmd, names[std::min((unsigned int) constants.Mode, 19u)]);
 
     ID3D12DescriptorHeap* heaps[] = { heap.GetHeapCSU() };
     cmd->SetDescriptorHeaps(_countof(heaps), heaps);

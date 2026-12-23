@@ -449,6 +449,7 @@ copy NUL "$(SolutionDir)x64\Release\a\!! EXTRACT ALL FILES TO GAME FOLDER !!" /Y
     <ClInclude Include="dlssnr\DlssNr_Auto.h" />
     <ClInclude Include="dlssnr\DlssNr_GpuLoad.h" />
     <ClInclude Include="dlssnr\DlssNr_Journal.h" />
+    <ClInclude Include="dlssnr\DlssNr_GpuTrace.h" />
     <ClInclude Include="shaders\dlssnr\DlssNr_Outline_Dx12.h" />
     <ClInclude Include="shaders\dlssnr\DlssNr_Spread_Dx12.h" />
     <ClInclude Include="shaders\dlssnr\DlssNr_Turn_Dx12.h" />
@@ -893,6 +894,7 @@ copy NUL "$(SolutionDir)x64\Release\a\!! EXTRACT ALL FILES TO GAME FOLDER !!" /Y
     <ClCompile Include="shaders\dlssnr\DlssNr_Vk.cpp" />
     <ClCompile Include="dlssnr\DlssNrFeature_Vk.cpp" />
     <ClCompile Include="dlssnr\DlssNr_ExposureScan.cpp" />
+    <ClCompile Include="dlssnr\DlssNr_GpuTrace.cpp" />
     <ClCompile Include="dlssnr\DlssNr_Proxy.cpp" />
     <ClCompile Include="dlssnr\DlssNr_Menu.cpp" />
     <ClCompile Include="inputs\NVNGX_DLSS_Dx12.cpp" />

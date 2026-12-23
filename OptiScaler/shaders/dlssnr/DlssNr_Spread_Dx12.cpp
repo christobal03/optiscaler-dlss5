@@ -1,5 +1,6 @@
 #include "pch.h"
 #include "DlssNr_Spread_Dx12.h"
+#include <dlssnr/DlssNr_GpuTrace.h>
 #include "../Shader_Common.h"
 
 static const char* kSpreadHlsl = R"(
@@ -320,6 +321,7 @@ void DlssNrSpread_Dx12::Run(ID3D12GraphicsCommandList* list, int shader, const G
     c.lastMotion[0] = lastWidth, c.lastMotion[1] = lastHeight;
     c.hasTurn = g.turn != nullptr ? 1.0f : 0.0f;
 
+    DlssNr::GpuTrace::Mark(list, L"spread");
     list->SetDescriptorHeaps(1, &_heap);
     list->SetComputeRootSignature(_root);
     list->SetPipelineState(_pso[shader]);

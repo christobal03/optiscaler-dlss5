@@ -1,5 +1,6 @@
 #include "pch.h"
 #include "DlssNrFeature_Vk.h"
+#include <dlssnr/DlssNr_GpuTrace.h>
 
 #include "DlssNr.h"
 #include "DlssNr_ExposureScan.h"
@@ -446,7 +447,9 @@ static void SectionSimple(Config* config)
         ImGui::TextDisabled("Old edits (up to %.2f s): more ghosting likely.", kPaces[pace] / frames.fps);
 
     if (config->DlssNrCacheEnabled.value_or_default() && DlssNr::GetAutoStatus().starting)
-        ImGui::TextDisabled("Safe start: Speed comes in after a few seconds.");
+        ImGui::TextDisabled(DlssNr::GetAutoStatus().inMenu
+                                ? "Safe start: Speed and the extra passes wait for the game to load."
+                                : "Safe start: Speed and the extra passes come in after a few seconds.");
 
     int step = TrailStepNow(config);
     char label[32];
@@ -873,6 +876,9 @@ static std::string ReportText(Config* config)
              config->DlssNrEdgeQuality.value_or_default(), config->DlssNrEdgeQualityY.value_or_default());
     else
         line("Periphery: off");
+
+    if (const auto trace = DlssNr::GpuTrace::Last(); !trace.empty())
+        text += "\n" + trace;
 
     if (const auto last = DlssNr::LastRun(); !last.empty())
         text += "\n" + last;
