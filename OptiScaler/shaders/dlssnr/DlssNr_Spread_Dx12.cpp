@@ -9,14 +9,17 @@ cbuffer C : register(b0)
     float2 GuideSize; float2 MotionSize;
     float2 MvToUv; uint2 Target;
     float DepthInverted; float Restart; float2 LastMotion;
-    float HasTurn; float3 Pad;
+    float HasTurn; float Tile; float2 Grid;
 };
 Texture2D<float4> A : register(t0);
 Texture2D<float4> B : register(t1);
 Texture2D<float4> Depth : register(t2);
 Texture2D<float4> Motion : register(t3);
 Texture2D<float4> Turn : register(t4);
+Texture2D<float4> Tile0 : register(t5);
+Texture2D<float4> Tile1 : register(t6);
 RWTexture2D<float4> Out : register(u0);
+RWTexture2D<float4> Out1 : register(u1);
 
 // Proportional to 1 / distance, so a tolerance on it is a tolerance on the distance.
 float NearTexel(int2 t)
@@ -62,8 +65,89 @@ void Sample4(float2 uv, float here, inout float3 sum, inout float total)
     Take(t + int2(1, 1), here, f.x * f.y, sum, total);
 }
 
+// Scenery that was hidden behind somebody, or outside the screen, has no change to be given. Where that starts must not
+// show: a clean edge between changed and unchanged is a contour to the next pass, which sharpens it, and copies of the
+// character's outline stay in the scenery. So the detail of the change fades out towards those places, over a width that
+// goes with the speed, and its light and colour go on across them.
+//
+// Per tile, from 16 spots: the mean change (x y z) of those that have one, and how many do (w); how many do not (x), how
+// near these are (y), how near the others are (z), and how far these moved, in tiles (w).
+[numthreads(8, 8, 1)]
+void Seen(uint3 id : SV_DispatchThreadID)
+{
+    if (any(id.xy >= (uint2) Grid)) return;
+    float3 change = 0.0;
+    float seen = 0.0, seenNear = 0.0, gone = 0.0, goneNear = 0.0, goneFar = 0.0;
+    for (int y = 0; y < 4; ++y)
+        for (int x = 0; x < 4; ++x)
+        {
+            float2 uv = min((id.xy + (float2(x, y) + 0.5) * 0.25) * Tile, Target - 0.5) / Target;
+            float here = Near(uv);
+            float2 move = Moved(uv);
+            float3 sum = 0.0;
+            float total = 0.0;
+            Sample4(uv + move, here, sum, total);
+            if (total >= 0.05)
+            {
+                change += sum / total;
+                seen += 1.0;
+                seenNear += here;
+            }
+            else
+            {
+                gone += 1.0;
+                goneNear += here;
+                goneFar += length(move * Target) / Tile;
+            }
+        }
+    Out[id.xy] = float4(change / max(seen, 1.0), seen / 16.0);
+    Out1[id.xy] = float4(gone / 16.0, goneNear / max(gone, 1.0), seenNear / max(seen, 1.0), goneFar / max(gone, 1.0));
+}
+
+// From those tiles: the light and colour of the change around (x y z), what is left of its detail (w), and, in the second
+// texture, the nearness of the surface that goes for.
+[numthreads(8, 8, 1)]
+void Soften(uint3 id : SV_DispatchThreadID)
+{
+    if (any(id.xy >= (uint2) Grid)) return;
+    int2 here = int2(id.xy);
+    int2 size = int2(Grid);
+    float4 own = Tile1.Load(int3(here, 0));
+    float left = 1.0;
+    float surface = own.x < 1.0 ? own.z : own.y;
+    int x, y;
+    for (y = -5; y <= 5; ++y)
+        for (x = -5; x <= 5; ++x)
+        {
+            int2 t = here + int2(x, y);
+            if (any(t < 0) || any(t >= size)) continue;
+            float4 n = Tile1.Load(int3(t, 0));
+            if (n.x <= 0.1) continue;
+            float width = clamp(n.w * 1.5, 1.5, 5.0);
+            float d = saturate((length(float2(x, y)) - 1.0) / (width - 0.5));
+            float k = lerp(1.0, d * d * (3.0 - 2.0 * d), smoothstep(0.1, 0.5, n.x));
+            if (k < left - 0.000001) { left = k; surface = n.y; }
+        }
+    float3 sum = 0.0;
+    float total = 0.0;
+    for (y = -5; y <= 5; ++y)
+        for (x = -5; x <= 5; ++x)
+        {
+            int2 t = here + int2(x, y);
+            if (any(t < 0) || any(t >= size)) continue;
+            float n = Tile1.Load(int3(t, 0)).z;
+            if (n < surface * 0.4 || n > surface * 1.6) continue;
+            float4 c = Tile0.Load(int3(t, 0));
+            float w = c.w * exp(-(x * x + y * y) / 18.0);
+            sum += c.rgb * w;
+            total += w;
+        }
+    Out[id.xy] = float4(total > 0.0001 ? sum / total : 0.0, left);
+    Out1[id.xy] = float4(surface, 0.0, 0.0, 0.0);
+}
+
 // The first pass's change of the frame before (B), carried here along the motion and laid on this frame (A): what
-// the second pass is shown. A spot that was hidden takes the mean change of the same surface around it.
+// the second pass is shown.
 [numthreads(8, 8, 1)]
 void Lay(uint3 id : SV_DispatchThreadID)
 {
@@ -98,7 +182,33 @@ void Lay(uint3 id : SV_DispatchThreadID)
     float right = HasTurn > 0.5 ? Turn.Load(int3(g, 0)).x : 1.0;
     float3 carried = total > 0.0 ? sum / total : 0.0;
     bool hidden = total < 0.05;
-    if (hidden || right < 0.98)
+
+    // What the tiles say, for the surface they say it of: the character in front of it is not concerned.
+    float3 around = 0.0;
+    float left = 0.0;
+    float ofThis = 0.0;
+    {
+        float2 at = (id.xy + 0.5) / Tile - 0.5;
+        int2 t = int2(floor(at));
+        float2 f = at - floor(at);
+        for (int y = 0; y < 2; ++y)
+            for (int x = 0; x < 2; ++x)
+            {
+                int2 q = clamp(t + int2(x, y), 0, int2(Grid) - 1);
+                float w = (x == 0 ? 1.0 - f.x : f.x) * (y == 0 ? 1.0 - f.y : f.y);
+                if (here <= Tile1.Load(int3(q, 0)).x * 1.5 + 0.00001)
+                {
+                    float4 c = Tile0.Load(int3(q, 0));
+                    around += c.rgb * w;
+                    left += c.w * w;
+                    ofThis += w;
+                }
+                else
+                    left += w;
+            }
+    }
+
+    if (ofThis <= 0.5 && (hidden || right < 0.98))
     {
         sum = 0.0;
         total = 0.0;
@@ -112,7 +222,10 @@ void Lay(uint3 id : SV_DispatchThreadID)
     }
 
     float3 change = total > 0.0 ? sum / total : 0.0;
-    if (!hidden) change = total > 0.0 ? lerp(change, carried, right) : carried * right;
+    if (ofThis > 0.5)
+        change = lerp(around / ofThis, carried, hidden ? 0.0 : min(left, right));
+    else if (!hidden)
+        change = total > 0.0 ? lerp(change, carried, right) : carried * right;
     Out[id.xy] = float4(max(frame.rgb + change, 0.0), frame.a);
 }
 
@@ -184,7 +297,7 @@ DlssNrSpread_Dx12::~DlssNrSpread_Dx12()
 {
     IUnknown* all[] = { _root,  _pso[0], _pso[1],          _pso[2],          _heap,
                          _kept,  _shown,  _track[0].sum[0], _track[0].sum[1], _track[1].sum[0],
-                         _track[1].sum[1] };
+                         _track[1].sum[1], _pso[3], _pso[4], _seen[0], _seen[1], _soft[0], _soft[1] };
 
     for (IUnknown* u : all)
         if (u != nullptr)
@@ -197,7 +310,7 @@ bool DlssNrSpread_Dx12::Init(ID3D12Device* device)
 
     D3D12_DESCRIPTOR_RANGE ranges[2] {};
     ranges[0] = { D3D12_DESCRIPTOR_RANGE_TYPE_SRV, kInputs, 0, 0, 0 };
-    ranges[1] = { D3D12_DESCRIPTOR_RANGE_TYPE_UAV, 1, 0, 0, kInputs };
+    ranges[1] = { D3D12_DESCRIPTOR_RANGE_TYPE_UAV, kOutputs, 0, 0, kInputs };
 
     D3D12_ROOT_PARAMETER params[2] {};
     params[0].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
@@ -222,9 +335,9 @@ bool DlssNrSpread_Dx12::Init(ID3D12Device* device)
     if (FAILED(hr))
         return false;
 
-    const char* entries[3] = { "Keep", "Lay", "Chain" };
+    const char* entries[5] = { "Keep", "Lay", "Chain", "Seen", "Soften" };
 
-    for (int i = 0; i < 3; ++i)
+    for (int i = 0; i < 5; ++i)
     {
         ID3DBlob* cs = CompileShader(kSpreadHlsl, entries[i], "cs_5_0");
 
@@ -252,6 +365,10 @@ bool DlssNrSpread_Dx12::Create(DXGI_FORMAT format, unsigned int width, unsigned 
     _format = format;
     _w = width, _h = height, _mw = motionWidth, _mh = motionHeight;
     _count = std::min(tracks, 2u);
+    // 8 pixels at 1080p, and as large a part of the picture above.
+    _tile = std::max(8u, (height + 67) / 135);
+    _gridW = (width + _tile - 1) / _tile;
+    _gridH = (height + _tile - 1) / _tile;
 
     auto create = [this](DXGI_FORMAT f, unsigned int w, unsigned int h, ID3D12Resource** out)
     {
@@ -275,6 +392,10 @@ bool DlssNrSpread_Dx12::Create(DXGI_FORMAT format, unsigned int width, unsigned 
             if (!create(DXGI_FORMAT_R32G32_FLOAT, motionWidth, motionHeight, &r))
                 return false;
 
+    for (ID3D12Resource** r : { &_seen[0], &_seen[1], &_soft[0], &_soft[1] })
+        if (!create(DXGI_FORMAT_R16G16B16A16_FLOAT, _gridW, _gridH, r))
+            return false;
+
     // _kept last: it is what Ensure looks at.
     return create(format, width, height, &_shown) &&
            create(DXGI_FORMAT_R16G16B16A16_FLOAT, width, height, &_kept);
@@ -282,7 +403,8 @@ bool DlssNrSpread_Dx12::Create(DXGI_FORMAT format, unsigned int width, unsigned 
 
 void DlssNrSpread_Dx12::Run(ID3D12GraphicsCommandList* list, int shader, const Guides& g, ID3D12Resource* a,
                             ID3D12Resource* b, ID3D12Resource* out, unsigned int width, unsigned int height,
-                            bool restart, float lastWidth, float lastHeight)
+                            bool restart, float lastWidth, float lastHeight, ID3D12Resource* const* tiles,
+                            ID3D12Resource* out1)
 {
     const UINT step = _device->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
     const UINT base = (_slot++ % kSlots) * kViews;
@@ -293,7 +415,8 @@ void DlssNrSpread_Dx12::Run(ID3D12GraphicsCommandList* list, int shader, const G
 
     // A shader that does not read an input is given one that is readable anyway.
     ID3D12Resource* in[kInputs] = { a != nullptr ? a : g.motion, b != nullptr ? b : g.motion, g.depth, g.motion,
-                                    g.turn != nullptr ? g.turn : g.motion };
+                                    g.turn != nullptr ? g.turn : g.motion, tiles != nullptr ? tiles[0] : g.motion,
+                                    tiles != nullptr ? tiles[1] : g.motion };
 
     for (ID3D12Resource* r : in)
     {
@@ -306,10 +429,14 @@ void DlssNrSpread_Dx12::Run(ID3D12GraphicsCommandList* list, int shader, const G
         cpu.ptr += step;
     }
 
-    D3D12_UNORDERED_ACCESS_VIEW_DESC u {};
-    u.Format = SpreadViewFormat(out->GetDesc().Format);
-    u.ViewDimension = D3D12_UAV_DIMENSION_TEXTURE2D;
-    _device->CreateUnorderedAccessView(out, nullptr, &u, cpu);
+    for (ID3D12Resource* r : { out, out1 })
+    {
+        D3D12_UNORDERED_ACCESS_VIEW_DESC u {};
+        u.Format = r != nullptr ? SpreadViewFormat(r->GetDesc().Format) : DXGI_FORMAT_R16G16B16A16_FLOAT;
+        u.ViewDimension = D3D12_UAV_DIMENSION_TEXTURE2D;
+        _device->CreateUnorderedAccessView(r, nullptr, &u, cpu);
+        cpu.ptr += step;
+    }
 
     Constants c {};
     c.guide[0] = g.guideWidth, c.guide[1] = g.guideHeight;
@@ -320,6 +447,12 @@ void DlssNrSpread_Dx12::Run(ID3D12GraphicsCommandList* list, int shader, const G
     c.restart = restart ? 1.0f : 0.0f;
     c.lastMotion[0] = lastWidth, c.lastMotion[1] = lastHeight;
     c.hasTurn = g.turn != nullptr ? 1.0f : 0.0f;
+    c.tile = (float) _tile;
+    c.grid[0] = (float) _gridW, c.grid[1] = (float) _gridH;
+
+    // Two outputs: written per tile, of the picture's size all the same.
+    if (out1 != nullptr)
+        width = _gridW, height = _gridH;
 
     DlssNr::GpuTrace::Mark(list, L"spread");
     list->SetDescriptorHeaps(1, &_heap);
@@ -373,7 +506,19 @@ void DlssNrSpread_Dx12::Keep(ID3D12GraphicsCommandList* list, ID3D12Resource* an
 ID3D12Resource* DlssNrSpread_Dx12::Lay(ID3D12GraphicsCommandList* list, ID3D12Resource* proxy, const Guides& g)
 {
     SpreadBarrier(list, _kept, kSpreadRest, kSpreadRead);
-    Run(list, 1, g, proxy, _kept, _shown, _w, _h, false);
+    auto tiles = [list](ID3D12Resource* const (&t)[2], D3D12_RESOURCE_STATES from, D3D12_RESOURCE_STATES to)
+    {
+        SpreadBarrier(list, t[0], from, to);
+        SpreadBarrier(list, t[1], from, to);
+    };
+
+    Run(list, 3, g, nullptr, _kept, _seen[0], _w, _h, false, 1.0f, 1.0f, nullptr, _seen[1]);
+    tiles(_seen, kSpreadRest, kSpreadRead);
+    Run(list, 4, g, nullptr, nullptr, _soft[0], _w, _h, false, 1.0f, 1.0f, _seen, _soft[1]);
+    tiles(_seen, kSpreadRead, kSpreadRest);
+    tiles(_soft, kSpreadRest, kSpreadRead);
+    Run(list, 1, g, proxy, _kept, _shown, _w, _h, false, 1.0f, 1.0f, _soft);
+    tiles(_soft, kSpreadRead, kSpreadRest);
     SpreadBarrier(list, _kept, kSpreadRead, kSpreadRest);
     SpreadBarrier(list, _shown, kSpreadRest, kSpreadRead);
     return _shown;

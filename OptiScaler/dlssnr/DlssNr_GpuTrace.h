@@ -12,6 +12,8 @@ namespace DlssNr::GpuTrace
 void Enable();
 // Waits, on a thread of Windows' own, for this device to be lost. Once per device.
 void Watch(ID3D12Device* device);
+// Whether this game has lost the GPU before.
+bool GameLostGpu();
 // The last trace, as text; empty when there is none.
 std::string Last();
 // While tracing, names the work that follows in a command list.

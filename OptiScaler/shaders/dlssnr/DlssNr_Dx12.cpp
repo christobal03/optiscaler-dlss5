@@ -3355,6 +3355,8 @@ void AutoRestore(Config& cfg)
 // recorded for a second before: it takes the cache having run in the menu, whatever the reason. So the first wait lasts
 // until the game has loaded a level, which shows as its upscaler being made a second time. Not every game does that:
 // one that has is remembered (a small file beside the profiles), and for the others the wait ends after 45 seconds.
+//
+// That part is for the games that have lost the GPU before. The others would only wait at Speed 1 for nothing.
 std::filesystem::path RemadePath()
 {
     wchar_t base[MAX_PATH] = {}, exe[MAX_PATH] = {};
@@ -3374,6 +3376,9 @@ bool LevelLoaded(double seconds)
     static bool loaded = false;
     static double waited = 0.0;
     std::error_code error;
+
+    if (!DlssNr::GpuTrace::GameLostGpu())
+        return true;
 
     if (known < 0)
         known = std::filesystem::exists(RemadePath(), error) ? 1 : 0;
