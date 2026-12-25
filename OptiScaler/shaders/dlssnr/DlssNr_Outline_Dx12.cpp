@@ -8,6 +8,7 @@ cbuffer C : register(b0)
     float2 Guide; uint2 Target;
     float Strength; float DepthInverted; float Show; float Detect;
     float2 MotionSize; float2 MvToPx;
+    float Curve;
 };
 Texture2D<float4> Edited : register(t0);
 Texture2D<float4> Original : register(t1);
@@ -69,6 +70,13 @@ bool Before(float2 p, float here, float2 offset)
 
 float Luma(float3 c) { return dot(c, float3(0.2126, 0.7152, 0.0722)); }
 
+// The light of a spot. Between two passes the picture is as a screen takes it.
+float3 LightOf(float3 v)
+{
+    v = max(v, 0.0);
+    return Curve > 1.001 ? pow(max(v, 0.000001), Curve) : v;
+}
+
 // How alike two spots of the game's own picture are, in light (stops) and in colour.
 float Alike(float3 a, float3 b)
 {
@@ -86,8 +94,8 @@ void Add(float2 p, float2 offset, float here, float most, inout float3 edited, i
     if (!Inside(p)) return;
     float n = Near(p);
     if (n > (Detect > 0.0 ? Expected(here, offset) : here) * most || n < here * 0.4) return;
-    float3 o = max(Original.Load(int3(p, 0)).rgb, 0.0);
-    edited += max(Edited.Load(int3(p, 0)).rgb, 0.0);
+    float3 o = LightOf(Original.Load(int3(p, 0)).rgb);
+    edited += LightOf(Edited.Load(int3(p, 0)).rgb);
     original += o;
     count += 1.0;
 }
@@ -286,7 +294,7 @@ void Main(uint3 id : SV_DispatchThreadID, uint index : SV_GroupIndex)
 
     // Only the level moves: the detail the model added stays.
     float4 edited = Edited.Load(int3(id.xy, 0));
-    float3 colour = max(edited.rgb, 0.0) * exp2(-rim * mask * Strength);
+    float3 colour = max(edited.rgb, 0.0) * exp2(-rim * mask * Strength / Curve);
     if (Show > 0.5)
     {
         float light = max(dot(colour, float3(0.2126, 0.7152, 0.0722)), eps * 4.0);

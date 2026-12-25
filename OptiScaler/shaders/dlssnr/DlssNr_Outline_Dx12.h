@@ -4,6 +4,9 @@
 // the character and trails as an arc. This takes the rim out of the model's answer before anything keeps it: next
 // to a large, much nearer object, the scenery's edit is brought to that of the same scenery a little further out.
 // The object itself, thin branches and everything away from such an outline are left alone.
+//
+// With several passes each one takes the rim it is shown for part of the picture and adds its own, about twice as strong
+// as before. So it is taken out of the answer of every pass, before the next one sees it.
 #include <d3d12.h>
 
 class DlssNrOutline_Dx12
@@ -19,6 +22,7 @@ class DlssNrOutline_Dx12
         float detect;           // 0: only what is far in front; to 1: smaller and smaller steps, legs and feet
         float motion[2];        // rendered size inside the motion texture
         float mvToPx[2];        // the game's motion vectors to pixels of the target
+        float curve = 1.0f;     // the power that makes light of the picture: 1 when it is light already
     };
 
     ~DlssNrOutline_Dx12();
@@ -32,7 +36,7 @@ class DlssNrOutline_Dx12
              ID3D12Resource* depth, ID3D12Resource* motion, ID3D12Resource* target, Constants constants);
 
   private:
-    static constexpr UINT kSlots = 48;
+    static constexpr UINT kSlots = 128;
     static constexpr UINT kInputs = 4;
     static constexpr UINT kViews = kInputs + 1;
 
