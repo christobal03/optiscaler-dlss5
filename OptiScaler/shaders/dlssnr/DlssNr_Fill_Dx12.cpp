@@ -1,7 +1,7 @@
 #include "pch.h"
 #include "DlssNr_Fill_Dx12.h"
 #include <dlssnr/DlssNr_GpuTrace.h>
-#include "../Shader_Common.h"
+#include "DlssNr_Effects.h"
 
 static const char* kFillHlsl = R"(
 cbuffer C : register(b0)
@@ -312,7 +312,7 @@ bool DlssNrFill_Dx12::Init(ID3D12Device* device)
 
     for (int i = 0; i < 3; ++i)
     {
-        ID3DBlob* cs = CompileShader(kFillHlsl, entries[i], "cs_5_0");
+        ID3DBlob* cs = DlssNrEffects::Compile("fill", kFillHlsl, entries[i]);
 
         if (cs == nullptr)
             return false;

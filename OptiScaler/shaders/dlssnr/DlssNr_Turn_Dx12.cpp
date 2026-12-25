@@ -1,7 +1,7 @@
 #include "pch.h"
 #include "DlssNr_Turn_Dx12.h"
 #include <dlssnr/DlssNr_GpuTrace.h>
-#include "../Shader_Common.h"
+#include "DlssNr_Effects.h"
 
 static const char* kTurnHlsl = R"(
 cbuffer C : register(b0)
@@ -317,7 +317,7 @@ bool DlssNrTurn_Dx12::Init(ID3D12Device* device)
 
     for (int i = 0; i < 2; ++i)
     {
-        ID3DBlob* cs = CompileShader(kTurnHlsl, entries[i], "cs_5_0");
+        ID3DBlob* cs = DlssNrEffects::Compile("turn", kTurnHlsl, entries[i]);
 
         if (cs == nullptr)
             return false;

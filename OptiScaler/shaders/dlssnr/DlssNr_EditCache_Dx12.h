@@ -209,8 +209,15 @@ class DlssNrEditCache_Dx12 : public Shader_Dx12
     // one of them, so each frame has its own ground truth.
     // observe: record what the cache actually shows, frame by frame, without forcing the model -- the
     // way to measure its flicker in the real game rather than in a replay.
-    void RequestDump(unsigned int frames, bool observe = false);
+    // folder: where to, in place of dlssnr-cachedump; what is there already stays. notes: written beside the frames.
+    void RequestDump(unsigned int frames, bool observe = false, const std::filesystem::path& folder = {},
+                     const std::string& notes = {});
     bool DumpActive() const { return _dumpWanted > 0; }
+    bool DumpObserves() const { return _dumpWanted > 0 && _dumpObserve && _dumpCaptured < _dumpWanted; }
+    // Adds any texture of this frame to an observing dump, as it is. In state, and left so.
+    void DumpExtra(ID3D12GraphicsCommandList* cmd, ID3D12Device* device, ID3D12Resource* source,
+                   D3D12_RESOURCE_STATES state, const char* name);
+    void CancelDump();
 
     Status GetStatus() const;
     // With a whole or fractional Speed of 2 or more: whether the next frame is the model's turn (unless the game
@@ -460,6 +467,20 @@ class DlssNrEditCache_Dx12 : public Shader_Dx12
     unsigned int _dumpWritten = 0;
     std::vector<DumpFrame> _dumpFrames;
     ID3D12Resource* _dumpTex[3] = {};
+
+    struct DumpExtraTexture
+    {
+        ID3D12Resource* readback = nullptr;
+        D3D12_PLACED_SUBRESOURCE_FOOTPRINT layout {};
+        UINT rows = 0;
+        UINT64 rowBytes = 0;
+        unsigned int frame = 0;
+        std::string name;
+    };
+
+    std::vector<DumpExtraTexture> _dumpExtras;
+    std::filesystem::path _dumpFolder;
+    std::string _dumpNotes;
 
     bool EnsureResources(ID3D12Device* device, unsigned int width, unsigned int height, DXGI_FORMAT format);
     void ReleaseAll(bool immediately);

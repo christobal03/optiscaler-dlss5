@@ -1,22 +1,35 @@
 #include "pch.h"
 #include "DlssNr_Outline_Dx12.h"
+#include <algorithm>
+#include <cmath>
 #include <string>
-#include "../Shader_Common.h"
+#include "DlssNr_Effects.h"
 
 // What both effects share, then each of them.
 static const char* kOutlineHlsl = R"(
+// interface 1
+#if defined(CELLS) || defined(LEARN)
+#define GRID
+#endif
 cbuffer C : register(b0)
 {
     float2 Guide; uint2 Target;
     float Strength; float DepthInverted; float Show; float Detect;
     float2 MotionSize; float2 MvToPx;
     float Carried;
+    float EdgeWidth; float Reach; float EdgeDetail; // 1 each: as tuned
+    float CellSize;                                 // pixels of a cell of the grid
 };
 Texture2D<float4> Edited : register(t0);
 Texture2D<float4> Original : register(t1);
 Texture2D<float4> Depth : register(t2);
 Texture2D<float4> Motion : register(t3);
+#ifndef GRID
 RWTexture2D<float4> Out : register(u0);
+#endif
+
+static const float kDark = 0.004;
+float Light(float3 colour) { return log2(dot(colour, float3(0.2126, 0.7152, 0.0722))); }
 
 // Proportional to 1 / distance: twice the value is half as far.
 float Near(float2 p)
@@ -339,9 +352,219 @@ void Main(uint3 id : SV_DispatchThreadID, uint index : SV_GroupIndex)
 }
 )";
 
+static const char* kLearnHlsl = R"(
+// With several passes: what the last pass adds beside something near is a rim of light. The pass was shown a picture without
+// it (Original), so how much of its answer (Edited) is too much can be told, once it is known what it does to this scenery
+// where no rim reaches. That is learned here, on a grid of 135 rows: light, contrast, colour and fine detail.
+#ifdef CELLS
+RWTexture2D<float4> Cell0 : register(u0); // share of the cell that counts, light shown, light answered, 1 / distance
+RWTexture2D<float4> Cell1 : register(u1); // squares: shown, shown x answered, answered; 1 when away from any rim
+RWTexture2D<float4> Cell2 : register(u2); // colour shift; nearest thing in the cell
+groupshared float4 g_cell[64];
+groupshared float3 g_tint[64];
+
+[numthreads(8, 8, 1)]
+void Cells(uint3 group : SV_GroupID, uint3 id : SV_GroupThreadID, uint index : SV_GroupIndex)
+{
+    float2 p = min((group.xy + (id.xy + 0.5) / 8.0) * CellSize, Target - 0.5);
+    float3 a = log2(max(Original.Load(int3(p, 0)).rgb, 0.0) + kDark);
+    float3 b = log2(max(Edited.Load(int3(p, 0)).rgb, 0.0) + kDark);
+    float la = Light(exp2(a)), lb = Light(exp2(b));
+    // A pixel or two beside something close is neither it nor what is behind it.
+    float s = 3.0 * Target.y / 1080.0;
+    float beside = max(max(Near(p + float2(s, 0)), Near(p - float2(s, 0))), max(Near(p + float2(0, s)), Near(p - float2(0, s))));
+    g_cell[index] = float4(la, lb, Near(p), beside);
+    g_tint[index] = (b - lb) - (a - la);
+    g_near[index] = Near((id.xy + 0.5) / 8.0 * Target);
+    GroupMemoryBarrierWithGroupSync();
+    if (index != 0) return;
+
+    float nearest = 0.0, farthest = 1e9, typical = 0.0;
+    int i;
+    for (i = 0; i < 64; ++i)
+    {
+        nearest = max(nearest, g_cell[i].z);
+        farthest = min(farthest, g_cell[i].z);
+        typical += g_near[i] / 64.0;
+    }
+    // Something close and what is behind it, in one cell: only what is behind it counts.
+    float split = nearest > farthest * 1.6 + 0.00001 && nearest > typical * 0.7 ? nearest / 1.6 : 1e9;
+
+    float n = 0.0, level = 0.0;
+    float2 mean = 0.0;
+    float3 square = 0.0, tint = 0.0;
+    for (i = 0; i < 64; ++i)
+    {
+        float4 c = g_cell[i];
+        if (max(c.z, c.w) > split) continue;
+        n += 1.0;
+        level += c.z;
+        mean += c.xy;
+        square += float3(c.x * c.x, c.x * c.y, c.y * c.y);
+        tint += g_tint[i];
+    }
+    float k = 1.0 / max(n, 1.0);
+    level *= k;
+
+    float clear = 1.0;
+    float2 middle = (group.xy + 0.5) * CellSize;
+    for (i = 0; i < 16; ++i)
+    {
+        float angle = (i + 0.5) * 0.39269908;
+        float2 q = middle + float2(cos(angle), sin(angle)) * (i & 1 ? 21.0 : 12.0) * (Target.y / 1080.0);
+        if (!Inside(q)) continue;
+        float there = Near(q);
+        if (there > level * 1.6 + 0.00001 && there > typical * 0.7) clear = 0.0;
+    }
+    if (split < 1e8) clear = 0.0;
+    Cell0[group.xy] = float4(n / 64.0, mean * k, level);
+    Cell1[group.xy] = float4(square * k, clear);
+    Cell2[group.xy] = float4(tint * k, nearest);
+}
+#endif
+#ifdef LEARN
+Texture2D<float4> Cell0 : register(t4);
+Texture2D<float4> Cell1 : register(t5);
+Texture2D<float4> Cell2 : register(t6);
+RWTexture2D<float4> Learned0 : register(u0); // light shown, light answered, contrast, fine detail
+RWTexture2D<float4> Learned1 : register(u1); // colour shift, how close a rim is
+RWTexture2D<float4> Learned2 : register(u2); // how sure, how strong the fine detail shown is
+
+[numthreads(8, 8, 1)]
+void Learn(uint3 id : SV_DispatchThreadID, uint index : SV_GroupIndex, uint3 thread : SV_GroupThreadID)
+{
+    g_near[index] = Near((thread.xy + 0.5) / 8.0 * Target);
+    GroupMemoryBarrierWithGroupSync();
+    float typical = 0.0;
+    for (int g = 0; g < 64; ++g)
+        typical += g_near[g] / 64.0;
+
+    int2 grid = int2(ceil(Target / CellSize));
+    if (any((int2) id.xy >= grid)) return;
+    float level = Cell0.Load(int3(id.xy, 0)).w;
+
+    // How close the nearest thing standing in front is. The rim is gone within some 60 pixels of it.
+    float rim = 0.0;
+    int x, y;
+    [loop] for (y = -8; y <= 8; ++y)
+        [loop] for (x = -8; x <= 8; ++x)
+        {
+            int2 c = (int2) id.xy + int2(x, y);
+            float apart = length(float2(x, y));
+            if (apart > 8.0 || (apart > 2.0 && ((x + y) & 1) != 0) || any(c < 0) || any(c >= grid)) continue;
+            float there = Cell2.Load(int3(c, 0)).w;
+            if (there > level * 1.6 + 0.00001)
+                rim = max(rim, (1.0 - smoothstep(3.0, 7.5, apart / max(Reach, 0.1))) * smoothstep(0.7, 1.1, there / max(typical, 0.000001)));
+        }
+    // Beside legs only the motion tells who stands in front, so it is learned everywhere the ground is close.
+    if (rim <= 0.0 && level < typical * 0.5)
+    {
+        Learned0[id.xy] = 0.0;
+        Learned1[id.xy] = 0.0;
+        Learned2[id.xy] = 0.0;
+        return;
+    }
+
+    float sum = 0.0;
+    float2 mean = 0.0;
+    float3 square = 0.0, tint = 0.0;
+    float2 fine = 0.0;
+    [loop] for (y = -9; y <= 9; ++y)
+        [loop] for (x = -9; x <= 9; ++x)
+        {
+            int2 c = (int2) id.xy + int2(x, y);
+            float d2 = dot(float2(x, y), float2(x, y));
+            if (((x + y) & 1) != 0 || d2 > 85.0 || any(c < 0) || any(c >= grid)) continue;
+            float4 s = Cell1.Load(int3(c, 0));
+            if (s.w <= 0.0) continue;
+            float4 m = Cell0.Load(int3(c, 0));
+            if (m.w > level * 1.6 + 0.00001) continue;
+            float w = exp(-d2 / 20.0) * m.x;
+            sum += w;
+            mean += m.yz * w;
+            square += s.xyz * w;
+            fine += max(s.xz - m.yz * m.yz, 0.0) * w;
+            tint += Cell2.Load(int3(c, 0)).rgb * w;
+        }
+    float k = 1.0 / max(sum, 0.000001);
+    mean *= k;
+    square *= k;
+    fine *= k;
+    float slope = clamp((square.y - mean.x * mean.y + 0.05) / (square.x - mean.x * mean.x + 0.05), 0.9, 2.1);
+    float gain = clamp(sqrt((fine.y + 0.0001) / (fine.x + 0.0001)), 1.0, 3.0);
+    Learned0[id.xy] = float4(mean, slope, gain);
+    Learned1[id.xy] = float4(clamp(tint * k, -0.6, 0.6), rim);
+    Learned2[id.xy] = float4(sum / (sum + 0.4), sqrt(fine.x), 0.0, 0.0);
+}
+#endif
+)";
+
 static const char* kKeepHlsl = R"(
-// With several passes: beside something near, the picture the pass was shown (Original) instead of its answer (Edited). The
-// first pass leaves hardly any rim, and each one after it adds to the rim it is shown.
+Texture2D<float4> Cell0 : register(t4);
+Texture2D<float4> Learned0 : register(t5);
+Texture2D<float4> Learned1 : register(t6);
+Texture2D<float4> Learned2 : register(t7);
+
+// What was learned for the scenery at a spot, between the cells that belong to it.
+struct Look
+{
+    float shown, answered; // its light without the fine detail, in both pictures
+    float light;           // the light the pass would give it with no rim
+    float gain, usual;     // fine detail: how much more of it the pass gives, and how much there is
+    float3 tint;
+    float rim;
+};
+
+bool LookAt(float2 p, float here, out Look l)
+{
+    float2 at = p / CellSize - 0.5;
+    int2 corner = (int2) floor(at), grid = int2(ceil(Target / CellSize));
+    float2 f = at - corner;
+    float2 base = 0.0;
+    float4 a = 0.0, b = 0.0;
+    float2 c = 0.0;
+    float sum = 0.0;
+    for (int i = 0; i < 4; ++i)
+    {
+        int2 o = int2(i & 1, i >> 1);
+        int3 q = int3(clamp(corner + o, 0, grid - 1), 0);
+        float4 m = Cell0.Load(q);
+        if (m.x <= 0.0 || m.w > here * 1.6 + 0.00001) continue;
+        float2 t = o ? f : 1.0 - f;
+        float w = max(t.x * t.y, 0.001) * m.x;
+        sum += w;
+        base += m.yz * w;
+        a += Learned0.Load(q) * w;
+        b += Learned1.Load(q) * w;
+        c += Learned2.Load(q).xy * w;
+    }
+    float k = 1.0 / max(sum, 0.000001);
+    base *= k;
+    a *= k;
+    b *= k;
+    c *= k;
+    l.shown = base.x;
+    l.answered = base.y;
+    // Nothing learned: the light it was shown stays.
+    l.light = lerp(base.x, a.y + a.z * (base.x - a.x), c.x);
+    l.gain = lerp(1.0, a.w, c.x);
+    l.usual = c.y + 0.02;
+    l.tint = b.rgb * c.x;
+    l.rim = b.w;
+    return sum > 0.0;
+}
+
+float3 Lit(float3 colour, float3 stops) { return max((max(colour, 0.0) + kDark) * exp2(clamp(stops, -2.0, 2.0)) - kDark, 0.0); }
+
+// The picture the pass was shown, with the light, colour and fine detail the pass gives this scenery.
+float3 Redone(float3 shown, Look l)
+{
+    float own = Light(max(shown, 0.0) + kDark), fine = own - l.shown;
+    // What stands out more than this scenery ever does, a hair or a drop of light, is no detail of it: it is not made stronger.
+    fine *= 1.0 + (l.gain - 1.0) * EdgeDetail * (1.0 - smoothstep(1.3, 3.0, abs(fine) / l.usual));
+    return Lit(shown, l.light + fine - own + l.tint);
+}
+
 [numthreads(8, 8, 1)]
 void Keep(uint3 id : SV_DispatchThreadID, uint index : SV_GroupIndex)
 {
@@ -352,40 +575,126 @@ void Keep(uint3 id : SV_DispatchThreadID, uint index : SV_GroupIndex)
 
     float2 p = id.xy + 0.5;
     float here = Near(p);
-    float R = Target.y * 0.025;
-    float2 away;
-    float closest, far;
-    float mask = Beside(p, here, R, away, closest, far);
-    if (mask <= 0.0) return;
+    float unit = Target.y / 1080.0, R = Target.y * 0.025;
+    float4 edited = Edited.Load(int3(id.xy, 0));
+    float3 shown = Original.Load(int3(id.xy, 0)).rgb, colour = edited.rgb;
+    float changed = 0.0;
 
-    // Something thin can be missed on the way: then the fade goes by a middle distance.
-    if (far >= 1.0) far = 0.75;
-    mask *= 1.0 - smoothstep(0.55, 1.0, far);
-
-    // Shown by a pass of the frame before: what stood behind somebody then has none of its detail, and no rim yet either.
-    // There the answer stays.
-    if (Carried > 0.5 && MotionSize.x >= 1.0 && mask > 0.0)
+    // The distances of the game are coarser than the picture: between two hairs, or a pixel or two around somebody, they
+    // can say somebody where the picture shows scenery. Told by the colour, in the picture without a rim.
+    float2 behind = 0.0;
+    float depthBehind = 0.0, steps = 0.0;
+    int i;
+    bool mixed = false;
+    for (i = 0; i < 4; ++i)
+        mixed = mixed || here > Cell0.Load(int3(clamp((int2) floor(p / CellSize - 0.5) + int2(i & 1, i >> 1), 0, int2(ceil(Target / CellSize)) - 1), 0)).w * 1.6 + 0.00001;
+    [loop] for (i = mixed ? 0 : 8; i < 8; ++i)
     {
-        float2 apart = Moved(p - away * (R * min(far + 0.08, 1.0))) - Moved(p);
-        if (dot(apart, apart) > 0.25)
+        float angle = (i + 0.5) * 0.78539816;
+        float2 dir = float2(cos(angle), sin(angle));
+        [loop] for (int r = 1; r <= 2; ++r)
         {
-            float hidden = 0.0;
-            for (int k = 0; k < 5; ++k)
+            float2 q = p + dir * (2.0 * r * unit);
+            float there = Inside(q) ? Near(q) : here;
+            if (here > there * 1.6 + 0.00001)
             {
-                float2 q = k < 4 ? float2(k & 1, k >> 1) * 6.0 - 3.0 : 0.0;
-                q -= apart;
-                if (Inside(p + q) && InFront(p, here, q, Near(p + q))) hidden += 0.2;
+                behind += dir;
+                depthBehind += there;
+                steps += 1.0;
             }
-            mask *= 1.0 - hidden;
+        }
+    }
+    float typical = 0.0;
+    for (i = 0; i < 64; ++i)
+        typical += g_near[i] / 64.0;
+
+    if (steps > 0.0 && dot(behind, behind) > 0.01 && here > typical * 0.7)
+    {
+        behind = normalize(behind);
+        depthBehind /= steps;
+        float inward = 4.0; // how deep inside, in steps of a pixel
+        [loop] for (i = 3; i >= 1; --i)
+            if (here > Near(clamp(p + behind * i * unit, 0.5, Target - 0.5)) * 1.6 + 0.00001) inward = i;
+
+        float3 outside = 0.0, inside = 0.0;
+        float added = 0.0, no = 0.0, ni = 0.0;
+        [loop] for (i = 0; i < 9; ++i)
+        {
+            float2 across = float2(-behind.y, behind.x) * ((i % 3 - 1) * 2.0 * unit);
+            float2 q = p + across + behind * ((inward + 1.0 + 2.5 * (i / 3)) * unit);
+            if (Inside(q) && here > Near(q) * 1.6 + 0.00001)
+            {
+                outside += Original.Load(int3(q, 0)).rgb;
+                no += 1.0;
+            }
+            q = p + across - behind * ((6.0 - inward + 2.5 * (i / 3)) * unit);
+            if (Inside(q) && here < Near(q) * 1.6 + 0.00001)
+            {
+                float3 s = Original.Load(int3(q, 0)).rgb;
+                inside += s;
+                added += Light(max(Edited.Load(int3(q, 0)).rgb, 0.0) + kDark) - Light(max(s, 0.0) + kDark);
+                ni += 1.0;
+            }
+        }
+        if (no > 0.0 && ni > 0.0)
+        {
+            float3 o = shown - outside / no, n = shown - inside / ni;
+            float like = exp(-dot(o, o) * 247.0), own = exp(-dot(n, n) * 247.0);
+            like = smoothstep(0.55, 0.9, like / (like + own + 0.05)) * (1.0 - smoothstep(2.0, 4.0, inward));
+            // What is his keeps the light the pass gives him further in, not the rim's.
+            float rim = Light(max(colour, 0.0) + kDark) - Light(max(shown, 0.0) + kDark) - added / ni - 0.15;
+            colour = Lit(colour, -clamp(rim, 0.0, 1.5) * 0.6 * (1.0 - smoothstep(2.0, 5.0, inward)));
+            Look l;
+            if (like > 0.0 && LookAt(p + behind * ((inward + 1.0) * unit), depthBehind, l)) colour = lerp(colour, Redone(shown, l), like);
+            changed = like;
+        }
+    }
+    else
+    {
+        float2 away;
+        float closest, far;
+        float mask = Beside(p, here, R, away, closest, far);
+        // Something thin can be missed on the way: then the fade goes by a middle distance.
+        if (far >= 1.0) far = 0.75;
+
+        Look l;
+        if (LookAt(p, here, l))
+        {
+            // The light above what this scenery gets elsewhere is the rim: off it goes, and the detail stays.
+            float light = max(mask * (1.0 - smoothstep(0.55, 1.0, far)), l.rim);
+            float edge = mask * (1.0 - smoothstep(3.0, 7.0, far * 27.0 / max(EdgeWidth, 0.05)));
+
+            // Shown by a pass of the frame before: what stood behind somebody then has none of its detail. There the answer stays.
+            if (Carried > 0.5 && MotionSize.x >= 1.0 && edge > 0.0)
+            {
+                float2 apart = Moved(p - away * (R * min(far + 0.08, 1.0))) - Moved(p);
+                if (dot(apart, apart) > 0.25)
+                {
+                    float hidden = 0.0;
+                    for (int k = 0; k < 5; ++k)
+                    {
+                        float2 q = k < 4 ? float2(k & 1, k >> 1) * 6.0 - 3.0 : 0.0;
+                        q -= apart;
+                        if (Inside(p + q) && InFront(p, here, q, Near(p + q))) hidden += 0.2;
+                    }
+                    edge *= 1.0 - hidden;
+                }
+            }
+            if (light > 0.0) colour = Lit(colour, -(l.answered - l.light) * light);
+            // Right against it the rim and the scenery are one: there the picture it was shown, made to look like the rest. A
+            // hair is no scenery, and the pass lights it as one: half of that stays.
+            float stray = l.shown - Light(max(shown, 0.0) + kDark);
+            edge *= 1.0 - 0.5 * smoothstep(2.5, 4.5, stray / l.usual);
+            if (edge > 0.0) colour = lerp(colour, Redone(shown, l), edge);
+            changed = max(light * 0.5, edge);
         }
     }
 
-    float4 edited = Edited.Load(int3(id.xy, 0));
-    float3 colour = lerp(edited.rgb, Original.Load(int3(id.xy, 0)).rgb, mask * Strength);
+    colour = lerp(edited.rgb, colour, Strength);
     if (Show > 0.5)
     {
         float light = max(dot(max(colour, 0.0), float3(0.2126, 0.7152, 0.0722)), 0.02);
-        colour = lerp(colour, float3(1.0, 0.0, 1.0) * light * 2.0, mask * 0.6);
+        colour = lerp(colour, float3(1.0, 0.0, 1.0) * light * 2.0, changed * 0.6);
     }
     Out[id.xy] = float4(colour, edited.a);
 }
@@ -417,7 +726,8 @@ static DXGI_FORMAT OutlineViewFormat(DXGI_FORMAT f)
 
 DlssNrOutline_Dx12::~DlssNrOutline_Dx12()
 {
-    IUnknown* all[] = { _root, _pso[0], _pso[1], _heap };
+    IUnknown* all[] = { _root,    _pso[0],  _pso[1],  _pso[2],  _pso[3],  _heap,
+                        _grid[0], _grid[1], _grid[2], _grid[3], _grid[4], _grid[5] };
 
     for (IUnknown* u : all)
         if (u != nullptr)
@@ -430,7 +740,7 @@ bool DlssNrOutline_Dx12::Init(ID3D12Device* device)
 
     D3D12_DESCRIPTOR_RANGE ranges[2] {};
     ranges[0] = { D3D12_DESCRIPTOR_RANGE_TYPE_SRV, kInputs, 0, 0, 0 };
-    ranges[1] = { D3D12_DESCRIPTOR_RANGE_TYPE_UAV, 1, 0, 0, kInputs };
+    ranges[1] = { D3D12_DESCRIPTOR_RANGE_TYPE_UAV, kOutputs, 0, 0, kInputs };
 
     D3D12_ROOT_PARAMETER params[2] {};
     params[0].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
@@ -455,12 +765,15 @@ bool DlssNrOutline_Dx12::Init(ID3D12Device* device)
     if (FAILED(hr))
         return false;
 
-    const std::string code[2] = { std::string(kOutlineHlsl) + kCleanHlsl, std::string(kOutlineHlsl) + kKeepHlsl };
-    const char* entries[2] = { "Main", "Keep" };
+    // One source, told apart by a define, so that one file can stand in for it.
+    const std::string code = std::string(kOutlineHlsl) + "#ifdef CLEAN\n" + kCleanHlsl + "#endif\n" + kLearnHlsl +
+                             "#ifdef KEEP\n" + kKeepHlsl + "#endif\n";
+    const char* entries[kStages] = { "Main", "Cells", "Learn", "Keep" };
+    const char* defines[kStages] = { "#define CLEAN\n", "#define CELLS\n", "#define LEARN\n", "#define KEEP\n" };
 
-    for (int i = 0; i < 2; ++i)
+    for (int i = 0; i < kStages; ++i)
     {
-        ID3DBlob* cs = CompileShader(code[i].c_str(), entries[i], "cs_5_0");
+        ID3DBlob* cs = DlssNrEffects::Compile("outline", code, entries[i], defines[i]);
 
         if (cs == nullptr)
             return false;
@@ -475,14 +788,32 @@ bool DlssNrOutline_Dx12::Init(ID3D12Device* device)
             return false;
     }
 
+    for (ID3D12Resource*& r : _grid)
+    {
+        D3D12_HEAP_PROPERTIES hp { D3D12_HEAP_TYPE_DEFAULT };
+        D3D12_RESOURCE_DESC rd {};
+        rd.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
+        rd.Width = kGridWidth;
+        rd.Height = kGridHeight;
+        rd.DepthOrArraySize = 1;
+        rd.MipLevels = 1;
+        rd.Format = DXGI_FORMAT_R32G32B32A32_FLOAT;
+        rd.SampleDesc.Count = 1;
+        rd.Flags = D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS;
+
+        if (FAILED(device->CreateCommittedResource(&hp, D3D12_HEAP_FLAG_NONE, &rd, D3D12_RESOURCE_STATE_UNORDERED_ACCESS,
+                                                   nullptr, IID_PPV_ARGS(&r))))
+            return false;
+    }
+
     D3D12_DESCRIPTOR_HEAP_DESC hd { D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV, kSlots * kViews,
                                     D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE, 0 };
     return SUCCEEDED(device->CreateDescriptorHeap(&hd, IID_PPV_ARGS(&_heap)));
 }
 
-void DlssNrOutline_Dx12::Run(ID3D12GraphicsCommandList* list, ID3D12Resource* edited, ID3D12Resource* original,
-                          ID3D12Resource* depth, ID3D12Resource* motion, ID3D12Resource* target,
-                          Constants constants, bool keep)
+void DlssNrOutline_Dx12::Stage(ID3D12GraphicsCommandList* list, int stage, ID3D12Resource* const (&in)[kInputs],
+                               ID3D12Resource* const (&out)[kOutputs], const Constants& constants, UINT groupsX,
+                               UINT groupsY)
 {
     const UINT step = _device->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
     const UINT base = (_slot++ % kSlots) * kViews;
@@ -491,16 +822,11 @@ void DlssNrOutline_Dx12::Run(ID3D12GraphicsCommandList* list, ID3D12Resource* ed
     cpu.ptr += (SIZE_T) base * step;
     gpu.ptr += (UINT64) base * step;
 
-    // Without motion vectors the shader never reads them, and the size says so.
-    if (motion == nullptr)
-        constants.motion[0] = constants.motion[1] = 0.0f;
-
-    ID3D12Resource* in[kInputs] = { edited, original, depth, motion != nullptr ? motion : depth };
-
+    // A stage that has no use for a texture gets an empty view of one.
     for (ID3D12Resource* r : in)
     {
         D3D12_SHADER_RESOURCE_VIEW_DESC v {};
-        v.Format = OutlineViewFormat(r->GetDesc().Format);
+        v.Format = r != nullptr ? OutlineViewFormat(r->GetDesc().Format) : DXGI_FORMAT_R32G32B32A32_FLOAT;
         v.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
         v.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
         v.Texture2D.MipLevels = 1;
@@ -508,21 +834,71 @@ void DlssNrOutline_Dx12::Run(ID3D12GraphicsCommandList* list, ID3D12Resource* ed
         cpu.ptr += step;
     }
 
-    const D3D12_RESOURCE_DESC desc = target->GetDesc();
-    D3D12_UNORDERED_ACCESS_VIEW_DESC u {};
-    u.Format = OutlineViewFormat(desc.Format);
-    u.ViewDimension = D3D12_UAV_DIMENSION_TEXTURE2D;
-    _device->CreateUnorderedAccessView(target, nullptr, &u, cpu);
-
-    constants.target[0] = (unsigned int) desc.Width;
-    constants.target[1] = desc.Height;
+    for (ID3D12Resource* r : out)
+    {
+        D3D12_UNORDERED_ACCESS_VIEW_DESC u {};
+        u.Format = r != nullptr ? OutlineViewFormat(r->GetDesc().Format) : DXGI_FORMAT_R32G32B32A32_FLOAT;
+        u.ViewDimension = D3D12_UAV_DIMENSION_TEXTURE2D;
+        _device->CreateUnorderedAccessView(r, nullptr, &u, cpu);
+        cpu.ptr += step;
+    }
 
     list->SetDescriptorHeaps(1, &_heap);
     list->SetComputeRootSignature(_root);
-    list->SetPipelineState(_pso[keep ? 1 : 0]);
+    list->SetPipelineState(_pso[stage]);
     list->SetComputeRootDescriptorTable(0, gpu);
     list->SetComputeRoot32BitConstants(1, sizeof(Constants) / 4, &constants, 0);
-    list->Dispatch((constants.target[0] + 7) / 8, (constants.target[1] + 7) / 8, 1);
+    list->Dispatch(groupsX, groupsY, 1);
+}
+
+void DlssNrOutline_Dx12::Run(ID3D12GraphicsCommandList* list, ID3D12Resource* edited, ID3D12Resource* original,
+                          ID3D12Resource* depth, ID3D12Resource* motion, ID3D12Resource* target,
+                          Constants constants, bool keep)
+{
+    // Without motion vectors the shader never reads them, and the size says so.
+    if (motion == nullptr)
+        constants.motion[0] = constants.motion[1] = 0.0f;
+
+    const D3D12_RESOURCE_DESC desc = target->GetDesc();
+    constants.target[0] = (unsigned int) desc.Width;
+    constants.target[1] = desc.Height;
+    // The grid has 135 rows, eight pixels each on a 1080 line picture; a wider picture than it holds gets larger cells.
+    constants.cell = std::max((float) desc.Height / 135.0f, (float) desc.Width / (float) kGridWidth);
+    ID3D12Resource* moved = motion != nullptr ? motion : depth;
+    const UINT groupsX = (constants.target[0] + 7) / 8, groupsY = (constants.target[1] + 7) / 8;
+
+    if (keep)
+    {
+        auto turn = [&](int first, D3D12_RESOURCE_STATES from, D3D12_RESOURCE_STATES to)
+        {
+            D3D12_RESOURCE_BARRIER b[3] {};
+
+            for (int i = 0; i < 3; ++i)
+            {
+                b[i].Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+                b[i].Transition = { _grid[first + i], D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES, from, to };
+            }
+
+            list->ResourceBarrier(3, b);
+        };
+
+        constexpr auto write = D3D12_RESOURCE_STATE_UNORDERED_ACCESS;
+        constexpr auto read = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
+        const UINT cellsX = std::min((UINT) ceilf((float) desc.Width / constants.cell), kGridWidth);
+        const UINT cellsY = std::min((UINT) ceilf((float) desc.Height / constants.cell), kGridHeight);
+
+        Stage(list, 1, { edited, original, depth, moved }, { _grid[0], _grid[1], _grid[2] }, constants, cellsX, cellsY);
+        turn(0, write, read);
+        Stage(list, 2, { edited, original, depth, moved, _grid[0], _grid[1], _grid[2] }, { _grid[3], _grid[4], _grid[5] },
+              constants, (cellsX + 7) / 8, (cellsY + 7) / 8);
+        turn(3, write, read);
+        Stage(list, 3, { edited, original, depth, moved, _grid[0], _grid[3], _grid[4], _grid[5] }, { target }, constants,
+              groupsX, groupsY);
+        turn(0, read, write);
+        turn(3, read, write);
+    }
+    else
+        Stage(list, 0, { edited, original, depth, moved }, { target }, constants, groupsX, groupsY);
 
     // Whoever reads the target next waits for these writes.
     D3D12_RESOURCE_BARRIER wait {};

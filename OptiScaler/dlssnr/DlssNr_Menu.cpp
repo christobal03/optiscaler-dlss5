@@ -20,6 +20,7 @@
 #include <algorithm>
 #include <cmath>
 #include <shaders/dlssnr/DlssNr_Periphery_Dx12.h>
+#include <shaders/dlssnr/DlssNr_Effects.h>
 #include <cstdio>
 #include <charconv>
 #include <filesystem>
@@ -518,8 +519,7 @@ static void SectionSimple(Config* config)
         config->DlssNrCleanOutlines = clean / 100.0f;
 
     HelpMarker("Against the light rim DLSS 5 draws around characters and close objects."
-               "\nWith 2 or 3 passes: right beside them the scenery keeps the first pass, which has hardly any rim."
-               "\nEverywhere else, the character included, all passes count."
+               "\nWith 2 or 3 passes: the light the later passes add around them is taken off, the detail stays."
                "\nWith 1 pass: takes the rim off the scenery instead. The character itself is not touched.");
 
     int detect = (int) lroundf(config->DlssNrOutlineDetection.value_or_default() * 100.0f);
@@ -903,6 +903,13 @@ static std::string ReportText(Config* config)
     else
         line("Periphery: off");
 
+    if (DlssNrEffects::edgeWidth != 1.0f || DlssNrEffects::reach != 1.0f || DlssNrEffects::edgeDetail != 1.0f)
+        line("Test sliders: edge width %.2f, light reach %.2f, edge detail %.2f", DlssNrEffects::edgeWidth.load(),
+             DlssNrEffects::reach.load(), DlssNrEffects::edgeDetail.load());
+
+    if (const auto note = DlssNrEffects::Note(); !note.empty())
+        line("Effects: %s", note.c_str());
+
     if (const auto trace = DlssNr::GpuTrace::Last(); !trace.empty())
         text += "\n" + trace;
 
@@ -930,6 +937,74 @@ static void SectionReport(Config* config)
         ImGui::SameLine();
         ImGui::TextDisabled("Copied.");
     }
+}
+
+// While DLSS 5 is being tuned: recordings to send, effects read again from a file, and what they are tuned with.
+static void SectionTest(Config* config)
+{
+    if (!ImGui::TreeNode("Test tools"))
+        return;
+
+    const auto now = DlssNr::GetRecordingStatus();
+    const bool can = config->DlssNrEnabled.value_or_default() && config->DlssNrCacheEnabled.value_or_default();
+    static int delay = 6;
+
+    ImGui::BeginDisabled(!can || now.running || now.wait > 0.0);
+
+    if (ImGui::Button("Record what I see"))
+        DlssNr::StartRecording(delay, ReportText(config));
+
+    ImGui::EndDisabled();
+    HelpMarker("Records a few frames after a countdown: close the menu and move the view, or stand still."
+               "\nOne sound when it starts, another when it is done. Each one gets its own folder in"
+               "\ndlssnr-recordings, beside OptiScaler, with the settings: zip that folder and send it."
+               "\nThe game stutters while it writes, and the first pass is only in it with 2 or 3 passes.");
+    ImGui::SameLine();
+    ImGui::SetNextItemWidth(120.0f);
+    ImGui::SliderInt("##delay", &delay, 2, 15, "after %d s");
+
+    if (!can)
+        ImGui::TextDisabled("Needs DLSS 5 on and Speed above 1.");
+    else if (now.running)
+        ImGui::TextDisabled("Recording...");
+    else if (now.wait > 0.0)
+        ImGui::TextDisabled("Starts in %.0f s: close the menu.", ceil(now.wait));
+    else if (!now.said.empty())
+        ImGui::TextDisabled("%s", now.said.c_str());
+
+    if (ImGui::Button("Reload effects"))
+        DlssNrEffects::reloadWanted = true;
+
+    HelpMarker("Reads the effects again from the folder dlssnr-effects, beside OptiScaler, without restarting the game."
+               "\nThe picture stops for a few seconds. Without such a file the built in ones are used.");
+
+    if (const auto note = DlssNrEffects::Note(); !note.empty())
+        ImGui::TextWrapped("Effects: %s", note.c_str());
+
+    auto slider = [](const char* label, std::atomic<float>& value, float most)
+    {
+        float v = value * 100.0f;
+
+        if (ImGui::SliderFloat(label, &v, 0.0f, most, "%.0f%%"))
+            value = v / 100.0f;
+    };
+
+    ImGui::TextDisabled("Clean outlines with 2 or 3 passes (not saved):");
+    slider("Edge width", DlssNrEffects::edgeWidth, 300.0f);
+    HelpMarker("The last few pixels around a character, where the first pass takes over. Wider: less rim, softer.");
+    slider("Light reach", DlssNrEffects::reach, 100.0f);
+    HelpMarker("How far from the character its light is taken off. 100% is about 60 pixels at 1080p.");
+    slider("Edge detail", DlssNrEffects::edgeDetail, 200.0f);
+    HelpMarker("How sharp the scenery is in those last few pixels. Higher: sharper, but it shimmers more.");
+
+    if (ImGui::SmallButton("Back to 100%"))
+    {
+        DlssNrEffects::edgeWidth = 1.0f;
+        DlssNrEffects::reach = 1.0f;
+        DlssNrEffects::edgeDetail = 1.0f;
+    }
+
+    ImGui::TreePop();
 }
 
 // Quick setup: a preset, where the model runs, its style, and how often it runs. Enough on its own.
@@ -3879,6 +3954,7 @@ void RenderMenu(Config* config, float menuResScale)
         ImGui::Spacing();
         SectionReport(config);
         SectionProfiles(config);
+        SectionTest(config);
 
         ImGui::Spacing();
 
@@ -4035,7 +4111,26 @@ static void DrawAutoLine(float alpha, bool belowStats)
     ImGui::End();
 }
 
-bool OverlayWanted() { return OutlineWanted() || StatsWanted() || AutoLineWanted(); }
+// The countdown of a recording, once the menu is closed.
+static bool CountdownWanted() { return DlssNr::GetRecordingStatus().wait > 0.0; }
+
+static void DrawCountdown()
+{
+    const ImGuiViewport* vp = ImGui::GetMainViewport();
+    ImGui::SetNextWindowPos(ImVec2(vp->WorkPos.x + vp->WorkSize.x * 0.5f, vp->WorkPos.y + vp->WorkSize.y * 0.12f),
+                            ImGuiCond_Always, ImVec2(0.5f, 0.0f));
+    ImGui::SetNextWindowBgAlpha(0.7f);
+
+    if (ImGui::Begin("DlssNrCountdown", nullptr,
+                     ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoDecoration |
+                         ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoFocusOnAppearing |
+                         ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoMove))
+        ImGui::Text("Recording in %.0f", ceil(DlssNr::GetRecordingStatus().wait));
+
+    ImGui::End();
+}
+
+bool OverlayWanted() { return OutlineWanted() || StatsWanted() || AutoLineWanted() || CountdownWanted(); }
 
 void RenderOverlay(float alpha)
 {
@@ -4044,6 +4139,9 @@ void RenderOverlay(float alpha)
 
     if (AutoLineWanted())
         DrawAutoLine(alpha, StatsWanted());
+
+    if (CountdownWanted())
+        DrawCountdown();
 
     if (!StatsWanted())
         return;

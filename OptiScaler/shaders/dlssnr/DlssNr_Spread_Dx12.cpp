@@ -1,7 +1,7 @@
 #include "pch.h"
 #include "DlssNr_Spread_Dx12.h"
 #include <dlssnr/DlssNr_GpuTrace.h>
-#include "../Shader_Common.h"
+#include "DlssNr_Effects.h"
 
 static const char* kSpreadHlsl = R"(
 cbuffer C : register(b0)
@@ -374,7 +374,7 @@ bool DlssNrSpread_Dx12::Init(ID3D12Device* device)
 
     for (int i = 0; i < 5; ++i)
     {
-        ID3DBlob* cs = CompileShader(kSpreadHlsl, entries[i], "cs_5_0");
+        ID3DBlob* cs = DlssNrEffects::Compile("spread", kSpreadHlsl, entries[i]);
 
         if (cs == nullptr)
             return false;

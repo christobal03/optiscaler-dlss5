@@ -33,6 +33,7 @@
 #include "../output_scaling/OS_Dx12.h"
 #include "DlssNr_Periphery_Dx12.h"
 #include "DlssNr_Outline_Dx12.h"
+#include "DlssNr_Effects.h"
 #include "DlssNr_Spread_Dx12.h"
 #include "DlssNr_FarDepth_Dx12.h"
 #include "DlssNr_Turn_Dx12.h"
@@ -723,6 +724,73 @@ bool g_tileProbeWanted = false;
 // Set by dlssnr-asyncprobe.trigger: the next frame the model runs also runs RunAsyncProbe.
 bool g_asyncProbeWanted = false;
 
+// Record what is shown (the menu's test tools): a countdown, then one turn of the model and a frame more, as they reach the
+// screen, with what the passes were shown and the settings. The menu asks, the render thread does it.
+std::mutex g_recordMutex;
+std::string g_recordNotes;
+std::string g_recordSaid;
+std::filesystem::path g_recordFolder;
+double g_recordAt = 0.0; // when it starts; 0: none waiting
+bool g_recordRunning = false;
+
+double RecordClock()
+{
+    return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+
+void RecordTick()
+{
+    std::lock_guard<std::mutex> lock(g_recordMutex);
+
+    if (g_recordAt <= 0.0 && !g_recordRunning)
+        return;
+
+    const double now = RecordClock();
+
+    if (!g_recordRunning)
+    {
+        if (now < g_recordAt)
+            return;
+
+        if (g_cache == nullptr || g_cache->DumpActive())
+        {
+            g_recordAt = 0.0;
+            g_recordSaid = "Nothing recorded: DLSS 5 must be on, with Speed above 1.";
+            MessageBeep(MB_ICONERROR);
+            return;
+        }
+
+        const auto beside = Util::DllPath().remove_filename() / "dlssnr-recordings";
+        std::error_code ec;
+        int n = 1;
+
+        while (n < 999 && std::filesystem::exists(beside / std::format("recording-{:02}", n), ec))
+            ++n;
+
+        g_recordFolder = beside / std::format("recording-{:02}", n);
+        const float pace = std::max(Config::Instance()->DlssNrPace.value_or_default(), 1.0f);
+        g_cache->RequestDump(std::clamp((unsigned int) ceilf(pace) + 1u, 3u, 9u), true, g_recordFolder, g_recordNotes);
+        g_recordRunning = true;
+        MessageBeep(MB_OK);
+        return;
+    }
+
+    if (g_cache != nullptr && g_cache->DumpActive() && now < g_recordAt + 20.0)
+        return;
+
+    std::error_code ec;
+    const bool done = std::filesystem::exists(g_recordFolder / "manifest.json", ec);
+
+    if (!done && g_cache != nullptr)
+        g_cache->CancelDump();
+
+    g_recordSaid = done ? "Saved: dlssnr-recordings\\" + g_recordFolder.filename().string()
+                        : std::string("Nothing recorded: DLSS 5 must be on, with Speed above 1.");
+    g_recordRunning = false;
+    g_recordAt = 0.0;
+    MessageBeep(done ? MB_ICONASTERISK : MB_ICONERROR);
+}
+
 void CheckCaptureTrigger()
 {
     // Every rendered frame reaches here, the pass on or off, so it keeps its own count.
@@ -1143,6 +1211,35 @@ struct NrRetired
 
 std::vector<NrRetired> g_nrRetired;
 
+// Effects replaced by Reload effects: the GPU may still be running them.
+std::vector<std::pair<std::shared_ptr<void>, int>> g_effectsRetired;
+
+template <typename T> void ParkEffect(std::unique_ptr<T>& effect)
+{
+    if (effect != nullptr)
+        g_effectsRetired.emplace_back(std::shared_ptr<T>(std::move(effect)), 32);
+}
+
+// Reload effects: they are made again where they are next needed, from the files if there are any.
+void ReloadEffects()
+{
+    if (!DlssNrEffects::reloadWanted.exchange(false))
+        return;
+
+    DlssNrEffects::Say("no file in dlssnr-effects: the built in ones");
+    ParkEffect(g_outline);
+    ParkEffect(g_turn);
+    ParkEffect(g_fill);
+    ParkEffect(g_spread);
+    g_turnAt = 0;
+    g_spreadAhead = false;
+    g_spreadBroken = false;
+    g_spreadKeptAt = 0;
+    g_spreadKeptPasses = 0;
+    g_spreadChainAt = 0;
+    LOG_INFO("DLSS-NR: effects read again");
+}
+
 void ParkNrFeature(void*& feature)
 {
     if (feature == nullptr)
@@ -1167,6 +1264,9 @@ void ParkNrResource(ID3D12Resource*& res)
 
 void TickNrRetired()
 {
+    std::erase_if(g_effectsRetired, [](auto& e) { return --e.second <= 0; });
+    ReloadEffects();
+
     for (size_t i = 0; i < g_nrRetired.size();)
     {
         if (--g_nrRetired[i].framesLeft > 0)
@@ -4815,7 +4915,7 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
         return g_outline->Ready();
     };
 
-    // Clean outlines with several passes (DlssNr_Outline_Dx12.h): after each but the first, what it was shown is put back beside whatever stands close.
+    // Clean outlines with several passes (DlssNr_Outline_Dx12.h): after each but the first, its rim is taken off.
     // answer is in UNORDERED_ACCESS and left so; shown is readable, like the guides, and as large. motionReadable, one
     // frame's, may be null. carried: shown was made on the frame before.
     bool outlinesKept = false;
@@ -4824,6 +4924,15 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
                             ID3D12Resource* motionReadable, unsigned int guideW, unsigned int guideH, bool carried,
                             bool last)
     {
+        // A recording keeps both: what a later pass was shown, and what it made of it.
+        if (g_cache != nullptr && g_cache->DumpObserves())
+        {
+            g_cache->DumpExtra(cmdList, device, shown, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE,
+                               last ? "lastpass_shown" : "middlepass_shown");
+            g_cache->DumpExtra(cmdList, device, answer, D3D12_RESOURCE_STATE_UNORDERED_ACCESS,
+                               last ? "lastpass_answer" : "middlepass_answer");
+        }
+
         const float strength = std::clamp(cfg.DlssNrCleanOutlines.value_or_default(), 0.0f, 1.0f);
         const bool show = last && cfg.DlssNrCleanOutlinesShow.value_or_default();
 
@@ -4876,6 +4985,9 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
         c.show = show ? 1.0f : 0.0f;
         c.detect = std::clamp(cfg.DlssNrOutlineDetection.value_or_default(), 0.0f, 1.0f);
         c.carried = carried ? 1.0f : 0.0f;
+        c.edgeWidth = DlssNrEffects::edgeWidth;
+        c.reach = DlssNrEffects::reach;
+        c.edgeDetail = DlssNrEffects::edgeDetail;
 
         if (motionReadable != nullptr)
         {
@@ -7288,6 +7400,7 @@ void EvaluateAfterUpscale(ID3D12GraphicsCommandList* cmdList, NVSDK_NGX_Paramete
     BenchTick();
     LiveTick();
     CheckCaptureTrigger();
+    RecordTick();
 
     if (cmdList == nullptr || params == nullptr)
     {
@@ -7770,6 +7883,28 @@ CacheStatus GetCacheStatus()
     return s;
 }
 
+void StartRecording(double delay, const std::string& notes)
+{
+    std::lock_guard<std::mutex> lock(g_recordMutex);
+
+    if (g_recordAt > 0.0 || g_recordRunning)
+        return;
+
+    g_recordNotes = notes;
+    g_recordSaid.clear();
+    g_recordAt = RecordClock() + std::max(delay, 0.01);
+}
+
+RecordingStatus GetRecordingStatus()
+{
+    std::lock_guard<std::mutex> lock(g_recordMutex);
+    RecordingStatus s;
+    s.running = g_recordRunning;
+    s.wait = g_recordAt > 0.0 && !g_recordRunning ? std::max(g_recordAt - RecordClock(), 0.01) : 0.0;
+    s.said = g_recordSaid;
+    return s;
+}
+
 void RequestCacheDump()
 {
     // The dump lives in the cache, and the cache only exists once it has been on. Asking before then
@@ -7955,6 +8090,7 @@ void Shutdown()
     g_capture.release();
     g_cache.reset();
     g_outline.reset();
+    g_effectsRetired.clear();
     g_farDepth.reset();
     g_turn.reset();
     g_fill.reset();

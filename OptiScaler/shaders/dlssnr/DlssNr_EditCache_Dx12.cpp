@@ -1925,13 +1925,56 @@ void DlssNrEditCache_Dx12::FinishUpsample(ID3D12GraphicsCommandList* cmd)
         Barrier(cmd, _modelUp, kSrv, kUav);
 }
 
-void DlssNrEditCache_Dx12::RequestDump(unsigned int frames, bool observe)
+void DlssNrEditCache_Dx12::DumpExtra(ID3D12GraphicsCommandList* cmd, ID3D12Device* device, ID3D12Resource* source,
+                                     D3D12_RESOURCE_STATES state, const char* name)
+{
+    if (!DumpObserves() || source == nullptr || _dumpExtras.size() >= 24)
+        return;
+
+    DumpExtraTexture e;
+    const D3D12_RESOURCE_DESC desc = source->GetDesc();
+    UINT64 bytes = 0;
+    device->GetCopyableFootprints(&desc, 0, 1, 0, &e.layout, &e.rows, &e.rowBytes, &bytes);
+    e.readback = CreateReadback(device, bytes);
+
+    if (e.readback == nullptr)
+        return;
+
+    e.frame = _dumpCaptured;
+    e.name = name;
+
+    D3D12_TEXTURE_COPY_LOCATION src {};
+    src.pResource = source;
+    src.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
+
+    D3D12_TEXTURE_COPY_LOCATION dst {};
+    dst.pResource = e.readback;
+    dst.Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;
+    dst.PlacedFootprint = e.layout;
+
+    Barrier(cmd, source, state, D3D12_RESOURCE_STATE_COPY_SOURCE);
+    cmd->CopyTextureRegion(&dst, 0, 0, 0, &src, nullptr);
+    Barrier(cmd, source, D3D12_RESOURCE_STATE_COPY_SOURCE, state);
+    _dumpExtras.push_back(std::move(e));
+}
+
+// Nothing more is recorded. What the GPU may still be writing to is only let go with the next recording.
+void DlssNrEditCache_Dx12::CancelDump()
+{
+    _dumpWanted = 0;
+    _dumpWriteAt = 0;
+}
+
+void DlssNrEditCache_Dx12::RequestDump(unsigned int frames, bool observe, const std::filesystem::path& folder,
+                                       const std::string& notes)
 {
     if (_dumpWanted > 0)
         return;
 
     DumpRelease();
     _dumpObserve = observe;
+    _dumpFolder = folder;
+    _dumpNotes = notes;
     _dumpWanted = std::clamp(frames, 2u, 32u);
     _dumpCaptured = 0;
     _dumpWriteAt = 0;
@@ -2021,10 +2064,36 @@ void DlssNrEditCache_Dx12::DumpRecord(ID3D12GraphicsCommandList* cmd, ID3D12Devi
 
 void DlssNrEditCache_Dx12::DumpWrite()
 {
-    const auto dir = Util::DllPath().remove_filename() / "dlssnr-cachedump";
+    const auto dir = _dumpFolder.empty() ? Util::DllPath().remove_filename() / "dlssnr-cachedump" : _dumpFolder;
     std::error_code ec;
-    std::filesystem::remove_all(dir, ec);
+
+    if (_dumpFolder.empty())
+        std::filesystem::remove_all(dir, ec);
+
     std::filesystem::create_directories(dir, ec);
+
+    if (!_dumpNotes.empty())
+        std::ofstream(dir / "settings.txt") << _dumpNotes;
+
+    for (DumpExtraTexture& e : _dumpExtras)
+    {
+        void* mapped = nullptr;
+
+        if (FAILED(e.readback->Map(0, nullptr, &mapped)) || mapped == nullptr)
+            continue;
+
+        // Rows without padding; size and DXGI format are in the name.
+        std::ofstream f(dir / std::format("frame_{:03}_{}_{}x{}_format{}.bin", e.frame, e.name, e.layout.Footprint.Width,
+                                          e.layout.Footprint.Height, (int) e.layout.Footprint.Format),
+                        std::ios::binary);
+
+        for (UINT y = 0; y < e.rows; ++y)
+            f.write((const char*) mapped + e.layout.Offset + (size_t) y * e.layout.Footprint.RowPitch,
+                    (std::streamsize) e.rowBytes);
+
+        D3D12_RANGE nothing { 0, 0 };
+        e.readback->Unmap(0, &nothing);
+    }
 
     static const char* kNames[3] = { "orig", "nr", "geo" };
     static const char* kDescr[3] = { "<f2", "<f2", "<f4" };
@@ -2093,6 +2162,10 @@ void DlssNrEditCache_Dx12::DumpRelease()
         for (auto& r : f.readback)
             SAFE_RELEASE(r); // readback memory: nothing on the GPU references it once written
 
+    for (auto& e : _dumpExtras)
+        SAFE_RELEASE(e.readback);
+
+    _dumpExtras.clear();
     _dumpFrames.clear();
     _dumpCaptured = 0;
     _dumpWriteAt = 0;

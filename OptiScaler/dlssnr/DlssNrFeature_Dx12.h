@@ -279,6 +279,17 @@ float SyncFrameTime(float ms);
 // tools/dlssnr_cache/measure_reprojection.py. The model runs on every one of them.
 void RequestCacheDump();
 
+// The menu's test tools: records what is shown after a countdown, into a new folder of dlssnr-recordings beside OptiScaler.
+struct RecordingStatus
+{
+    double wait = 0.0; // seconds until it starts, 0 when none is waiting
+    bool running = false;
+    std::string said; // how the last one ended
+};
+
+void StartRecording(double delay, const std::string& notes);
+RecordingStatus GetRecordingStatus();
+
 // The A/B benchmark: Neural Rendering off (optional), as OptiScaler ships it, with the user's settings
 // and (optional) those settings before the upscaler, on the same scene one after the other. Rendered
 // frames only -- frame generation is excluded on purpose. Each phase ends with a capture: a picture and
