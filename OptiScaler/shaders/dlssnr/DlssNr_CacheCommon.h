@@ -194,4 +194,7 @@ struct alignas(256) DlssNrCacheConstants
     // Soft refresh: with the keyframe crossfade, a pixel without a carried edit starts the walk to the model's
     // answer from what was on screen (0 is as before: the answer at once). Last frame's edit is at t6.
     uint32_t SoftRefresh;
+
+    // The menu's test sliders, for a shader read from a file (DlssNr_Effects.h).
+    float Test[4];
 };

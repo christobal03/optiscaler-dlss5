@@ -906,6 +906,12 @@ static std::string ReportText(Config* config)
         line("Test sliders: edge width %.2f, light reach %.2f, edge detail %.2f", DlssNrEffects::edgeWidth.load(),
              DlssNrEffects::reach.load(), DlssNrEffects::edgeDetail.load());
 
+    if (DlssNrEffects::gpuClock.wanted)
+        line("Cost of the effects, ms a frame: outlines %.2f, fill %.2f, turns %.2f, spread %.2f, smoothing %.2f",
+             DlssNrEffects::gpuClock.ms[DlssNrEffects::Cost_Outline].load(), DlssNrEffects::gpuClock.ms[DlssNrEffects::Cost_Fill].load(),
+             DlssNrEffects::gpuClock.ms[DlssNrEffects::Cost_Turn].load(), DlssNrEffects::gpuClock.ms[DlssNrEffects::Cost_Spread].load(),
+             DlssNrEffects::gpuClock.ms[DlssNrEffects::Cost_Smooth].load());
+
     line("Test A to D: %.2f %.2f %.2f %.2f", DlssNrEffects::test[0].load(), DlssNrEffects::test[1].load(),
          DlssNrEffects::test[2].load(), DlssNrEffects::test[3].load());
 
@@ -950,11 +956,14 @@ static void SectionTest(Config* config)
     const auto now = DlssNr::GetRecordingStatus();
     const bool can = config->DlssNrEnabled.value_or_default() && config->DlssNrCacheEnabled.value_or_default();
     static int delay = 6;
+    static int frames = 4;
+    static bool onMotion = false;
+    DlssNrEffects::gpuClock.wanted = true;
 
     ImGui::BeginDisabled(!can || now.running || now.wait > 0.0);
 
     if (ImGui::Button("Record what I see"))
-        DlssNr::StartRecording(delay, ReportText(config));
+        DlssNr::StartRecording(delay, ReportText(config), (unsigned int) frames, onMotion);
 
     ImGui::EndDisabled();
     HelpMarker("Records a few frames after a countdown: close the menu and move the view, or stand still."
@@ -964,11 +973,21 @@ static void SectionTest(Config* config)
     ImGui::SameLine();
     ImGui::SetNextItemWidth(120.0f);
     ImGui::SliderInt("##delay", &delay, 2, 15, "after %d s");
+    ImGui::Checkbox("Start when the view moves", &onMotion);
+    HelpMarker("For what only shows while turning: after the countdown it waits for the view to move. Keep turning the"
+               "\nsame way until the second sound.");
+    ImGui::SameLine();
+    ImGui::SetNextItemWidth(120.0f);
+    ImGui::SliderInt("##frames", &frames, 4, 12, "%d frames");
+    HelpMarker("How many frames it keeps. 4 hold a whole turn of the model at Speed 3. Each one is about 100 MB on the disk"
+               "\nat 1080p, before it is zipped.");
 
     if (!can)
         ImGui::TextDisabled("Needs DLSS 5 on and Speed above 1.");
     else if (now.running)
         ImGui::TextDisabled("Recording...");
+    else if (now.forMotion)
+        ImGui::TextDisabled("Waiting for the view to move: close the menu and turn.");
     else if (now.wait > 0.0)
         ImGui::TextDisabled("Starts in %.0f s: close the menu.", ceil(now.wait));
     else if (!now.said.empty())
@@ -982,6 +1001,14 @@ static void SectionTest(Config* config)
 
     if (const auto note = DlssNrEffects::Note(); !note.empty())
         ImGui::TextWrapped("Effects: %s", note.c_str());
+
+    // What our own effects cost, and the smoothing (Trails <> Stability).
+    {
+        using namespace DlssNrEffects;
+        ImGui::TextDisabled("GPU, ms a frame: outlines %.2f, fill %.2f, turns %.2f, spread %.2f, smoothing %.2f",
+                            gpuClock.ms[Cost_Outline].load(), gpuClock.ms[Cost_Fill].load(), gpuClock.ms[Cost_Turn].load(),
+                            gpuClock.ms[Cost_Spread].load(), gpuClock.ms[Cost_Smooth].load());
+    }
 
     auto slider = [](const char* label, std::atomic<float>& value, float most)
     {
@@ -4136,7 +4163,14 @@ static void DrawCountdown()
                      ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoDecoration |
                          ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoFocusOnAppearing |
                          ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoMove))
-        ImGui::Text("Recording in %.0f", ceil(DlssNr::GetRecordingStatus().wait));
+    {
+        const auto now = DlssNr::GetRecordingStatus();
+
+        if (now.forMotion)
+            ImGui::Text("Turn the view");
+        else
+            ImGui::Text("Recording in %.0f", ceil(now.wait));
+    }
 
     ImGui::End();
 }

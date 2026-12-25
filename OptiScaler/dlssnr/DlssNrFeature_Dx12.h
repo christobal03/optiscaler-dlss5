@@ -283,11 +283,12 @@ void RequestCacheDump();
 struct RecordingStatus
 {
     double wait = 0.0; // seconds until it starts, 0 when none is waiting
+    bool forMotion = false; // the countdown is over, it starts when the view moves
     bool running = false;
     std::string said; // how the last one ended
 };
 
-void StartRecording(double delay, const std::string& notes);
+void StartRecording(double delay, const std::string& notes, unsigned int frames, bool onMotion);
 RecordingStatus GetRecordingStatus();
 
 // The A/B benchmark: Neural Rendering off (optional), as OptiScaler ships it, with the user's settings

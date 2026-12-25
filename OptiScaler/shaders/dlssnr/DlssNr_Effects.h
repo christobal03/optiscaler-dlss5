@@ -8,6 +8,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <map>
 #include <mutex>
 #include <string>
 #include "../Shader_Common.h"
@@ -16,7 +17,7 @@
 namespace DlssNrEffects
 {
 // What a file is written against: constants, textures, entry points. One made for another version is refused.
-inline constexpr int kInterface = 2;
+inline constexpr int kInterface = 3;
 
 inline std::atomic<bool> reloadWanted { false };
 inline std::atomic<float> edgeWidth { 1.0f };
@@ -26,18 +27,30 @@ inline std::atomic<float> edgeDetail { 1.0f };
 inline std::atomic<float> test[4] {};
 
 inline std::mutex noteMutex;
-inline std::string note; // what the last reading of the files gave
+inline std::map<std::string, std::string> notes; // by file, what reading it gave
 
-inline void Say(const std::string& text)
+inline void Say(const std::string& file, const std::string& text)
 {
     std::lock_guard<std::mutex> lock(noteMutex);
-    note = text;
+    notes[file] = text;
 }
 
+inline void Forget()
+{
+    std::lock_guard<std::mutex> lock(noteMutex);
+    notes.clear();
+}
+
+// Every file read, and what came of it. Empty: none, the built in effects run.
 inline std::string Note()
 {
     std::lock_guard<std::mutex> lock(noteMutex);
-    return note;
+    std::string all;
+
+    for (const auto& [file, text] : notes)
+        all += (all.empty() ? "" : ", ") + file + ".hlsl " + text;
+
+    return all;
 }
 
 // The same root parameter in every effect: b1, four values.
@@ -55,49 +68,207 @@ inline void SetTest(ID3D12GraphicsCommandList* list, UINT index)
     list->SetComputeRoot32BitConstants(index, 4, v, 0);
 }
 
-inline ID3DBlob* Compile(const char* name, const std::string& builtIn, const char* entry, const std::string& defines = "")
+// The effect as the file beside OptiScaler has it. Null without one, or when it cannot be used.
+inline ID3DBlob* FromFile(const char* name, const char* entry, const std::string& defines = "")
 {
     std::error_code ec;
     const auto path = Util::DllPath().remove_filename() / "dlssnr-effects" / (std::string(name) + ".hlsl");
 
-    if (std::filesystem::exists(path, ec))
+    if (!std::filesystem::exists(path, ec))
+        return nullptr;
+
+    std::ifstream file(path, std::ios::binary);
+    const std::string own((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+
+    if (own.find("// interface " + std::to_string(kInterface)) == std::string::npos)
     {
-        std::ifstream file(path, std::ios::binary);
-        const std::string own((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-        const std::string wanted = "// interface " + std::to_string(kInterface);
-
-        if (own.find(wanted) == std::string::npos)
-        {
-            Say(std::string(name) + ".hlsl is made for another version: not used");
-            LOG_WARN("DLSS-NR effects: {}.hlsl is made for another version", name);
-        }
-        else
-        {
-            const std::string code = defines + own;
-            ID3DBlob* blob = nullptr;
-            ID3DBlob* error = nullptr;
-            const HRESULT hr = D3DCompile(code.c_str(), code.size(), nullptr, nullptr, nullptr, entry, "cs_5_0",
-                                          D3DCOMPILE_OPTIMIZATION_LEVEL3, 0, &blob, &error);
-            const std::string why = error != nullptr ? std::string((const char*) error->GetBufferPointer()) : std::string();
-
-            if (error != nullptr)
-                error->Release();
-
-            if (SUCCEEDED(hr) && blob != nullptr)
-            {
-                Say(std::string(name) + ".hlsl in use");
-                LOG_INFO("DLSS-NR effects: {}.hlsl in use, {}", name, entry);
-                return blob;
-            }
-
-            if (blob != nullptr)
-                blob->Release();
-
-            Say(std::string(name) + ".hlsl has an error, not used: " + why.substr(0, 300));
-            LOG_ERROR("DLSS-NR effects: {}.hlsl, {}: {}", name, entry, why);
-        }
+        Say(name, "is for another version, not used");
+        LOG_WARN("DLSS-NR effects: {}.hlsl is made for another version", name);
+        return nullptr;
     }
+
+    const std::string code = defines + own;
+    ID3DBlob* blob = nullptr;
+    ID3DBlob* error = nullptr;
+    const HRESULT hr = D3DCompile(code.c_str(), code.size(), nullptr, nullptr, nullptr, entry, "cs_5_0",
+                                  D3DCOMPILE_OPTIMIZATION_LEVEL3, 0, &blob, &error);
+    const std::string why = error != nullptr ? std::string((const char*) error->GetBufferPointer()) : std::string();
+
+    if (error != nullptr)
+        error->Release();
+
+    if (SUCCEEDED(hr) && blob != nullptr)
+    {
+        Say(name, "in use");
+        LOG_INFO("DLSS-NR effects: {}.hlsl in use, {}", name, entry);
+        return blob;
+    }
+
+    if (blob != nullptr)
+        blob->Release();
+
+    Say(name, "has an error, not used: " + why.substr(0, 300));
+    LOG_ERROR("DLSS-NR effects: {}.hlsl, {}: {}", name, entry, why);
+    return nullptr;
+}
+
+inline ID3DBlob* Compile(const char* name, const std::string& builtIn, const char* entry, const std::string& defines = "")
+{
+    if (ID3DBlob* blob = FromFile(name, entry, defines); blob != nullptr)
+        return blob;
 
     return CompileShader((defines + builtIn).c_str(), entry, "cs_5_0");
 }
+
+// What each effect costs on the GPU, a frame on average: once Test tools has been opened. Only the render thread writes.
+enum Cost
+{
+    Cost_Outline,
+    Cost_Fill,
+    Cost_Turn,
+    Cost_Spread,
+    Cost_Smooth,
+    Cost_Count
+};
+
+class Clock
+{
+  public:
+    std::atomic<bool> wanted { false };
+    std::atomic<float> ms[Cost_Count] {};
+
+    int Begin(ID3D12GraphicsCommandList* list, Cost what)
+    {
+        if (!wanted || !Ready(list) || _used[_slot] >= kPairs)
+            return -1;
+
+        const int pair = _slot * kPairs + _used[_slot];
+        _what[pair] = what;
+        ++_used[_slot];
+        list->EndQuery(_heap, D3D12_QUERY_TYPE_TIMESTAMP, pair * 2);
+        return pair;
+    }
+
+    void End(ID3D12GraphicsCommandList* list, int pair)
+    {
+        if (pair >= 0 && _heap != nullptr)
+            list->EndQuery(_heap, D3D12_QUERY_TYPE_TIMESTAMP, pair * 2 + 1);
+    }
+
+    // At the end of a frame's work. What is read was written kFrames ago: the GPU is well past it.
+    void Frame(ID3D12GraphicsCommandList* list, ID3D12CommandQueue* queue)
+    {
+        if (_heap == nullptr || queue == nullptr)
+            return;
+
+        if (_used[_slot] > 0)
+            list->ResolveQueryData(_heap, D3D12_QUERY_TYPE_TIMESTAMP, _slot * kPairs * 2, _used[_slot] * 2, _readback,
+                                   (UINT64) _slot * kPairs * 2 * sizeof(UINT64));
+
+        _slot = (_slot + 1) % kFrames;
+        UINT64 frequency = 0;
+        UINT64* ticks = nullptr;
+
+        if (_filled >= kFrames && SUCCEEDED(queue->GetTimestampFrequency(&frequency)) && frequency != 0 &&
+            SUCCEEDED(_readback->Map(0, nullptr, (void**) &ticks)) && ticks != nullptr)
+        {
+            float sum[Cost_Count] {};
+
+            for (int i = 0; i < _used[_slot]; ++i)
+            {
+                const int pair = _slot * kPairs + i;
+                const UINT64 a = ticks[pair * 2], b = ticks[pair * 2 + 1];
+
+                if (b > a && b - a < frequency / 10)
+                    sum[_what[pair]] += (float) ((double) (b - a) * 1000.0 / (double) frequency);
+            }
+
+            const D3D12_RANGE nothing { 0, 0 };
+            _readback->Unmap(0, &nothing);
+
+            for (int i = 0; i < Cost_Count; ++i)
+                ms[i] = ms[i] * 0.97f + sum[i] * 0.03f;
+        }
+
+        _filled = _filled < kFrames ? _filled + 1 : _filled;
+        _used[_slot] = 0;
+    }
+
+    void Release()
+    {
+        if (_heap != nullptr)
+            _heap->Release();
+
+        if (_readback != nullptr)
+            _readback->Release();
+
+        _heap = nullptr;
+        _readback = nullptr;
+        _broken = false;
+        _slot = _filled = 0;
+
+        for (int& u : _used)
+            u = 0;
+    }
+
+  private:
+    static constexpr int kPairs = 32;
+    static constexpr int kFrames = 8;
+
+    ID3D12QueryHeap* _heap = nullptr;
+    ID3D12Resource* _readback = nullptr;
+    bool _broken = false;
+    int _slot = 0;
+    int _filled = 0;
+    int _used[kFrames] {};
+    int _what[kFrames * kPairs] {};
+
+    bool Ready(ID3D12GraphicsCommandList* list)
+    {
+        if (_heap != nullptr || _broken)
+            return _heap != nullptr;
+
+        ID3D12Device* device = nullptr;
+
+        if (FAILED(list->GetDevice(IID_PPV_ARGS(&device))) || device == nullptr)
+            return false;
+
+        D3D12_QUERY_HEAP_DESC hd {};
+        hd.Type = D3D12_QUERY_HEAP_TYPE_TIMESTAMP;
+        hd.Count = kFrames * kPairs * 2;
+        D3D12_HEAP_PROPERTIES hp { D3D12_HEAP_TYPE_READBACK };
+        D3D12_RESOURCE_DESC rd {};
+        rd.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
+        rd.Width = hd.Count * sizeof(UINT64);
+        rd.Height = 1;
+        rd.DepthOrArraySize = 1;
+        rd.MipLevels = 1;
+        rd.SampleDesc.Count = 1;
+        rd.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+
+        if (FAILED(device->CreateQueryHeap(&hd, IID_PPV_ARGS(&_heap))) ||
+            FAILED(device->CreateCommittedResource(&hp, D3D12_HEAP_FLAG_NONE, &rd, D3D12_RESOURCE_STATE_COPY_DEST, nullptr,
+                                                   IID_PPV_ARGS(&_readback))))
+        {
+            Release();
+            _broken = true;
+        }
+
+        device->Release();
+        return _heap != nullptr;
+    }
+};
+
+inline Clock gpuClock;
+
+struct Timed
+{
+    ID3D12GraphicsCommandList* list;
+    int pair;
+
+    Timed(ID3D12GraphicsCommandList* l, Cost what) : list(l), pair(gpuClock.Begin(l, what)) {}
+    ~Timed() { gpuClock.End(list, pair); }
+    Timed(const Timed&) = delete;
+    Timed& operator=(const Timed&) = delete;
+};
 } // namespace DlssNrEffects

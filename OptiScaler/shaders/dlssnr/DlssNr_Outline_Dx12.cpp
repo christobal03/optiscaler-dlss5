@@ -7,7 +7,7 @@
 
 // What both effects share, then each of them.
 static const char* kOutlineHlsl = R"(
-// interface 2
+// interface 3
 #if defined(CELLS) || defined(LEARN) || defined(SMOOTH)
 #define GRID
 #endif
@@ -31,6 +31,8 @@ RWTexture2D<float4> Out : register(u0);
 #endif
 
 static const float kDark = 0.004;
+// How close something must be for its rim to count, against how close things are in this picture. 1 would be people only.
+static const float kClose = 0.05;
 float Light(float3 colour) { return log2(dot(colour, float3(0.2126, 0.7152, 0.0722))); }
 
 // Proportional to 1 / distance: twice the value is half as far.
@@ -155,7 +157,7 @@ float Beside(float2 p, float here, float R, out float2 away, out float closest, 
         covered += broken.w;
     }
     // Only beside what stands close for this picture: far trees against the fog have no rim worth the work.
-    float mask = smoothstep(0.25, 0.37, covered) * smoothstep(0.7, 1.1, closest / max(typical, 0.000001));
+    float mask = smoothstep(0.25, 0.37, covered) * smoothstep(0.7, 1.1, closest / max(typical * kClose, 0.000001));
 
     // A thin thing crosses the ring in one or two places only, like a branch: a bow, a barrel, a strand of hair. Its
     // rim counts when it is as close as a character is, and a second ring inside the first finds it all along.
@@ -175,7 +177,7 @@ float Beside(float2 p, float here, float R, out float2 away, out float closest, 
                 toward += dir * 0.45;
             }
         }
-        mask = max(mask, smoothstep(0.4, 2.0, thin) * smoothstep(1.3, 1.8, closest / max(typical, 0.000001)));
+        mask = max(mask, smoothstep(0.4, 2.0, thin) * smoothstep(1.3, 1.8, closest / max(typical * kClose, 0.000001)));
     }
     if (mask <= 0.0 || dot(toward, toward) < 0.01) return 0.0;
 
@@ -393,7 +395,7 @@ void Cells(uint3 group : SV_GroupID, uint3 id : SV_GroupThreadID, uint index : S
         typical += g_near[i] / 64.0;
     }
     // Something close and what is behind it, in one cell: only what is behind it counts.
-    float split = nearest > farthest * 1.6 + 0.00001 && nearest > typical * 0.7 ? nearest / 1.6 : 1e9;
+    float split = nearest > farthest * 1.6 + 0.00001 && nearest > typical * 0.7 * kClose ? nearest / 1.6 : 1e9;
 
     float n = 0.0, level = 0.0;
     float2 mean = 0.0;
@@ -421,7 +423,7 @@ void Cells(uint3 group : SV_GroupID, uint3 id : SV_GroupThreadID, uint index : S
         float2 q = middle + float2(cos(angle), sin(angle)) * (i < 16 ? (i & 1 ? 21.0 : 12.0) : (i & 1 ? 43.0 : 32.0)) * (Target.y / 1080.0);
         if (!Inside(q)) continue;
         float there = Near(q);
-        if (there > level * 1.6 + 0.00001 && there > typical * 0.7) clear = min(clear, i < 16 ? 0.0 : 0.02);
+        if (there > level * 1.6 + 0.00001 && there > typical * 0.7 * kClose) clear = min(clear, i < 16 ? 0.0 : 0.02);
     }
     if (split < 1e8) clear = 0.0;
     Cell0[group.xy] = float4(n / 64.0, mean * k, level);
@@ -464,9 +466,9 @@ void Learn(uint3 id : SV_DispatchThreadID, uint index : SV_GroupIndex, uint3 thr
             float apart = length(float2(x, y));
             if (apart > 8.0 || (apart > 2.0 && ((x + y) & 1) != 0) || any(c < 0) || any(c >= grid)) continue;
             float there = Cell2.Load(int3(c, 0)).w;
-            if (there > level * 1.6 + 0.00001 && there > typical * 0.7) near_ = min(near_, apart);
+            if (there > level * 1.6 + 0.00001 && there > typical * 0.7 * kClose) near_ = min(near_, apart);
             if (there > level * 1.6 + 0.00001)
-                rim = max(rim, (1.0 - smoothstep(3.0, 7.5, apart / max(Reach, 0.1))) * smoothstep(0.7, 1.1, there / max(typical, 0.000001)));
+                rim = max(rim, (1.0 - smoothstep(3.0, 7.5, apart / max(Reach, 0.1))) * smoothstep(0.7, 1.1, there / max(typical * kClose, 0.000001)));
         }
     // Beside legs only the motion tells who stands in front, so it is learned everywhere the ground is close.
     if (rim <= 0.0 && level < typical * 0.5)
@@ -481,12 +483,12 @@ void Learn(uint3 id : SV_DispatchThreadID, uint index : SV_GroupIndex, uint3 thr
     float2 mean = 0.0;
     float3 square = 0.0, tint = 0.0;
     float2 fine = 0.0;
-    [loop] for (y = -13; y <= 13; ++y)
-        [loop] for (x = -13; x <= 13; ++x)
+    [loop] for (y = -12; y <= 12; y += 2)
+        [loop] for (x = -12 + ((y >> 1) & 1); x <= 13; x += 2)
         {
             int2 c = (int2) id.xy + int2(x, y);
             float d2 = dot(float2(x, y), float2(x, y));
-            if (((x + y) & 1) != 0 || d2 > 170.0 || any(c < 0) || any(c >= grid)) continue;
+            if (d2 > 170.0 || any(c < 0) || any(c >= grid)) continue;
             float4 s = Cell1.Load(int3(c, 0));
             if (s.w <= 0.0) continue;
             float4 m = Cell0.Load(int3(c, 0));
@@ -535,11 +537,11 @@ void Smooth(uint3 id : SV_DispatchThreadID)
 
     float4 total = 0.0;
     float sum = 0.0;
-    [loop] for (int y = -12; y <= 12; ++y)
-        [loop] for (int x = -12; x <= 12; ++x)
+    [loop] for (int y = -12; y <= 12; y += 2)
+        [loop] for (int x = -12 + ((y >> 1) & 1); x <= 12; x += 2)
         {
             int2 c = (int2) id.xy + int2(x, y);
-            if (((x + y) & 1) != 0 || any(c < 0) || any(c >= grid)) continue;
+            if (any(c < 0) || any(c >= grid)) continue;
             float4 m = Cell0.Load(int3(c, 0)), l = Learned0.Load(int3(c, 0)), n = Learned2.Load(int3(c, 0));
             if (m.x <= 0.0 || l.z <= 0.0 || m.w > mine.w * 1.6 + 0.00001) continue;
             float off = (min(n.z, 9.0) - min(more.z, 9.0));
@@ -658,6 +660,46 @@ float3 Mixed(float2 p, float3 shown, float3 edited, float2 behind, float depth, 
     return lerp(Lit(shown, scenery), Lit(shown, added), share);
 }
 
+// Hair and leaves: near and far change places from pixel to pixel, and elsewhere on every frame. 0 on a clean edge, to 1.
+float Ragged(float2 p, float here, float unit)
+{
+    float turns = 0.0;
+    [loop] for (int ring = 0; ring < 2; ++ring)
+    {
+        float alone = 0.0, last = 0.0;
+        [loop] for (int k = 0; k < 9; ++k)
+        {
+            float angle = (k & 7) * 0.78539816;
+            float g = Near(p + float2(cos(angle), sin(angle)) * ((ring == 0 ? 1.3 : 2.8) * unit));
+            if (k > 0 && max(g, last) > min(g, last) * 1.5 + 0.00001) turns += 1.0;
+            if (k > 0 && max(g, here) > min(g, here) * 1.5 + 0.00001) alone += 1.0;
+            last = g;
+        }
+        if (alone > 5.5) turns += 4.0;
+    }
+    return smoothstep(3.0, 5.0, turns);
+}
+
+// There, what a pixel gets is what the pixels around it that look alike get, whoever the distances say they are.
+float3 Mended(float2 p, float3 shown, float level, float unit, Look l)
+{
+    float own = Light(max(shown, 0.0) + kDark), edge = level * 1.6 + 0.00001;
+    float3 flat = l.light - l.shown + l.tint, sum = 0.0;
+    float total = 0.0;
+    [loop] for (int k = 0; k < 49; ++k)
+    {
+        float2 o = float2((uint) k % 7, (uint) k / 7) - 3.0;
+        float2 q = p + o * unit;
+        if (!Inside(q)) continue;
+        float3 g = max(Original.Load(int3(q, 0)).rgb, 0.0) + kDark;
+        float d = Light(g) - own;
+        float w = exp(-dot(o, o) * 0.12 - d * d * 2.0);
+        sum += (Near(q) > edge ? clamp(log2((max(Edited.Load(int3(q, 0)).rgb, 0.0) + kDark) / g), -2.0, 2.0) : flat) * w;
+        total += w;
+    }
+    return Lit(shown, sum / max(total, 0.0001));
+}
+
 [numthreads(8, 8, 1)]
 void Keep(uint3 id : SV_DispatchThreadID, uint index : SV_GroupIndex)
 {
@@ -701,7 +743,7 @@ void Keep(uint3 id : SV_DispatchThreadID, uint index : SV_GroupIndex)
     for (i = 0; i < 64; ++i)
         typical += g_near[i] / 64.0;
 
-    if (steps > 0.0 && dot(behind, behind) > 0.01 && here > typical * 0.7)
+    if (steps > 0.0 && dot(behind, behind) > 0.01 && here > typical * 0.7 * kClose)
     {
         behind = normalize(behind);
         depthBehind /= steps;
@@ -714,6 +756,8 @@ void Keep(uint3 id : SV_DispatchThreadID, uint index : SV_GroupIndex)
         if (part > 0.0 && LookAt(p + behind * ((inward + 1.0) * unit), depthBehind, l))
         {
             colour = lerp(colour, Mixed(p, shown, edited.rgb, behind, inward - 0.5, depthBehind, unit, Stops(shown, l)), part);
+            float torn = Ragged(p, here, unit);
+            if (torn > 0.0) colour = lerp(colour, Mended(p, shown, depthBehind, unit, l), torn);
             changed = part;
         }
     }
@@ -742,6 +786,8 @@ void Keep(uint3 id : SV_DispatchThreadID, uint index : SV_GroupIndex)
                 float out_ = far * 27.0;
                 float3 redone = Lit(shown, stops);
                 if (out_ < 5.0) redone = lerp(Mixed(p, shown, edited.rgb, away, -out_, here, unit, stops), redone, smoothstep(2.5, 5.0, out_));
+                float torn = out_ < 6.0 ? Ragged(p, here, unit) : 0.0;
+                if (torn > 0.0) redone = lerp(redone, Mended(p, shown, here, unit, l), torn);
                 colour = lerp(colour, redone, edge);
             }
             changed = max(light * 0.5, edge);
@@ -928,6 +974,7 @@ void DlssNrOutline_Dx12::Run(ID3D12GraphicsCommandList* list, ID3D12Resource* ed
     if (motion == nullptr)
         constants.motion[0] = constants.motion[1] = 0.0f;
 
+    const DlssNrEffects::Timed timed(list, DlssNrEffects::Cost_Outline);
     const D3D12_RESOURCE_DESC desc = target->GetDesc();
     constants.target[0] = (unsigned int) desc.Width;
     constants.target[1] = desc.Height;

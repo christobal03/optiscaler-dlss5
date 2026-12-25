@@ -60,6 +60,9 @@ struct DlssNrCacheInputs
     float mvScaleX = 1.0f;
     float mvScaleY = 1.0f;
     bool depthInverted = false;
+    // The game's own depth, for recordings, when depth has the far scenery merged; as large.
+    ID3D12Resource* gameDepth = nullptr;
+    bool gameDepthInverted = false;
 
     // Clean turns: this frame's map of what turned, already measured. Null when off.
     DlssNrTurn_Dx12* turn = nullptr;
@@ -213,6 +216,9 @@ class DlssNrEditCache_Dx12 : public Shader_Dx12
     void RequestDump(unsigned int frames, bool observe = false, const std::filesystem::path& folder = {},
                      const std::string& notes = {});
     bool DumpActive() const { return _dumpWanted > 0; }
+    // Mean motion of the view, in pixels a frame, over the last few; below 0 until it is known.
+    float Speed() const { return _speed; }
+    ID3D12PipelineState* ReloadShader();
     bool DumpObserves() const { return _dumpWanted > 0 && _dumpObserve && _dumpCaptured < _dumpWanted; }
     // Adds any texture of this frame to an observing dump, as it is. In state, and left so.
     void DumpExtra(ID3D12GraphicsCommandList* cmd, ID3D12Device* device, ID3D12Resource* source,
@@ -460,6 +466,7 @@ class DlssNrEditCache_Dx12 : public Shader_Dx12
         unsigned int sinceRun = 0; // frames since the model ran (0: it ran on this one)
     };
 
+    bool _shaderFromFile = false;
     unsigned int _dumpWanted = 0;
     bool _dumpObserve = false;
     unsigned int _dumpCaptured = 0;

@@ -4,7 +4,7 @@
 #include "DlssNr_Effects.h"
 
 static const char* kSpreadHlsl = R"(
-// interface 2
+// interface 3
 cbuffer C : register(b0)
 {
     float2 GuideSize; float2 MotionSize;
@@ -492,6 +492,7 @@ void DlssNrSpread_Dx12::Run(ID3D12GraphicsCommandList* list, int shader, const G
         width = _gridW, height = _gridH;
 
     DlssNr::GpuTrace::Mark(list, L"spread");
+    const DlssNrEffects::Timed timed(list, DlssNrEffects::Cost_Spread);
     list->SetDescriptorHeaps(1, &_heap);
     list->SetComputeRootSignature(_root);
     list->SetPipelineState(_pso[shader]);

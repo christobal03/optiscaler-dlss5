@@ -4,7 +4,7 @@
 #include "DlssNr_Effects.h"
 
 static const char* kTurnHlsl = R"(
-// interface 2
+// interface 3
 cbuffer C : register(b0)
 {
     float2 GuideSize; float2 MotionSize;
@@ -399,6 +399,7 @@ void DlssNrTurn_Dx12::Run(ID3D12GraphicsCommandList* list, int shader, const Con
     }
 
     DlssNr::GpuTrace::Mark(list, L"turns");
+    const DlssNrEffects::Timed timed(list, DlssNrEffects::Cost_Turn);
     list->SetDescriptorHeaps(1, &_heap);
     list->SetComputeRootSignature(_root);
     list->SetPipelineState(_pso[shader]);

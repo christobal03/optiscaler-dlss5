@@ -732,6 +732,9 @@ std::string g_recordSaid;
 std::filesystem::path g_recordFolder;
 double g_recordAt = 0.0; // when it starts; 0: none waiting
 bool g_recordRunning = false;
+unsigned int g_recordFrames = 4;
+bool g_recordOnMotion = false; // after the countdown, not before the view moves
+double g_recordBegan = 0.0;
 
 double RecordClock()
 {
@@ -752,6 +755,17 @@ void RecordTick()
         if (now < g_recordAt)
             return;
 
+        if (g_recordOnMotion && g_cache != nullptr && !g_cache->DumpActive() && g_cache->Speed() < 6.0f)
+        {
+            if (now < g_recordAt + 20.0)
+                return;
+
+            g_recordAt = 0.0;
+            g_recordSaid = "Nothing recorded: the view did not move.";
+            MessageBeep(MB_ICONERROR);
+            return;
+        }
+
         if (g_cache == nullptr || g_cache->DumpActive())
         {
             g_recordAt = 0.0;
@@ -768,14 +782,14 @@ void RecordTick()
             ++n;
 
         g_recordFolder = beside / std::format("recording-{:02}", n);
-        const float pace = std::max(Config::Instance()->DlssNrPace.value_or_default(), 1.0f);
-        g_cache->RequestDump(std::clamp((unsigned int) ceilf(pace) + 1u, 3u, 9u), true, g_recordFolder, g_recordNotes);
+        g_cache->RequestDump(std::clamp(g_recordFrames, 3u, 12u), true, g_recordFolder, g_recordNotes);
         g_recordRunning = true;
+        g_recordBegan = now;
         MessageBeep(MB_OK);
         return;
     }
 
-    if (g_cache != nullptr && g_cache->DumpActive() && now < g_recordAt + 20.0)
+    if (g_cache != nullptr && g_cache->DumpActive() && now < g_recordBegan + 40.0)
         return;
 
     std::error_code ec;
@@ -1226,7 +1240,13 @@ void ReloadEffects()
     if (!DlssNrEffects::reloadWanted.exchange(false))
         return;
 
-    DlssNrEffects::Say("no file in dlssnr-effects: the built in ones");
+    DlssNrEffects::Forget();
+
+    if (g_cache != nullptr && g_cache->IsInit())
+        if (ID3D12PipelineState* old = g_cache->ReloadShader(); old != nullptr)
+            g_effectsRetired.emplace_back(std::shared_ptr<void>(old, [](void* p) { ((ID3D12PipelineState*) p)->Release(); }),
+                                          32);
+
     ParkEffect(g_outline);
     ParkEffect(g_turn);
     ParkEffect(g_fill);
@@ -4785,6 +4805,8 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
 
         if (ID3D12Resource* merged = farMerged(depthReadable); merged != nullptr)
         {
+            in.gameDepth = in.depth;
+            in.gameDepthInverted = in.depthInverted;
             in.depth = merged;
             in.depthInverted = true; // as it is written, whatever the game's is
         }
@@ -6246,6 +6268,8 @@ void FinishPassTiming(ID3D12GraphicsCommandList* cmdList, ID3D12CommandQueue* ti
         // currentCommandQueue and the cost went unreported.
         auto* queue = timingQueue != nullptr ? timingQueue
                                              : (ID3D12CommandQueue*) State::Instance().currentCommandQueue;
+
+        DlssNrEffects::gpuClock.Frame(cmdList, queue);
 
         if (queue != nullptr)
         {
@@ -7891,7 +7915,7 @@ CacheStatus GetCacheStatus()
     return s;
 }
 
-void StartRecording(double delay, const std::string& notes)
+void StartRecording(double delay, const std::string& notes, unsigned int frames, bool onMotion)
 {
     std::lock_guard<std::mutex> lock(g_recordMutex);
 
@@ -7899,6 +7923,8 @@ void StartRecording(double delay, const std::string& notes)
         return;
 
     g_recordNotes = notes;
+    g_recordFrames = frames;
+    g_recordOnMotion = onMotion;
     g_recordSaid.clear();
     g_recordAt = RecordClock() + std::max(delay, 0.01);
 }
@@ -7909,6 +7935,7 @@ RecordingStatus GetRecordingStatus()
     RecordingStatus s;
     s.running = g_recordRunning;
     s.wait = g_recordAt > 0.0 && !g_recordRunning ? std::max(g_recordAt - RecordClock(), 0.01) : 0.0;
+    s.forMotion = g_recordAt > 0.0 && !g_recordRunning && g_recordOnMotion && RecordClock() >= g_recordAt;
     s.said = g_recordSaid;
     return s;
 }
@@ -8099,6 +8126,7 @@ void Shutdown()
     g_cache.reset();
     g_outline.reset();
     g_effectsRetired.clear();
+    DlssNrEffects::gpuClock.Release();
     g_farDepth.reset();
     g_turn.reset();
     g_fill.reset();

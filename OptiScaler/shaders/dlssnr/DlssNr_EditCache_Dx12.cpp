@@ -1,6 +1,7 @@
 #include "pch.h"
 
 #include "DlssNr_EditCache_Dx12.h"
+#include "DlssNr_Effects.h"
 #include "DlssNr_Turn_Dx12.h"
 #include "DlssNr_Fill_Dx12.h"
 #include <dlssnr/DlssNr_GpuTrace.h>
@@ -233,6 +234,10 @@ DlssNrEditCache_Dx12::DlssNrEditCache_Dx12(ID3D12Device* device) : Shader_Dx12("
         return;
     }
 
+    // One from a file takes its place, for tuning.
+    if (ID3D12PipelineState* builtIn = ReloadShader(); builtIn != nullptr)
+        builtIn->Release();
+
     // Stand-ins for the slots a mode does not use. An unbound descriptor is a read from nothing.
     _dummySrv = CreateTexture(device, DXGI_FORMAT_R16G16B16A16_FLOAT, 1, 1, false, kSrv);
     _dummyUav = CreateTexture(device, DXGI_FORMAT_R16G16B16A16_FLOAT, 1, 1, true, kUav);
@@ -247,6 +252,32 @@ DlssNrEditCache_Dx12::DlssNrEditCache_Dx12(ID3D12Device* device) : Shader_Dx12("
 
     if (_init)
         LOG_INFO("DLSS-NR edit cache: shader ready");
+}
+
+// The shader as dlssnr-effects\\cache.hlsl has it, or the built in one. Returns the one it replaces, which the GPU may still be
+// running; null when nothing changed.
+ID3D12PipelineState* DlssNrEditCache_Dx12::ReloadShader()
+{
+    ID3DBlob* own = DlssNrEffects::FromFile("cache", "CSMain");
+
+    if (own == nullptr && !_shaderFromFile)
+        return nullptr;
+
+    ID3D12PipelineState* made = nullptr;
+    const void* code = own != nullptr ? own->GetBufferPointer() : (const void*) DlssNrCache_cso;
+    const size_t size = own != nullptr ? own->GetBufferSize() : sizeof(DlssNrCache_cso);
+    const bool ok = CreateComputePipeline(_device, &made, code, size, nullptr) && made != nullptr;
+
+    if (own != nullptr)
+        own->Release();
+
+    if (!ok)
+        return nullptr;
+
+    _shaderFromFile = own != nullptr;
+    ID3D12PipelineState* old = _pipelineState;
+    _pipelineState = made;
+    return old;
 }
 
 DlssNrEditCache_Dx12::~DlssNrEditCache_Dx12()
@@ -1002,6 +1033,10 @@ DlssNrCacheConstants DlssNrEditCache_Dx12::BaseConstants(const DlssNrCacheInputs
     c.AntiPopFrameTolerance = 0.15f;
     c.NoiseAware = _noiseAware ? 1u : 0u;
     c.DilatedReady = _dilatedReady ? 1u : 0u;
+
+    for (int i = 0; i < 4; ++i)
+        c.Test[i] = DlssNrEffects::test[i];
+
     return c;
 }
 
@@ -1421,6 +1456,12 @@ void DlssNrEditCache_Dx12::TemporalPass(ID3D12GraphicsCommandList* cmd, ID3D12Re
 {
     // _histGuide[_cur] is this frame's guide, _histGuide[1 - _cur] last frame's: what the history was
     // shot on, for the depth test of its reprojection.
+    const DlssNrEffects::Timed timed(cmd, DlssNrEffects::Cost_Smooth);
+
+    // A recording keeps the edit before it is smoothed: log2, over the frame as the game drew it.
+    if (DumpObserves())
+        DumpExtra(cmd, _device, edit, kUav, "before_smoothing");
+
     ID3D12Resource* prev = _finalHist[_finalCur];
     ID3D12Resource* next = _finalHist[1 - _finalCur];
 
@@ -1473,11 +1514,11 @@ void DlssNrEditCache_Dx12::TemporalPass(ID3D12GraphicsCommandList* cmd, ID3D12Re
         r.SourceWidth = _width;
         r.SourceHeight = _height;
 
-        ID3D12Resource* srvNow[kSrvCount] = { nullptr, nullptr, nullptr, nullptr, nullptr, edit };
+        ID3D12Resource* srvNow[kSrvCount] = { nullptr, guide, nullptr, nullptr, nullptr, edit };
         ID3D12Resource* uavNow[kUavCount] = { _regNow };
         Pass(cmd, r, srvNow, uavNow, Groups(qw), Groups(qh));
 
-        ID3D12Resource* srvPrev[kSrvCount] = { nullptr, nullptr, nullptr, nullptr, nullptr, prev };
+        ID3D12Resource* srvPrev[kSrvCount] = { nullptr, _histGuide[1 - _cur], nullptr, nullptr, nullptr, prev };
         ID3D12Resource* uavPrev[kUavCount] = { _regPrev };
         Pass(cmd, r, srvPrev, uavPrev, Groups(qw), Groups(qh));
 
@@ -1928,7 +1969,7 @@ void DlssNrEditCache_Dx12::FinishUpsample(ID3D12GraphicsCommandList* cmd)
 void DlssNrEditCache_Dx12::DumpExtra(ID3D12GraphicsCommandList* cmd, ID3D12Device* device, ID3D12Resource* source,
                                      D3D12_RESOURCE_STATES state, const char* name)
 {
-    if (!DumpObserves() || source == nullptr || _dumpExtras.size() >= 24)
+    if (!DumpObserves() || source == nullptr || _dumpExtras.size() >= 128)
         return;
 
     DumpExtraTexture e;
@@ -2032,6 +2073,15 @@ void DlssNrEditCache_Dx12::DumpRecord(ID3D12GraphicsCommandList* cmd, ID3D12Devi
     c.Mode = DlssNrCacheMode_DumpPack;
 
     ID3D12Resource* srv[kSrvCount] = { nullptr, nullptr, original, in.depth, in.motion, target };
+
+    // A recording: the distance as the game has it, in place of the light.
+    if (_dumpObserve)
+    {
+        srv[6] = in.gameDepth != nullptr ? in.gameDepth : in.depth;
+        c.SourceWidth = 1u;
+        c.SourceHeight = (in.gameDepth != nullptr ? in.gameDepthInverted : in.depthInverted) ? 1u : 0u;
+    }
+
     ID3D12Resource* uav[kUavCount] = { _dumpTex[0], _dumpTex[2], nullptr, _dumpTex[1] };
     Pass(cmd, c, srv, uav, Groups(_width), Groups(_height));
 
@@ -2140,7 +2190,8 @@ void DlssNrEditCache_Dx12::DumpWrite()
              << "  \"orig\": \"the frame as the upscaler wrote it, linear, RGBA float16\",\n"
              << "  \"nr\": \"the same frame after Neural Rendering (the model ran on every dumped frame)\",\n"
              << "  \"geo\": \"float32: [0:2] uv offset to the PREVIOUS frame (prev_uv = uv + geo.xy), "
-                "[2] pseudo-linear depth (proportional to view depth), [3] log2 luma of orig\"\n"
+                "[2] pseudo-linear depth (proportional to view depth), "
+             << (_dumpObserve ? "[3] the same as the game has it, far scenery not merged" : "[3] log2 luma of orig") << "\"\n"
              << "}\n";
 
     _dumpWritten = _dumpCaptured;

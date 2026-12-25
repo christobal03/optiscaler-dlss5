@@ -1,3 +1,4 @@
+// interface 3
 // The temporal edit cache for Neural Rendering. See DlssNr_CacheCommon.h for what it is and why.
 //
 // The edit is stored as log2((edited + eps) / (original + eps)) per channel. A ratio rather than a
@@ -67,6 +68,10 @@ cbuffer Params : register(b0)
     uint  gAsyncWarp;       // CacheAsync: the capture reads the background answer carried here by mode 18
     uint  gProbeContext;    // mode 19: this frame's and last frame's surroundings are at t13 / t18
     uint  gSoftRefresh;     // crossfade: a pixel without a carried edit starts the walk from what was on screen
+    float gTestA;           // the menu's test sliders, 0 to 1 each. For trying things
+    float gTestB;
+    float gTestC;
+    float gTestD;
 };
 
 Texture2D<float4>   gHistEdit  : register(t0); // rgb: log2 edit, a: high-band confidence
@@ -1466,13 +1471,16 @@ void CSMain(uint3 id : SV_DispatchThreadID, uint3 gtid : SV_GroupThreadID, uint3
         // The regional light of this frame's edit, for the luminance stability and the anti pop-in below.
         const float2 texel = 12.0 / float2(gWidth, gHeight);
         float3 lowNow = 0.0;
+        float awayNow = 0.0;
         const bool split = gLowTemporal > 0.0 || gAntiPopStep > 0.0;
 
         if (split && gRegionalReady != 0)
         {
             // Precomputed at a quarter of the frame (mode 17): the tent is 36 pixels wide, so one bilinear
             // read of it is the nine taps' answer.
-            lowNow = gRegNow.SampleLevel(gLinear, uv, 0).rgb;
+            const float4 reg = gRegNow.SampleLevel(gLinear, uv, 0);
+            lowNow = reg.rgb;
+            awayNow = reg.a;
         }
         else if (split)
         {
@@ -1533,10 +1541,15 @@ void CSMain(uint3 id : SV_DispatchThreadID, uint3 gtid : SV_GroupThreadID, uint3
                         // of the edit's light -- a step of a third of a stop or more -- loosens the easing at
                         // once, so the light follows the scene and only the trembling is held.
                         float3 lowHist = 0.0;
+                        float same = 1.0;
 
                         if (gRegionalReady != 0)
                         {
-                            lowHist = gRegPrev.SampleLevel(gLinear, q, 0).rgb;
+                            const float4 reg = gRegPrev.SampleLevel(gLinear, q, 0);
+                            lowHist = reg.rgb;
+                            // Not the same region any more: somebody stood beside this spot and has gone, or has come.
+                            // His light was in the mean, and taking the mean off left a dark line where he had been.
+                            same = 1.0 - smoothstep(0.04, 0.16, abs(reg.a - awayNow));
                         }
                         else
                         {
@@ -1575,8 +1588,9 @@ void CSMain(uint3 id : SV_DispatchThreadID, uint3 gtid : SV_GroupThreadID, uint3
                         }
 
                         hist += lc - lh;
+                        const float3 plain = lerp(e, hist, gTemporal * valid);
                         const float3 detail = lerp(e - lowNow, hist - lowHist, gTemporal * valid);
-                        outEdit = lowOut + detail;
+                        outEdit = lerp(plain, lowOut + detail, same);
                     }
                 }
             }
@@ -1650,17 +1664,22 @@ void CSMain(uint3 id : SV_DispatchThreadID, uint3 gtid : SV_GroupThreadID, uint3
     if (gMode == 17)
     {
         // The 12 px tent of gAux0 at the centres of a quarter-size grid (gSrcW/H is the frame).
+        // And how far away what it covers is (a: log2 depth): the light of somebody standing beside a spot is in the
+        // tent too, and mode 10 has to know when he is no longer there.
         const float2 texel = 12.0 / float2(gSrcW, gSrcH);
         float3 acc = 0.0;
+        float away = 0.0;
 
         [unroll] for (int r = 0; r < 9; ++r)
         {
             const float2 o = float2(r % 3 - 1, r / 3 - 1);
             const float wt = (o.x == 0 ? 2.0 : 1.0) * (o.y == 0 ? 2.0 : 1.0) / 16.0;
             acc += gAux0.SampleLevel(gLinear, uv + o * texel, 0).rgb * wt;
+            const int2 t = clamp(int2((uv + o * texel) * float2(gSrcW, gSrcH)), int2(0, 0), int2(gSrcW, gSrcH) - 1);
+            away += log2(max(gHistGuide.Load(int3(t, 0)).x, 1e-7)) * wt;
         }
 
-        gOut0[id.xy] = float4(acc, 0.0);
+        gOut0[id.xy] = float4(acc, away);
         return;
     }
 
@@ -1801,7 +1820,16 @@ void CSMain(uint3 id : SV_DispatchThreadID, uint3 gtid : SV_GroupThreadID, uint3
         gOut3[id.xy] = float4(max(gAux0.Load(int3(id.xy, 0)).rgb, 0.0), 1.0);
 
         const float linC = LinDepth(gDepth.Load(int3(DepthTexel(uv), 0)).r);
-        gOut1[id.xy] = float4(MotionUvOffset(uv), linC, LogLuma(colour.rgb));
+        float last = LogLuma(colour.rgb);
+
+        // A recording takes the game's own depth (gAux1, gSrcH: reversed) in its place: linC has the far scenery merged.
+        if (gSrcW != 0)
+        {
+            const float d = gAux1.Load(int3(DepthTexel(uv), 0)).r;
+            last = gSrcH != 0 ? 1.0 / max(d, 1e-7) : 1.0 / max(1.0 - d, 1e-7);
+        }
+
+        gOut1[id.xy] = float4(MotionUvOffset(uv), linC, last);
         return;
     }
 }

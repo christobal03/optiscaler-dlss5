@@ -4,7 +4,7 @@
 #include "DlssNr_Effects.h"
 
 static const char* kFillHlsl = R"(
-// interface 2
+// interface 3
 cbuffer C : register(b0)
 {
     uint2 Target; uint2 Quarter;
@@ -12,6 +12,7 @@ cbuffer C : register(b0)
     float2 MotionSize; float2 MvToPx;
     float All; float HasAhead; float White; float ExposurePreMul;
 };
+cbuffer T : register(b1) { float4 Test; } // the menu's test sliders. For trying things
 Texture2D<float4> Edit : register(t0);
 Texture2D<float4> Guide : register(t1);
 Texture2D<float4> Meta : register(t2);
@@ -170,6 +171,44 @@ void Gather(uint3 id : SV_DispatchThreadID)
     Out1[id.xy] = float4(fill1, 0.0);
 }
 
+// Hair and leaves: the game's distances have holes there, others on every frame, and a pixel that falls into one is given the
+// edit of the scenery behind. So where near and far are mixed, the edit is that of the pixels around that look alike.
+float4 Mended(int2 p, float4 edit)
+{
+    float2 mine = Guide.Load(int3(p, 0)).xy;
+    // Around a clean edge near and far change places twice on a ring; among hair more often, or a pixel stands alone.
+    float turns = 0.0;
+    [loop] for (int ring = 0; ring < 2; ++ring)
+    {
+        float alone = 0.0, last = 0.0;
+        [loop] for (int k = 0; k < 9; ++k)
+        {
+            float angle = (k & 7) * 0.78539816;
+            int2 o = int2(round(float2(cos(angle), sin(angle)) * (ring == 0 ? 1.3 : 2.8)));
+            float g = Guide.Load(int3(clamp(p + o, 0, int2(Target) - 1), 0)).x;
+            if (k > 0 && max(g, last) > min(g, last) * 1.5) turns += 1.0;
+            if (k > 0 && max(g, mine.x) > min(g, mine.x) * 1.5) alone += 1.0;
+            last = g;
+        }
+        if (alone > 5.5) turns += 4.0;
+    }
+    float much = smoothstep(3.0, 5.0, turns);
+    if (much <= 0.0) return edit;
+    float4 sum = edit * 0.5;
+    float total = 0.5;
+    [loop] for (int k = 0; k < 49; ++k)
+    {
+        int2 o = int2((uint) k % 7, (uint) k / 7) - 3;
+        int2 q = p + o;
+        if (k == 24 || any(q < 0) || any(q >= int2(Target))) continue;
+        float d = Guide.Load(int3(q, 0)).y - mine.y;
+        float w = exp(-dot(o, o) * 0.12 - d * d * 2.0);
+        sum += Edit.Load(int3(q, 0)) * w;
+        total += w;
+    }
+    return lerp(edit, sum / total, much);
+}
+
 // The edit with its holes filled. A lone pixel among good ones is left to the cache, which knows its region.
 [numthreads(8, 8, 1)]
 void Lay(uint3 id : SV_DispatchThreadID)
@@ -226,7 +265,7 @@ void Lay(uint3 id : SV_DispatchThreadID)
             if (low.a > 0.01) edit = lerp(edit, float4(low.rgb / low.a, 1.0), hole);
         }
     }
-    Out[id.xy] = edit;
+    Out[id.xy] = Mended(int2(id.xy), edit);
 }
 )";
 
@@ -367,6 +406,7 @@ void DlssNrFill_Dx12::Dispatch(ID3D12GraphicsCommandList* list, int shader, cons
     }
 
     DlssNr::GpuTrace::Mark(list, L"fill");
+    const DlssNrEffects::Timed timed(list, DlssNrEffects::Cost_Fill);
     list->SetDescriptorHeaps(1, &_heap);
     list->SetComputeRootSignature(_root);
     list->SetPipelineState(_pso[shader]);
