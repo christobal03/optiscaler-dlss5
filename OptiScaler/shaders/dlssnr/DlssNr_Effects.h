@@ -3,6 +3,7 @@
 // place of the one built in, and be read again while the game runs. A file that does not compile is left aside, and the menu
 // says why. Also the three test sliders, which are not saved.
 #include <atomic>
+#include <d3d12.h>
 #include <d3dcompiler.h>
 #include <filesystem>
 #include <fstream>
@@ -15,12 +16,14 @@
 namespace DlssNrEffects
 {
 // What a file is written against: constants, textures, entry points. One made for another version is refused.
-inline constexpr int kInterface = 1;
+inline constexpr int kInterface = 2;
 
 inline std::atomic<bool> reloadWanted { false };
 inline std::atomic<float> edgeWidth { 1.0f };
 inline std::atomic<float> reach { 1.0f };
 inline std::atomic<float> edgeDetail { 1.0f };
+// Test A to D, 0 to 1: they do nothing until an effect from a file reads them (cbuffer b1).
+inline std::atomic<float> test[4] {};
 
 inline std::mutex noteMutex;
 inline std::string note; // what the last reading of the files gave
@@ -35,6 +38,21 @@ inline std::string Note()
 {
     std::lock_guard<std::mutex> lock(noteMutex);
     return note;
+}
+
+// The same root parameter in every effect: b1, four values.
+inline D3D12_ROOT_PARAMETER TestParameter()
+{
+    D3D12_ROOT_PARAMETER p {};
+    p.ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS;
+    p.Constants = { 1, 0, 4 };
+    return p;
+}
+
+inline void SetTest(ID3D12GraphicsCommandList* list, UINT index)
+{
+    const float v[4] = { test[0], test[1], test[2], test[3] };
+    list->SetComputeRoot32BitConstants(index, 4, v, 0);
 }
 
 inline ID3DBlob* Compile(const char* name, const std::string& builtIn, const char* entry, const std::string& defines = "")

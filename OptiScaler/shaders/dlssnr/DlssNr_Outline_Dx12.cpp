@@ -7,8 +7,8 @@
 
 // What both effects share, then each of them.
 static const char* kOutlineHlsl = R"(
-// interface 1
-#if defined(CELLS) || defined(LEARN)
+// interface 2
+#if defined(CELLS) || defined(LEARN) || defined(SMOOTH)
 #define GRID
 #endif
 cbuffer C : register(b0)
@@ -16,7 +16,7 @@ cbuffer C : register(b0)
     float2 Guide; uint2 Target;
     float Strength; float DepthInverted; float Show; float Detect;
     float2 MotionSize; float2 MvToPx;
-    float Carried;
+    float Given;                                    // 1 when there is a Shown
     float EdgeWidth; float Reach; float EdgeDetail; // 1 each: as tuned
     float CellSize;                                 // pixels of a cell of the grid
 };
@@ -24,6 +24,8 @@ Texture2D<float4> Edited : register(t0);
 Texture2D<float4> Original : register(t1);
 Texture2D<float4> Depth : register(t2);
 Texture2D<float4> Motion : register(t3);
+Texture2D<float4> Shown : register(t11);           // what this pass was given: the answer of the one before. For trying things
+cbuffer T : register(b1) { float4 Test; }           // the menu's test sliders, 0 to 1 each. For trying things
 #ifndef GRID
 RWTexture2D<float4> Out : register(u0);
 #endif
@@ -353,15 +355,17 @@ void Main(uint3 id : SV_DispatchThreadID, uint index : SV_GroupIndex)
 )";
 
 static const char* kLearnHlsl = R"(
-// With several passes: what the last pass adds beside something near is a rim of light. The pass was shown a picture without
-// it (Original), so how much of its answer (Edited) is too much can be told, once it is known what it does to this scenery
-// where no rim reaches. That is learned here, on a grid of 135 rows: light, contrast, colour and fine detail.
+// The rim is a light the pass adds beside something near, and the game's own picture (Original) has none. So how much of the
+// answer (Edited) is too much can be told, once it is known what the pass does to this scenery where no rim reaches. That is
+// learned on a grid of 135 rows: light, contrast, colour and fine detail.
 #ifdef CELLS
 RWTexture2D<float4> Cell0 : register(u0); // share of the cell that counts, light shown, light answered, 1 / distance
 RWTexture2D<float4> Cell1 : register(u1); // squares: shown, shown x answered, answered; 1 when away from any rim
 RWTexture2D<float4> Cell2 : register(u2); // colour shift; nearest thing in the cell
+RWTexture2D<float4> Cell3 : register(u3); // colour shown
 groupshared float4 g_cell[64];
 groupshared float3 g_tint[64];
+groupshared float3 g_hue[64];
 
 [numthreads(8, 8, 1)]
 void Cells(uint3 group : SV_GroupID, uint3 id : SV_GroupThreadID, uint index : SV_GroupIndex)
@@ -375,6 +379,7 @@ void Cells(uint3 group : SV_GroupID, uint3 id : SV_GroupThreadID, uint index : S
     float beside = max(max(Near(p + float2(s, 0)), Near(p - float2(s, 0))), max(Near(p + float2(0, s)), Near(p - float2(0, s))));
     g_cell[index] = float4(la, lb, Near(p), beside);
     g_tint[index] = (b - lb) - (a - la);
+    g_hue[index] = a - la;
     g_near[index] = Near((id.xy + 0.5) / 8.0 * Target);
     GroupMemoryBarrierWithGroupSync();
     if (index != 0) return;
@@ -392,7 +397,7 @@ void Cells(uint3 group : SV_GroupID, uint3 id : SV_GroupThreadID, uint index : S
 
     float n = 0.0, level = 0.0;
     float2 mean = 0.0;
-    float3 square = 0.0, tint = 0.0;
+    float3 square = 0.0, tint = 0.0, hue = 0.0;
     for (i = 0; i < 64; ++i)
     {
         float4 c = g_cell[i];
@@ -402,33 +407,37 @@ void Cells(uint3 group : SV_GroupID, uint3 id : SV_GroupThreadID, uint index : S
         mean += c.xy;
         square += float3(c.x * c.x, c.x * c.y, c.y * c.y);
         tint += g_tint[i];
+        hue += g_hue[i];
     }
     float k = 1.0 / max(n, 1.0);
     level *= k;
 
+    // How far a rim is from here. It reaches some 40 pixels; where nothing is that far from everybody, what is nearly does.
     float clear = 1.0;
     float2 middle = (group.xy + 0.5) * CellSize;
-    for (i = 0; i < 16; ++i)
+    [loop] for (i = 0; i < 32; ++i)
     {
         float angle = (i + 0.5) * 0.39269908;
-        float2 q = middle + float2(cos(angle), sin(angle)) * (i & 1 ? 21.0 : 12.0) * (Target.y / 1080.0);
+        float2 q = middle + float2(cos(angle), sin(angle)) * (i < 16 ? (i & 1 ? 21.0 : 12.0) : (i & 1 ? 43.0 : 32.0)) * (Target.y / 1080.0);
         if (!Inside(q)) continue;
         float there = Near(q);
-        if (there > level * 1.6 + 0.00001 && there > typical * 0.7) clear = 0.0;
+        if (there > level * 1.6 + 0.00001 && there > typical * 0.7) clear = min(clear, i < 16 ? 0.0 : 0.02);
     }
     if (split < 1e8) clear = 0.0;
     Cell0[group.xy] = float4(n / 64.0, mean * k, level);
     Cell1[group.xy] = float4(square * k, clear);
     Cell2[group.xy] = float4(tint * k, nearest);
+    Cell3[group.xy] = float4(hue * k, 0.0);
 }
 #endif
 #ifdef LEARN
 Texture2D<float4> Cell0 : register(t4);
 Texture2D<float4> Cell1 : register(t5);
 Texture2D<float4> Cell2 : register(t6);
+Texture2D<float4> Cell3 : register(t7);
 RWTexture2D<float4> Learned0 : register(u0); // light shown, light answered, contrast, fine detail
 RWTexture2D<float4> Learned1 : register(u1); // colour shift, how close a rim is
-RWTexture2D<float4> Learned2 : register(u2); // how sure, how strong the fine detail shown is
+RWTexture2D<float4> Learned2 : register(u2); // how sure, how strong the fine detail shown is, cells to the nearest thing in front
 
 [numthreads(8, 8, 1)]
 void Learn(uint3 id : SV_DispatchThreadID, uint index : SV_GroupIndex, uint3 thread : SV_GroupThreadID)
@@ -441,10 +450,12 @@ void Learn(uint3 id : SV_DispatchThreadID, uint index : SV_GroupIndex, uint3 thr
 
     int2 grid = int2(ceil(Target / CellSize));
     if (any((int2) id.xy >= grid)) return;
-    float level = Cell0.Load(int3(id.xy, 0)).w;
+    float4 mine = Cell0.Load(int3(id.xy, 0));
+    float3 hue = Cell3.Load(int3(id.xy, 0)).rgb;
+    float level = mine.w;
 
     // How close the nearest thing standing in front is. The rim is gone within some 60 pixels of it.
-    float rim = 0.0;
+    float rim = 0.0, near_ = 99.0;
     int x, y;
     [loop] for (y = -8; y <= 8; ++y)
         [loop] for (x = -8; x <= 8; ++x)
@@ -453,6 +464,7 @@ void Learn(uint3 id : SV_DispatchThreadID, uint index : SV_GroupIndex, uint3 thr
             float apart = length(float2(x, y));
             if (apart > 8.0 || (apart > 2.0 && ((x + y) & 1) != 0) || any(c < 0) || any(c >= grid)) continue;
             float there = Cell2.Load(int3(c, 0)).w;
+            if (there > level * 1.6 + 0.00001 && there > typical * 0.7) near_ = min(near_, apart);
             if (there > level * 1.6 + 0.00001)
                 rim = max(rim, (1.0 - smoothstep(3.0, 7.5, apart / max(Reach, 0.1))) * smoothstep(0.7, 1.1, there / max(typical, 0.000001)));
         }
@@ -469,17 +481,20 @@ void Learn(uint3 id : SV_DispatchThreadID, uint index : SV_GroupIndex, uint3 thr
     float2 mean = 0.0;
     float3 square = 0.0, tint = 0.0;
     float2 fine = 0.0;
-    [loop] for (y = -9; y <= 9; ++y)
-        [loop] for (x = -9; x <= 9; ++x)
+    [loop] for (y = -13; y <= 13; ++y)
+        [loop] for (x = -13; x <= 13; ++x)
         {
             int2 c = (int2) id.xy + int2(x, y);
             float d2 = dot(float2(x, y), float2(x, y));
-            if (((x + y) & 1) != 0 || d2 > 85.0 || any(c < 0) || any(c >= grid)) continue;
+            if (((x + y) & 1) != 0 || d2 > 170.0 || any(c < 0) || any(c >= grid)) continue;
             float4 s = Cell1.Load(int3(c, 0));
             if (s.w <= 0.0) continue;
             float4 m = Cell0.Load(int3(c, 0));
             if (m.w > level * 1.6 + 0.00001) continue;
-            float w = exp(-d2 / 20.0) * m.x;
+            // Only what looks alike teaches: the pass treats moss and stone in ways of their own.
+            float3 other = Cell3.Load(int3(c, 0)).rgb - hue;
+            float light = m.y - mine.y;
+            float w = exp(-d2 / 60.0) * m.x * s.w * (exp(-dot(other, other) * 60.0 - light * light * 6.0) + 0.003);
             sum += w;
             mean += m.yz * w;
             square += s.xyz * w;
@@ -491,28 +506,68 @@ void Learn(uint3 id : SV_DispatchThreadID, uint index : SV_GroupIndex, uint3 thr
     square *= k;
     fine *= k;
     float slope = clamp((square.y - mean.x * mean.y + 0.05) / (square.x - mean.x * mean.x + 0.05), 0.9, 2.1);
-    float gain = clamp(sqrt((fine.y + 0.0001) / (fine.x + 0.0001)), 1.0, 3.0);
+    float gain = clamp(sqrt((fine.y + 0.0001) / (fine.x + 0.0001)), 1.0, 4.0);
     Learned0[id.xy] = float4(mean, slope, gain);
     Learned1[id.xy] = float4(clamp(tint * k, -0.6, 0.6), rim);
-    Learned2[id.xy] = float4(sum / (sum + 0.4), sqrt(fine.x), 0.0, 0.0);
+    Learned2[id.xy] = float4(sum / (sum + 0.01), sqrt(fine.x), near_, 0.0);
+}
+#endif
+#ifdef SMOOTH
+Texture2D<float4> Cell0 : register(t4);
+Texture2D<float4> Cell2 : register(t5);
+Texture2D<float4> Learned0 : register(t6);
+Texture2D<float4> Learned1 : register(t7);
+Texture2D<float4> Learned2 : register(t8);
+RWTexture2D<float4> Rim0 : register(u0); // the rim: its light, its colour
+RWTexture2D<float4> Rim1 : register(u1); // more fine detail, how strong it is, how close a rim is, how sure
+
+// The rim is much the same all along an outline; what was learned wrong is not. So it is averaged along it, at the same distance.
+[numthreads(8, 8, 1)]
+void Smooth(uint3 id : SV_DispatchThreadID)
+{
+    int2 grid = int2(ceil(Target / CellSize));
+    if (any((int2) id.xy >= grid)) return;
+    float4 mine = Cell0.Load(int3(id.xy, 0)), look = Learned0.Load(int3(id.xy, 0)), more = Learned2.Load(int3(id.xy, 0));
+    float rim = Learned1.Load(int3(id.xy, 0)).w;
+    Rim0[id.xy] = 0.0;
+    Rim1[id.xy] = float4(look.w, more.y, rim, more.x);
+    if (look.z <= 0.0) return;
+
+    float4 total = 0.0;
+    float sum = 0.0;
+    [loop] for (int y = -12; y <= 12; ++y)
+        [loop] for (int x = -12; x <= 12; ++x)
+        {
+            int2 c = (int2) id.xy + int2(x, y);
+            if (((x + y) & 1) != 0 || any(c < 0) || any(c >= grid)) continue;
+            float4 m = Cell0.Load(int3(c, 0)), l = Learned0.Load(int3(c, 0)), n = Learned2.Load(int3(c, 0));
+            if (m.x <= 0.0 || l.z <= 0.0 || m.w > mine.w * 1.6 + 0.00001) continue;
+            float off = (min(n.z, 9.0) - min(more.z, 9.0));
+            float w = exp(-dot(float2(x, y), float2(x, y)) / 72.0 - off * off * 0.5) * m.x * n.x;
+            sum += w;
+            total += float4(m.z - (l.y + l.z * (m.y - l.x)), Cell2.Load(int3(c, 0)).rgb - Learned1.Load(int3(c, 0)).rgb) * w;
+        }
+    total /= max(sum, 0.000001);
+    // A rim is light, and never less than none.
+    Rim0[id.xy] = float4(max(total.x - 0.02, 0.0), clamp(total.yzw, -0.4, 0.4) * saturate(total.x * 10.0));
 }
 #endif
 )";
 
 static const char* kKeepHlsl = R"(
 Texture2D<float4> Cell0 : register(t4);
-Texture2D<float4> Learned0 : register(t5);
-Texture2D<float4> Learned1 : register(t6);
-Texture2D<float4> Learned2 : register(t7);
+Texture2D<float4> Cell2 : register(t5);
+Texture2D<float4> Rim0 : register(t6);
+Texture2D<float4> Rim1 : register(t7);
 
-// What was learned for the scenery at a spot, between the cells that belong to it.
+// The scenery at a spot, between the cells that belong to it.
 struct Look
 {
     float shown, answered; // its light without the fine detail, in both pictures
-    float light;           // the light the pass would give it with no rim
+    float light;           // what the pass gives it, without the rim
     float gain, usual;     // fine detail: how much more of it the pass gives, and how much there is
-    float3 tint;
-    float rim;
+    float3 tint;           // the same for the colour
+    float rim;             // how close somebody is
 };
 
 bool LookAt(float2 p, float here, out Look l)
@@ -521,8 +576,8 @@ bool LookAt(float2 p, float here, out Look l)
     int2 corner = (int2) floor(at), grid = int2(ceil(Target / CellSize));
     float2 f = at - corner;
     float2 base = 0.0;
+    float3 tint = 0.0;
     float4 a = 0.0, b = 0.0;
-    float2 c = 0.0;
     float sum = 0.0;
     for (int i = 0; i < 4; ++i)
     {
@@ -534,35 +589,73 @@ bool LookAt(float2 p, float here, out Look l)
         float w = max(t.x * t.y, 0.001) * m.x;
         sum += w;
         base += m.yz * w;
-        a += Learned0.Load(q) * w;
-        b += Learned1.Load(q) * w;
-        c += Learned2.Load(q).xy * w;
+        tint += Cell2.Load(q).rgb * w;
+        a += Rim0.Load(q) * w;
+        b += Rim1.Load(q) * w;
     }
     float k = 1.0 / max(sum, 0.000001);
     base *= k;
     a *= k;
     b *= k;
-    c *= k;
     l.shown = base.x;
     l.answered = base.y;
-    // Nothing learned: the light it was shown stays.
-    l.light = lerp(base.x, a.y + a.z * (base.x - a.x), c.x);
-    l.gain = lerp(1.0, a.w, c.x);
-    l.usual = c.y + 0.02;
-    l.tint = b.rgb * c.x;
-    l.rim = b.w;
+    l.light = base.y - a.x;
+    l.gain = lerp(1.0, b.x, b.w);
+    l.usual = b.y + 0.02;
+    l.tint = clamp(tint * k - a.yzw, -0.6, 0.6);
+    l.rim = b.z;
     return sum > 0.0;
 }
 
 float3 Lit(float3 colour, float3 stops) { return max((max(colour, 0.0) + kDark) * exp2(clamp(stops, -2.0, 2.0)) - kDark, 0.0); }
 
-// The picture the pass was shown, with the light, colour and fine detail the pass gives this scenery.
-float3 Redone(float3 shown, Look l)
+// How many stops the pass gives this scenery here, for each colour.
+float3 Stops(float3 shown, Look l)
 {
     float own = Light(max(shown, 0.0) + kDark), fine = own - l.shown;
     // What stands out more than this scenery ever does, a hair or a drop of light, is no detail of it: it is not made stronger.
     fine *= 1.0 + (l.gain - 1.0) * EdgeDetail * (1.0 - smoothstep(1.3, 3.0, abs(fine) / l.usual));
-    return Lit(shown, l.light + fine - own + l.tint);
+    return l.light + fine - own + l.tint;
+}
+
+// The last pixels on both sides of an outline are a mix of who stands there and of what is behind, in the game's picture as
+// smooth as it drew it. So each gets the light of both, by its share of them. depth: how far inside the outline p is, below 0
+// outside. behind: the way out of it. level: 1 / distance of what is behind.
+float3 Mixed(float2 p, float3 shown, float3 edited, float2 behind, float depth, float level, float unit, float3 scenery)
+{
+    float3 o = 0.0, n = 0.0, added = 0.0, before = 0.0;
+    float no = 0.0, ni = 0.0;
+    float edge = level * 1.6 + 0.00001;
+    [loop] for (int i = 0; i < 9; ++i)
+    {
+        float2 across = p + float2(-behind.y, behind.x) * (((uint) i % 3 - 1.0) * 2.0 * unit);
+        float step = 2.0 * ((uint) i / 3);
+        float2 q = across + behind * ((depth + 2.0 + step) * unit);
+        if (Inside(q) && Near(q) < edge)
+        {
+            o += Original.Load(int3(q, 0)).rgb;
+            no += 1.0;
+        }
+        q = across + behind * ((depth - 3.0 - step) * unit);
+        if (Inside(q) && Near(q) > edge)
+        {
+            float3 g = max(Original.Load(int3(q, 0)).rgb, 0.0);
+            n += g;
+            added += max(Edited.Load(int3(q, 0)).rgb, 0.0) + kDark;
+            before += g + kDark;
+            ni += 1.0;
+        }
+    }
+    if (ni < 1.0) return edited;
+    if (no < 1.0) return depth > 0.0 ? edited : Lit(shown, scenery);
+    // Of all of it together: a black spot among them says nothing of how the rest is lit. Its colour half as much as its light.
+    added = log2(added / before);
+    added = clamp(lerp(added, dot(added, float3(0.2126, 0.7152, 0.0722)), 0.5), -1.5, 1.5);
+    o /= no;
+    n = n / ni - o;
+    float apart = dot(n, n), share = depth > 0.0 ? 1.0 : 0.0;
+    share = lerp(share, smoothstep(0.1, 0.9, dot(shown - o, n) / max(apart, 0.000001)), smoothstep(0.0005, 0.004, apart));
+    return lerp(Lit(shown, scenery), Lit(shown, added), share);
 }
 
 [numthreads(8, 8, 1)]
@@ -616,37 +709,12 @@ void Keep(uint3 id : SV_DispatchThreadID, uint index : SV_GroupIndex)
         [loop] for (i = 3; i >= 1; --i)
             if (here > Near(clamp(p + behind * i * unit, 0.5, Target - 0.5)) * 1.6 + 0.00001) inward = i;
 
-        float3 outside = 0.0, inside = 0.0;
-        float added = 0.0, no = 0.0, ni = 0.0;
-        [loop] for (i = 0; i < 9; ++i)
+        Look l;
+        float part = 1.0 - smoothstep(1.5, 4.5, inward);
+        if (part > 0.0 && LookAt(p + behind * ((inward + 1.0) * unit), depthBehind, l))
         {
-            float2 across = float2(-behind.y, behind.x) * ((i % 3 - 1) * 2.0 * unit);
-            float2 q = p + across + behind * ((inward + 1.0 + 2.5 * (i / 3)) * unit);
-            if (Inside(q) && here > Near(q) * 1.6 + 0.00001)
-            {
-                outside += Original.Load(int3(q, 0)).rgb;
-                no += 1.0;
-            }
-            q = p + across - behind * ((6.0 - inward + 2.5 * (i / 3)) * unit);
-            if (Inside(q) && here < Near(q) * 1.6 + 0.00001)
-            {
-                float3 s = Original.Load(int3(q, 0)).rgb;
-                inside += s;
-                added += Light(max(Edited.Load(int3(q, 0)).rgb, 0.0) + kDark) - Light(max(s, 0.0) + kDark);
-                ni += 1.0;
-            }
-        }
-        if (no > 0.0 && ni > 0.0)
-        {
-            float3 o = shown - outside / no, n = shown - inside / ni;
-            float like = exp(-dot(o, o) * 247.0), own = exp(-dot(n, n) * 247.0);
-            like = smoothstep(0.55, 0.9, like / (like + own + 0.05)) * (1.0 - smoothstep(2.0, 4.0, inward));
-            // What is his keeps the light the pass gives him further in, not the rim's.
-            float rim = Light(max(colour, 0.0) + kDark) - Light(max(shown, 0.0) + kDark) - added / ni - 0.15;
-            colour = Lit(colour, -clamp(rim, 0.0, 1.5) * 0.6 * (1.0 - smoothstep(2.0, 5.0, inward)));
-            Look l;
-            if (like > 0.0 && LookAt(p + behind * ((inward + 1.0) * unit), depthBehind, l)) colour = lerp(colour, Redone(shown, l), like);
-            changed = like;
+            colour = lerp(colour, Mixed(p, shown, edited.rgb, behind, inward - 0.5, depthBehind, unit, Stops(shown, l)), part);
+            changed = part;
         }
     }
     else
@@ -662,30 +730,20 @@ void Keep(uint3 id : SV_DispatchThreadID, uint index : SV_GroupIndex)
         {
             // The light above what this scenery gets elsewhere is the rim: off it goes, and the detail stays.
             float light = max(mask * (1.0 - smoothstep(0.55, 1.0, far)), l.rim);
-            float edge = mask * (1.0 - smoothstep(3.0, 7.0, far * 27.0 / max(EdgeWidth, 0.05)));
+            // Not where the ground or his own coat is hardly behind it: there the light alone comes off.
+            float edge = mask * (1.0 - smoothstep(9.0, 21.0, far * 27.0 / max(EdgeWidth, 0.05))) * smoothstep(1.3, 1.6, closest / max(here, 0.0000001));
 
-            // Shown by a pass of the frame before: what stood behind somebody then has none of its detail. There the answer stays.
-            if (Carried > 0.5 && MotionSize.x >= 1.0 && edge > 0.0)
-            {
-                float2 apart = Moved(p - away * (R * min(far + 0.08, 1.0))) - Moved(p);
-                if (dot(apart, apart) > 0.25)
-                {
-                    float hidden = 0.0;
-                    for (int k = 0; k < 5; ++k)
-                    {
-                        float2 q = k < 4 ? float2(k & 1, k >> 1) * 6.0 - 3.0 : 0.0;
-                        q -= apart;
-                        if (Inside(p + q) && InFront(p, here, q, Near(p + q))) hidden += 0.2;
-                    }
-                    edge *= 1.0 - hidden;
-                }
-            }
             if (light > 0.0) colour = Lit(colour, -(l.answered - l.light) * light);
-            // Right against it the rim and the scenery are one: there the picture it was shown, made to look like the rest. A
-            // hair is no scenery, and the pass lights it as one: half of that stays.
-            float stray = l.shown - Light(max(shown, 0.0) + kDark);
-            edge *= 1.0 - 0.5 * smoothstep(2.5, 4.5, stray / l.usual);
-            if (edge > 0.0) colour = lerp(colour, Redone(shown, l), edge);
+            // Right against it the rim and the scenery are one, and the pass has smeared what it did not know. There the game's own
+            // picture, made to look like the rest.
+            if (edge > 0.0)
+            {
+                float3 stops = Stops(shown, l);
+                float out_ = far * 27.0;
+                float3 redone = Lit(shown, stops);
+                if (out_ < 5.0) redone = lerp(Mixed(p, shown, edited.rgb, away, -out_, here, unit, stops), redone, smoothstep(2.5, 5.0, out_));
+                colour = lerp(colour, redone, edge);
+            }
             changed = max(light * 0.5, edge);
         }
     }
@@ -726,12 +784,20 @@ static DXGI_FORMAT OutlineViewFormat(DXGI_FORMAT f)
 
 DlssNrOutline_Dx12::~DlssNrOutline_Dx12()
 {
-    IUnknown* all[] = { _root,    _pso[0],  _pso[1],  _pso[2],  _pso[3],  _heap,
-                        _grid[0], _grid[1], _grid[2], _grid[3], _grid[4], _grid[5] };
-
-    for (IUnknown* u : all)
+    auto drop = [](IUnknown* u)
+    {
         if (u != nullptr)
             u->Release();
+    };
+
+    for (IUnknown* u : _pso)
+        drop(u);
+
+    for (IUnknown* u : _grid)
+        drop(u);
+
+    drop(_heap);
+    drop(_root);
 }
 
 bool DlssNrOutline_Dx12::Init(ID3D12Device* device)
@@ -742,13 +808,14 @@ bool DlssNrOutline_Dx12::Init(ID3D12Device* device)
     ranges[0] = { D3D12_DESCRIPTOR_RANGE_TYPE_SRV, kInputs, 0, 0, 0 };
     ranges[1] = { D3D12_DESCRIPTOR_RANGE_TYPE_UAV, kOutputs, 0, 0, kInputs };
 
-    D3D12_ROOT_PARAMETER params[2] {};
+    D3D12_ROOT_PARAMETER params[3] {};
     params[0].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
     params[0].DescriptorTable = { 2, ranges };
     params[1].ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS;
     params[1].Constants = { 0, 0, sizeof(Constants) / 4 };
+    params[2] = DlssNrEffects::TestParameter();
 
-    D3D12_ROOT_SIGNATURE_DESC rs { 2, params, 0, nullptr, D3D12_ROOT_SIGNATURE_FLAG_NONE };
+    D3D12_ROOT_SIGNATURE_DESC rs { 3, params, 0, nullptr, D3D12_ROOT_SIGNATURE_FLAG_NONE };
     ID3DBlob* blob = nullptr;
     ID3DBlob* error = nullptr;
     HRESULT hr = D3D12SerializeRootSignature(&rs, D3D_ROOT_SIGNATURE_VERSION_1, &blob, &error);
@@ -768,8 +835,9 @@ bool DlssNrOutline_Dx12::Init(ID3D12Device* device)
     // One source, told apart by a define, so that one file can stand in for it.
     const std::string code = std::string(kOutlineHlsl) + "#ifdef CLEAN\n" + kCleanHlsl + "#endif\n" + kLearnHlsl +
                              "#ifdef KEEP\n" + kKeepHlsl + "#endif\n";
-    const char* entries[kStages] = { "Main", "Cells", "Learn", "Keep" };
-    const char* defines[kStages] = { "#define CLEAN\n", "#define CELLS\n", "#define LEARN\n", "#define KEEP\n" };
+    const char* entries[kStages] = { "Main", "Cells", "Learn", "Smooth", "Keep" };
+    const char* defines[kStages] = { "#define CLEAN\n", "#define CELLS\n", "#define LEARN\n", "#define SMOOTH\n",
+                                     "#define KEEP\n" };
 
     for (int i = 0; i < kStages; ++i)
     {
@@ -848,12 +916,13 @@ void DlssNrOutline_Dx12::Stage(ID3D12GraphicsCommandList* list, int stage, ID3D1
     list->SetPipelineState(_pso[stage]);
     list->SetComputeRootDescriptorTable(0, gpu);
     list->SetComputeRoot32BitConstants(1, sizeof(Constants) / 4, &constants, 0);
+    DlssNrEffects::SetTest(list, 2);
     list->Dispatch(groupsX, groupsY, 1);
 }
 
 void DlssNrOutline_Dx12::Run(ID3D12GraphicsCommandList* list, ID3D12Resource* edited, ID3D12Resource* original,
                           ID3D12Resource* depth, ID3D12Resource* motion, ID3D12Resource* target,
-                          Constants constants, bool keep)
+                          Constants constants, bool keep, ID3D12Resource* given)
 {
     // Without motion vectors the shader never reads them, and the size says so.
     if (motion == nullptr)
@@ -869,33 +938,40 @@ void DlssNrOutline_Dx12::Run(ID3D12GraphicsCommandList* list, ID3D12Resource* ed
 
     if (keep)
     {
-        auto turn = [&](int first, D3D12_RESOURCE_STATES from, D3D12_RESOURCE_STATES to)
+        auto turn = [&](int first, int count, D3D12_RESOURCE_STATES from, D3D12_RESOURCE_STATES to)
         {
-            D3D12_RESOURCE_BARRIER b[3] {};
+            D3D12_RESOURCE_BARRIER b[kGrids] {};
 
-            for (int i = 0; i < 3; ++i)
+            for (int i = 0; i < count; ++i)
             {
                 b[i].Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
                 b[i].Transition = { _grid[first + i], D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES, from, to };
             }
 
-            list->ResourceBarrier(3, b);
+            list->ResourceBarrier((UINT) count, b);
         };
 
         constexpr auto write = D3D12_RESOURCE_STATE_UNORDERED_ACCESS;
         constexpr auto read = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
         const UINT cellsX = std::min((UINT) ceilf((float) desc.Width / constants.cell), kGridWidth);
         const UINT cellsY = std::min((UINT) ceilf((float) desc.Height / constants.cell), kGridHeight);
+        const UINT gridX = (cellsX + 7) / 8, gridY = (cellsY + 7) / 8;
+        constants.given = given != nullptr ? 1.0f : 0.0f;
 
-        Stage(list, 1, { edited, original, depth, moved }, { _grid[0], _grid[1], _grid[2] }, constants, cellsX, cellsY);
-        turn(0, write, read);
-        Stage(list, 2, { edited, original, depth, moved, _grid[0], _grid[1], _grid[2] }, { _grid[3], _grid[4], _grid[5] },
-              constants, (cellsX + 7) / 8, (cellsY + 7) / 8);
-        turn(3, write, read);
-        Stage(list, 3, { edited, original, depth, moved, _grid[0], _grid[3], _grid[4], _grid[5] }, { target }, constants,
-              groupsX, groupsY);
-        turn(0, read, write);
-        turn(3, read, write);
+        // The cells (0 to 3), what they teach (4 to 6), the rim (7 and 8).
+        ID3D12Resource* const* g = _grid;
+        Stage(list, 1, { edited, original, depth, moved, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, given },
+              { g[0], g[1], g[2], g[3] }, constants, cellsX, cellsY);
+        turn(0, 4, write, read);
+        Stage(list, 2, { edited, original, depth, moved, g[0], g[1], g[2], g[3], nullptr, nullptr, nullptr, given },
+              { g[4], g[5], g[6] }, constants, gridX, gridY);
+        turn(4, 3, write, read);
+        Stage(list, 3, { edited, original, depth, moved, g[0], g[2], g[4], g[5], g[6], nullptr, nullptr, given },
+              { g[7], g[8] }, constants, gridX, gridY);
+        turn(7, 2, write, read);
+        Stage(list, 4, { edited, original, depth, moved, g[0], g[2], g[7], g[8], nullptr, nullptr, nullptr, given },
+              { target }, constants, groupsX, groupsY);
+        turn(0, kGrids, read, write);
     }
     else
         Stage(list, 0, { edited, original, depth, moved }, { target }, constants, groupsX, groupsY);

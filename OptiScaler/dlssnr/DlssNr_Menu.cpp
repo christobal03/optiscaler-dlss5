@@ -519,8 +519,7 @@ static void SectionSimple(Config* config)
         config->DlssNrCleanOutlines = clean / 100.0f;
 
     HelpMarker("Against the light rim DLSS 5 draws around characters and close objects."
-               "\nWith 2 or 3 passes: the light the later passes add around them is taken off, the detail stays."
-               "\nWith 1 pass: takes the rim off the scenery instead. The character itself is not touched.");
+               "\nThe light it adds to the scenery beside them is taken off, the detail stays. The character is not touched.");
 
     int detect = (int) lroundf(config->DlssNrOutlineDetection.value_or_default() * 100.0f);
 
@@ -907,6 +906,9 @@ static std::string ReportText(Config* config)
         line("Test sliders: edge width %.2f, light reach %.2f, edge detail %.2f", DlssNrEffects::edgeWidth.load(),
              DlssNrEffects::reach.load(), DlssNrEffects::edgeDetail.load());
 
+    line("Test A to D: %.2f %.2f %.2f %.2f", DlssNrEffects::test[0].load(), DlssNrEffects::test[1].load(),
+         DlssNrEffects::test[2].load(), DlssNrEffects::test[3].load());
+
     if (const auto note = DlssNrEffects::Note(); !note.empty())
         line("Effects: %s", note.c_str());
 
@@ -958,7 +960,7 @@ static void SectionTest(Config* config)
     HelpMarker("Records a few frames after a countdown: close the menu and move the view, or stand still."
                "\nOne sound when it starts, another when it is done. Each one gets its own folder in"
                "\ndlssnr-recordings, beside OptiScaler, with the settings: zip that folder and send it."
-               "\nThe game stutters while it writes, and the first pass is only in it with 2 or 3 passes.");
+               "\nThe game stutters while it writes, and what every pass was given and made is in it.");
     ImGui::SameLine();
     ImGui::SetNextItemWidth(120.0f);
     ImGui::SliderInt("##delay", &delay, 2, 15, "after %d s");
@@ -989,16 +991,25 @@ static void SectionTest(Config* config)
             value = v / 100.0f;
     };
 
-    ImGui::TextDisabled("Clean outlines with 2 or 3 passes (not saved):");
+    ImGui::TextDisabled("Clean outlines (not saved):");
     slider("Edge width", DlssNrEffects::edgeWidth, 300.0f);
-    HelpMarker("The last few pixels around a character, where the first pass takes over. Wider: less rim, softer.");
+    HelpMarker("The last pixels around a character, where the game's own picture takes over. Wider: less rim, softer.");
     slider("Light reach", DlssNrEffects::reach, 100.0f);
     HelpMarker("How far from the character its light is taken off. 100% is about 60 pixels at 1080p.");
     slider("Edge detail", DlssNrEffects::edgeDetail, 200.0f);
     HelpMarker("How sharp the scenery is in those last few pixels. Higher: sharper, but it shimmers more.");
 
-    if (ImGui::SmallButton("Back to 100%"))
+    static const char* kTests[4] = { "Test A", "Test B", "Test C", "Test D" };
+    ImGui::TextDisabled("For effects from a file (they do nothing otherwise):");
+
+    for (int i = 0; i < 4; ++i)
+        slider(kTests[i], DlssNrEffects::test[i], 100.0f);
+
+    if (ImGui::SmallButton("Reset the sliders"))
     {
+        for (auto& t : DlssNrEffects::test)
+            t = 0.0f;
+
         DlssNrEffects::edgeWidth = 1.0f;
         DlssNrEffects::reach = 1.0f;
         DlssNrEffects::edgeDetail = 1.0f;

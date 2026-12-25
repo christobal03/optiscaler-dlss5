@@ -4,6 +4,7 @@
 #include "DlssNr_Effects.h"
 
 static const char* kFillHlsl = R"(
+// interface 2
 cbuffer C : register(b0)
 {
     uint2 Target; uint2 Quarter;
@@ -285,13 +286,14 @@ bool DlssNrFill_Dx12::Init(ID3D12Device* device)
     ranges[0] = { D3D12_DESCRIPTOR_RANGE_TYPE_SRV, kInputs, 0, 0, 0 };
     ranges[1] = { D3D12_DESCRIPTOR_RANGE_TYPE_UAV, kOutputs, 0, 0, kInputs };
 
-    D3D12_ROOT_PARAMETER params[2] {};
+    D3D12_ROOT_PARAMETER params[3] {};
     params[0].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
     params[0].DescriptorTable = { 2, ranges };
     params[1].ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS;
     params[1].Constants = { 0, 0, sizeof(Constants) / 4 };
+    params[2] = DlssNrEffects::TestParameter();
 
-    D3D12_ROOT_SIGNATURE_DESC rs { 2, params, 0, nullptr, D3D12_ROOT_SIGNATURE_FLAG_NONE };
+    D3D12_ROOT_SIGNATURE_DESC rs { 3, params, 0, nullptr, D3D12_ROOT_SIGNATURE_FLAG_NONE };
     ID3DBlob* blob = nullptr;
     ID3DBlob* error = nullptr;
     HRESULT hr = D3D12SerializeRootSignature(&rs, D3D_ROOT_SIGNATURE_VERSION_1, &blob, &error);
@@ -370,6 +372,7 @@ void DlssNrFill_Dx12::Dispatch(ID3D12GraphicsCommandList* list, int shader, cons
     list->SetPipelineState(_pso[shader]);
     list->SetComputeRootDescriptorTable(0, gpu);
     list->SetComputeRoot32BitConstants(1, sizeof(Constants) / 4, &c, 0);
+    DlssNrEffects::SetTest(list, 2);
     list->Dispatch((width + 7) / 8, (height + 7) / 8, 1);
 }
 
