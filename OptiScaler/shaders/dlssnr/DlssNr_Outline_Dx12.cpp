@@ -79,19 +79,17 @@ float Alike(float3 a, float3 b)
     return exp(-1.5 * light * light - 1.5 * dot(tint, tint));
 }
 
-// Adds a spot of the same scenery: neither something nearer nor something far behind it. With like, it counts for as much
-// as the game's own picture there is like that colour.
-void Add(float2 p, float2 offset, float here, float most, float3 like, inout float3 edited, inout float3 original, inout float count)
+// Adds a spot of the same scenery: neither something nearer nor something far behind it.
+void Add(float2 p, float2 offset, float here, float most, inout float3 edited, inout float3 original, inout float count)
 {
     p += offset;
     if (!Inside(p)) return;
     float n = Near(p);
     if (n > (Detect > 0.0 ? Expected(here, offset) : here) * most || n < here * 0.4) return;
     float3 o = max(Original.Load(int3(p, 0)).rgb, 0.0);
-    float w = like.x >= 0.0 ? Alike(o, like) : 1.0;
-    edited += max(Edited.Load(int3(p, 0)).rgb, 0.0) * w;
-    original += o * w;
-    count += w;
+    edited += max(Edited.Load(int3(p, 0)).rgb, 0.0);
+    original += o;
+    count += 1.0;
 }
 
 // How close things are in this picture: the mean of 1 / distance over an 8 x 8 grid of it. Every thread of a group
@@ -216,7 +214,7 @@ void Main(uint3 id : SV_DispatchThreadID, uint index : SV_GroupIndex)
     // Halfway to what stands in front, at most.
     float most = Detect > 0.0 ? clamp(0.5 + 0.5 * closest / max(here, 0.0000001), 1.04, 1.5) : 1.5;
     for (int n = -5; n <= 5; ++n)
-        Add(p, along * (n * R * 0.12), here, most, -1.0, nearEdited, nearOriginal, nearCount);
+        Add(p, along * (n * R * 0.12), here, most, nearEdited, nearOriginal, nearCount);
     if (nearCount < 1.0) return;
 
     float3 a = nearOriginal / nearCount;
@@ -225,42 +223,65 @@ void Main(uint3 id : SV_DispatchThreadID, uint index : SV_GroupIndex)
     float3 editHere = log2((meanEdited + eps) / (a + eps));
     float levelHere = log2((Luma(meanEdited) + eps) / (Luma(a) + eps));
 
-    // What the model does to scenery differs from spot to spot: dark water, foam, a reflection. Past the rim it is asked
-    // at three distances. The rim is what is lighter here than there by clearly more than those three differ among
-    // themselves, and than the scenery itself does. With no rim nothing happens, and light is never added.
-    //
-    // Only what looks like this place in the game's own picture is asked: past a strip of water there are rocks, which the
-    // model does something else to, and held to those the water was darkened, up to a line around the shoulder in front.
-    float3 allEdited = 0.0, allOriginal = 0.0;
-    float highest = -100.0, lowest = 100.0;
-    for (int f = 0; f < 3; ++f)
+    // What the model does to scenery differs from spot to spot: dark water, foam, a reflection. So it is asked past the rim
+    // in several directions, from straight away from the outline to nearly along it. A rim is lighter than all of them.
+    // Water that is only lighter than the rocks behind it goes on to the side as light as here, and is left alone, even
+    // where the game draws both alike. What does look unlike this place counts for less. With no rim nothing happens, and
+    // light is never added.
+    static const float side[9] = { -2.80, -1.70, -1.00, -0.45, 0.00, 0.45, 1.00, 1.70, 2.80 };
+    static const float reach[3] = { 2.50, 4.00, 6.00 };
+    float4 past[2] = { (float4) 0.0, (float4) 0.0 }; // of the directions, and of the places farther along
+    float weights[2] = { 0.0, 0.0 };
+    [loop] for (int f = 0; f < 15; ++f)
     {
         float3 farEdited = 0.0, farOriginal = 0.0;
         float farCount = 0.0;
-        for (int s = -8; s <= 8; ++s)
-            Add(p, away * (R * (1.0 + 0.4 * f + 0.1 * (s & 1))) + along * (s * R * 0.2), here, most, a, farEdited, farOriginal, farCount);
-        if (farCount < 2.0) continue;
+        // And farther along the outline, where it has turned away: between a shoulder and the rocks there may be only a
+        // thread of the water that is wide a little farther on. Only a place that has nothing in front of it nearby.
+        float2 beside = 0.0;
+        if (f > 8)
+        {
+            beside = along * (R * ((f & 1) != 0 ? 1.0 : -1.0) * reach[(uint(f) - 9) / 2]);
+            float n = Near(p + beside);
+            bool clear = Inside(p + beside) && !InFront(p, here, beside, n);
+            [loop] for (int j = 0; j < 8 && clear; ++j)
+            {
+                float2 q = beside + float2(cos(j * 0.78539816), sin(j * 0.78539816)) * (R * 0.9);
+                clear = !InFront(p, here, q, Near(p + q));
+            }
+            if (!clear) continue;
+        }
+        [loop] for (int s = 0; s < 9; ++s)
+        {
+            float2 offset = beside + R * 0.18 * float2(s % 3 - 1, s / 3 - 1);
+            if (f <= 8)
+                offset = away * (R * (0.9 + 0.25 * (s / 3))) + along * (R * (side[min(f, 8)] * (1.0 + 0.2 * (s / 3)) + 0.18 * (s % 3 - 1)));
+            Add(p, offset, here, most, farEdited, farOriginal, farCount);
+        }
+        if (farCount < 4.0) continue;
         farEdited /= farCount;
         farOriginal /= farCount;
         float level = log2((Luma(farEdited) + eps) / (Luma(farOriginal) + eps));
-        highest = max(highest, level);
-        lowest = min(lowest, level);
-        allEdited += farEdited;
-        allOriginal += farOriginal;
+        float counted = level - 3.0 * (1.0 - Alike(farOriginal, a));
+        float w = exp2(4.0 * clamp(counted - levelHere, -4.0, 4.0));
+        int from = f > 8 ? 1 : 0;
+        past[from] += float4(log2((farEdited + eps) / (farOriginal + eps)), level) * w;
+        weights[from] += w;
         found += 1.0;
     }
     if (found < 2.0) return;
-    allEdited /= found;
-    allOriginal /= found;
-    float3 editPast = log2((allEdited + eps) / (allOriginal + eps));
-    float apart = abs(log2((Luma(allOriginal) + eps) / (Luma(a) + eps)));
-    float excess = levelHere - log2((Luma(allEdited) + eps) / (Luma(allOriginal) + eps));
-    float doubt = 0.03 + 0.5 * (highest - lowest) + 0.2 * apart;
-    excess = clamp(excess, 0.0, 1.0) * smoothstep(doubt, doubt * 1.3 + 0.05, excess);
+    past[0] = weights[0] > 0.0 ? past[0] / weights[0] : -100.0;
+    past[1] = weights[1] > 0.0 ? past[1] / weights[1] : -100.0;
+    // Whichever of the two says there is less of a rim.
+    past[0] = lerp(past[0], past[1], saturate((past[1].w - past[0].w - 0.25) * 10.0));
+    float3 editPast = past[0].rgb;
+    float reference = past[0].w;
+    float excess = levelHere - reference;
+    excess = clamp(excess, 0.0, 1.0) * smoothstep(0.03, 0.03 + 0.12, excess);
 
     // Its tint goes with it, as much of it as of its light.
     float3 rim = editHere - editPast;
-    float whole = max(levelHere - log2(Luma(exp2(editPast))), 0.05);
+    float whole = max(levelHere - reference, 0.05);
     rim = clamp(rim / whole, 0.0, 1.5) * excess;
 
     // Only the level moves: the detail the model added stays.
