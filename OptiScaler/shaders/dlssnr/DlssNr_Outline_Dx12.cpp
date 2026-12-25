@@ -60,18 +60,38 @@ bool BreaksOff(float2 p, float here, float2 offset, float there)
     return gap > 0.7 && length(Moved(p + offset * 0.5) - v - apart * 0.5) > 0.35 * gap;
 }
 
+// Whether what is seen at an offset is somebody in front, told by its distance or only by its motion.
+bool Before(float2 p, float here, float2 offset)
+{
+    float there = Near(p + offset);
+    return InFront(p, here, offset, there) || BreaksOff(p, here, offset, there);
+}
+
 float Luma(float3 c) { return dot(c, float3(0.2126, 0.7152, 0.0722)); }
 
-// Adds a spot of the same scenery: neither something nearer nor something far behind it.
-void Add(float2 p, float2 offset, float here, float most, inout float3 edited, inout float3 original, inout float count)
+// How alike two spots of the game's own picture are, in light (stops) and in colour.
+float Alike(float3 a, float3 b)
+{
+    float la = Luma(a) + 0.000001;
+    float lb = max(Luma(b), 0.0) + 0.000001;
+    float light = log2(la / lb);
+    float3 tint = a / la - b / lb;
+    return exp(-1.5 * light * light - 1.5 * dot(tint, tint));
+}
+
+// Adds a spot of the same scenery: neither something nearer nor something far behind it. With like, it counts for as much
+// as the game's own picture there is like that colour.
+void Add(float2 p, float2 offset, float here, float most, float3 like, inout float3 edited, inout float3 original, inout float count)
 {
     p += offset;
     if (!Inside(p)) return;
     float n = Near(p);
     if (n > (Detect > 0.0 ? Expected(here, offset) : here) * most || n < here * 0.4) return;
-    edited += max(Edited.Load(int3(p, 0)).rgb, 0.0);
-    original += max(Original.Load(int3(p, 0)).rgb, 0.0);
-    count += 1.0;
+    float3 o = max(Original.Load(int3(p, 0)).rgb, 0.0);
+    float w = like.x >= 0.0 ? Alike(o, like) : 1.0;
+    edited += max(Edited.Load(int3(p, 0)).rgb, 0.0) * w;
+    original += o * w;
+    count += w;
 }
 
 // How close things are in this picture: the mean of 1 / distance over an 8 x 8 grid of it. Every thread of a group
@@ -174,6 +194,20 @@ void Main(uint3 id : SV_DispatchThreadID, uint index : SV_GroupIndex)
     if (mask <= 0.0 || dot(toward, toward) < 0.01) return;
 
     float2 away = -normalize(toward);
+
+    // It ends softly: from half the ring's width to all of it, by how far the thing in front is.
+    float far = 1.0;
+    for (int m = 1; m <= 8 && far == 1.0; ++m)
+    {
+        float2 q = -away * (R * 0.125 * m);
+        if (Inside(p + q) && Before(p, here, q)) far = 0.125 * m;
+    }
+    if (far < 1.0)
+    {
+        float2 half_ = -away * (R * (far - 0.0625));
+        far -= Before(p, here, half_) ? 0.09375 : 0.03125;
+    }
+    mask *= 1.0 - 0.9 * smoothstep(0.5, 0.95, far);
     float2 along = float2(-away.y, away.x);
 
     // The edit here, along the outline, and the edit of the same scenery past the rim.
@@ -182,7 +216,7 @@ void Main(uint3 id : SV_DispatchThreadID, uint index : SV_GroupIndex)
     // Halfway to what stands in front, at most.
     float most = Detect > 0.0 ? clamp(0.5 + 0.5 * closest / max(here, 0.0000001), 1.04, 1.5) : 1.5;
     for (int n = -5; n <= 5; ++n)
-        Add(p, along * (n * R * 0.12), here, most, nearEdited, nearOriginal, nearCount);
+        Add(p, along * (n * R * 0.12), here, most, -1.0, nearEdited, nearOriginal, nearCount);
     if (nearCount < 1.0) return;
 
     float3 a = nearOriginal / nearCount;
@@ -194,14 +228,17 @@ void Main(uint3 id : SV_DispatchThreadID, uint index : SV_GroupIndex)
     // What the model does to scenery differs from spot to spot: dark water, foam, a reflection. Past the rim it is asked
     // at three distances. The rim is what is lighter here than there by clearly more than those three differ among
     // themselves, and than the scenery itself does. With no rim nothing happens, and light is never added.
+    //
+    // Only what looks like this place in the game's own picture is asked: past a strip of water there are rocks, which the
+    // model does something else to, and held to those the water was darkened, up to a line around the shoulder in front.
     float3 allEdited = 0.0, allOriginal = 0.0;
     float highest = -100.0, lowest = 100.0;
     for (int f = 0; f < 3; ++f)
     {
         float3 farEdited = 0.0, farOriginal = 0.0;
         float farCount = 0.0;
-        for (int s = -4; s <= 4; ++s)
-            Add(p, away * (R * (1.0 + 0.4 * f + 0.1 * (s & 1))) + along * (s * R * 0.2), here, most, farEdited, farOriginal, farCount);
+        for (int s = -8; s <= 8; ++s)
+            Add(p, away * (R * (1.0 + 0.4 * f + 0.1 * (s & 1))) + along * (s * R * 0.2), here, most, a, farEdited, farOriginal, farCount);
         if (farCount < 2.0) continue;
         farEdited /= farCount;
         farOriginal /= farCount;
