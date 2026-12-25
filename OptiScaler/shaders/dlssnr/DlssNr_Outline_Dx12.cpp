@@ -8,7 +8,6 @@ cbuffer C : register(b0)
     float2 Guide; uint2 Target;
     float Strength; float DepthInverted; float Show; float Detect;
     float2 MotionSize; float2 MvToPx;
-    float Curve;
 };
 Texture2D<float4> Edited : register(t0);
 Texture2D<float4> Original : register(t1);
@@ -70,13 +69,6 @@ bool Before(float2 p, float here, float2 offset)
 
 float Luma(float3 c) { return dot(c, float3(0.2126, 0.7152, 0.0722)); }
 
-// The light of a spot. Between two passes the picture is as a screen takes it.
-float3 LightOf(float3 v)
-{
-    v = max(v, 0.0);
-    return Curve > 1.001 ? pow(max(v, 0.000001), Curve) : v;
-}
-
 // How alike two spots of the game's own picture are, in light (stops) and in colour.
 float Alike(float3 a, float3 b)
 {
@@ -94,8 +86,8 @@ void Add(float2 p, float2 offset, float here, float most, inout float3 edited, i
     if (!Inside(p)) return;
     float n = Near(p);
     if (n > (Detect > 0.0 ? Expected(here, offset) : here) * most || n < here * 0.4) return;
-    float3 o = LightOf(Original.Load(int3(p, 0)).rgb);
-    edited += LightOf(Edited.Load(int3(p, 0)).rgb);
+    float3 o = max(Original.Load(int3(p, 0)).rgb, 0.0);
+    edited += max(Edited.Load(int3(p, 0)).rgb, 0.0);
     original += o;
     count += 1.0;
 }
@@ -240,6 +232,24 @@ void Main(uint3 id : SV_DispatchThreadID, uint index : SV_GroupIndex)
     static const float reach[3] = { 2.50, 4.00, 6.00 };
     float4 past[2] = { (float4) 0.0, (float4) 0.0 }; // of the directions, and of the places farther along
     float weights[2] = { 0.0, 0.0 };
+
+    // How light the picture itself is here, as it is about to be shown: from a wide strip along the outline, because a few
+    // spots say more about a stone or a wave than about the light. What looks like this place counts for more.
+    float3 strip = meanEdited;
+    float stripCount = 1.0;
+    [loop] for (int t = 0; t < 39; ++t)
+    {
+        float3 spot = 0.0, unused = 0.0;
+        float one = 0.0;
+        Add(p, along * (R * 0.25 * (t % 13 - 6)) + away * (R * 0.18 * (t / 13 - 1)), here, most, spot, unused, one);
+        if (one < 0.5) continue;
+        float alike = Alike(spot, meanEdited);
+        strip += spot * alike;
+        stripCount += alike;
+    }
+    float lightHere = log2(Luma(strip / stripCount) + eps);
+    float lightPast = 0.0, lightWeights = 0.0;
+
     [loop] for (int f = 0; f < 15; ++f)
     {
         float3 farEdited = 0.0, farOriginal = 0.0;
@@ -275,6 +285,10 @@ void Main(uint3 id : SV_DispatchThreadID, uint index : SV_GroupIndex)
         int from = f > 8 ? 1 : 0;
         past[from] += float4(log2((farEdited + eps) / (farOriginal + eps)), level) * w;
         weights[from] += w;
+        float light = log2(Luma(farEdited) + eps);
+        float same = exp2(clamp(light - lightHere, -3.0, 3.0)) * (0.02 + Alike(farEdited, meanEdited));
+        lightPast += light * same;
+        lightWeights += same;
         found += 1.0;
     }
     if (found < 2.0) return;
@@ -285,6 +299,9 @@ void Main(uint3 id : SV_DispatchThreadID, uint index : SV_GroupIndex)
     float3 editPast = past[0].rgb;
     float reference = past[0].w;
     float excess = levelHere - reference;
+    // And hardly ever darker than the same scenery is farther out, in the picture itself. A game draws a soft shade on what
+    // is behind somebody, and the model takes it off: that is light it added beside him too, but there is no rim to see.
+    excess = min(excess, max(lightHere - lightPast / max(lightWeights, 0.000001) + 0.1, 0.0));
     excess = clamp(excess, 0.0, 1.0) * smoothstep(0.03, 0.03 + 0.12, excess);
 
     // Its tint goes with it, as much of it as of its light.
@@ -294,7 +311,7 @@ void Main(uint3 id : SV_DispatchThreadID, uint index : SV_GroupIndex)
 
     // Only the level moves: the detail the model added stays.
     float4 edited = Edited.Load(int3(id.xy, 0));
-    float3 colour = max(edited.rgb, 0.0) * exp2(-rim * mask * Strength / Curve);
+    float3 colour = max(edited.rgb, 0.0) * exp2(-rim * mask * Strength);
     if (Show > 0.5)
     {
         float light = max(dot(colour, float3(0.2126, 0.7152, 0.0722)), eps * 4.0);

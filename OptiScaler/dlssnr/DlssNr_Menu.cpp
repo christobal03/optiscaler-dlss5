@@ -518,8 +518,7 @@ static void SectionSimple(Config* config)
         config->DlssNrCleanOutlines = clean / 100.0f;
 
     HelpMarker("Against the light arc that trails behind a character when the view turns: takes DLSS 5's light rim"
-               "\noff the scenery just behind close objects. The character itself is not touched."
-               "\nWith 2 or 3 passes it works after each of them: a pass doubles the rim it is shown.");
+               "\noff the scenery just behind close objects. The character itself is not touched.");
 
     int detect = (int) lroundf(config->DlssNrOutlineDetection.value_or_default() * 100.0f);
 
