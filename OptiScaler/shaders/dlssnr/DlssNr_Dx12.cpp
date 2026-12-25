@@ -250,6 +250,9 @@ struct NrState
     // while the mask is on.
     ID3D12Resource* maskEdited = nullptr;
 
+    // Clean outlines: a later pass's answer, copied so it can be read while it is written. Only made with several passes.
+    ID3D12Resource* passMix = nullptr;
+
     // The frame shrunk for the model, when it is working below full resolution.
     ID3D12Resource* colorSmall = nullptr;
 
@@ -1211,7 +1214,7 @@ void ReleaseSurfacesIfFormatChanged(DXGI_FORMAT needed)
         ParkNrFeature(f);
 
     for (ID3D12Resource** r :
-         { &g_nr.output, &g_nr.passIn, &g_nr.colorCopy, &g_nr.hdrCopy, &g_nr.colorSmall })
+         { &g_nr.output, &g_nr.passIn, &g_nr.passMix, &g_nr.colorCopy, &g_nr.hdrCopy, &g_nr.colorSmall })
         ParkNrResource(*r);
 
     g_nr.reset = true;
@@ -4032,6 +4035,7 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
         {
             ParkNrResource(g_nr.output);
             ParkNrResource(g_nr.passIn);
+            ParkNrResource(g_nr.passMix);
             ParkNrResource(g_nr.colorCopy);
             ParkNrResource(g_nr.hdrCopy);
             ParkNrResource(g_nr.colorSmall);
@@ -4796,18 +4800,8 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
         Barrier(cmdList, g_nr.maskEdited, read, rest);
     };
 
-    // Clean outlines (DlssNr_Outline_Dx12.h): on every model run, before the edit cache stores the answer, the light
-    // rim the model leaves on the scenery just behind a close object is taken out of it.
-    auto cleanOutlines = [&](ID3D12Resource* original, ID3D12Resource* depthReadable, ID3D12Resource* motionReadable)
+    auto outlineReady = [&]()
     {
-        const float strength = std::clamp(cfg.DlssNrCleanOutlines.value_or_default(), 0.0f, 1.0f);
-        const bool show = cfg.DlssNrCleanOutlinesShow.value_or_default();
-
-        if ((strength <= 0.0f && !show) || original == nullptr || depthReadable == nullptr ||
-            cfg.DlssNrCompare.value_or_default() == 1 || cfg.DlssNrDebugView.value_or_default() != 0 ||
-            g_capture.isActive())
-            return;
-
         if (g_outline == nullptr)
         {
             auto outline = std::make_unique<DlssNrOutline_Dx12>();
@@ -4818,6 +4812,104 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
             g_outline = std::move(outline);
         }
 
+        return g_outline->Ready();
+    };
+
+    // Clean outlines with several passes (DlssNr_Outline_Dx12.h): after each but the first, what it was shown is put back beside whatever stands close.
+    // answer is in UNORDERED_ACCESS and left so; shown is readable, like the guides, and as large. motionReadable, one
+    // frame's, may be null. carried: shown was made on the frame before.
+    bool outlinesKept = false;
+
+    auto keepOutlines = [&](ID3D12Resource* answer, ID3D12Resource* shown, ID3D12Resource* depthReadable,
+                            ID3D12Resource* motionReadable, unsigned int guideW, unsigned int guideH, bool carried,
+                            bool last)
+    {
+        const float strength = std::clamp(cfg.DlssNrCleanOutlines.value_or_default(), 0.0f, 1.0f);
+        const bool show = last && cfg.DlssNrCleanOutlinesShow.value_or_default();
+
+        if ((strength <= 0.0f && !show) || answer == nullptr || shown == nullptr || depthReadable == nullptr ||
+            cfg.DlssNrCompare.value_or_default() == 1 || cfg.DlssNrDebugView.value_or_default() != 0 ||
+            g_capture.isActive() || !outlineReady())
+            return;
+
+        // The copy goes into Clean outlines' other texture where that one fits: it holds nothing now.
+        const D3D12_RESOURCE_DESC ad = answer->GetDesc();
+        auto fits = [&ad](ID3D12Resource* r)
+        {
+            if (r == nullptr)
+                return false;
+
+            const D3D12_RESOURCE_DESC have = r->GetDesc();
+            return have.Width == ad.Width && have.Height == ad.Height && have.Format == ad.Format;
+        };
+
+        ID3D12Resource* copy = fits(g_nr.maskEdited) ? g_nr.maskEdited : nullptr;
+
+        if (copy == nullptr)
+        {
+            if (g_nr.passMix != nullptr && !fits(g_nr.passMix))
+                ParkNrResource(g_nr.passMix);
+
+            if (g_nr.passMix == nullptr)
+                g_nr.passMix = CreateScratch(device, ad.Format, (unsigned int) ad.Width, ad.Height);
+
+            copy = g_nr.passMix;
+        }
+
+        if (copy == nullptr)
+            return;
+
+        constexpr auto read = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
+        constexpr auto rest = D3D12_RESOURCE_STATE_UNORDERED_ACCESS;
+
+        Barrier(cmdList, copy, rest, D3D12_RESOURCE_STATE_COPY_DEST);
+        Barrier(cmdList, answer, rest, D3D12_RESOURCE_STATE_COPY_SOURCE);
+        cmdList->CopyResource(copy, answer);
+        Barrier(cmdList, answer, D3D12_RESOURCE_STATE_COPY_SOURCE, rest);
+        Barrier(cmdList, copy, D3D12_RESOURCE_STATE_COPY_DEST, read);
+
+        DlssNrOutline_Dx12::Constants c {};
+        c.guide[0] = (float) guideW;
+        c.guide[1] = (float) guideH;
+        c.strength = strength;
+        c.depthInverted = g_nr.guideDepthInverted ? 1.0f : 0.0f;
+        c.show = show ? 1.0f : 0.0f;
+        c.detect = std::clamp(cfg.DlssNrOutlineDetection.value_or_default(), 0.0f, 1.0f);
+        c.carried = carried ? 1.0f : 0.0f;
+
+        if (motionReadable != nullptr)
+        {
+            const D3D12_RESOURCE_DESC md = motionReadable->GetDesc();
+            const bool asDepth = md.Width == guideDesc.Width && md.Height == guideDesc.Height;
+            c.motion[0] = asDepth ? (float) guideW : (float) md.Width;
+            c.motion[1] = asDepth ? (float) guideH : (float) md.Height;
+            c.mvToPx[0] = g_nr.guideMvScaleX / std::max(c.motion[0], 1.0f) * (float) ad.Width;
+            c.mvToPx[1] = g_nr.guideMvScaleY / std::max(c.motion[1], 1.0f) * (float) ad.Height;
+        }
+
+        DlssNr::GpuTrace::Mark(cmdList, L"outline, later pass");
+        g_outline->Run(cmdList, copy, shown, depthReadable, motionReadable, answer, c, true);
+        Barrier(cmdList, copy, read, rest);
+        outlinesKept = outlinesKept || last;
+    };
+
+    // Clean outlines (DlssNr_Outline_Dx12.h): on every model run, before the edit cache stores the answer, the light
+    // rim the model leaves on the scenery just behind a close object is taken out of it.
+    auto cleanOutlines = [&](ID3D12Resource* original, ID3D12Resource* depthReadable, ID3D12Resource* motionReadable)
+    {
+        // With several passes the rim was kept out.
+        if (outlinesKept)
+            return;
+
+        const float strength = std::clamp(cfg.DlssNrCleanOutlines.value_or_default(), 0.0f, 1.0f);
+        const bool show = cfg.DlssNrCleanOutlinesShow.value_or_default();
+
+        if ((strength <= 0.0f && !show) || original == nullptr || depthReadable == nullptr ||
+            cfg.DlssNrCompare.value_or_default() == 1 || cfg.DlssNrDebugView.value_or_default() != 0 ||
+            g_capture.isActive())
+            return;
+
+        const bool ready = outlineReady();
         const D3D12_RESOURCE_DESC td = target->GetDesc();
 
         if (g_nr.maskEdited != nullptr)
@@ -4831,7 +4923,7 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
         if (g_nr.maskEdited == nullptr)
             g_nr.maskEdited = CreateScratch(device, td.Format, (unsigned int) td.Width, td.Height);
 
-        if (g_nr.maskEdited == nullptr || !g_outline->Ready())
+        if (g_nr.maskEdited == nullptr || !ready)
             return;
 
         constexpr auto read = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
@@ -5114,6 +5206,9 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
         if (periphery && laid != nullptr)
             Barrier(cmdList, g_nr.passIn, read, rest);
 
+        if (laid != nullptr && result == NVSDK_NGX_Result_Success)
+            keepOutlines(g_nr.output, laid, depthReadable, motionReadable, guideWidth, guideHeight, true, false);
+
         if (laid != nullptr)
             g_spread->EndLay(cmdList);
 
@@ -5390,6 +5485,8 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
     // The passes together after some ran ahead: their histories no longer agree on what they last saw.
     if (firstLaid == nullptr && g_spreadAhead)
         g_nr.reset = true;
+
+    ID3D12Resource* const frameMotion = motionIn;
 
     if (cacheActive)
     {
@@ -5699,6 +5796,12 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
             evalMvY);
 
         g_nr.passReset[p] = false;
+
+        // Packed motion vectors are in other units: with the periphery packed, distance alone tells the outline.
+        if (result == NVSDK_NGX_Result_Success)
+            keepOutlines(evalOutput, passColour, evalDepth, periphery ? nullptr : frameMotion, evalGuideW, evalGuideH,
+                         firstLaid != nullptr, p + 1 == passesReady);
+
         Barrier(cmdList, g_nr.passIn, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE,
                 D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
     }
@@ -7721,6 +7824,12 @@ void Shutdown()
     {
         g_nr.passIn->Release();
         g_nr.passIn = nullptr;
+    }
+
+    if (g_nr.passMix != nullptr)
+    {
+        g_nr.passMix->Release();
+        g_nr.passMix = nullptr;
     }
 
     g_preSr = {};

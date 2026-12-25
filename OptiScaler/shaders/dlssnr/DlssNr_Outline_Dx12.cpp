@@ -1,13 +1,16 @@
 #include "pch.h"
 #include "DlssNr_Outline_Dx12.h"
+#include <string>
 #include "../Shader_Common.h"
 
+// What both effects share, then each of them.
 static const char* kOutlineHlsl = R"(
 cbuffer C : register(b0)
 {
     float2 Guide; uint2 Target;
     float Strength; float DepthInverted; float Show; float Detect;
     float2 MotionSize; float2 MvToPx;
+    float Carried;
 };
 Texture2D<float4> Edited : register(t0);
 Texture2D<float4> Original : register(t1);
@@ -67,56 +70,26 @@ bool Before(float2 p, float here, float2 offset)
     return InFront(p, here, offset, there) || BreaksOff(p, here, offset, there);
 }
 
-float Luma(float3 c) { return dot(c, float3(0.2126, 0.7152, 0.0722)); }
-
-// How alike two spots of the game's own picture are, in light (stops) and in colour.
-float Alike(float3 a, float3 b)
-{
-    float la = Luma(a) + 0.000001;
-    float lb = max(Luma(b), 0.0) + 0.000001;
-    float light = log2(la / lb);
-    float3 tint = a / la - b / lb;
-    return exp(-1.5 * light * light - 1.5 * dot(tint, tint));
-}
-
-// Adds a spot of the same scenery: neither something nearer nor something far behind it.
-void Add(float2 p, float2 offset, float here, float most, inout float3 edited, inout float3 original, inout float count)
-{
-    p += offset;
-    if (!Inside(p)) return;
-    float n = Near(p);
-    if (n > (Detect > 0.0 ? Expected(here, offset) : here) * most || n < here * 0.4) return;
-    float3 o = max(Original.Load(int3(p, 0)).rgb, 0.0);
-    edited += max(Edited.Load(int3(p, 0)).rgb, 0.0);
-    original += o;
-    count += 1.0;
-}
-
 // How close things are in this picture: the mean of 1 / distance over an 8 x 8 grid of it. Every thread of a group
 // reads one spot of the grid, so it costs one read a pixel. The sky counts for nothing and a hand or a weapon at
 // the lens for little, and being a ratio it needs no knowledge of the game's near plane or units.
 groupshared float g_near[64];
 
-[numthreads(8, 8, 1)]
-void Main(uint3 id : SV_DispatchThreadID, uint index : SV_GroupIndex)
+// How much a spot is beside something much nearer, within R of it. Also which way is away from that thing, how close it is,
+// and how far off, as a part of R (1: not met on the way there).
+float Beside(float2 p, float here, float R, out float2 away, out float closest, out float far)
 {
-    g_near[index] = Near((float2(index % 8, index / 8) + 0.5) / 8.0 * Target);
-    GroupMemoryBarrierWithGroupSync();
-
-    if (any(id.xy >= Target)) return;
-
+    away = 0.0;
+    closest = 0.0;
+    far = 1.0;
     float typical = 0.0;
     for (int g = 0; g < 64; ++g)
         typical += g_near[g] / 64.0;
-    float2 p = id.xy + 0.5;
-    float here = Near(p);
-    float R = Target.y * 0.025;
 
     // What part of a ring around this spot is covered by something much nearer. Beside a large object it is up
     // to half; beside a branch, only the few directions that cross it.
     float covered = 0.0;
     float2 toward = 0.0;
-    float closest = 0.0;
     float ring[16];
     int i;
     for (i = 0; i < 16; ++i)
@@ -189,12 +162,10 @@ void Main(uint3 id : SV_DispatchThreadID, uint index : SV_GroupIndex)
         }
         mask = max(mask, smoothstep(0.4, 2.0, thin) * smoothstep(1.3, 1.8, closest / max(typical, 0.000001)));
     }
-    if (mask <= 0.0 || dot(toward, toward) < 0.01) return;
+    if (mask <= 0.0 || dot(toward, toward) < 0.01) return 0.0;
 
-    float2 away = -normalize(toward);
+    away = -normalize(toward);
 
-    // It ends softly: from half the ring's width to all of it, by how far the thing in front is.
-    float far = 1.0;
     for (int m = 1; m <= 8 && far == 1.0; ++m)
     {
         float2 q = -away * (R * 0.125 * m);
@@ -205,6 +176,53 @@ void Main(uint3 id : SV_DispatchThreadID, uint index : SV_GroupIndex)
         float2 half_ = -away * (R * (far - 0.0625));
         far -= Before(p, here, half_) ? 0.09375 : 0.03125;
     }
+    return mask;
+}
+)";
+
+static const char* kCleanHlsl = R"(
+float Luma(float3 c) { return dot(c, float3(0.2126, 0.7152, 0.0722)); }
+
+// How alike two spots of the game's own picture are, in light (stops) and in colour.
+float Alike(float3 a, float3 b)
+{
+    float la = Luma(a) + 0.000001;
+    float lb = max(Luma(b), 0.0) + 0.000001;
+    float light = log2(la / lb);
+    float3 tint = a / la - b / lb;
+    return exp(-1.5 * light * light - 1.5 * dot(tint, tint));
+}
+
+// Adds a spot of the same scenery: neither something nearer nor something far behind it.
+void Add(float2 p, float2 offset, float here, float most, inout float3 edited, inout float3 original, inout float count)
+{
+    p += offset;
+    if (!Inside(p)) return;
+    float n = Near(p);
+    if (n > (Detect > 0.0 ? Expected(here, offset) : here) * most || n < here * 0.4) return;
+    float3 o = max(Original.Load(int3(p, 0)).rgb, 0.0);
+    edited += max(Edited.Load(int3(p, 0)).rgb, 0.0);
+    original += o;
+    count += 1.0;
+}
+
+[numthreads(8, 8, 1)]
+void Main(uint3 id : SV_DispatchThreadID, uint index : SV_GroupIndex)
+{
+    g_near[index] = Near((float2(index % 8, index / 8) + 0.5) / 8.0 * Target);
+    GroupMemoryBarrierWithGroupSync();
+
+    if (any(id.xy >= Target)) return;
+
+    float2 p = id.xy + 0.5;
+    float here = Near(p);
+    float R = Target.y * 0.025;
+    float2 away;
+    float closest, far;
+    float mask = Beside(p, here, R, away, closest, far);
+    if (mask <= 0.0) return;
+
+    // It ends softly: from half the ring's width to all of it, by how far the thing in front is.
     mask *= 1.0 - 0.9 * smoothstep(0.5, 0.95, far);
     float2 along = float2(-away.y, away.x);
 
@@ -321,6 +339,58 @@ void Main(uint3 id : SV_DispatchThreadID, uint index : SV_GroupIndex)
 }
 )";
 
+static const char* kKeepHlsl = R"(
+// With several passes: beside something near, the picture the pass was shown (Original) instead of its answer (Edited). The
+// first pass leaves hardly any rim, and each one after it adds to the rim it is shown.
+[numthreads(8, 8, 1)]
+void Keep(uint3 id : SV_DispatchThreadID, uint index : SV_GroupIndex)
+{
+    g_near[index] = Near((float2(index % 8, index / 8) + 0.5) / 8.0 * Target);
+    GroupMemoryBarrierWithGroupSync();
+
+    if (any(id.xy >= Target)) return;
+
+    float2 p = id.xy + 0.5;
+    float here = Near(p);
+    float R = Target.y * 0.025;
+    float2 away;
+    float closest, far;
+    float mask = Beside(p, here, R, away, closest, far);
+    if (mask <= 0.0) return;
+
+    // Something thin can be missed on the way: then the fade goes by a middle distance.
+    if (far >= 1.0) far = 0.75;
+    mask *= 1.0 - smoothstep(0.55, 1.0, far);
+
+    // Shown by a pass of the frame before: what stood behind somebody then has none of its detail, and no rim yet either.
+    // There the answer stays.
+    if (Carried > 0.5 && MotionSize.x >= 1.0 && mask > 0.0)
+    {
+        float2 apart = Moved(p - away * (R * min(far + 0.08, 1.0))) - Moved(p);
+        if (dot(apart, apart) > 0.25)
+        {
+            float hidden = 0.0;
+            for (int k = 0; k < 5; ++k)
+            {
+                float2 q = k < 4 ? float2(k & 1, k >> 1) * 6.0 - 3.0 : 0.0;
+                q -= apart;
+                if (Inside(p + q) && InFront(p, here, q, Near(p + q))) hidden += 0.2;
+            }
+            mask *= 1.0 - hidden;
+        }
+    }
+
+    float4 edited = Edited.Load(int3(id.xy, 0));
+    float3 colour = lerp(edited.rgb, Original.Load(int3(id.xy, 0)).rgb, mask * Strength);
+    if (Show > 0.5)
+    {
+        float light = max(dot(max(colour, 0.0), float3(0.2126, 0.7152, 0.0722)), 0.02);
+        colour = lerp(colour, float3(1.0, 0.0, 1.0) * light * 2.0, mask * 0.6);
+    }
+    Out[id.xy] = float4(colour, edited.a);
+}
+)";
+
 static DXGI_FORMAT OutlineViewFormat(DXGI_FORMAT f)
 {
     switch (f)
@@ -347,7 +417,7 @@ static DXGI_FORMAT OutlineViewFormat(DXGI_FORMAT f)
 
 DlssNrOutline_Dx12::~DlssNrOutline_Dx12()
 {
-    IUnknown* all[] = { _root, _pso, _heap };
+    IUnknown* all[] = { _root, _pso[0], _pso[1], _heap };
 
     for (IUnknown* u : all)
         if (u != nullptr)
@@ -385,19 +455,25 @@ bool DlssNrOutline_Dx12::Init(ID3D12Device* device)
     if (FAILED(hr))
         return false;
 
-    ID3DBlob* cs = CompileShader(kOutlineHlsl, "Main", "cs_5_0");
+    const std::string code[2] = { std::string(kOutlineHlsl) + kCleanHlsl, std::string(kOutlineHlsl) + kKeepHlsl };
+    const char* entries[2] = { "Main", "Keep" };
 
-    if (cs == nullptr)
-        return false;
+    for (int i = 0; i < 2; ++i)
+    {
+        ID3DBlob* cs = CompileShader(code[i].c_str(), entries[i], "cs_5_0");
 
-    D3D12_COMPUTE_PIPELINE_STATE_DESC pd {};
-    pd.pRootSignature = _root;
-    pd.CS = { cs->GetBufferPointer(), cs->GetBufferSize() };
-    hr = device->CreateComputePipelineState(&pd, IID_PPV_ARGS(&_pso));
-    cs->Release();
+        if (cs == nullptr)
+            return false;
 
-    if (FAILED(hr))
-        return false;
+        D3D12_COMPUTE_PIPELINE_STATE_DESC pd {};
+        pd.pRootSignature = _root;
+        pd.CS = { cs->GetBufferPointer(), cs->GetBufferSize() };
+        hr = device->CreateComputePipelineState(&pd, IID_PPV_ARGS(&_pso[i]));
+        cs->Release();
+
+        if (FAILED(hr))
+            return false;
+    }
 
     D3D12_DESCRIPTOR_HEAP_DESC hd { D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV, kSlots * kViews,
                                     D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE, 0 };
@@ -406,7 +482,7 @@ bool DlssNrOutline_Dx12::Init(ID3D12Device* device)
 
 void DlssNrOutline_Dx12::Run(ID3D12GraphicsCommandList* list, ID3D12Resource* edited, ID3D12Resource* original,
                           ID3D12Resource* depth, ID3D12Resource* motion, ID3D12Resource* target,
-                          Constants constants)
+                          Constants constants, bool keep)
 {
     const UINT step = _device->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
     const UINT base = (_slot++ % kSlots) * kViews;
@@ -443,7 +519,7 @@ void DlssNrOutline_Dx12::Run(ID3D12GraphicsCommandList* list, ID3D12Resource* ed
 
     list->SetDescriptorHeaps(1, &_heap);
     list->SetComputeRootSignature(_root);
-    list->SetPipelineState(_pso);
+    list->SetPipelineState(_pso[keep ? 1 : 0]);
     list->SetComputeRootDescriptorTable(0, gpu);
     list->SetComputeRoot32BitConstants(1, sizeof(Constants) / 4, &constants, 0);
     list->Dispatch((constants.target[0] + 7) / 8, (constants.target[1] + 7) / 8, 1);

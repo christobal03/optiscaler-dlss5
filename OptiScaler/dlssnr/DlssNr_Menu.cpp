@@ -517,8 +517,10 @@ static void SectionSimple(Config* config)
     if (ImGui::SliderInt("Clean outlines", &clean, 0, 100, clean == 0 ? "Off" : "%d%%"))
         config->DlssNrCleanOutlines = clean / 100.0f;
 
-    HelpMarker("Against the light arc that trails behind a character when the view turns: takes DLSS 5's light rim"
-               "\noff the scenery just behind close objects. The character itself is not touched.");
+    HelpMarker("Against the light rim DLSS 5 draws around characters and close objects."
+               "\nWith 2 or 3 passes: right beside them the scenery keeps the first pass, which has hardly any rim."
+               "\nEverywhere else, the character included, all passes count."
+               "\nWith 1 pass: takes the rim off the scenery instead. The character itself is not touched.");
 
     int detect = (int) lroundf(config->DlssNrOutlineDetection.value_or_default() * 100.0f);
 
