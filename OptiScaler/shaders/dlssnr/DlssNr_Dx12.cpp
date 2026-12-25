@@ -3480,7 +3480,10 @@ void AutoRestore(Config& cfg)
 // And not in the main menu at all. The GPU was still lost on the way from the menu into a level with nothing of this pass
 // recorded for a second before: it takes the cache having run in the menu, whatever the reason. So the first wait lasts
 // until the game has loaded a level, which shows as its upscaler being made a second time. Not every game does that:
-// one that has is remembered (a small file beside the profiles), and for the others the wait ends after 45 seconds.
+// one that has is remembered (a small file beside the profiles), and for the others the wait ends after 45 seconds. That
+// used to be learnt only while waiting: in Silent Hill 2, 48 seconds in the menu ended the wait, the second pass came in,
+// and the level loaded 0.3 s later on a lost GPU. It is learnt at any time now, from any game, and that one is known.
+// Changing the upscaler's quality looks the same, so a game that is only remembered gets five minutes.
 //
 // That part is for the games that have lost the GPU before. The others would only wait at Speed 1 for nothing.
 std::filesystem::path RemadePath()
@@ -3498,35 +3501,30 @@ std::filesystem::path RemadePath()
 
 bool LevelLoaded(double seconds)
 {
-    static int known = -1; // whether this game makes its upscaler again when it loads
+    static int known = -1; // whether this game makes its upscaler again when it loads: 0 not seen, 1 seen, 2 certain
     static bool loaded = false;
     static double waited = 0.0;
     std::error_code error;
 
-    if (!DlssNr::GpuTrace::GameLostGpu())
-        return true;
-
     if (known < 0)
-        known = std::filesystem::exists(RemadePath(), error) ? 1 : 0;
+        known = DlssNr::GpuTrace::IsSilentHill2() ? 2 : std::filesystem::exists(RemadePath(), error) ? 1 : 0;
 
-    if (loaded)
-        return true;
-
-    if (g_gameRemade)
+    if (g_gameRemade && known == 0)
     {
-        loaded = true;
+        known = 1;
 
-        if (known == 0)
+        if (const auto path = RemadePath(); !path.empty())
         {
-            std::filesystem::create_directories(RemadePath().parent_path(), error);
-            std::ofstream(RemadePath()) << "This game makes its DLSS feature again when it loads a level.\n";
+            std::filesystem::create_directories(path.parent_path(), error);
+            std::ofstream(path) << "This game makes its DLSS feature again when it loads a level.\n";
         }
-
-        return true;
     }
 
+    if (loaded || !DlssNr::GpuTrace::GameLostGpu())
+        return true;
+
     waited += std::min(seconds, 1.0);
-    loaded = known == 0 && waited >= 45.0;
+    loaded = g_gameRemade || (known == 0 && waited >= 45.0) || (known == 1 && waited >= 300.0);
     return loaded;
 }
 
@@ -5113,7 +5111,8 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
                           cacheActive && !asyncWanted && !g_preSrDispatch && workScale <= 1.0f &&
                           g_cache->SpreadPace(spreadPasses) && passBuilt(1) && (spreadPasses < 3 || passBuilt(2));
     const bool lastOnly = spreadOn && cacheRefresh && g_spread != nullptr && g_spreadKeptAt != 0 &&
-                          g_spreadKeptAt + 1 == g_spreadClock && g_spreadKeptPasses + 1 == spreadPasses &&
+                          g_spreadKeptPasses + 1 == spreadPasses && g_spreadChainAt + 1 == g_spreadClock &&
+                          g_spread->Holds((int) spreadPasses - 2) &&
                           !frame.Reset && !g_nr.reset && !g_nr.passReset[spreadPasses - 1] && g_nr.passIn != nullptr;
 
     if (g_spread != nullptr && (!cfg.DlssNrSpreadPasses.value_or_default() || !spreadable))
@@ -5172,11 +5171,27 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
         return true;
     };
 
+    // What the passes so far have changed, laid on this frame. After one frame, along its motion; after several, along all
+    // of it since. Readable until EndLay.
+    auto spreadLay = [&](ID3D12Resource* proxy, const DlssNrSpread_Dx12::Guides& g)
+    {
+        const int track = (int) g_spreadKeptPasses - 1;
+
+        if (g_spreadKeptAt + 1 == g_spreadClock || !g_spread->Chained(track))
+            return g_spread->Lay(cmdList, proxy, g);
+
+        DlssNrSpread_Dx12::Guides since = g;
+        since.motion = g_spread->BeginMotion(cmdList, track);
+        ID3D12Resource* laid = g_spread->Lay(cmdList, proxy, since);
+        g_spread->EndMotion(cmdList, track);
+        return laid;
+    };
+
     // This frame with the answer of the pass that ran ahead, composed as on a full run but not shown: Fill new scenery
     // takes from it what the carried edit has nothing for. Readable while it is set.
     ID3D12Resource* aheadComposed = nullptr;
 
-    auto composeAhead = [&](ID3D12Resource* proxy, ID3D12Resource* motionReadable)
+    auto composeAhead = [&](ID3D12Resource* proxy, ID3D12Resource* answer, ID3D12Resource* motionReadable)
     {
         if (!cfg.DlssNrFillNewScenery.value_or_default() || !cfg.DlssNrApplyModel.value_or_default() ||
             cfg.DlssNrCompare.value_or_default() != 0 || cfg.DlssNrDebugView.value_or_default() != 0 ||
@@ -5202,12 +5217,11 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
 
         constexpr auto read = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
         constexpr auto rest = D3D12_RESOURCE_STATE_UNORDERED_ACCESS;
-        ID3D12Resource* answer = g_nr.output;
         bool jbuOk = false;
 
         if (reduced && EffJbu(cfg))
         {
-            if (ID3D12Resource* up = g_cache->UpsampleModel(cmdList, device, g_nr.colorCopy, proxy, g_nr.output,
+            if (ID3D12Resource* up = g_cache->UpsampleModel(cmdList, device, g_nr.colorCopy, proxy, answer,
                                                             !isHdrBuffer, cfg.DlssNrJbuSigma.value_or_default()))
             {
                 proxy = g_nr.colorCopy;
@@ -5228,10 +5242,10 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
         aheadComposed = g_nr.maskEdited;
     };
 
-    // The passes before the last, on the frames before the model's turn: of two, the first on the frame before; of
-    // three, the first two frames before and the middle one, on the first's answer, the frame before. Nothing of them is
-    // shown: these frames get the carried edit like any other between two runs. Called with the frame untouched; leaves
-    // every surface as it found it.
+    // The passes before the last, on the frames before the model's turn, each on the answer of the one before. As far apart
+    // as Speed allows -- two passes at Speed 4 are two frames apart, three at Speed 8 two or three -- and closer in a fast
+    // turn, where what they changed would have to cross too much new scenery. Nothing of them is shown: these frames get
+    // the carried edit like any other between two runs. Called with the frame untouched; leaves every surface as it found it.
     auto passAhead = [&](ID3D12Resource* depthReadable, ID3D12Resource* motionReadable)
     {
         const DlssNrSpread_Dx12::Guides g = spreadGuides(depthReadable, motionReadable);
@@ -5239,17 +5253,34 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
         if (!spreadPrepare(g))
             return;
 
-        // Which pass this frame is for, from 0; the last one is not run here.
-        int pass = -1;
+        // The passes done since the model's turn, unless what they changed was lost on the way.
+        if (g_spreadKeptAt == 0 || g_spreadKeptPasses == 0 || !g_spread->Holds((int) g_spreadKeptPasses - 1))
+        {
+            g_spreadKeptAt = 0;
+            g_spreadKeptPasses = 0;
+        }
 
-        if (g_cache->RunsNext())
-            pass = (int) spreadPasses - 2;
-        else if (spreadPasses == 3 && g_cache->RunsWithin(2))
-            pass = 0;
+        // The next one, from 0; the last is not run here. It is due when no more frames are left than its share, and
+        // never so late that the ones after it have none.
+        int pass = (int) g_spreadKeptPasses;
+        const int after = (int) spreadPasses - 1 - pass; // passes still to come once it has run
 
-        // The middle one needs the first one's change, from the frame before.
-        if (pass < 0 || (pass == 1 && (g_spreadKeptAt + 1 != g_spreadClock || g_spreadKeptPasses != 1 ||
-                                       !g_spread->HasKept() || g_nr.passIn == nullptr)))
+        if (after > 0)
+        {
+            // The mean over the picture, and it counts 32 pixels at most: from 20 on it is a fast turn.
+            const float apart = std::min(g_cache->Pace() / (float) spreadPasses, g_cache->Speed() >= 20.0f ? 2.0f : 8.0f);
+            const int due = std::max((int) ((float) after * apart + 0.001f), after);
+
+            if (!g_cache->RunsWithin(due) || (after > 1 && g_cache->RunsWithin(after - 1)))
+                pass = -1;
+        }
+        else
+            pass = -1;
+
+        // On a frame between two of them, new scenery still gets its detail from what they have so far.
+        const bool layOnly = pass < 0 && g_spreadKeptPasses > 0 && cfg.DlssNrFillNewScenery.value_or_default();
+
+        if ((pass < 0 && !layOnly) || (pass > 0 && g_nr.passIn == nullptr))
             return;
 
         // The packed surfaces are made on a full run.
@@ -5291,6 +5322,29 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
             shown = g_nr.colorSmall;
         }
 
+        // Every surface as it was found.
+        auto putBack = [&]
+        {
+            if (reduced)
+                Barrier(cmdList, g_nr.colorSmall, read, rest);
+
+            Barrier(cmdList, g_nr.colorCopy, read, rest);
+            // hdrCopy was written and is written again by the cache.
+            D3D12_RESOURCE_BARRIER written {};
+            written.Type = D3D12_RESOURCE_BARRIER_TYPE_UAV;
+            written.UAV.pResource = g_nr.hdrCopy;
+            cmdList->ResourceBarrier(1, &written);
+        };
+
+        if (layOnly)
+        {
+            ID3D12Resource* laid = spreadLay(shown, g);
+            composeAhead(shown, laid, motionReadable);
+            g_spread->EndLay(cmdList);
+            putBack();
+            return;
+        }
+
         // Its history is moved by the motion since it last ran -- its own count, a frame or two off the last pass's.
         const uint32_t historyMode = cfg.DlssNrCacheModelHistory.value_or_default();
         const bool followed = g_spread->Chained(pass);
@@ -5299,8 +5353,8 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
         ID3D12Resource* moved = since != nullptr ? since : motionReadable;
 
         const float toWork = width != 0 ? (float) workWidth / (float) width : 1.0f;
-        // What the first pass changed on the frame before, laid on this one.
-        ID3D12Resource* laid = pass > 0 ? g_spread->Lay(cmdList, shown, g) : nullptr;
+        // What the first pass changed on a frame before, laid on this one.
+        ID3D12Resource* laid = pass > 0 ? spreadLay(shown, g) : nullptr;
         ID3D12Resource* inColour = laid != nullptr ? laid : shown;
         ID3D12Resource* inDepth = depthReadable;
         ID3D12Resource* inMotion = moved;
@@ -5359,7 +5413,7 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
             // Against the untouched proxy: what is kept is the change of every pass so far.
             Barrier(cmdList, g_nr.output, rest, read);
             g_spread->Keep(cmdList, g_nr.output, shown, g);
-            composeAhead(shown, motionReadable);
+            composeAhead(shown, g_nr.output, motionReadable);
             Barrier(cmdList, g_nr.output, read, rest);
             g_spread->Restart(pass);
             g_spreadKeptAt = g_spreadClock;
@@ -5377,16 +5431,7 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
         }
 
         g_spreadAhead = true;
-
-        if (reduced)
-            Barrier(cmdList, g_nr.colorSmall, read, rest);
-
-        Barrier(cmdList, g_nr.colorCopy, read, rest);
-        // hdrCopy was written and is written again by the cache.
-        D3D12_RESOURCE_BARRIER written {};
-        written.Type = D3D12_RESOURCE_BARRIER_TYPE_UAV;
-        written.UAV.pResource = g_nr.hdrCopy;
-        cmdList->ResourceBarrier(1, &written);
+        putBack();
     };
 
     if (cacheActive && !cacheRefresh)
@@ -5617,8 +5662,8 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
     {
         const DlssNrSpread_Dx12::Guides g = spreadGuides(depthIn, motionIn);
 
-        if (spreadPrepare(g) && g_spread->HasKept())
-            firstLaid = g_spread->Lay(cmdList, modelInput, g);
+        if (spreadPrepare(g) && g_spread->Holds((int) spreadPasses - 2))
+            firstLaid = spreadLay(modelInput, g);
     }
 
     // The passes together after some ran ahead: their histories no longer agree on what they last saw.

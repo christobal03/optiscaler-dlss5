@@ -36,17 +36,25 @@ static std::filesystem::path LostPath()
     return InFolder(L"lost-" + std::filesystem::path(exe).stem().wstring() + L".txt");
 }
 
+bool IsSilentHill2()
+{
+    static const bool is = []
+    {
+        wchar_t exe[MAX_PATH] = {};
+        GetModuleFileNameW(nullptr, exe, MAX_PATH);
+        return _wcsicmp(std::filesystem::path(exe).stem().c_str(), L"SHProto-Win64-Shipping") == 0;
+    }();
+    return is;
+}
+
 bool GameLostGpu()
 {
     static const bool lost = []
     {
         std::error_code error;
-        wchar_t exe[MAX_PATH] = {};
-        GetModuleFileNameW(nullptr, exe, MAX_PATH);
 
         // Silent Hill 2 did before anything was written down about it.
-        return std::filesystem::path(exe).stem().wstring() == L"SHProto-Win64-Shipping" ||
-               std::filesystem::exists(LostPath(), error);
+        return IsSilentHill2() || std::filesystem::exists(LostPath(), error);
     }();
     return lost;
 }

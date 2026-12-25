@@ -8,6 +8,9 @@
 //   frame C (the model's turn)         that is carried to C, and the last pass runs on it
 //
 // The last pass sees the frame it is composed on, so the answer is no older than with the passes together.
+//
+// At a higher Speed the frames with a pass are kept apart, with light ones between them (two passes at Speed 4: light,
+// pass, light, pass), so that the GPU catches up after each. What is kept is then followed over several frames.
 #include <d3d12.h>
 
 class DlssNrSpread_Dx12
@@ -69,6 +72,8 @@ class DlssNrSpread_Dx12
     // False after the textures were replaced: there is nothing to lay.
     bool HasKept() const { return _hasKept; }
     bool Chained(int track) const { return _track[track].chained && !_track[track].empty; }
+    // What that pass changed is kept, and every frame since has been followed.
+    bool Holds(int track) const { return _hasKept && _track[track].chained; }
     // The motion since that pass's last run, shader-readable between the two calls.
     ID3D12Resource* BeginMotion(ID3D12GraphicsCommandList* list, int track);
     void EndMotion(ID3D12GraphicsCommandList* list, int track);

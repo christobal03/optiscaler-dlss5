@@ -496,7 +496,8 @@ static void SectionSimple(Config* config)
 
     ImGui::EndDisabled();
     HelpMarker("With 2 or 3 passes: one per frame instead of all on the same long frame. Same work on the GPU, evener"
-               "\nframes. 2 passes need Speed 2 or more, 3 passes Speed 3 or more."
+               "\nframes. 2 passes need Speed 2 or more, 3 passes Speed 3 or more. At a higher Speed they are kept apart, with"
+               "\nlight frames between them."
                "\nOnly after the upscaler, with a model resolution of 100% or less.");
 
     if (several && spread && config->DlssNrEnabled.value_or_default())

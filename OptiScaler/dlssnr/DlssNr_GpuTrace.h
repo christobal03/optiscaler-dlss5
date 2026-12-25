@@ -14,6 +14,8 @@ void Enable();
 void Watch(ID3D12Device* device);
 // Whether this game has lost the GPU before.
 bool GameLostGpu();
+// It loses it when the model has worked in its menu before a level is loaded.
+bool IsSilentHill2();
 // The last trace, as text; empty when there is none.
 std::string Last();
 // While tracing, names the work that follows in a command list.

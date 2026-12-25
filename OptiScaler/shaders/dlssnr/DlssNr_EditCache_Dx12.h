@@ -230,7 +230,8 @@ class DlssNrEditCache_Dx12 : public Shader_Dx12
     // resets first). Below 2 its turns can follow each other, and there is no frame between to use.
     // The same, `frames` from now.
     bool RunsWithin(int frames) const { return _paceNow >= 2.0f && _paceCredit + (float) frames / _paceNow >= 0.999f; }
-    bool RunsNext() const { return RunsWithin(1); }
+    // Frames per model run, 0 when nothing sets it.
+    float Pace() const { return _paceNow; }
     // Whether so many passes fit on frames of their own between two of its turns.
     bool SpreadPace(unsigned int passes) const { return _paceNow >= (float) passes; }
 
