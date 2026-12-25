@@ -60,6 +60,8 @@ bool BreaksOff(float2 p, float here, float2 offset, float there)
     return gap > 0.7 && length(Moved(p + offset * 0.5) - v - apart * 0.5) > 0.35 * gap;
 }
 
+float Luma(float3 c) { return dot(c, float3(0.2126, 0.7152, 0.0722)); }
+
 // Adds a spot of the same scenery: neither something nearer nor something far behind it.
 void Add(float2 p, float2 offset, float here, float most, inout float3 edited, inout float3 original, inout float count)
 {
@@ -175,25 +177,58 @@ void Main(uint3 id : SV_DispatchThreadID, uint index : SV_GroupIndex)
     float2 along = float2(-away.y, away.x);
 
     // The edit here, along the outline, and the edit of the same scenery past the rim.
-    float3 nearEdited = 0.0, nearOriginal = 0.0, farEdited = 0.0, farOriginal = 0.0;
-    float nearCount = 0.0, farCount = 0.0;
+    float3 nearEdited = 0.0, nearOriginal = 0.0;
+    float nearCount = 0.0, found = 0.0;
     // Halfway to what stands in front, at most.
     float most = Detect > 0.0 ? clamp(0.5 + 0.5 * closest / max(here, 0.0000001), 1.04, 1.5) : 1.5;
-    for (int n = -3; n <= 3; ++n)
+    for (int n = -5; n <= 5; ++n)
         Add(p, along * (n * R * 0.12), here, most, nearEdited, nearOriginal, nearCount);
-    for (int f = 0; f < 3; ++f)
-        for (int s = -1; s <= 1; ++s)
-            Add(p, away * (R * (1.0 + 0.4 * f)) + along * (s * R * 0.5), here, most, farEdited, farOriginal, farCount);
-    if (nearCount < 1.0 || farCount < 2.0) return;
+    if (nearCount < 1.0) return;
 
-    float3 a = nearOriginal / nearCount, b = farOriginal / farCount;
-    float eps = dot(a + b, float3(0.2126, 0.7152, 0.0722)) * 0.01 + 0.000001;
-    float3 editHere = log2((nearEdited / nearCount + eps) / (a + eps));
-    float3 editPast = log2((farEdited / farCount + eps) / (b + eps));
+    float3 a = nearOriginal / nearCount;
+    float3 meanEdited = nearEdited / nearCount;
+    float eps = Luma(a) * 0.02 + 0.000001;
+    float3 editHere = log2((meanEdited + eps) / (a + eps));
+    float levelHere = log2((Luma(meanEdited) + eps) / (Luma(a) + eps));
+
+    // What the model does to scenery differs from spot to spot: dark water, foam, a reflection. Past the rim it is asked
+    // at three distances. The rim is what is lighter here than there by clearly more than those three differ among
+    // themselves, and than the scenery itself does. With no rim nothing happens, and light is never added.
+    float3 allEdited = 0.0, allOriginal = 0.0;
+    float highest = -100.0, lowest = 100.0;
+    for (int f = 0; f < 3; ++f)
+    {
+        float3 farEdited = 0.0, farOriginal = 0.0;
+        float farCount = 0.0;
+        for (int s = -4; s <= 4; ++s)
+            Add(p, away * (R * (1.0 + 0.4 * f + 0.1 * (s & 1))) + along * (s * R * 0.2), here, most, farEdited, farOriginal, farCount);
+        if (farCount < 2.0) continue;
+        farEdited /= farCount;
+        farOriginal /= farCount;
+        float level = log2((Luma(farEdited) + eps) / (Luma(farOriginal) + eps));
+        highest = max(highest, level);
+        lowest = min(lowest, level);
+        allEdited += farEdited;
+        allOriginal += farOriginal;
+        found += 1.0;
+    }
+    if (found < 2.0) return;
+    allEdited /= found;
+    allOriginal /= found;
+    float3 editPast = log2((allEdited + eps) / (allOriginal + eps));
+    float apart = abs(log2((Luma(allOriginal) + eps) / (Luma(a) + eps)));
+    float excess = levelHere - log2((Luma(allEdited) + eps) / (Luma(allOriginal) + eps));
+    float doubt = 0.03 + 0.5 * (highest - lowest) + 0.2 * apart;
+    excess = clamp(excess, 0.0, 1.0) * smoothstep(doubt, doubt * 1.3 + 0.05, excess);
+
+    // Its tint goes with it, as much of it as of its light.
+    float3 rim = editHere - editPast;
+    float whole = max(levelHere - log2(Luma(exp2(editPast))), 0.05);
+    rim = clamp(rim / whole, 0.0, 1.5) * excess;
 
     // Only the level moves: the detail the model added stays.
     float4 edited = Edited.Load(int3(id.xy, 0));
-    float3 colour = max(edited.rgb, 0.0) * exp2(clamp(editPast - editHere, -1.0, 1.0) * mask * Strength);
+    float3 colour = max(edited.rgb, 0.0) * exp2(-rim * mask * Strength);
     if (Show > 0.5)
     {
         float light = max(dot(colour, float3(0.2126, 0.7152, 0.0722)), eps * 4.0);
