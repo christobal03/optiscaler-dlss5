@@ -96,7 +96,7 @@ class Controller
     static constexpr double kLowerAfter = 5.0; // seconds with room before lowering it
     static constexpr double kSettle = 3.0;     // the driver's reading is a one-second mean: let it catch up
     static constexpr double kMargin = 5.0;     // percent of room wanted on top when lowering
-    static constexpr double kMaxAge = 0.12;    // seconds: 4 frames per run only while its edits stay this fresh
+    static constexpr double kMaxAge = 0.16;    // seconds: 4 frames per run only while its edits stay this fresh (25 fps)
 
     void Start(int pace, int maxPace)
     {
@@ -152,7 +152,7 @@ class Controller
             _under = 0.0;
             _over += seconds;
 
-            // Three frames at 30 fps already make an edit a tenth of a second old; a fourth waits for a faster game.
+            // Four frames at 25 fps make an edit 0.16 s old. Below that it would trail too much.
             if (_pace >= _maxPace || (_pace == 3 && (fps <= 0.0 || 4.0 / fps > kMaxAge)))
             {
                 _state = State::AtLimit;

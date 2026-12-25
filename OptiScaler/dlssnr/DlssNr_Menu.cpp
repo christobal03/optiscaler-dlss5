@@ -360,7 +360,7 @@ static void SectionAuto(Config* config)
         config->DlssNrAutoMaxPace = (float) maxPace;
 
     HelpMarker("The most frames per model run Auto may use. Higher holds heavier scenes, with more trails."
-               "\nx4 is used only from about 34 rendered fps: below that its edits get too old.");
+               "\nx4 is used only from about 25 rendered fps: below that its edits get too old.");
 
     if (config->DlssNrAuto.value_or_default())
     {
@@ -956,14 +956,15 @@ static void SectionTest(Config* config)
     const auto now = DlssNr::GetRecordingStatus();
     const bool can = config->DlssNrEnabled.value_or_default() && config->DlssNrCacheEnabled.value_or_default();
     static int delay = 6;
-    static int frames = 4;
+    static int frames = 3; // 3: a whole cycle
     static bool onMotion = false;
     DlssNrEffects::gpuClock.wanted = true;
 
     ImGui::BeginDisabled(!can || now.running || now.wait > 0.0);
 
     if (ImGui::Button("Record what I see"))
-        DlssNr::StartRecording(delay, ReportText(config), (unsigned int) frames, onMotion);
+        DlssNr::StartRecording(delay, ReportText(config), frames < 4 ? 0u : (unsigned int) frames,
+                               onMotion);
 
     ImGui::EndDisabled();
     HelpMarker("Records a few frames after a countdown: close the menu and move the view, or stand still."
@@ -978,9 +979,9 @@ static void SectionTest(Config* config)
                "\nsame way until the second sound.");
     ImGui::SameLine();
     ImGui::SetNextItemWidth(120.0f);
-    ImGui::SliderInt("##frames", &frames, 4, 12, "%d frames");
-    HelpMarker("How many frames it keeps. 4 hold a whole turn of the model at Speed 3. Each one is about 100 MB on the disk"
-               "\nat 1080p, before it is zipped.");
+    ImGui::SliderInt("##frames", &frames, 3, 12, frames < 4 ? "whole cycle" : "%d frames");
+    HelpMarker("How many frames it keeps. Whole cycle: from one run of the model to the next, whatever the Speed (4 frames at"
+               "\nx3, 5 at x4, 9 at x8). Each one is about 100 MB on the disk at 1080p, before it is zipped.");
 
     if (!can)
         ImGui::TextDisabled("Needs DLSS 5 on and Speed above 1.");

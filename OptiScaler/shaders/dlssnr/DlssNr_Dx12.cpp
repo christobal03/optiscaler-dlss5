@@ -732,7 +732,7 @@ std::string g_recordSaid;
 std::filesystem::path g_recordFolder;
 double g_recordAt = 0.0; // when it starts; 0: none waiting
 bool g_recordRunning = false;
-unsigned int g_recordFrames = 4;
+unsigned int g_recordFrames = 0; // 0: one whole turn of the model and a frame more
 bool g_recordOnMotion = false; // after the countdown, not before the view moves
 double g_recordBegan = 0.0;
 
@@ -782,7 +782,8 @@ void RecordTick()
             ++n;
 
         g_recordFolder = beside / std::format("recording-{:02}", n);
-        g_cache->RequestDump(std::clamp(g_recordFrames, 3u, 12u), true, g_recordFolder, g_recordNotes);
+        const unsigned int frames = g_recordFrames > 0 ? g_recordFrames : g_cache->GetStatus().intervalNow + 1;
+        g_cache->RequestDump(std::clamp(frames, 4u, 12u), true, g_recordFolder, g_recordNotes);
         g_recordRunning = true;
         g_recordBegan = now;
         MessageBeep(MB_OK);

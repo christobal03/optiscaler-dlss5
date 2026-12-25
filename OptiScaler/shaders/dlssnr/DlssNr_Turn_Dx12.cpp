@@ -133,14 +133,28 @@ void Measure(uint3 id : SV_DispatchThreadID)
     // The ground right behind a leg is hardly farther than the leg, too little for the cache to tell them apart: what
     // the leg leaves would keep the leg's edit. There the step is measured against the slope of the ground (1 / distance
     // is a plane on the screen for anything flat), and the edit is dropped where the leg stood a frame ago.
+    //
+    // All of it takes something around that moves another way. Most of the time there is nothing, and that is asked first.
     float around[28];
     float2 offsets[28];
+    float2 moves[28];
+    float widest = 0.0;
     int k;
-    for (k = 0; k < 28; ++k)
+    [unroll] for (k = 0; k < 28; ++k)
     {
         bool inner = k < 12;
         float angle = inner ? k * 0.52359878 : (k - 11.5) * 0.39269908;
         offsets[k] = round(float2(cos(angle), sin(angle)) * GuideSize.y * (inner ? 0.010 : 0.022));
+        moves[k] = Shift(here + int2(offsets[k])) - v0;
+        widest = max(widest, dot(moves[k], moves[k]));
+    }
+
+    bool beside = false;
+    bool left = false;
+    [branch] if (widest > 0.25)
+    {
+    [unroll] for (k = 0; k < 28; ++k)
+    {
         int2 t = here + int2(offsets[k]);
         around[k] = any(t < 0) || any(t >= int2(GuideSize)) ? 0.0 : Near(t);
     }
@@ -166,15 +180,13 @@ void Measure(uint3 id : SV_DispatchThreadID)
         slope = float2(rise.x * yy - rise.y * xy, rise.y * xx - rise.x * xy) / (xx * yy - xy * xy);
     }
 
-    bool beside = false;
-    bool left = false;
     for (k = 0; k < 28 && !left; ++k)
     {
         if (around[k] <= 0.0) continue;
         bool wide = around[k] > n0 * 1.6 + 0.00001;
         if (!wide && Detect <= 0.0) continue;
 
-        float2 apart = Shift(here + int2(offsets[k])) - v0;
+        float2 apart = moves[k];
         float gap = length(apart);
         if (gap <= 0.5) continue;
         float nearer = around[k] / max(n0 + dot(slope, offsets[k]), n0 * 0.4) - 1.0;
@@ -193,6 +205,7 @@ void Measure(uint3 id : SV_DispatchThreadID)
         if (any(t < 0) || any(t >= int2(GuideSize))) continue;
         left = Near(t) > max(n0 + dot(slope, now), n0 * 0.4) * 0.97 &&
                length(Shift(t) - v0 - apart) < 0.3 * gap;
+    }
     }
     if (left) beside = true;
     if (left) keep = 0.0;

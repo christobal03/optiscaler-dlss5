@@ -91,6 +91,17 @@ bool Before(float2 p, float here, float2 offset)
 // reads one spot of the grid, so it costs one read a pixel. The sky counts for nothing and a hand or a weapon at
 // the lens for little, and being a ratio it needs no knowledge of the game's near plane or units.
 groupshared float g_near[64];
+groupshared float g_typical;
+
+// Its mean, once for the group: by its first thread, between two barriers.
+void Typical(uint index)
+{
+    if (index != 0) return;
+    float sum = 0.0;
+    for (int g = 0; g < 64; ++g)
+        sum += g_near[g];
+    g_typical = sum / 64.0;
+}
 
 // How much a spot is beside something much nearer, within R of it. Also which way is away from that thing, how close it is,
 // and how far off, as a part of R (1: not met on the way there).
@@ -99,9 +110,7 @@ float Beside(float2 p, float here, float R, out float2 away, out float closest, 
     away = 0.0;
     closest = 0.0;
     far = 1.0;
-    float typical = 0.0;
-    for (int g = 0; g < 64; ++g)
-        typical += g_near[g] / 64.0;
+    float typical = g_typical;
 
     // What part of a ring around this spot is covered by something much nearer. Beside a large object it is up
     // to half; beside a branch, only the few directions that cross it.
@@ -227,6 +236,8 @@ void Add(float2 p, float2 offset, float here, float most, inout float3 edited, i
 void Main(uint3 id : SV_DispatchThreadID, uint index : SV_GroupIndex)
 {
     g_near[index] = Near((float2(index % 8, index / 8) + 0.5) / 8.0 * Target);
+    GroupMemoryBarrierWithGroupSync();
+    Typical(index);
     GroupMemoryBarrierWithGroupSync();
 
     if (any(id.xy >= Target)) return;
@@ -521,7 +532,7 @@ Texture2D<float4> Learned0 : register(t6);
 Texture2D<float4> Learned1 : register(t7);
 Texture2D<float4> Learned2 : register(t8);
 RWTexture2D<float4> Rim0 : register(u0); // the rim: its light, its colour
-RWTexture2D<float4> Rim1 : register(u1); // more fine detail, how strong it is, how close a rim is, how sure
+RWTexture2D<float4> Rim1 : register(u1); // more fine detail, how strong it is, how close a rim is, the closest thing around
 
 // The rim is much the same all along an outline; what was learned wrong is not. So it is averaged along it, at the same distance.
 [numthreads(8, 8, 1)]
@@ -532,7 +543,11 @@ void Smooth(uint3 id : SV_DispatchThreadID)
     float4 mine = Cell0.Load(int3(id.xy, 0)), look = Learned0.Load(int3(id.xy, 0)), more = Learned2.Load(int3(id.xy, 0));
     float rim = Learned1.Load(int3(id.xy, 0)).w;
     Rim0[id.xy] = 0.0;
-    Rim1[id.xy] = float4(look.w, more.y, rim, more.x);
+    float top = 0.0;
+    [loop] for (int v = -4; v <= 4; ++v)
+        [loop] for (int u = -4; u <= 4; ++u)
+            top = max(top, Cell2.Load(int3(clamp((int2) id.xy + int2(u, v), 0, grid - 1), 0)).w);
+    Rim1[id.xy] = float4(lerp(1.0, look.w, more.x), more.y, rim, top);
     if (look.z <= 0.0) return;
 
     float4 total = 0.0;
@@ -550,6 +565,9 @@ void Smooth(uint3 id : SV_DispatchThreadID)
             total += float4(m.z - (l.y + l.z * (m.y - l.x)), Cell2.Load(int3(c, 0)).rgb - Learned1.Load(int3(c, 0)).rgb) * w;
         }
     total /= max(sum, 0.000001);
+    // Right beside somebody it can be far stronger than along the rest, over water that flows past: there it counts as it is.
+    float own = mine.z - (look.y + look.z * (mine.y - look.x));
+    total.x = max(total.x, own - (0.05 + 0.10 * max(more.z - 1.0, 0.0)));
     // A rim is light, and never less than none.
     Rim0[id.xy] = float4(max(total.x - 0.02, 0.0), clamp(total.yzw, -0.4, 0.4) * saturate(total.x * 10.0));
 }
@@ -602,7 +620,7 @@ bool LookAt(float2 p, float here, out Look l)
     l.shown = base.x;
     l.answered = base.y;
     l.light = base.y - a.x;
-    l.gain = lerp(1.0, b.x, b.w);
+    l.gain = b.x;
     l.usual = b.y + 0.02;
     l.tint = clamp(tint * k - a.yzw, -0.6, 0.6);
     l.rim = b.z;
@@ -705,11 +723,28 @@ void Keep(uint3 id : SV_DispatchThreadID, uint index : SV_GroupIndex)
 {
     g_near[index] = Near((float2(index % 8, index / 8) + 0.5) / 8.0 * Target);
     GroupMemoryBarrierWithGroupSync();
+    Typical(index);
+    GroupMemoryBarrierWithGroupSync();
 
     if (any(id.xy >= Target)) return;
 
     float2 p = id.xy + 0.5;
     float here = Near(p);
+
+    // Most of the picture has nobody beside it and no light to take off, and the grid knows: there the answer stays as it is.
+    int2 grid = int2(ceil(Target / CellSize)), corner = (int2) floor(p / CellSize - 0.5);
+    float top = Rim1.Load(int3(clamp((int2) floor(p / CellSize), 0, grid - 1), 0)).w;
+    bool beside = top > here * 1.3 && top > g_typical * 0.7 * kClose, mixed = false, lit = false;
+    int i;
+    for (i = 0; i < 4; ++i)
+    {
+        int3 q = int3(clamp(corner + int2(i & 1, i >> 1), 0, grid - 1), 0);
+        float away_ = Cell0.Load(q).w;
+        if (here > away_ * 1.6 + 0.00001) mixed = true;
+        if (Rim0.Load(q).x > 0.004) lit = true;
+    }
+    if (!beside && !mixed && !lit && Show < 0.5) return;
+
     float unit = Target.y / 1080.0, R = Target.y * 0.025;
     float4 edited = Edited.Load(int3(id.xy, 0));
     float3 shown = Original.Load(int3(id.xy, 0)).rgb, colour = edited.rgb;
@@ -719,10 +754,6 @@ void Keep(uint3 id : SV_DispatchThreadID, uint index : SV_GroupIndex)
     // can say somebody where the picture shows scenery. Told by the colour, in the picture without a rim.
     float2 behind = 0.0;
     float depthBehind = 0.0, steps = 0.0;
-    int i;
-    bool mixed = false;
-    for (i = 0; i < 4; ++i)
-        mixed = mixed || here > Cell0.Load(int3(clamp((int2) floor(p / CellSize - 0.5) + int2(i & 1, i >> 1), 0, int2(ceil(Target / CellSize)) - 1), 0)).w * 1.6 + 0.00001;
     [loop] for (i = mixed ? 0 : 8; i < 8; ++i)
     {
         float angle = (i + 0.5) * 0.78539816;
@@ -739,9 +770,7 @@ void Keep(uint3 id : SV_DispatchThreadID, uint index : SV_GroupIndex)
             }
         }
     }
-    float typical = 0.0;
-    for (i = 0; i < 64; ++i)
-        typical += g_near[i] / 64.0;
+    float typical = g_typical;
 
     if (steps > 0.0 && dot(behind, behind) > 0.01 && here > typical * 0.7 * kClose)
     {
@@ -763,15 +792,15 @@ void Keep(uint3 id : SV_DispatchThreadID, uint index : SV_GroupIndex)
     }
     else
     {
-        float2 away;
-        float closest, far;
-        float mask = Beside(p, here, R, away, closest, far);
-        // Something thin can be missed on the way: then the fade goes by a middle distance.
-        if (far >= 1.0) far = 0.75;
-
         Look l;
-        if (LookAt(p, here, l))
+        if (LookAt(p, here, l) && (beside || l.answered - l.light > 0.004 || Show > 0.5))
         {
+            float2 away = 0.0;
+            float closest = 0.0, far = 1.0, mask = 0.0;
+            if (beside || l.rim < 1.0) mask = Beside(p, here, R, away, closest, far);
+            // Something thin can be missed on the way: then the fade goes by a middle distance.
+            if (far >= 1.0) far = 0.75;
+
             // The light above what this scenery gets elsewhere is the rim: off it goes, and the detail stays.
             float light = max(mask * (1.0 - smoothstep(0.55, 1.0, far)), l.rim);
             // Not where the ground or his own coat is hardly behind it: there the light alone comes off.

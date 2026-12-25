@@ -126,9 +126,11 @@ void Gather(uint3 id : SV_DispatchThreadID)
     float4 same = 0.0, like = 0.0, any3 = 0.0;
     float3 same1 = 0.0, like1 = 0.0, any1 = 0.0;
     float r = 1.0;
-    for (int ring = 0; ring < 8; ++ring)
+    // Far from anything only a fast turn leaves such a wide strip: there it goes on, across the screen if it must.
+    [loop] for (int ring = 0; ring < 12; ++ring)
     {
-        for (k = 0; k < 16; ++k)
+        if (ring > 7 && any3.a > 0.03) break;
+        [loop] for (k = 0; k < 16; ++k)
         {
             float angle = (k + 0.5 * (ring & 1)) * 0.39269908;
             int2 t = here + int2(round(float2(cos(angle), sin(angle)) * r));
