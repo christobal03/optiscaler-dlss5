@@ -104,6 +104,15 @@ void Seen(uint3 id : SV_DispatchThreadID)
     Out1[id.xy] = float4(gone / 16.0, goneNear / max(gone, 1.0), seenNear / max(seen, 1.0), goneFar / max(gone, 1.0));
 }
 
+// How light the frame (A) is over a tile, in stops.
+float Light(int2 t)
+{
+    float3 sum = 0.0;
+    for (int k = 0; k < 4; ++k)
+        sum += A.Load(int3(clamp(int2((t + float2(k & 1, k >> 1) * 0.5 + 0.25) * Tile), 0, int2(Target) - 1), 0)).rgb;
+    return log2(max(dot(sum, float3(0.0532, 0.1788, 0.0181)), 0.0) + 0.004);
+}
+
 // From those tiles: the light and colour of the change around (x y z), what is left of its detail (w), and, in the second
 // texture, the nearness of the surface that goes for.
 [numthreads(8, 8, 1)]
@@ -142,6 +151,32 @@ void Soften(uint3 id : SV_DispatchThreadID)
             sum += c.rgb * w;
             total += w;
         }
+
+    // In a fast turn more comes into view in one frame than those tiles reach across, and where they stopped was a line
+    // from the top of the screen to the bottom, pale on one side. So it goes on from farther away, from what is as light
+    // as this place, and never from somebody who stands in front.
+    if (own.x > 0.1)
+    {
+        float light = Light(here);
+        float r = 6.0;
+        for (int ring = 0; ring < 7; ++ring)
+        {
+            for (int k = 0; k < 16; ++k)
+            {
+                float angle = (k + 0.5 * (ring & 1)) * 0.39269908;
+                int2 t = here + int2(round(float2(cos(angle), sin(angle)) * r));
+                if (any(t < 0) || any(t >= size)) continue;
+                float4 c = Tile0.Load(int3(t, 0));
+                float n = Tile1.Load(int3(t, 0)).z;
+                if (c.w <= 0.0 || n > surface * 1.6) continue;
+                float apart = Light(t) - light;
+                float w = c.w * 4.0 / (r * r) * (0.02 + exp(-apart * apart)) * (n < surface * 0.4 ? 0.02 : 1.0);
+                sum += c.rgb * w;
+                total += w;
+            }
+            r *= 1.5;
+        }
+    }
     Out[id.xy] = float4(total > 0.0001 ? sum / total : 0.0, left);
     Out1[id.xy] = float4(surface, 0.0, 0.0, 0.0);
 }
@@ -514,7 +549,7 @@ ID3D12Resource* DlssNrSpread_Dx12::Lay(ID3D12GraphicsCommandList* list, ID3D12Re
 
     Run(list, 3, g, nullptr, _kept, _seen[0], _w, _h, false, 1.0f, 1.0f, nullptr, _seen[1]);
     tiles(_seen, kSpreadRest, kSpreadRead);
-    Run(list, 4, g, nullptr, nullptr, _soft[0], _w, _h, false, 1.0f, 1.0f, _seen, _soft[1]);
+    Run(list, 4, g, proxy, nullptr, _soft[0], _w, _h, false, 1.0f, 1.0f, _seen, _soft[1]);
     tiles(_seen, kSpreadRead, kSpreadRest);
     tiles(_soft, kSpreadRest, kSpreadRead);
     Run(list, 1, g, proxy, _kept, _shown, _w, _h, false, 1.0f, 1.0f, _soft);
