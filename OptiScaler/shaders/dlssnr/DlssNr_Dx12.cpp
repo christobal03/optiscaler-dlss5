@@ -36,6 +36,7 @@
 #include "DlssNr_Spread_Dx12.h"
 #include "DlssNr_FarDepth_Dx12.h"
 #include "DlssNr_Turn_Dx12.h"
+#include "DlssNr_Fill_Dx12.h"
 #include <atomic>
 #include <dlssnr/DlssNr_GpuLoad.h>
 #include <dlssnr/DlssNr_Journal.h>
@@ -421,6 +422,7 @@ std::unique_ptr<DlssNrEditCache_Dx12> g_cache;
 std::unique_ptr<DlssNrOutline_Dx12> g_outline;
 std::unique_ptr<DlssNrFarDepth_Dx12> g_farDepth;
 std::unique_ptr<DlssNrTurn_Dx12> g_turn;
+std::unique_ptr<DlssNrFill_Dx12> g_fill;
 std::atomic<unsigned int> g_guideSizes[4]; // depth and motion, width and height, for the report
 unsigned long long g_turnAt = 0; // the last frame (g_farFrame) it was measured on
 bool g_turnRan = false;          // the model ran on that frame
@@ -4616,6 +4618,7 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
         g.mvToUvX = in.mvScaleX / (float) std::max(in.motionWidth, 1u);
         g.mvToUvY = in.mvScaleY / (float) std::max(in.motionHeight, 1u);
         g.depthInverted = in.depthInverted;
+        g.detect = std::clamp(cfg.DlssNrOutlineDetection.value_or_default(), 0.0f, 1.0f);
         g_turn->Measure(cmdList, g, frame.Reset || g_turnRan || g_turnAt + 1 != g_farFrame);
         g_turnAt = g_farFrame;
         g_turnRan = cacheRefresh;
@@ -4659,6 +4662,22 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
         g_guideSizes[0] = in.depthWidth, g_guideSizes[1] = in.depthHeight;
         g_guideSizes[2] = in.motionWidth, g_guideSizes[3] = in.motionHeight;
         in.turn = turnMeasured(in); // on the game's own depth, before the far scenery is merged
+
+        // Fill new scenery (DlssNr_Fill_Dx12.h). Without it, still what somebody's legs leave behind them.
+        in.fillAll = cfg.DlssNrFillNewScenery.value_or_default();
+
+        if (cacheActive && (in.fillAll || (in.turn != nullptr && in.turn->Uncovers())))
+        {
+            if (g_fill == nullptr)
+            {
+                g_fill = std::make_unique<DlssNrFill_Dx12>();
+
+                if (!g_fill->Init(device))
+                    LOG_WARN("DLSS-NR: Fill new scenery could not be set up");
+            }
+
+            in.fill = g_fill->Ready() ? g_fill.get() : nullptr;
+        }
 
         if (ID3D12Resource* merged = farMerged(depthReadable); merged != nullptr)
         {
@@ -4779,7 +4798,7 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
 
     // Clean outlines (DlssNr_Outline_Dx12.h): on every model run, before the edit cache stores the answer, the light
     // rim the model leaves on the scenery just behind a close object is taken out of it.
-    auto cleanOutlines = [&](ID3D12Resource* original, ID3D12Resource* depthReadable)
+    auto cleanOutlines = [&](ID3D12Resource* original, ID3D12Resource* depthReadable, ID3D12Resource* motionReadable)
     {
         const float strength = std::clamp(cfg.DlssNrCleanOutlines.value_or_default(), 0.0f, 1.0f);
         const bool show = cfg.DlssNrCleanOutlinesShow.value_or_default();
@@ -4830,7 +4849,19 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
         c.strength = strength;
         c.depthInverted = g_nr.guideDepthInverted ? 1.0f : 0.0f;
         c.show = show ? 1.0f : 0.0f;
-        g_outline->Run(cmdList, g_nr.maskEdited, original, depthReadable, target, c);
+        c.detect = std::clamp(cfg.DlssNrOutlineDetection.value_or_default(), 0.0f, 1.0f);
+
+        if (motionReadable != nullptr)
+        {
+            const D3D12_RESOURCE_DESC md = motionReadable->GetDesc();
+            const bool asDepth = md.Width == guideDesc.Width && md.Height == guideDesc.Height;
+            c.motion[0] = asDepth ? (float) guideWidth : (float) md.Width;
+            c.motion[1] = asDepth ? (float) guideHeight : (float) md.Height;
+            c.mvToPx[0] = g_nr.guideMvScaleX / std::max(c.motion[0], 1.0f) * (float) td.Width;
+            c.mvToPx[1] = g_nr.guideMvScaleY / std::max(c.motion[1], 1.0f) * (float) td.Height;
+        }
+
+        g_outline->Run(cmdList, g_nr.maskEdited, original, depthReadable, motionReadable, target, c);
 
         Barrier(cmdList, g_nr.maskEdited, read, rest);
     };
@@ -5822,7 +5853,7 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
                     D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
 
         // hdrCopy is shader-readable here, as the resolve just read it.
-        cleanOutlines(g_nr.hdrCopy, depthIn);
+        cleanOutlines(g_nr.hdrCopy, depthIn, motionIn);
 
         // A refresh: store what the model just did, so the frames until the next one can carry it.
         if (cacheActive)
@@ -5902,11 +5933,11 @@ void NoteFrame(const Config& cfg)
     static const char* const kinds[] = { "model, no cache", "model", "carried", "background", "carried + first pass",
                                          "last pass", "carried + middle pass" };
     char text[112];
-    snprintf(text, sizeof(text), "%7.1f ms  %s, %u pass(es), %ux%u%s%s%s%s", ms, kinds[std::clamp(g_frameKind, 0, 6)],
+    snprintf(text, sizeof(text), "%7.1f ms  %s, %u pass(es), %ux%u%s%s%s%s%s", ms, kinds[std::clamp(g_frameKind, 0, 6)],
              g_nr.passesRun, g_nr.width, g_nr.height, g_cacheHeld ? ", waiting" : "",
              cfg.DlssNrPeriphery.value_or_default() ? ", periphery" : "",
              cfg.DlssNrCleanTurns.value_or_default() ? ", turns" : "",
-             cfg.DlssNrCacheFarMerge.value_or_default() > 0.0f ? ", far" : "");
+             cfg.DlssNrCacheFarMerge.value_or_default() > 0.0f ? ", far" : "", g_fill != nullptr ? ", fill" : "");
     g_journal.Frame(text);
 }
 
@@ -7752,6 +7783,7 @@ void Shutdown()
     g_outline.reset();
     g_farDepth.reset();
     g_turn.reset();
+    g_fill.reset();
     g_turnAt = 0;
     g_farAt = 0;
     g_spread.reset();

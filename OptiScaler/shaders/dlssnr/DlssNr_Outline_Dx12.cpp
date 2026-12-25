@@ -6,11 +6,13 @@ static const char* kOutlineHlsl = R"(
 cbuffer C : register(b0)
 {
     float2 Guide; uint2 Target;
-    float Strength; float DepthInverted; float Show; float Pad;
+    float Strength; float DepthInverted; float Show; float Detect;
+    float2 MotionSize; float2 MvToPx;
 };
 Texture2D<float4> Edited : register(t0);
 Texture2D<float4> Original : register(t1);
 Texture2D<float4> Depth : register(t2);
+Texture2D<float4> Motion : register(t3);
 RWTexture2D<float4> Out : register(u0);
 
 // Proportional to 1 / distance: twice the value is half as far.
@@ -22,12 +24,49 @@ float Near(float2 p)
 
 bool Inside(float2 p) { return all(p >= 0.0) && all(p < (float2) Target); }
 
-// Adds a spot of the same scenery: neither something nearer nor something far behind it.
-void Add(float2 p, float here, inout float3 edited, inout float3 original, inout float count)
+// Where this spot was a frame ago, in pixels to add.
+float2 Moved(float2 p)
 {
+    return Motion.Load(int3(clamp(p / Target * MotionSize, 0.0, MotionSize - 1.0), 0)).xy * MvToPx;
+}
+
+// The slope of the surface here. 1 / distance is a plane on the screen for anything flat, so the ground is told from
+// what stands on it however steeply it is seen: legs are hardly nearer than the ground right behind them.
+static float2 g_slope = 0.0;
+
+float Expected(float here, float2 offset) { return max(here + dot(g_slope, offset), here * 0.4); }
+
+// Whether what is seen at an offset stands in front of the surface here. A step counts for less when that thing moves
+// and the surface does not follow, more than their distances explain: that is somebody walking, down to the feet.
+bool InFront(float2 p, float here, float2 offset, float there)
+{
+    if (there > here * 1.6 + 0.00001) return true;
+    if (Detect <= 0.0) return false;
+    float nearer = there / max(Expected(here, offset), 0.0000001) - 1.0;
+    if (nearer > 0.8 * exp2(-3.1 * Detect)) return true;
+    if (MotionSize.x < 1.0 || nearer < 0.15 * exp2(-2.6 * Detect)) return false;
+    float2 v = Moved(p);
+    return length(Moved(p + offset) - v) > 0.7 + 1.5 * nearer * length(v);
+}
+
+// Down at the feet there is no step in distance left. Whether the motion breaks off on the way to a spot no farther than
+// this surface: on one that only turns or bends it is halfway there at half the way.
+bool BreaksOff(float2 p, float here, float2 offset, float there)
+{
+    if (Detect <= 0.0 || MotionSize.x < 1.0 || there < Expected(here, offset) * 0.97) return false;
+    float2 v = Moved(p);
+    float2 apart = Moved(p + offset) - v;
+    float gap = length(apart);
+    return gap > 0.7 && length(Moved(p + offset * 0.5) - v - apart * 0.5) > 0.35 * gap;
+}
+
+// Adds a spot of the same scenery: neither something nearer nor something far behind it.
+void Add(float2 p, float2 offset, float here, float most, inout float3 edited, inout float3 original, inout float count)
+{
+    p += offset;
     if (!Inside(p)) return;
     float n = Near(p);
-    if (n > here * 1.5 || n < here * 0.4) return;
+    if (n > (Detect > 0.0 ? Expected(here, offset) : here) * most || n < here * 0.4) return;
     edited += max(Edited.Load(int3(p, 0)).rgb, 0.0);
     original += max(Original.Load(int3(p, 0)).rgb, 0.0);
     count += 1.0;
@@ -58,18 +97,54 @@ void Main(uint3 id : SV_DispatchThreadID, uint index : SV_GroupIndex)
     float covered = 0.0;
     float2 toward = 0.0;
     float closest = 0.0;
-    for (int i = 0; i < 16; ++i)
+    float ring[16];
+    int i;
+    for (i = 0; i < 16; ++i)
+    {
+        float angle = (i + 0.5) * 0.39269908;
+        float2 q = p + float2(cos(angle), sin(angle)) * R;
+        ring[i] = Inside(q) ? Near(q) : 0.0;
+    }
+
+    // The slope, from the opposite spots that lie flat with this one.
+    if (Detect > 0.0)
+    {
+        float xx = 0.4, yy = 0.4, xy = 0.0;
+        float2 rise = 0.0;
+        for (i = 0; i < 8; ++i)
+        {
+            if (ring[i] <= 0.0 || ring[i + 8] <= 0.0 || abs(ring[i] + ring[i + 8] - 2.0 * here) > here * 0.06) continue;
+            float angle = (i + 0.5) * 0.39269908;
+            float2 dir = float2(cos(angle), sin(angle));
+            xx += dir.x * dir.x;
+            yy += dir.y * dir.y;
+            xy += dir.x * dir.y;
+            rise += dir * (ring[i] - ring[i + 8]) * 0.5;
+        }
+        g_slope = float2(rise.x * yy - rise.y * xy, rise.y * xx - rise.x * xy) / (xx * yy - xy * xy) / R;
+    }
+
+    float4 broken = 0.0; // the same for the spots only the motion tells: toward, closest, covered
+    for (i = 0; i < 16; ++i)
     {
         float angle = (i + 0.5) * 0.39269908;
         float2 dir = float2(cos(angle), sin(angle));
-        float2 q = p + dir * R;
-        float there = Inside(q) ? Near(q) : 0.0;
-        if (there > here * 1.6 + 0.00001)
+        float there = ring[i];
+        if (InFront(p, here, dir * R, there))
         {
             closest = max(closest, there);
             covered += 1.0 / 16.0;
             toward += dir;
         }
+        else if (there > 0.0 && BreaksOff(p, here, dir * R, there))
+            broken += float4(dir, max(there - broken.z, 0.0), 1.0 / 16.0);
+    }
+    // Seen from the ground a foot covers less than half of the ring; seen from the foot, the ground covers most of it.
+    if (broken.w + covered < 0.6)
+    {
+        toward += broken.xy;
+        closest = max(closest, broken.z);
+        covered += broken.w;
     }
     // Only beside what stands close for this picture: far trees against the fog have no rim worth the work.
     float mask = smoothstep(0.25, 0.37, covered) * smoothstep(0.7, 1.1, closest / max(typical, 0.000001));
@@ -85,7 +160,7 @@ void Main(uint3 id : SV_DispatchThreadID, uint index : SV_GroupIndex)
             float2 dir = float2(cos(angle), sin(angle));
             float2 q = p + dir * R * 0.45;
             float there = Inside(q) ? Near(q) : 0.0;
-            if (there > here * 1.6 + 0.00001)
+            if (InFront(p, here, dir * R * 0.45, there))
             {
                 closest = max(closest, there);
                 thin += 1.0;
@@ -102,11 +177,13 @@ void Main(uint3 id : SV_DispatchThreadID, uint index : SV_GroupIndex)
     // The edit here, along the outline, and the edit of the same scenery past the rim.
     float3 nearEdited = 0.0, nearOriginal = 0.0, farEdited = 0.0, farOriginal = 0.0;
     float nearCount = 0.0, farCount = 0.0;
+    // Halfway to what stands in front, at most.
+    float most = Detect > 0.0 ? clamp(0.5 + 0.5 * closest / max(here, 0.0000001), 1.04, 1.5) : 1.5;
     for (int n = -3; n <= 3; ++n)
-        Add(p + along * (n * R * 0.12), here, nearEdited, nearOriginal, nearCount);
+        Add(p, along * (n * R * 0.12), here, most, nearEdited, nearOriginal, nearCount);
     for (int f = 0; f < 3; ++f)
         for (int s = -1; s <= 1; ++s)
-            Add(p + away * (R * (1.0 + 0.4 * f)) + along * (s * R * 0.5), here, farEdited, farOriginal, farCount);
+            Add(p, away * (R * (1.0 + 0.4 * f)) + along * (s * R * 0.5), here, most, farEdited, farOriginal, farCount);
     if (nearCount < 1.0 || farCount < 2.0) return;
 
     float3 a = nearOriginal / nearCount, b = farOriginal / farCount;
@@ -210,7 +287,8 @@ bool DlssNrOutline_Dx12::Init(ID3D12Device* device)
 }
 
 void DlssNrOutline_Dx12::Run(ID3D12GraphicsCommandList* list, ID3D12Resource* edited, ID3D12Resource* original,
-                          ID3D12Resource* depth, ID3D12Resource* target, Constants constants)
+                          ID3D12Resource* depth, ID3D12Resource* motion, ID3D12Resource* target,
+                          Constants constants)
 {
     const UINT step = _device->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
     const UINT base = (_slot++ % kSlots) * kViews;
@@ -219,7 +297,11 @@ void DlssNrOutline_Dx12::Run(ID3D12GraphicsCommandList* list, ID3D12Resource* ed
     cpu.ptr += (SIZE_T) base * step;
     gpu.ptr += (UINT64) base * step;
 
-    ID3D12Resource* in[kInputs] = { edited, original, depth };
+    // Without motion vectors the shader never reads them, and the size says so.
+    if (motion == nullptr)
+        constants.motion[0] = constants.motion[1] = 0.0f;
+
+    ID3D12Resource* in[kInputs] = { edited, original, depth, motion != nullptr ? motion : depth };
 
     for (ID3D12Resource* r : in)
     {

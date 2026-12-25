@@ -417,6 +417,11 @@ class Config
     // Takes the model's light rim off the scenery just behind close objects. 0 = off.
     CustomOptional<float> DlssNrCleanOutlines { 0.0f };
     CustomOptional<bool> DlssNrCleanOutlinesShow { false };
+    // How small a step in distance counts as something standing in front, for the outlines and the turns: 0 = 1.6 times
+    // as near, as it was; from there on legs, then feet, are told from the ground right behind them.
+    CustomOptional<float> DlssNrOutlineDetection { 0.5f };
+    // Between two model runs, scenery that comes into view gets the edit's light and colour from beside it.
+    CustomOptional<bool> DlssNrFillNewScenery { true };
     CustomOptional<int> DlssNrPaceKey { UnboundKey };
     CustomOptional<int> DlssNrTrailKey { UnboundKey };
     CustomOptional<int> DlssNrPeripheryKey { UnboundKey };

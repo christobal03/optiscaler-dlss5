@@ -9,7 +9,7 @@ cbuffer C : register(b0)
     float2 GuideSize; float2 MotionSize;
     float2 MvToUv; float2 LastGuide;
     uint2 Target; float DepthInverted; float Restart;
-    float Refresh; float HasTarget; float Tolerance; float Pad;
+    float Refresh; float HasTarget; float Tolerance; float Detect;
 };
 Texture2D<float4> A : register(t0);
 Texture2D<float4> B : register(t1);
@@ -17,6 +17,7 @@ Texture2D<float4> D : register(t2);
 Texture2D<float4> E : register(t3);
 RWTexture2D<float4> Out : register(u0);
 RWTexture2D<float> OutGuide : register(u1);
+RWTexture2D<float4> OutMeta : register(u2);
 
 // Proportional to 1 / distance. A is the game's depth here.
 float Near(int2 t)
@@ -49,6 +50,7 @@ float4 Bilinear(Texture2D<float4> tex, float2 at, float2 size)
 //   x  the share of the carried detail that is still right (1: not stretched, 0: this part was turned away)
 //   y  1 where the surface moved in one piece, 0 where it turned or bent
 //   z  both, gathered since the model last ran
+//   w  0 where something that stood in front has just moved away
 // It fits a plane to the motion of the same surface around the texel. The plane's slope is how far neighbours moved
 // apart: nothing for anything that slides across the screen, much for a cheek turning into view. Leaves that sway
 // each their own way do not fit a plane and are left alone.
@@ -126,19 +128,73 @@ void Measure(uint3 id : SV_DispatchThreadID)
     // Beside something much nearer that moves another way, the model's answer carries that thing's rim. Left alone, the
     // smoothing over time keeps one copy of it for every model run, a step apart: a fan of ghosts behind a bow when the
     // view turns. Forgotten here, and for as long as this spot is not drawn again.
-    bool beside = false;
-    for (int k = 0; k < 28 && !beside; ++k)
+    //
+    // The ground right behind a leg is hardly farther than the leg, too little for the cache to tell them apart: what
+    // the leg leaves would keep the leg's edit. There the step is measured against the slope of the ground (1 / distance
+    // is a plane on the screen for anything flat), and the edit is dropped where the leg stood a frame ago.
+    float around[28];
+    float2 offsets[28];
+    int k;
+    for (k = 0; k < 28; ++k)
     {
         bool inner = k < 12;
         float angle = inner ? k * 0.52359878 : (k - 11.5) * 0.39269908;
-        int2 t = here + int2(round(float2(cos(angle), sin(angle)) * GuideSize.y * (inner ? 0.010 : 0.022)));
-        if (any(t < 0) || any(t >= int2(GuideSize))) continue;
-        if (Near(t) > n0 * 1.6 + 0.00001)
-        {
-            float2 apart = Shift(t) - v0;
-            beside = dot(apart, apart) > 0.25;
-        }
+        offsets[k] = round(float2(cos(angle), sin(angle)) * GuideSize.y * (inner ? 0.010 : 0.022));
+        int2 t = here + int2(offsets[k]);
+        around[k] = any(t < 0) || any(t >= int2(GuideSize)) ? 0.0 : Near(t);
     }
+
+    float2 slope = 0.0;
+    if (Detect > 0.0)
+    {
+        // From the opposite spots that lie flat with this one.
+        float far = GuideSize.y * 0.022;
+        float xx = 0.4 * far * far, yy = xx, xy = 0.0;
+        float2 rise = 0.0;
+        for (k = 0; k < 20; ++k)
+        {
+            if (k >= 6 && k < 12) continue;
+            int o = k < 6 ? k + 6 : k + 8;
+            if (around[k] <= 0.0 || around[o] <= 0.0 || abs(around[k] + around[o] - 2.0 * n0) > n0 * 0.04) continue;
+            float2 p = offsets[k];
+            xx += p.x * p.x;
+            yy += p.y * p.y;
+            xy += p.x * p.y;
+            rise += p * (around[k] - around[o]) * 0.5;
+        }
+        slope = float2(rise.x * yy - rise.y * xy, rise.y * xx - rise.x * xy) / (xx * yy - xy * xy);
+    }
+
+    bool beside = false;
+    bool left = false;
+    for (k = 0; k < 28 && !left; ++k)
+    {
+        if (around[k] <= 0.0) continue;
+        bool wide = around[k] > n0 * 1.6 + 0.00001;
+        if (!wide && Detect <= 0.0) continue;
+
+        float2 apart = Shift(here + int2(offsets[k])) - v0;
+        float gap = length(apart);
+        if (gap <= 0.5) continue;
+        float nearer = around[k] / max(n0 + dot(slope, offsets[k]), n0 * 0.4) - 1.0;
+        if (wide || (nearer > 0.15 * exp2(-2.6 * Detect) && gap > 0.5 + 1.5 * nearer * length(v0))) beside = true;
+        if (Detect <= 0.0)
+        {
+            if (beside) break;
+            continue;
+        }
+
+        // What stood here a frame ago is now at -apart from here, if it moves like that spot does. So close, a surface
+        // that only turns or bends moves almost as this spot does: only something else can be that far apart. That
+        // holds down to the feet, where there is no step in distance left to go by.
+        float2 now = -apart * (1.0 + 0.75 / gap);
+        int2 t = here + int2(round(now));
+        if (any(t < 0) || any(t >= int2(GuideSize))) continue;
+        left = Near(t) > max(n0 + dot(slope, now), n0 * 0.4) * 0.97 &&
+               length(Shift(t) - v0 - apart) < 0.3 * gap;
+    }
+    if (left) beside = true;
+    if (left) keep = 0.0;
     if (beside) calm = 0.0;
 
     float before = 1.0;
@@ -150,7 +206,7 @@ void Measure(uint3 id : SV_DispatchThreadID)
             before = Bilinear(D, was * LastGuide, LastGuide).z;
     }
 
-    Out[id.xy] = float4(keep, calm, min(before * keep, calm), 1.0);
+    Out[id.xy] = float4(keep, calm, min(before * keep, calm), left ? 0.0 : 1.0);
 }
 
 // The carried edit (B) by the map (A), before it is laid on the frame. Between two model runs the detail fades where
@@ -162,8 +218,12 @@ void Fade(uint3 id : SV_DispatchThreadID)
 {
     if (any(id.xy >= Target)) return;
 
-    float3 map = Bilinear(A, (id.xy + 0.5) / Target * GuideSize, GuideSize).xyz;
+    float4 map = Bilinear(A, (id.xy + 0.5) / Target * GuideSize, GuideSize);
     float4 edit = B.Load(int3(id.xy, 0));
+
+    // Nothing here is this surface's own any more; the age below zero says why (DlssNr_Fill_Dx12.h).
+    if (Refresh < 0.5 && map.w < 0.6)
+        OutMeta[id.xy] = float4(-1000.0, 0.0, 0.0, 0.0);
 
     if (Refresh < 0.5)
         edit.a *= map.x;
@@ -366,7 +426,8 @@ void DlssNrTurn_Dx12::Measure(ID3D12GraphicsCommandList* list, const Guides& g, 
     c.target[0] = (unsigned int) g.guideWidth, c.target[1] = (unsigned int) g.guideHeight;
     c.depthInverted = g.depthInverted ? 1.0f : 0.0f;
     c.restart = restart ? 1.0f : 0.0f;
-    Run(list, 0, c, { g.depth, g.motion, last, nullptr }, { next, nullptr });
+    c.detect = _detect = g.detect;
+    Run(list, 0, c, { g.depth, g.motion, last, nullptr }, { next, nullptr, nullptr });
 
     TurnBarrier(list, last, kTurnRead, kTurnRest);
     TurnBarrier(list, next, kTurnRest, kTurnRead);
@@ -377,8 +438,18 @@ void DlssNrTurn_Dx12::Measure(ID3D12GraphicsCommandList* list, const Guides& g, 
 
 void DlssNrTurn_Dx12::Fade(ID3D12GraphicsCommandList* list, ID3D12Resource* edit, ID3D12Resource* target,
                            ID3D12Resource* guide, ID3D12Resource* outEdit, ID3D12Resource* outGuide,
-                           unsigned int width, unsigned int height, bool refresh, float tolerance)
+                           ID3D12Resource* meta, unsigned int width, unsigned int height, bool refresh,
+                           float tolerance)
 {
+    // Written by the pass before, and written into here.
+    if (meta != nullptr)
+    {
+        D3D12_RESOURCE_BARRIER wait {};
+        wait.Type = D3D12_RESOURCE_BARRIER_TYPE_UAV;
+        wait.UAV.pResource = meta;
+        list->ResourceBarrier(1, &wait);
+    }
+
     for (ID3D12Resource* r : { edit, target, guide })
         if (r != nullptr)
             TurnBarrier(list, r, kTurnRest, kTurnRead);
@@ -389,7 +460,7 @@ void DlssNrTurn_Dx12::Fade(ID3D12GraphicsCommandList* list, ID3D12Resource* edit
     c.refresh = refresh ? 1.0f : 0.0f;
     c.hasTarget = target != nullptr ? 1.0f : 0.0f;
     c.tolerance = tolerance;
-    Run(list, 1, c, { _map[_at], edit, target, guide }, { outEdit, outGuide });
+    Run(list, 1, c, { _map[_at], edit, target, guide }, { outEdit, outGuide, meta });
 
     for (ID3D12Resource* r : { edit, target, guide })
         if (r != nullptr)

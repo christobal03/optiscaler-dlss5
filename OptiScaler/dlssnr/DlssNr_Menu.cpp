@@ -520,6 +520,15 @@ static void SectionSimple(Config* config)
     HelpMarker("Against the light arc that trails behind a character when the view turns: takes DLSS 5's light rim"
                "\noff the scenery just behind close objects. The character itself is not touched.");
 
+    int detect = (int) lroundf(config->DlssNrOutlineDetection.value_or_default() * 100.0f);
+
+    if (ImGui::SliderInt("Outline detection", &detect, 0, 100, detect == 0 ? "Basic" : "%d%%"))
+        config->DlssNrOutlineDetection = detect / 100.0f;
+
+    HelpMarker("Where Clean outlines and Clean turns work. Tick Show affected areas and set it so that the pink goes"
+               "\naround people down to their legs, and their feet when they walk, without spreading over the ground."
+               "\nBasic: only what stands far in front of the scenery. Too high: stones and grass are taken as well.");
+
     bool turns = config->DlssNrCleanTurns.value_or_default();
 
     if (ImGui::Checkbox("Clean turns", &turns))
@@ -527,6 +536,14 @@ static void SectionSimple(Config* config)
 
     HelpMarker("Against streaks on a face that turns, at Speed above 1: the detail DLSS 5 has not drawn yet for the"
                "\npart coming into view stays soft until its next run, instead of being stretched from beside it.");
+
+    bool fill = config->DlssNrFillNewScenery.value_or_default();
+
+    if (ImGui::Checkbox("Fill new scenery", &fill))
+        config->DlssNrFillNewScenery = fill;
+
+    HelpMarker("Against the pale band along the edge of the screen when the view turns, at Speed above 1: scenery that"
+               "\nhas just come into view takes the light and colour of DLSS 5 from beside it until the next run.");
 
     bool show = config->DlssNrCleanOutlinesShow.value_or_default();
 
@@ -561,6 +578,8 @@ template <typename Visit> static void VisitProfile(Config& c, Visit&& visit)
     visit("AutoMaxLoad", c.DlssNrAutoMaxLoad);
     visit("CleanOutlines", c.DlssNrCleanOutlines);
     visit("CleanTurns", c.DlssNrCleanTurns);
+    visit("OutlineDetection", c.DlssNrOutlineDetection);
+    visit("FillNewScenery", c.DlssNrFillNewScenery);
     visit("Passes", c.DlssNrPasses);
     visit("SpreadPasses", c.DlssNrSpreadPasses);
     visit("PassStyles", c.DlssNrPassStyles);
@@ -867,6 +886,8 @@ static std::string ReportText(Config* config)
     line("Clean outlines: %.0f%%, speckle cleanup %s", config->DlssNrCleanOutlines.value_or_default() * 100.0f,
          config->FGSpeckleCleanup.value_or_default() ? "on" : "off");
 
+    line("Outline detection: %.0f%%, fill new scenery %s", config->DlssNrOutlineDetection.value_or_default() * 100.0f,
+         config->DlssNrFillNewScenery.value_or_default() ? "on" : "off");
     line("Clean turns %s, far scenery as one %.2f", config->DlssNrCleanTurns.value_or_default() ? "on" : "off",
          config->DlssNrCacheFarMerge.value_or_default());
 

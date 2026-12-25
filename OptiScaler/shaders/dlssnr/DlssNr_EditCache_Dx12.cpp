@@ -2,6 +2,7 @@
 
 #include "DlssNr_EditCache_Dx12.h"
 #include "DlssNr_Turn_Dx12.h"
+#include "DlssNr_Fill_Dx12.h"
 #include <dlssnr/DlssNr_GpuTrace.h>
 
 #include <Config.h>
@@ -300,7 +301,7 @@ void DlssNrEditCache_Dx12::ReleaseAll(bool immediately)
                                &_guideCoef[0], &_dilatedMv,    &_regNow,       &_regPrev,
                                &_guideCoef[1], &_guidedOut,    &_levelGuideCoarse[0], &_levelGuideCoarse[1],
                                &_asyncWarp,    &_pulse[0],     &_pulse[1],     &_pulseStats,
-                               &_turnEdit,     &_turnGuide };
+                               &_turnEdit,     &_turnGuide,    &_fillLow };
 
     for (ID3D12Resource** r : all)
     {
@@ -1330,7 +1331,10 @@ void DlssNrEditCache_Dx12::TurnPass(ID3D12GraphicsCommandList* cmd, ID3D12Device
 
     if (in.turn == nullptr)
     {
-        Park(_turnEdit);
+        // Fill new scenery writes into the first.
+        if (in.fill == nullptr)
+            Park(_turnEdit);
+
         Park(_turnGuide);
         return;
     }
@@ -1345,9 +1349,52 @@ void DlssNrEditCache_Dx12::TurnPass(ID3D12GraphicsCommandList* cmd, ID3D12Device
         return;
 
     in.turn->Fade(cmd, _histEdit[_cur], _crossfadeOn ? _histTarget[_cur] : nullptr, _histGuide[_cur], _turnEdit,
-                  _turnGuide, _width, _height, refresh, _depthTol);
+                  _turnGuide, _histMeta[_cur], _width, _height, refresh, _depthTol);
     std::swap(_histEdit[_cur], _turnEdit);
     _turned = true;
+}
+
+// Fill new scenery, on a carried frame: after Clean turns, before the coarse levels and the apply.
+void DlssNrEditCache_Dx12::FillPass(ID3D12GraphicsCommandList* cmd, ID3D12Device* device, const DlssNrCacheInputs& in)
+{
+    if (in.fill == nullptr)
+    {
+        Park(_fillLow);
+        return;
+    }
+
+    if (_turnEdit == nullptr)
+        _turnEdit = CreateTexture(device, DXGI_FORMAT_R16G16B16A16_FLOAT, _width, _height, true, kUav);
+
+    if (_fillLow == nullptr)
+        _fillLow = CreateTexture(device, DXGI_FORMAT_R16G16B16A16_FLOAT, LevelDim(_width, 0), LevelDim(_height, 0), true,
+                                 kUav);
+
+    if (_turnEdit == nullptr || _fillLow == nullptr)
+        return;
+
+    DlssNrFill_Dx12::Inputs f {};
+    f.edit = _histEdit[_cur];
+    f.guide = _histGuide[_cur];
+    f.meta = _histMeta[_cur];
+    f.level = _level[0];
+    f.levelGuide = _levelGuide;
+
+    if (_turned && in.turn != nullptr)
+    {
+        f.map = in.turn->Map();
+        f.mapWidth = in.turn->MapWidth();
+        f.mapHeight = in.turn->MapHeight();
+    }
+
+    f.motion = in.motion;
+    f.motionWidth = (float) in.motionWidth;
+    f.motionHeight = (float) in.motionHeight;
+    f.mvToUvX = in.mvScaleX / (float) std::max(in.motionWidth, 1u);
+    f.mvToUvY = in.mvScaleY / (float) std::max(in.motionHeight, 1u);
+    f.all = in.fillAll;
+    in.fill->Run(cmd, f, _fillLow, _turnEdit, _width, _height);
+    std::swap(_histEdit[_cur], _turnEdit);
 }
 
 void DlssNrEditCache_Dx12::TemporalPass(ID3D12GraphicsCommandList* cmd, ID3D12Resource* target,
@@ -1552,6 +1599,7 @@ bool DlssNrEditCache_Dx12::RunCached(ID3D12GraphicsCommandList* cmd, ID3D12Devic
 
     _cur = next;
     TurnPass(cmd, device, in, false);
+    FillPass(cmd, device, in);
 
     // keep now holds the untouched frame; the apply reads it and writes target.
     Barrier(cmd, keep, kUav, kSrv);

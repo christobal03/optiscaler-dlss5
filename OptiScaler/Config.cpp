@@ -369,6 +369,8 @@ bool Config::Reload(std::filesystem::path iniPath)
             DlssNrCacheFarMerge.set_from_config(readFloat("DlssNr", "CacheFarMerge"));
             DlssNrCleanOutlines.set_from_config(readFloat("DlssNr", "CleanOutlines"));
             DlssNrCleanOutlinesShow.set_from_config(readBool("DlssNr", "CleanOutlinesShow"));
+            DlssNrOutlineDetection.set_from_config(readFloat("DlssNr", "OutlineDetection"));
+            DlssNrFillNewScenery.set_from_config(readBool("DlssNr", "FillNewScenery"));
 
             if (auto v = readEnum<Scaler>("DlssNr", "ScalingDownscaler"))
                 DlssNrScalingDownscaler.set_from_config(*v);
@@ -1369,6 +1371,8 @@ bool Config::SaveIni()
     ini.SetValue("DlssNr", "CacheFarMerge", GetFloatValue(Instance()->DlssNrCacheFarMerge.value_for_config()).c_str());
     ini.SetValue("DlssNr", "CleanOutlines", GetFloatValue(Instance()->DlssNrCleanOutlines.value_for_config()).c_str());
     ini.SetValue("DlssNr", "CleanOutlinesShow", GetBoolValue(Instance()->DlssNrCleanOutlinesShow.value_for_config()).c_str());
+    ini.SetValue("DlssNr", "OutlineDetection", GetFloatValue(Instance()->DlssNrOutlineDetection.value_for_config()).c_str());
+    ini.SetValue("DlssNr", "FillNewScenery", GetBoolValue(Instance()->DlssNrFillNewScenery.value_for_config()).c_str());
     ini.SetValue("DlssNr", "ScalingDownscaler", GetIntValue(Instance()->DlssNrScalingDownscaler).c_str());
     ini.SetValue("DlssNr", "AutoCapture", GetBoolValue(Instance()->DlssNrAutoCapture.value_for_config()).c_str());
 

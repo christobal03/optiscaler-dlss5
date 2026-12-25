@@ -43,6 +43,7 @@
 
 class Config;
 class DlssNrTurn_Dx12;
+class DlssNrFill_Dx12;
 
 // What the caller knows about this frame's guides. Every resource is in NON_PIXEL_SHADER_RESOURCE
 // on the way in and is left there.
@@ -62,6 +63,9 @@ struct DlssNrCacheInputs
 
     // Clean turns: this frame's map of what turned, already measured. Null when off.
     DlssNrTurn_Dx12* turn = nullptr;
+    // Fill new scenery. Null when neither it nor Outline detection needs it.
+    DlssNrFill_Dx12* fill = nullptr;
+    bool fillAll = false; // not only what Clean turns found uncovered
 
     // The buffer's own "1.0", so the ratio floor is in the right units.
     float whitePoint = 1.0f;
@@ -256,6 +260,8 @@ class DlssNrEditCache_Dx12 : public Shader_Dx12
     ID3D12Resource* _turnEdit = nullptr;
     ID3D12Resource* _turnGuide = nullptr;
     bool _turned = false; // _turnGuide is this frame's
+    ID3D12Resource* _fillLow = nullptr; // Fill new scenery: what goes over the places without an edit, a quarter size
+    void FillPass(ID3D12GraphicsCommandList* cmd, ID3D12Device* device, const DlssNrCacheInputs& in);
     void TurnPass(ID3D12GraphicsCommandList* cmd, ID3D12Device* device, const DlssNrCacheInputs& in, bool refresh);
 
     // CacheAsync: the background answer carried to this frame, as the capture reads it.

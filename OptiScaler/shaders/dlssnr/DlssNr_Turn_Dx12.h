@@ -24,6 +24,7 @@ class DlssNrTurn_Dx12
         float motionWidth, motionHeight;
         float mvToUvX, mvToUvY;
         bool depthInverted;
+        float detect; // Outline detection: 0 as it was, to 1 the smallest steps in distance
     };
 
     ~DlssNrTurn_Dx12();
@@ -46,11 +47,16 @@ class DlssNrTurn_Dx12
     void Measure(ID3D12GraphicsCommandList* list, const Guides& guides, bool restart);
     // This frame's map, shader-readable. Its valid part is guideWidth x guideHeight.
     ID3D12Resource* Map() const { return _map[_at]; }
+    float MapWidth() const { return _guideW; }
+    float MapHeight() const { return _guideH; }
+    // Whether the map tells what something has just moved away from (its w).
+    bool Uncovers() const { return _detect > 0.0f; }
 
-    // Every texture is width x height, in UNORDERED_ACCESS, and left so. target may be null. outGuide is R32_FLOAT.
+    // Every texture is width x height, in UNORDERED_ACCESS, and left so. target and meta may be null. outGuide is
+    // R32_FLOAT. meta: the cache's age and belief; what was just uncovered gets an age below zero and no belief.
     void Fade(ID3D12GraphicsCommandList* list, ID3D12Resource* edit, ID3D12Resource* target, ID3D12Resource* guide,
-              ID3D12Resource* outEdit, ID3D12Resource* outGuide, unsigned int width, unsigned int height,
-              bool refresh, float tolerance);
+              ID3D12Resource* outEdit, ID3D12Resource* outGuide, ID3D12Resource* meta, unsigned int width,
+              unsigned int height, bool refresh, float tolerance);
 
   private:
     struct Constants
@@ -59,11 +65,11 @@ class DlssNrTurn_Dx12
         float mvToUv[2], lastGuide[2];
         unsigned int target[2];
         float depthInverted, restart;
-        float refresh, hasTarget, tolerance, pad;
+        float refresh, hasTarget, tolerance, detect;
     };
     static constexpr UINT kSlots = 48;
     static constexpr UINT kInputs = 4;
-    static constexpr UINT kOutputs = 2;
+    static constexpr UINT kOutputs = 3;
     static constexpr UINT kViews = kInputs + kOutputs;
 
     bool Create(unsigned int width, unsigned int height);
@@ -79,5 +85,6 @@ class DlssNrTurn_Dx12
     int _at = 0;
     bool _readable = false; // _map[_at] is
     float _guideW = 1.0f, _guideH = 1.0f;
+    float _detect = 0.0f;
     UINT _slot = 0;
 };

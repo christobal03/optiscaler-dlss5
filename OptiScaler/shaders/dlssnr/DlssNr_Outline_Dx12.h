@@ -16,7 +16,9 @@ class DlssNrOutline_Dx12
         float strength;         // 0..1
         float depthInverted;    // 0 or 1
         float show;             // 1 tints the affected areas
-        float pad;
+        float detect;           // 0: only what is far in front; to 1: smaller and smaller steps, legs and feet
+        float motion[2];        // rendered size inside the motion texture
+        float mvToPx[2];        // the game's motion vectors to pixels of the target
     };
 
     ~DlssNrOutline_Dx12();
@@ -24,14 +26,14 @@ class DlssNrOutline_Dx12
     bool Init(ID3D12Device* device);
     bool Ready() const { return _heap != nullptr; }
 
-    // edited: copy of the composed frame; original: the frame before DLSS 5. All inputs shader-readable,
+    // edited: copy of the composed frame; original: the frame before DLSS 5; motion may be null. All shader-readable,
     // target in UNORDERED_ACCESS.
     void Run(ID3D12GraphicsCommandList* list, ID3D12Resource* edited, ID3D12Resource* original,
-             ID3D12Resource* depth, ID3D12Resource* target, Constants constants);
+             ID3D12Resource* depth, ID3D12Resource* motion, ID3D12Resource* target, Constants constants);
 
   private:
     static constexpr UINT kSlots = 48;
-    static constexpr UINT kInputs = 3;
+    static constexpr UINT kInputs = 4;
     static constexpr UINT kViews = kInputs + 1;
 
     ID3D12Device* _device = nullptr;
