@@ -301,7 +301,8 @@ void DlssNrEditCache_Dx12::ReleaseAll(bool immediately)
                                &_guideCoef[0], &_dilatedMv,    &_regNow,       &_regPrev,
                                &_guideCoef[1], &_guidedOut,    &_levelGuideCoarse[0], &_levelGuideCoarse[1],
                                &_asyncWarp,    &_pulse[0],     &_pulse[1],     &_pulseStats,
-                               &_turnEdit,     &_turnGuide,    &_fillLow };
+                               &_turnEdit,     &_turnGuide,    &_fillLow,
+                                &_fillFresh[0], &_fillFresh[1] };
 
     for (ID3D12Resource** r : all)
     {
@@ -1355,11 +1356,14 @@ void DlssNrEditCache_Dx12::TurnPass(ID3D12GraphicsCommandList* cmd, ID3D12Device
 }
 
 // Fill new scenery, on a carried frame: after Clean turns, before the coarse levels and the apply.
-void DlssNrEditCache_Dx12::FillPass(ID3D12GraphicsCommandList* cmd, ID3D12Device* device, const DlssNrCacheInputs& in)
+void DlssNrEditCache_Dx12::FillPass(ID3D12GraphicsCommandList* cmd, ID3D12Device* device, const DlssNrCacheInputs& in,
+                                    ID3D12Resource* keep)
 {
     if (in.fill == nullptr)
     {
         Park(_fillLow);
+        Park(_fillFresh[0]);
+        Park(_fillFresh[1]);
         return;
     }
 
@@ -1393,7 +1397,22 @@ void DlssNrEditCache_Dx12::FillPass(ID3D12GraphicsCommandList* cmd, ID3D12Device
     f.mvToUvX = in.mvScaleX / (float) std::max(in.motionWidth, 1u);
     f.mvToUvY = in.mvScaleY / (float) std::max(in.motionHeight, 1u);
     f.all = in.fillAll;
-    in.fill->Run(cmd, f, _fillLow, _turnEdit, _width, _height);
+
+    if (in.ahead != nullptr)
+    {
+        for (ID3D12Resource*& r : _fillFresh)
+            if (r == nullptr)
+                r = CreateTexture(device, DXGI_FORMAT_R16G16B16A16_FLOAT, LevelDim(_width, 0), LevelDim(_height, 0),
+                                  true, kUav);
+
+        f.ahead = in.ahead;
+        f.original = keep;
+        f.white = in.passthrough ? 1.0f : in.whitePoint;
+        f.exposure = _exposure;
+        f.exposurePreMul = in.exposurePreMul;
+    }
+
+    in.fill->Run(cmd, f, _fillLow, _fillFresh, _turnEdit, _width, _height);
     std::swap(_histEdit[_cur], _turnEdit);
 }
 
@@ -1599,7 +1618,7 @@ bool DlssNrEditCache_Dx12::RunCached(ID3D12GraphicsCommandList* cmd, ID3D12Devic
 
     _cur = next;
     TurnPass(cmd, device, in, false);
-    FillPass(cmd, device, in);
+    FillPass(cmd, device, in, keep);
 
     // keep now holds the untouched frame; the apply reads it and writes target.
     Barrier(cmd, keep, kUav, kSrv);

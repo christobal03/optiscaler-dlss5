@@ -420,7 +420,8 @@ class Config
     // How small a step in distance counts as something standing in front, for the outlines and the turns: 0 = 1.6 times
     // as near, as it was; from there on legs, then feet, are told from the ground right behind them.
     CustomOptional<float> DlssNrOutlineDetection { 0.5f };
-    // Between two model runs, scenery that comes into view gets the edit's light and colour from beside it.
+    // Between two model runs, scenery that comes into view gets the edit's light and colour from beside it, and its
+    // detail from a pass that runs ahead (DlssNrSpreadPasses).
     CustomOptional<bool> DlssNrFillNewScenery { true };
     CustomOptional<int> DlssNrPaceKey { UnboundKey };
     CustomOptional<int> DlssNrTrailKey { UnboundKey };

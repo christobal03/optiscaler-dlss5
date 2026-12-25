@@ -66,6 +66,8 @@ struct DlssNrCacheInputs
     // Fill new scenery. Null when neither it nor Outline detection needs it.
     DlssNrFill_Dx12* fill = nullptr;
     bool fillAll = false; // not only what Clean turns found uncovered
+    // This frame composed with the answer of a pass that ran ahead (Spread passes). Null on the other frames.
+    ID3D12Resource* ahead = nullptr;
 
     // The buffer's own "1.0", so the ratio floor is in the right units.
     float whitePoint = 1.0f;
@@ -261,7 +263,10 @@ class DlssNrEditCache_Dx12 : public Shader_Dx12
     ID3D12Resource* _turnGuide = nullptr;
     bool _turned = false; // _turnGuide is this frame's
     ID3D12Resource* _fillLow = nullptr; // Fill new scenery: what goes over the places without an edit, a quarter size
-    void FillPass(ID3D12GraphicsCommandList* cmd, ID3D12Device* device, const DlssNrCacheInputs& in);
+    ID3D12Resource* _fillFresh[2] {}; // the same size: the edit of the pass ahead, there and around
+    // keep: the frame as the game drew it.
+    void FillPass(ID3D12GraphicsCommandList* cmd, ID3D12Device* device, const DlssNrCacheInputs& in,
+                  ID3D12Resource* keep);
     void TurnPass(ID3D12GraphicsCommandList* cmd, ID3D12Device* device, const DlssNrCacheInputs& in, bool refresh);
 
     // CacheAsync: the background answer carried to this frame, as the capture reads it.

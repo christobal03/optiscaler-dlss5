@@ -6,7 +6,10 @@
 //
 // This takes the light and colour of the edit from the nearest scenery that has one -- the same surface first, then one
 // like it, then anything that does not stand in front -- and gives it to those places until the model runs.
-// The detail still waits for the model.
+//
+// The detail waits for the model -- or for a pass that ran ahead (DlssNr_Spread_Dx12.h). On such a frame that pass has
+// seen all of it, what is new included, and its answer is only kept for the next one. Here it also goes on those places,
+// at the level the rest of the picture has, so that the smooth halo around somebody lasts a frame less.
 #include <d3d12.h>
 
 class DlssNrFill_Dx12
@@ -28,6 +31,12 @@ class DlssNrFill_Dx12
         ID3D12Resource* motion;
         float motionWidth, motionHeight;
         float mvToUvX, mvToUvY;
+        // This frame as the pass that ran ahead would have it, shader-readable. Null on the other frames.
+        ID3D12Resource* ahead;
+        ID3D12Resource* original; // and as the game drew it, in UNORDERED_ACCESS
+        // The white point, as the edit cache reads it. exposure may be null.
+        ID3D12Resource* exposure;
+        float white, exposurePreMul;
         bool all; // false: only what Clean turns found uncovered
     };
 
@@ -36,9 +45,10 @@ class DlssNrFill_Dx12
     bool Init(ID3D12Device* device);
     bool Ready() const { return _heap != nullptr; }
 
-    // low is a quarter of the size, out is the frame's. Everything but the map and the motion is in UNORDERED_ACCESS, and left so.
-    void Run(ID3D12GraphicsCommandList* list, const Inputs& in, ID3D12Resource* low, ID3D12Resource* out,
-             unsigned int width, unsigned int height);
+    // low is a quarter of the size, out is the frame's; fresh[2], a quarter as well, is only used with ahead. Everything
+    // is in UNORDERED_ACCESS, and left so, but what is said to be readable.
+    void Run(ID3D12GraphicsCommandList* list, const Inputs& in, ID3D12Resource* low, ID3D12Resource* const (&fresh)[2],
+             ID3D12Resource* out, unsigned int width, unsigned int height);
 
   private:
     struct Constants
@@ -47,18 +57,19 @@ class DlssNrFill_Dx12
         float map[2];
         float hasMeta, hasMap;
         float motion[2], mvToPx[2];
-        float all, pad[3];
+        float all, hasAhead, white, exposurePreMul; // the last one 0: no exposure
     };
-    static constexpr UINT kSlots = 48;
-    static constexpr UINT kInputs = 8;
-    static constexpr UINT kViews = kInputs + 1;
+    static constexpr UINT kSlots = 96;
+    static constexpr UINT kInputs = 13;
+    static constexpr UINT kOutputs = 2;
+    static constexpr UINT kViews = kInputs + kOutputs;
 
     void Dispatch(ID3D12GraphicsCommandList* list, int shader, const Constants& c, ID3D12Resource* const (&in)[kInputs],
-                  ID3D12Resource* out, unsigned int width, unsigned int height);
+                  ID3D12Resource* out, ID3D12Resource* out1, unsigned int width, unsigned int height);
 
     ID3D12Device* _device = nullptr;
     ID3D12RootSignature* _root = nullptr;
-    ID3D12PipelineState* _pso[2] {}; // gather, lay
+    ID3D12PipelineState* _pso[3] {}; // gather, lay, fresh
     ID3D12DescriptorHeap* _heap = nullptr;
     UINT _slot = 0;
 };

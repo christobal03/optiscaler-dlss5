@@ -4942,6 +4942,62 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
         return true;
     };
 
+    // This frame with the answer of the pass that ran ahead, composed as on a full run but not shown: Fill new scenery
+    // takes from it what the carried edit has nothing for. Readable while it is set.
+    ID3D12Resource* aheadComposed = nullptr;
+
+    auto composeAhead = [&](ID3D12Resource* proxy, ID3D12Resource* motionReadable)
+    {
+        if (!cfg.DlssNrFillNewScenery.value_or_default() || !cfg.DlssNrApplyModel.value_or_default() ||
+            cfg.DlssNrCompare.value_or_default() != 0 || cfg.DlssNrDebugView.value_or_default() != 0 ||
+            g_capture.isActive())
+            return;
+
+        // Clean outlines' copy of the frame: that runs on the model's turn only, and leaves nothing in it.
+        const D3D12_RESOURCE_DESC td = target->GetDesc();
+
+        if (g_nr.maskEdited != nullptr)
+        {
+            const D3D12_RESOURCE_DESC have = g_nr.maskEdited->GetDesc();
+
+            if (have.Width != td.Width || have.Height != td.Height || have.Format != td.Format)
+                ParkNrResource(g_nr.maskEdited);
+        }
+
+        if (g_nr.maskEdited == nullptr)
+            g_nr.maskEdited = CreateScratch(device, td.Format, (unsigned int) td.Width, td.Height);
+
+        if (g_nr.maskEdited == nullptr)
+            return;
+
+        constexpr auto read = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
+        constexpr auto rest = D3D12_RESOURCE_STATE_UNORDERED_ACCESS;
+        ID3D12Resource* answer = g_nr.output;
+        bool jbuOk = false;
+
+        if (reduced && EffJbu(cfg))
+        {
+            if (ID3D12Resource* up = g_cache->UpsampleModel(cmdList, device, g_nr.colorCopy, proxy, g_nr.output,
+                                                            !isHdrBuffer, cfg.DlssNrJbuSigma.value_or_default()))
+            {
+                proxy = g_nr.colorCopy;
+                answer = up;
+                jbuOk = true;
+            }
+        }
+
+        Barrier(cmdList, g_nr.hdrCopy, rest, read);
+        DispatchPass(cmdList, composeParams(whitePoint), proxy, answer, g_nr.hdrCopy, motionReadable, exposureTex,
+                     g_nr.maskEdited, nullptr);
+        Barrier(cmdList, g_nr.hdrCopy, read, rest);
+
+        if (jbuOk)
+            g_cache->FinishUpsample(cmdList);
+
+        Barrier(cmdList, g_nr.maskEdited, rest, read);
+        aheadComposed = g_nr.maskEdited;
+    };
+
     // The passes before the last, on the frames before the model's turn: of two, the first on the frame before; of
     // three, the first two frames before and the middle one, on the first's answer, the frame before. Nothing of them is
     // shown: these frames get the carried edit like any other between two runs. Called with the frame untouched; leaves
@@ -5069,6 +5125,7 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
             // Against the untouched proxy: what is kept is the change of every pass so far.
             Barrier(cmdList, g_nr.output, rest, read);
             g_spread->Keep(cmdList, g_nr.output, shown, g);
+            composeAhead(shown, motionReadable);
             Barrier(cmdList, g_nr.output, read, rest);
             g_spread->Restart(pass);
             g_spreadKeptAt = g_spreadClock;
@@ -5169,7 +5226,15 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
             // CacheAsync holds the launch frame in hdrCopy until its answer lands; the cache keeps its own copy.
             ID3D12Resource* keep = asyncOn ? g_async.keep : g_nr.hdrCopy;
 
-            if (g_cache->RunCached(cmdList, device, target, keep, cacheInputs(depthIn, motionIn)))
+            DlssNrCacheInputs in = cacheInputs(depthIn, motionIn);
+            in.ahead = aheadComposed;
+            const bool applied = g_cache->RunCached(cmdList, device, target, keep, in);
+
+            if (aheadComposed != nullptr)
+                Barrier(cmdList, aheadComposed, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE,
+                        D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+
+            if (applied)
                 regionMask(keep, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, depthIn, motionIn);
         }
 

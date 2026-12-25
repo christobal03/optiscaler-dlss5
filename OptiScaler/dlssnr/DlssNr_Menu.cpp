@@ -543,7 +543,9 @@ static void SectionSimple(Config* config)
         config->DlssNrFillNewScenery = fill;
 
     HelpMarker("Against the pale band along the edge of the screen when the view turns, at Speed above 1: scenery that"
-               "\nhas just come into view takes the light and colour of DLSS 5 from beside it until the next run.");
+               "\nhas just come into view takes the light and colour of DLSS 5 from beside it until the next run."
+               "\nWith Spread the passes, also against the smooth halo beside a character: on the frame where the first"
+               "\npass runs, that scenery gets its detail at once.");
 
     bool show = config->DlssNrCleanOutlinesShow.value_or_default();
 
