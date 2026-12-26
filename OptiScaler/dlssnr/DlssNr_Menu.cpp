@@ -984,10 +984,11 @@ static void SectionTest(Config* config)
         DlssNr::StartRecording(delay, ReportText(config), 0u, onMotion, true);
 
     ImGui::EndDisabled();
-    HelpMarker("Two seconds of play with DLSS 5 on every frame, to try Speed 2, 3 and 4 against afterwards. Leave your"
-               "\nsettings as they are: it runs at Speed 1 with one pass by itself, then gives them back. The same countdown and"
-               "\nthe same folder. Keep playing until the second sound, then the game stops for a few seconds while it writes."
-               "\nIt takes about 0.5 GB of memory meanwhile, and as much on the disk; zipped, about 100 MB.");
+    HelpMarker("60 frames with DLSS 5 on every one of them, to try Speed 2, 3 and 4 against afterwards. Leave your settings"
+               "\nas they are: it runs at Speed 1 by itself, with as many passes as you have set, then gives Speed back. The game"
+               "\nis slow meanwhile, more so with 2 or 3 passes. Keep playing until the second sound, then it stops for a few"
+               "\nseconds while it writes. The same countdown and folder; the key below starts one at once, without the menu."
+               "\nIt takes 0.5 to 0.8 GB of memory meanwhile, and as much on the disk; zipped, 100 to 250 MB.");
     ImGui::SameLine();
     ImGui::SetNextItemWidth(120.0f);
     ImGui::SliderInt("##delay", &delay, 2, 15, "after %d s");
@@ -4283,8 +4284,14 @@ static void DrawAutoLine(float alpha, bool belowStats)
     ImGui::End();
 }
 
-// The countdown of a recording, once the menu is closed.
-static bool CountdownWanted() { return DlssNr::GetRecordingStatus().wait > 0.0; }
+// The countdown of a recording, once the menu is closed, and how it went. Drawn after the recording took the frame.
+static bool CountdownWanted()
+{
+    const auto now = DlssNr::GetRecordingStatus();
+    return now.wait > 0.0 || now.running || now.justSaid;
+}
+
+void RecordReferenceNow(Config* config) { StartRecording(0.0, ReportText(config), 0u, false, true); }
 
 static void DrawCountdown()
 {
@@ -4300,10 +4307,14 @@ static void DrawCountdown()
     {
         const auto now = DlssNr::GetRecordingStatus();
 
-        if (now.forMotion)
+        if (now.running)
+            ImGui::Text("Recording... keep playing");
+        else if (now.forMotion)
             ImGui::Text("Turn the view");
-        else
+        else if (now.wait > 0.0)
             ImGui::Text("Recording in %.0f", ceil(now.wait));
+        else
+            ImGui::TextUnformatted(now.said.c_str());
     }
 
     ImGui::End();

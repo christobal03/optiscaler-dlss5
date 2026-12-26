@@ -425,6 +425,8 @@ class Config
     CustomOptional<bool> DlssNrFillNewScenery { true };
     CustomOptional<int> DlssNrPaceKey { UnboundKey };
     CustomOptional<int> DlssNrTrailKey { UnboundKey };
+    // Test tools: Record a reference, without the menu.
+    CustomOptional<int> DlssNrRecordKey { VK_F7 };
     CustomOptional<int> DlssNrPeripheryKey { UnboundKey };
 
     // Filter used for NR supersampling (working scale > 1): the model runs above native, and this is

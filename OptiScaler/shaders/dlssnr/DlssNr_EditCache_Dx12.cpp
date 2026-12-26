@@ -96,6 +96,24 @@ void Reference(uint3 id : SV_DispatchThreadID)
     float2 move = Motion.Load(int3(m, 0)).xy * float2(gMvScaleX, gMvScaleY) / float2(gMotionW, gMotionH);
     OutPlace[id.xy] = float4(move, log2(Far(Depth.Load(int3(d, 0)).r, gDepthInverted)), log2(Far(GameDepth.Load(int3(d, 0)).r, gSrcH)));
 }
+
+// A pass before the last: what it added to the picture the model is shown (Colour), which is what the next one starts from.
+// The square root, with its sign: small changes keep their steps.
+[numthreads(8, 8, 1)]
+void ReferencePass(uint3 id : SV_DispatchThreadID)
+{
+    if (id.x >= gWidth || id.y >= gHeight) return;
+    uint2 full;
+    Colour.GetDimensions(full.x, full.y);
+    float3 added = 0.0;
+    for (uint k = 0; k < 4; ++k)
+    {
+        float2 at = (float2(id.xy) + 0.25 + 0.5 * float2(k & 1, k >> 1)) / float2(gWidth, gHeight);
+        int3 t = int3(min(uint2(at * float2(full)), full - 1), 0);
+        added += (Model.Load(t).rgb - Colour.Load(t).rgb) * 0.25;
+    }
+    OutChange[id.xy] = float4(saturate(sign(added) * sqrt(abs(added)) * 0.5 + 0.5), 1.0);
+}
 )";
 
 namespace
@@ -373,6 +391,7 @@ DlssNrEditCache_Dx12::~DlssNrEditCache_Dx12()
     SAFE_RELEASE(_stampHeap);
     SAFE_RELEASE(_stampReadback);
     SAFE_RELEASE(_referencePipeline);
+    SAFE_RELEASE(_referencePassPipeline);
 }
 
 void DlssNrEditCache_Dx12::Park(ID3D12Resource*& res)
@@ -2105,32 +2124,81 @@ void DlssNrEditCache_Dx12::RequestDump(unsigned int frames, bool observe, const 
     LOG_INFO("DLSS-NR edit cache: measurement dump of {} frames requested", _dumpWanted);
 }
 
-bool DlssNrEditCache_Dx12::RequestReference(unsigned int frames, const std::filesystem::path& folder,
+bool DlssNrEditCache_Dx12::RequestReference(unsigned int frames, unsigned int passes, const std::filesystem::path& folder,
                                             const std::string& notes)
 {
     if (_dumpWanted > 0 || _device == nullptr)
         return false;
 
-    if (_referencePipeline == nullptr)
+    auto build = [this](ID3D12PipelineState*& pipeline, const char* entry)
     {
-        ID3DBlob* code = CompileShader(kReferenceHlsl, "Reference", "cs_5_0");
+        if (pipeline != nullptr)
+            return true;
+
+        ID3DBlob* code = CompileShader(kReferenceHlsl, entry, "cs_5_0");
 
         if (code == nullptr)
             return false;
 
-        const bool ok =
-            CreateComputePipeline(_device, &_referencePipeline, code->GetBufferPointer(), code->GetBufferSize(), nullptr);
+        const bool ok = CreateComputePipeline(_device, &pipeline, code->GetBufferPointer(), code->GetBufferSize(), nullptr);
         code->Release();
+        return ok && pipeline != nullptr;
+    };
 
-        if (!ok || _referencePipeline == nullptr)
-            return false;
-    }
+    if (!build(_referencePipeline, "Reference") || !build(_referencePassPipeline, "ReferencePass"))
+        return false;
 
     RequestDump(2, false, folder, notes);
     _dumpReference = true;
+    _dumpPasses = std::clamp(passes, 1u, kDumpPasses + 1);
     _dumpWanted = std::clamp(frames, 2u, 120u);
     _dumpWarmUp = 6; // the model settles: it has just gone from one frame in several to all of them
     return true;
+}
+
+// The answer of a pass that another one follows, on the frame DumpRecord is about to take. game and answer: the picture the
+// model is shown (NON_PIXEL_SHADER_RESOURCE) and what this pass made of it (UNORDERED_ACCESS); both are left so.
+void DlssNrEditCache_Dx12::RecordReferencePass(ID3D12GraphicsCommandList* cmd, ID3D12Resource* game,
+                                               ID3D12Resource* answer, unsigned int pass)
+{
+    if (!RecordsReference() || _dumpCaptured >= _dumpWanted || _dumpWarmUp > 0 || _dumpPassTex == nullptr ||
+        _referencePassPipeline == nullptr || game == nullptr || answer == nullptr || pass + 1 >= _dumpPasses)
+        return;
+
+    DumpFrame& f = _dumpFrames[_dumpCaptured];
+
+    if (pass == 0)
+        f.passes = 0;
+
+    DlssNrCacheConstants c {};
+    c.Mode = DlssNrCacheMode_DumpPack;
+    c.Width = _dumpWidth;
+    c.Height = _dumpHeight;
+
+    Barrier(cmd, answer, kUav, kSrv);
+    ID3D12Resource* srv[kSrvCount] = { nullptr, nullptr, game, nullptr, nullptr, answer };
+    ID3D12Resource* uav[kUavCount] = { nullptr, nullptr, nullptr, _dumpPassTex };
+    _passPipeline = _referencePassPipeline;
+    const bool ran = Pass(cmd, c, srv, uav, Groups(_dumpWidth), Groups(_dumpHeight));
+    _passPipeline = nullptr;
+    Barrier(cmd, answer, kSrv, kUav);
+
+    if (!ran)
+        return;
+
+    D3D12_TEXTURE_COPY_LOCATION src {};
+    src.pResource = _dumpPassTex;
+    src.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
+
+    D3D12_TEXTURE_COPY_LOCATION dst {};
+    dst.pResource = f.passReadback[pass];
+    dst.Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;
+    dst.PlacedFootprint = f.passLayout;
+
+    Barrier(cmd, _dumpPassTex, kUav, D3D12_RESOURCE_STATE_COPY_SOURCE);
+    cmd->CopyTextureRegion(&dst, 0, 0, 0, &src, nullptr);
+    Barrier(cmd, _dumpPassTex, D3D12_RESOURCE_STATE_COPY_SOURCE, kUav);
+    f.passes = pass + 1;
 }
 
 void DlssNrEditCache_Dx12::DumpRecord(ID3D12GraphicsCommandList* cmd, ID3D12Device* device, ID3D12Resource* target,
@@ -2154,10 +2222,21 @@ void DlssNrEditCache_Dx12::DumpRecord(ID3D12GraphicsCommandList* cmd, ID3D12Devi
         for (int i = 0; i < 3; ++i)
             _dumpTex[i] = CreateTexture(device, kFormats[i], _dumpWidth, _dumpHeight, true, kUav);
 
+        if (_dumpReference && _dumpPasses > 1)
+            _dumpPassTex = CreateTexture(device, kFormats[1], _dumpWidth, _dumpHeight, true, kUav);
+
         _dumpFrames.resize(_dumpWanted);
 
         for (auto& f : _dumpFrames)
         {
+            for (unsigned int p = 0; _dumpPassTex != nullptr && p + 1 < _dumpPasses; ++p)
+            {
+                const D3D12_RESOURCE_DESC desc = _dumpPassTex->GetDesc();
+                UINT64 bytes = 0;
+                device->GetCopyableFootprints(&desc, 0, 1, 0, &f.passLayout, nullptr, nullptr, &bytes);
+                f.passReadback[p] = CreateReadback(device, bytes);
+            }
+
             for (int i = 0; i < 3; ++i)
             {
                 D3D12_RESOURCE_DESC desc = _dumpTex[i] != nullptr ? _dumpTex[i]->GetDesc() : D3D12_RESOURCE_DESC {};
@@ -2173,8 +2252,13 @@ void DlssNrEditCache_Dx12::DumpRecord(ID3D12GraphicsCommandList* cmd, ID3D12Devi
             ok = ok && t != nullptr;
 
         for (auto& f : _dumpFrames)
+        {
             for (auto* r : f.readback)
                 ok = ok && r != nullptr;
+
+            for (unsigned int p = 0; _dumpReference && p + 1 < _dumpPasses; ++p)
+                ok = ok && f.passReadback[p] != nullptr;
+        }
 
         if (!ok)
         {
@@ -2281,6 +2365,7 @@ void DlssNrEditCache_Dx12::DumpWrite()
 
     std::string whitePoints;
     std::string sinceRun;
+    std::string passes; // how many of the passes before the last each frame has
 
     for (unsigned int k = 0; k < _dumpCaptured; ++k)
     {
@@ -2303,6 +2388,23 @@ void DlssNrEditCache_Dx12::DumpWrite()
             f.readback[i]->Unmap(0, &nothing);
         }
 
+        for (unsigned int p = 0; p < f.passes; ++p)
+        {
+            void* mapped = nullptr;
+
+            if (FAILED(f.passReadback[p]->Map(0, nullptr, &mapped)) || mapped == nullptr)
+                continue;
+
+            WriteNpy(dir / std::format("frame_{:03}_pass{}.npy", k, p + 1), "<u4", _dumpHeight, _dumpWidth, 1,
+                     (const unsigned char*) mapped + f.passLayout.Offset, (size_t) _dumpWidth * 4,
+                     f.passLayout.Footprint.RowPitch);
+
+            D3D12_RANGE nothing { 0, 0 };
+            f.passReadback[p]->Unmap(0, &nothing);
+        }
+
+        passes += std::format("{}{}", k == 0 ? "" : ", ", f.passes);
+
         char wp[32];
         snprintf(wp, sizeof(wp), "%s%.6f", k == 0 ? "" : ", ", f.whitePoint);
         whitePoints += wp;
@@ -2319,6 +2421,8 @@ void DlssNrEditCache_Dx12::DumpWrite()
              << "  \"epsilon_rule\": \"white_point / 512\",\n"
              << "  \"observe\": " << (_dumpObserve ? "true" : "false") << ",\n"
              << "  \"reference\": " << (_dumpReference ? "true" : "false") << ",\n"
+             << "  \"passes\": " << (_dumpReference ? _dumpPasses : 0u) << ",\n"
+             << "  \"passes_before_the_last\": [" << passes << "],\n"
              << "  \"orig\": \"the frame as the upscaler wrote it, linear, RGBA float16\",\n"
              << "  \"nr\": \"the same frame after Neural Rendering (the model ran on every dumped frame)\",\n"
              << "  \"geo\": \"float32: [0:2] uv offset to the PREVIOUS frame (prev_uv = uv + geo.xy), "
@@ -2341,9 +2445,17 @@ void DlssNrEditCache_Dx12::DumpRelease()
             Park(t);
     }
 
+    if (_dumpPassTex != nullptr)
+        Park(_dumpPassTex);
+
     for (auto& f : _dumpFrames)
+    {
         for (auto& r : f.readback)
             SAFE_RELEASE(r); // readback memory: nothing on the GPU references it once written
+
+        for (auto& r : f.passReadback)
+            SAFE_RELEASE(r);
+    }
 
     for (auto& e : _dumpExtras)
         SAFE_RELEASE(e.readback);

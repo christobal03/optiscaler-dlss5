@@ -176,6 +176,7 @@ static bool inputDlssNrCompare = false;
 static bool inputPeriphery = false;
 static bool inputPace = false;
 static bool inputTrail = false;
+static bool inputRecord = false;
 static bool capturingKey = false;
 static int selectedMenuTab = 0;
 
@@ -436,6 +437,7 @@ void MenuCommon::UpdateManualInput(HWND targetHwnd)
                       "Periphery key pressed, will be toggling the active mode");
         CheckShortcut(config->DlssNrPaceKey.value_or_default(), inputPace, "Speed key pressed");
         CheckShortcut(config->DlssNrTrailKey.value_or_default(), inputTrail, "Trails/Stability key pressed");
+        CheckShortcut(config->DlssNrRecordKey.value_or_default(), inputRecord, "Record a reference key pressed");
     }
     else if (capturingKey)
     {
@@ -1664,6 +1666,12 @@ void MenuCommon::HandleMenuShortcuts(RenderMenuContext& ctx)
             toast.setTitle(speed ? "DLSS 5 speed" : "Trails <> Stability");
             toast.setContent(what.c_str());
             ImGui::InsertNotification(toast);
+        }
+
+        if (inputRecord)
+        {
+            inputRecord = false;
+            DlssNr::RecordReferenceNow(config);
         }
 
         if (inputPeriphery)
@@ -6383,6 +6391,8 @@ void MenuCommon::RenderDlssNrSettings(RenderMenuContext& ctx)
     paceKey.Render(ctx.config->DlssNrPaceKey);
     static auto trailKey = Keybind("Next Trails/Stability step", 18);
     trailKey.Render(ctx.config->DlssNrTrailKey);
+    static auto recordKey = Keybind("Record a reference", 19);
+    recordKey.Render(ctx.config->DlssNrRecordKey);
 }
 
 void MenuCommon::RenderPeripherySettings(RenderMenuContext& ctx)

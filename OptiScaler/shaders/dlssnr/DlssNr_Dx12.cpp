@@ -580,10 +580,6 @@ unsigned int EffPasses(const Config& cfg)
     if (ActiveCompare() == 1)
         return 1;
 
-    // A reference recording: the model on every frame costs what it can, once.
-    if (g_cache != nullptr && g_cache->RecordsReference())
-        return 1;
-
     const unsigned int p = g_benchPasses > 0 ? (unsigned int) g_benchPasses : cfg.DlssNrPasses.value_or_default();
     return std::clamp(p, 1u, (unsigned int) kMaxPasses);
 }
@@ -738,7 +734,8 @@ double g_recordAt = 0.0; // when it starts; 0: none waiting
 bool g_recordRunning = false;
 unsigned int g_recordFrames = 0; // 0: one whole turn of the model and a frame more
 bool g_recordOnMotion = false; // after the countdown, not before the view moves
-bool g_recordReference = false; // the model on every frame, two seconds, to tune against
+bool g_recordReference = false; // the model on every frame, with every pass, to tune against
+double g_recordSaidAt = 0.0;    // when g_recordSaid was first asked for
 constexpr unsigned int kReferenceFrames = 60;
 double g_recordBegan = 0.0;
 
@@ -792,7 +789,8 @@ void RecordTick()
 
         if (!g_recordReference)
             g_cache->RequestDump(std::clamp(frames, 4u, 12u), true, g_recordFolder, g_recordNotes);
-        else if (!g_cache->RequestReference(kReferenceFrames, g_recordFolder, g_recordNotes))
+        else if (!g_cache->RequestReference(kReferenceFrames, EffPasses(*Config::Instance()), g_recordFolder,
+                                            g_recordNotes))
         {
             g_recordAt = 0.0;
             g_recordSaid = "Nothing recorded: the reference could not be set up.";
@@ -5126,14 +5124,14 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
     { return g_nr.passFeature[p] != nullptr && g_nr.passStyle[p] == EffPassStyle(cfg, p + 1); };
     const bool spreadOn = cfg.DlssNrSpreadPasses.value_or_default() && !g_spreadBroken && spreadable &&
                           cacheActive && !asyncWanted && !g_preSrDispatch && workScale <= 1.0f &&
+                          !g_cache->RecordsReference() && // every pass on every frame
                           g_cache->SpreadPace(spreadPasses) && passBuilt(1) && (spreadPasses < 3 || passBuilt(2));
     const bool lastOnly = spreadOn && cacheRefresh && g_spread != nullptr && g_spreadKeptAt != 0 &&
                           g_spreadKeptPasses + 1 == spreadPasses && g_spreadChainAt + 1 == g_spreadClock &&
                           g_spread->Holds((int) spreadPasses - 2) &&
                           !frame.Reset && !g_nr.reset && !g_nr.passReset[spreadPasses - 1] && g_nr.passIn != nullptr;
 
-    if (g_spread != nullptr && (!cfg.DlssNrSpreadPasses.value_or_default() || !spreadable) &&
-        (g_cache == nullptr || !g_cache->RecordsReference()))
+    if (g_spread != nullptr && (!cfg.DlssNrSpreadPasses.value_or_default() || !spreadable))
         g_spread->Free([](ID3D12Resource*& r) { ParkNrResource(r); });
 
     // The game's own guides of this frame, before the cache swaps the motion for the accumulated one.
@@ -5812,14 +5810,9 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
     // Safe start holds the later passes back too, without letting go of those already built.
     const bool passesHeld = g_cacheHeld;
 
-    // During a reference recording the later passes only wait. What they remember is old by its end.
-    const bool passesWait = g_cache != nullptr && g_cache->RecordsReference();
-
     for (unsigned int p = passesWanted; p < kMaxPasses; ++p)
     {
-        if (passesWait)
-            g_nr.passReset[p] = p > 0;
-        else if (p > 0 && g_nr.passFeature[p] != nullptr)
+        if (p > 0 && g_nr.passFeature[p] != nullptr)
         {
             LOG_INFO("DLSS-NR: pass {} released", p + 1);
             ParkNrFeature(g_nr.passFeature[p]);
@@ -5967,6 +5960,16 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
         keepOutlines(evalOutput, evalColour, nullptr, evalDepth, periphery ? nullptr : frameMotion, evalGuideW, evalGuideH, 0,
                      passesReady <= 1);
 
+    // A reference recording keeps what every pass made of the frame. With the periphery packed they are in another shape.
+    auto recordPass = [&](unsigned int p)
+    {
+        if (g_cache != nullptr && cacheActive && !periphery && p + 1 < passesReady)
+            g_cache->RecordReferencePass(cmdList, evalColour, evalOutput, p);
+    };
+
+    if (firstLaid == nullptr && result == NVSDK_NGX_Result_Success)
+        recordPass(0);
+
     for (unsigned int p = firstLaid != nullptr ? spreadPasses - 1 : 1; p < passesReady && result == NVSDK_NGX_Result_Success; ++p)
     {
         // The previous pass's answer becomes this pass's input; the proxy the resolve compares
@@ -6010,8 +6013,11 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
 
         // Packed motion vectors are in other units: with the periphery packed, distance alone tells the outline.
         if (result == NVSDK_NGX_Result_Success)
+        {
             keepOutlines(evalOutput, evalColour, passColour, evalDepth, periphery ? nullptr : frameMotion, evalGuideW,
                          evalGuideH, p, p + 1 == passesReady);
+            recordPass(p);
+        }
 
         Barrier(cmdList, g_nr.passIn, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE,
                 D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
@@ -8066,6 +8072,7 @@ void StartRecording(double delay, const std::string& notes, unsigned int frames,
     g_recordOnMotion = onMotion;
     g_recordReference = reference;
     g_recordSaid.clear();
+    g_recordSaidAt = 0.0;
     g_recordAt = RecordClock() + std::max(delay, 0.01);
 }
 
@@ -8077,6 +8084,14 @@ RecordingStatus GetRecordingStatus()
     s.wait = g_recordAt > 0.0 && !g_recordRunning ? std::max(g_recordAt - RecordClock(), 0.01) : 0.0;
     s.forMotion = g_recordAt > 0.0 && !g_recordRunning && g_recordOnMotion && RecordClock() >= g_recordAt;
     s.said = g_recordSaid;
+
+    // Set in several places: when it was said is when it is first asked for.
+    if (g_recordSaid.empty())
+        g_recordSaidAt = 0.0;
+    else if (g_recordSaidAt <= 0.0)
+        g_recordSaidAt = RecordClock();
+
+    s.justSaid = !g_recordSaid.empty() && RecordClock() < g_recordSaidAt + 5.0;
     return s;
 }
 

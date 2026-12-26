@@ -286,9 +286,13 @@ struct RecordingStatus
     bool forMotion = false; // the countdown is over, it starts when the view moves
     bool running = false;
     std::string said; // how the last one ended
+    bool justSaid = false; // and that was a moment ago
 };
 
-// reference: two seconds with the model on every frame, one pass, whatever the settings, at half the size.
+// The key: a reference recording, at once.
+void RecordReferenceNow(::Config* config);
+
+// reference: 60 frames with the model on every one and as many passes as set, each one kept, at half the size.
 void StartRecording(double delay, const std::string& notes, unsigned int frames, bool onMotion, bool reference = false);
 RecordingStatus GetRecordingStatus();
 
