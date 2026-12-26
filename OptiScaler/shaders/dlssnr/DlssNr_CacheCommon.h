@@ -37,7 +37,8 @@ enum DlssNrCacheMode : uint32_t
     DlssNrCacheMode_DilateMotion = 16, // once per frame: each depth texel's nearest-surface motion, in uv
     DlssNrCacheMode_RegionalLow = 17, // the 12 px tent of an edit, at a quarter of the frame
     DlssNrCacheMode_AsyncWarp = 18,   // CacheAsync: the background answer carried to this frame
-    DlssNrCacheMode_PulseProbe = 19   // ShowStats: the regional step and the detail of the edit on screen
+    DlssNrCacheMode_PulseProbe = 19,  // ShowStats: the regional step and the detail of the edit on screen
+    DlssNrCacheMode_Stir = 20         // where the light moves, per corner of the 8x8 groups
 };
 
 // Anti-ghosting switches (GhostFlags). Each one off is the cache exactly as it was before it.
@@ -197,4 +198,7 @@ struct alignas(256) DlssNrCacheConstants
 
     // The menu's test sliders, for a shader read from a file (DlssNr_Effects.h).
     float Test[4];
+
+    // Where the light moves (mode 20) is at t22. Last, so that a cache.hlsl made before it still reads the rest right.
+    uint32_t StirReady;
 };

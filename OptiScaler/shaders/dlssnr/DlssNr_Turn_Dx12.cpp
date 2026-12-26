@@ -47,6 +47,57 @@ float4 Bilinear(Texture2D<float4> tex, float2 at, float2 size)
     return lerp(lerp(a, b, f.x), lerp(c, d, f.x), f.y);
 }
 
+// Where everything around moves together there is nothing to find, and that is known for eight by eight texels at once.
+// First how far apart the motions are in each tile of sixteen: the least and the most of both directions.
+groupshared float4 sBox[256];
+groupshared float4 sRow[16];
+
+[numthreads(16, 16, 1)]
+void Tiles(uint3 id : SV_DispatchThreadID, uint3 gid : SV_GroupID, uint at : SV_GroupIndex)
+{
+    float2 v = all(id.xy < Target) ? Shift(int2(id.xy)) : 0.0;
+    sBox[at] = all(id.xy < Target) ? float4(v, -v) : 1e9;
+    GroupMemoryBarrierWithGroupSync();
+
+    uint k;
+    if (at < 16)
+    {
+        float4 least = sBox[at * 16];
+        [unroll] for (k = 1; k < 16; ++k) least = min(least, sBox[at * 16 + k]);
+        sRow[at] = least;
+    }
+    GroupMemoryBarrierWithGroupSync();
+
+    if (at == 0)
+    {
+        float4 least = sRow[0];
+        [unroll] for (k = 1; k < 16; ++k) least = min(least, sRow[k]);
+        Out[gid.xy] = least;
+    }
+}
+
+// Then, for each eight by eight texels, over all that Measure looks at from there. A is the tiles here.
+//   x  1 where nothing moves half a texel apart from anything else
+//   y  1 where all of it moves the same
+[numthreads(8, 8, 1)]
+void Reach(uint3 id : SV_DispatchThreadID)
+{
+    if (any(id.xy >= Target)) return;
+
+    int far = int(ceil(GuideSize.y * 0.022)) + 2;
+    int2 last = int2(GuideSize) - 1;
+    int2 from = clamp(int2(id.xy) * 8 - far, 0, last) >> 4;
+    int2 to = clamp(int2(id.xy) * 8 + 7 + far, 0, last) >> 4;
+    float4 least = 1e9;
+
+    [loop] for (int y = from.y; y <= to.y; ++y)
+        [loop] for (int x = from.x; x <= to.x; ++x)
+            least = min(least, A.Load(int3(x, y, 0)));
+
+    float apart = length(-least.zw - least.xy);
+    Out[id.xy] = float4(apart < 0.499 ? 1.0 : 0.0, apart < 0.003 ? 1.0 : 0.0, 0.0, 0.0);
+}
+
 // Per depth texel, how the surface there was deformed since last frame:
 //   x  the share of the carried detail that is still right (1: not stretched, 0: this part was turned away)
 //   y  1 where the surface moved in one piece, 0 where it turned or bent
@@ -65,8 +116,9 @@ void Measure(uint3 id : SV_DispatchThreadID)
     float2 v0 = Shift(here);
     float keep = 1.0;
     float calm = 1.0;
+    float2 together = E.Load(int3(here >> 3, 0)).xy; // as Reach left it
 
-    if (n0 > 1e-7)
+    [branch] if (n0 > 1e-7 && together.y < 0.5)
     {
         float total = 0.0;
         float2 mp = 0.0, mv = 0.0;
@@ -140,6 +192,10 @@ void Measure(uint3 id : SV_DispatchThreadID)
     float2 moves[28];
     float widest = 0.0;
     int k;
+    [unroll] for (k = 0; k < 28; ++k)
+        moves[k] = 0.0, offsets[k] = 0.0;
+
+    [branch] if (together.x < 0.5)
     [unroll] for (k = 0; k < 28; ++k)
     {
         bool inner = k < 12;
@@ -289,7 +345,8 @@ static void TurnBarrier(ID3D12GraphicsCommandList* list, ID3D12Resource* r, D3D1
 
 DlssNrTurn_Dx12::~DlssNrTurn_Dx12()
 {
-    IUnknown* all[] = { _root, _pso[0], _pso[1], _heap, _map[0], _map[1] };
+    IUnknown* all[] = { _root,   _pso[0], _pso[1], _pso[2], _pso[3],
+                        _heap,   _map[0], _map[1], _tiles,  _reach };
 
     for (IUnknown* u : all)
         if (u != nullptr)
@@ -328,9 +385,9 @@ bool DlssNrTurn_Dx12::Init(ID3D12Device* device)
     if (FAILED(hr))
         return false;
 
-    const char* entries[2] = { "Measure", "Fade" };
+    const char* entries[4] = { "Measure", "Fade", "Tiles", "Reach" };
 
-    for (int i = 0; i < 2; ++i)
+    for (int i = 0; i < 4; ++i)
     {
         ID3DBlob* cs = DlssNrEffects::Compile("turn", kTurnHlsl, entries[i]);
 
@@ -358,24 +415,30 @@ bool DlssNrTurn_Dx12::Create(unsigned int width, unsigned int height)
     _at = 0;
     _readable = false;
 
-    for (ID3D12Resource*& r : _map)
+    auto texture = [&](ID3D12Resource*& r, unsigned int w, unsigned int h, DXGI_FORMAT format)
     {
         D3D12_HEAP_PROPERTIES heap {};
         heap.Type = D3D12_HEAP_TYPE_DEFAULT;
         D3D12_RESOURCE_DESC d {};
         d.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
-        d.Width = width;
-        d.Height = height;
+        d.Width = w;
+        d.Height = h;
         d.DepthOrArraySize = 1;
         d.MipLevels = 1;
-        d.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+        d.Format = format;
         d.SampleDesc.Count = 1;
         d.Flags = D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS;
+        return SUCCEEDED(_device->CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &d, kTurnRest, nullptr,
+                                                          IID_PPV_ARGS(&r)));
+    };
 
-        if (FAILED(_device->CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &d, kTurnRest, nullptr,
-                                                    IID_PPV_ARGS(&r))))
+    for (ID3D12Resource*& r : _map)
+        if (!texture(r, width, height, DXGI_FORMAT_R8G8B8A8_UNORM))
             return false;
-    }
+
+    if (!texture(_tiles, (width + 15) / 16, (height + 15) / 16, DXGI_FORMAT_R32G32B32A32_FLOAT) ||
+        !texture(_reach, (width + 7) / 8, (height + 7) / 8, DXGI_FORMAT_R8G8B8A8_UNORM))
+        return false;
 
     return true;
 }
@@ -419,7 +482,8 @@ void DlssNrTurn_Dx12::Run(ID3D12GraphicsCommandList* list, int shader, const Con
     list->SetComputeRootDescriptorTable(0, gpu);
     list->SetComputeRoot32BitConstants(1, sizeof(Constants) / 4, &c, 0);
     DlssNrEffects::SetTest(list, 2);
-    list->Dispatch((c.target[0] + 7) / 8, (c.target[1] + 7) / 8, 1);
+    const unsigned int group = shader == 2 ? 16 : 8; // Tiles
+    list->Dispatch((c.target[0] + group - 1) / group, (c.target[1] + group - 1) / group, 1);
 }
 
 void DlssNrTurn_Dx12::Measure(ID3D12GraphicsCommandList* list, const Guides& g, bool restart)
@@ -444,8 +508,19 @@ void DlssNrTurn_Dx12::Measure(ID3D12GraphicsCommandList* list, const Guides& g, 
     c.depthInverted = g.depthInverted ? 1.0f : 0.0f;
     c.restart = restart ? 1.0f : 0.0f;
     c.detect = _detect = g.detect;
-    Run(list, 0, c, { g.depth, g.motion, last, nullptr }, { next, nullptr, nullptr });
 
+    // Where everything moves together, so that Measure looks around only elsewhere.
+    Run(list, 2, c, { g.depth, g.motion, nullptr, nullptr }, { _tiles, nullptr, nullptr });
+    TurnBarrier(list, _tiles, kTurnRest, kTurnRead);
+    Constants r = c;
+    r.target[0] = (c.target[0] + 7) / 8, r.target[1] = (c.target[1] + 7) / 8;
+    Run(list, 3, r, { _tiles, nullptr, nullptr, nullptr }, { _reach, nullptr, nullptr });
+    TurnBarrier(list, _reach, kTurnRest, kTurnRead);
+
+    Run(list, 0, c, { g.depth, g.motion, last, _reach }, { next, nullptr, nullptr });
+
+    TurnBarrier(list, _tiles, kTurnRead, kTurnRest);
+    TurnBarrier(list, _reach, kTurnRead, kTurnRest);
     TurnBarrier(list, last, kTurnRead, kTurnRest);
     TurnBarrier(list, next, kTurnRest, kTurnRead);
     _at = 1 - _at;

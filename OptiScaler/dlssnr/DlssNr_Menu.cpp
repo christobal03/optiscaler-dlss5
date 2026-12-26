@@ -918,7 +918,7 @@ static std::string ReportText(Config* config)
              DlssNrEffects::gpuClock.ms[DlssNrEffects::Cost_Smooth].load());
 
     if (!DlssNrEffects::followLight)
-        line("v7.28 corrections: off");
+        line("Moving light corrections: off");
 
     if (const auto white = DlssNr::GameWhite(); white.game > 0.0f)
         line("White point: %.5f, the game's exposure alone gives %.5f", white.used, white.game);
@@ -1020,7 +1020,7 @@ static void SectionTest(Config* config)
 
     bool follow = DlssNrEffects::followLight;
 
-    if (ImGui::Checkbox("v7.28 corrections", &follow))
+    if (ImGui::Checkbox("Moving light corrections", &follow))
         DlssNrEffects::followLight = follow;
 
     HelpMarker("Off: as v7.27, to compare the two while playing. Moving shadows and lamps, scenery that has just come into"
@@ -1038,7 +1038,7 @@ static void SectionTest(Config* config)
     // What our own effects cost, and the smoothing (Trails <> Stability).
     {
         using namespace DlssNrEffects;
-        ImGui::TextDisabled("GPU, ms a frame: outlines %.2f, fill %.2f, turns %.2f, spread %.2f, smoothing %.2f",
+        ImGui::TextDisabled("GPU, ms a frame: outlines %.2f, fill %.2f, turns %.2f,\nspread %.2f, smoothing %.2f",
                             gpuClock.ms[Cost_Outline].load(), gpuClock.ms[Cost_Fill].load(), gpuClock.ms[Cost_Turn].load(),
                             gpuClock.ms[Cost_Spread].load(), gpuClock.ms[Cost_Smooth].load());
     }

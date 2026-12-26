@@ -253,7 +253,7 @@ class DlssNrEditCache_Dx12 : public Shader_Dx12
     ID3D12Resource* _constantBuffers[DLSSNR_CACHE_NUM_OF_HEAPS] = {};
     uint32_t _heapIndex = 0;
 
-    static constexpr uint32_t kSrvCount = 22;
+    static constexpr uint32_t kSrvCount = 23;
     static constexpr uint32_t kUavCount = 9;
 
     // The frame-sized history, two of each so one is read while the other is written.
@@ -315,6 +315,11 @@ class DlssNrEditCache_Dx12 : public Shader_Dx12
     ID3D12Resource* _dilatedMv = nullptr;
     bool _dilatedIsSrv = false;
     bool _dilatedReady = false;
+    // Where the light moves about, since the model's answer and since last frame: a shadow's edge changes what the model
+    // says a hundred pixels around it. One texel per corner of the 8x8 groups, for the reprojection and the smoothing.
+    ID3D12Resource* _stir = nullptr;
+    bool _stirIsSrv = false;
+    bool _stirReady = false; // this frame's
     ID3D12Resource* _regNow = nullptr;
     ID3D12Resource* _regPrev = nullptr;
     void DilatePass(ID3D12GraphicsCommandList* cmd, const DlssNrCacheInputs& in);
@@ -519,6 +524,7 @@ class DlssNrEditCache_Dx12 : public Shader_Dx12
     bool EnsureAccumulator(ID3D12Device* device, ID3D12Resource* motion);
     void BuildCoarseLevels(ID3D12GraphicsCommandList* cmd);
     void ContextPass(ID3D12GraphicsCommandList* cmd, ID3D12Resource* frame, const DlssNrCacheInputs& in);
+    void StirPass(ID3D12GraphicsCommandList* cmd, const DlssNrCacheInputs& in);
     void ApplyPass(ID3D12GraphicsCommandList* cmd, ID3D12Resource* target, ID3D12Resource* original,
                    const DlssNrCacheInputs& in);
 

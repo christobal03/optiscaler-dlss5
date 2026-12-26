@@ -429,7 +429,7 @@ void DlssNrEditCache_Dx12::ReleaseAll(bool immediately)
                                &_level[1],     &_level[2],     &_levelGuide,   &_stats,         &_modelUp,
                                &_accMv[0],     &_accMv[1],     &_histPrint[0], &_histPrint[1],  &_histMeta[0],
                                &_histMeta[1],  &_context,      &_contextPrev,  &_guideSum[0],   &_guideSum[1],
-                               &_guideCoef[0], &_dilatedMv,    &_regNow,       &_regPrev,
+                               &_guideCoef[0], &_dilatedMv,    &_stir,         &_regNow,       &_regPrev,
                                &_guideCoef[1], &_guidedOut,    &_levelGuideCoarse[0], &_levelGuideCoarse[1],
                                &_asyncWarp,    &_pulse[0],     &_pulse[1],     &_pulseStats,
                                &_turnEdit,     &_turnGuide,    &_fillLow,
@@ -681,6 +681,7 @@ bool DlssNrEditCache_Dx12::BeginFrame(const Config& cfg, ID3D12Device* device, u
     TickRetired();
     _contextPrevValid = false; // set again by this frame's ContextPass, if it runs
     _dilatedReady = false;     // set again by this frame's DilatePass
+    _stirReady = false;
 
     if (!EnsureResources(device, width, height, format))
         return true; // cannot cache: run the model, which is what off would do
@@ -1133,6 +1134,7 @@ DlssNrCacheConstants DlssNrEditCache_Dx12::BaseConstants(const DlssNrCacheInputs
     c.AntiPopFrameTolerance = 0.15f;
     c.NoiseAware = _noiseAware ? 1u : 0u;
     c.DilatedReady = _dilatedReady ? 1u : 0u;
+    c.StirReady = _stirReady ? 1u : 0u;
 
     for (int i = 0; i < 4; ++i)
         c.Test[i] = i == 1 && !DlssNrEffects::followLight ? 1.0f : DlssNrEffects::test[i].load();
@@ -1167,6 +1169,13 @@ bool DlssNrEditCache_Dx12::Pass(ID3D12GraphicsCommandList* cmd, const DlssNrCach
             continue;
         }
 
+        // The same for where the light moves.
+        if (i == 22 && srv[22] == nullptr && constants.StirReady != 0 && _stir != nullptr)
+        {
+            MakeSrv(_device, _stir, heap.GetSrvCPU(22));
+            continue;
+        }
+
         MakeSrv(_device, srv[i] != nullptr ? srv[i] : _dummySrv, heap.GetSrvCPU(i));
     }
 
@@ -1186,8 +1195,8 @@ bool DlssNrEditCache_Dx12::Pass(ID3D12GraphicsCommandList* cmd, const DlssNrCach
     static const wchar_t* const names[] = { L"cache 0", L"cache 1", L"cache 2", L"cache 3", L"cache 4", L"cache 5", L"cache 6",
                                             L"cache 7", L"cache 8", L"cache 9", L"cache 10", L"cache 11", L"cache 12",
                                             L"cache 13", L"cache 14", L"cache 15", L"cache 16", L"cache 17", L"cache 18",
-                                            L"cache 19" };
-    DlssNr::GpuTrace::Mark(cmd, names[std::min((unsigned int) constants.Mode, 19u)]);
+                                            L"cache 19", L"cache 20" };
+    DlssNr::GpuTrace::Mark(cmd, names[std::min((unsigned int) constants.Mode, 20u)]);
 
     ID3D12DescriptorHeap* heaps[] = { heap.GetHeapCSU() };
     cmd->SetDescriptorHeaps(_countof(heaps), heaps);
@@ -1336,6 +1345,49 @@ void DlssNrEditCache_Dx12::ContextPass(ID3D12GraphicsCommandList* cmd, ID3D12Res
     Pass(cmd, c, srv, uav, Groups(c.Width), Groups(c.Height));
     Barrier(cmd, _context, kUav, kSrv);
     Stamp(cmd, 0);
+}
+
+// Where the light moves about: once a frame, after the surroundings, before anything reads it. The history of last frame
+// is readable here; _stir is left readable for the rest of the frame.
+void DlssNrEditCache_Dx12::StirPass(ID3D12GraphicsCommandList* cmd, const DlssNrCacheInputs& in)
+{
+    _stirReady = false;
+
+    if (!DlssNrEffects::followLight || _context == nullptr)
+        return;
+
+    const unsigned int w = (_width + 7) / 8 + 1;
+    const unsigned int h = (_height + 7) / 8 + 1;
+
+    if (_stir == nullptr)
+    {
+        _stir = CreateTexture(_device, DXGI_FORMAT_R16G16_FLOAT, w, h, true, kUav);
+        _stirIsSrv = false;
+    }
+
+    if (_stir == nullptr)
+        return;
+
+    if (_stirIsSrv)
+        Barrier(cmd, _stir, kSrv, kUav);
+
+    DlssNrCacheConstants c = BaseConstants(in);
+    c.Mode = DlssNrCacheMode_Stir;
+    // Last frame's surroundings, when the smoothing uses them too.
+    ID3D12Resource* before = c.AntiPopStep > 0.0f ? _contextPrev : nullptr;
+    Barrier(cmd, before, kUav, kSrv);
+
+    ID3D12Resource* srv[kSrvCount] = { nullptr, _histGuide[_cur], nullptr, in.depth, in.motion };
+    srv[9] = _histPrint[_cur];
+    srv[13] = _context;
+    srv[18] = before;
+    ID3D12Resource* uav[kUavCount] = { _stir };
+    Pass(cmd, c, srv, uav, Groups(w), Groups(h));
+
+    Barrier(cmd, before, kSrv, kUav);
+    Barrier(cmd, _stir, kUav, kSrv);
+    _stirIsSrv = true;
+    _stirReady = true;
 }
 
 // The guided filter, on a cached frame: _finalRaw holds Apply's edit. Writes the frame to target, or, with
@@ -1703,8 +1755,15 @@ bool DlssNrEditCache_Dx12::RunCached(ID3D12GraphicsCommandList* cmd, ID3D12Devic
     const bool context = _context != nullptr && ((_ghostFlags & DlssNrCacheGhost_Context) != 0 || _antiPopStep > 0.0f);
 
     if (context)
+    {
         ContextPass(cmd, target, in);
+        StirPass(cmd, in);
+    }
 
+    // Both were built since c was filled in: without this the reprojection searched the nearest surface again itself, nine
+    // reads of the depth for every motion it wanted.
+    c.DilatedReady = _dilatedReady ? 1u : 0u;
+    c.StirReady = _stirReady ? 1u : 0u;
     c.Mode = DlssNrCacheMode_Reproject;
 
     {
@@ -1844,7 +1903,10 @@ bool DlssNrEditCache_Dx12::CaptureRefresh(ID3D12GraphicsCommandList* cmd, ID3D12
     const bool context = _context != nullptr && ((_ghostFlags & DlssNrCacheGhost_Context) != 0 || _antiPopStep > 0.0f);
 
     if (context)
+    {
         ContextPass(cmd, original, in);
+        StirPass(cmd, in);
+    }
 
     DlssNrCacheConstants c = BaseConstants(in);
     c.Mode = DlssNrCacheMode_Capture;
@@ -1978,6 +2040,12 @@ void DlssNrEditCache_Dx12::EndFrame(ID3D12GraphicsCommandList* cmd)
     }
 
     _dilatedReady = false;
+
+    if (_stirIsSrv)
+        Barrier(cmd, _stir, kSrv, kUav);
+
+    _stirIsSrv = false;
+    _stirReady = false;
 
     if (_accInModelState && _accMv[_accCur] != nullptr)
         Barrier(cmd, _accMv[_accCur], kSrv, kUav);

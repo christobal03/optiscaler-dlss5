@@ -35,11 +35,13 @@ class DlssNrTurn_Dx12
     // width and height: the whole depth texture's. The old textures go to park.
     template <typename Park> bool Ensure(unsigned int width, unsigned int height, Park park)
     {
-        if (_map[0] != nullptr && _map[1] != nullptr && width == _w && height == _h)
+        if (_map[0] != nullptr && _map[1] != nullptr && _tiles != nullptr && _reach != nullptr && width == _w && height == _h)
             return true;
 
         park(_map[0]);
         park(_map[1]);
+        park(_tiles);
+        park(_reach);
         return Create(width, height);
     }
 
@@ -67,7 +69,7 @@ class DlssNrTurn_Dx12
         float depthInverted, restart;
         float refresh, hasTarget, tolerance, detect;
     };
-    static constexpr UINT kSlots = 48;
+    static constexpr UINT kSlots = 96;
     static constexpr UINT kInputs = 4;
     static constexpr UINT kOutputs = 3;
     static constexpr UINT kViews = kInputs + kOutputs;
@@ -78,9 +80,11 @@ class DlssNrTurn_Dx12
 
     ID3D12Device* _device = nullptr;
     ID3D12RootSignature* _root = nullptr;
-    ID3D12PipelineState* _pso[2] {}; // measure, fade
+    ID3D12PipelineState* _pso[4] {}; // measure, fade, tiles, reach
     ID3D12DescriptorHeap* _heap = nullptr;
     ID3D12Resource* _map[2] {}; // this frame's (shader-readable) and last frame's (at rest)
+    ID3D12Resource* _tiles = nullptr; // the span of the motions, sixteen texels a side
+    ID3D12Resource* _reach = nullptr; // where everything around moves together, eight a side
     unsigned int _w = 0, _h = 0;
     int _at = 0;
     bool _readable = false; // _map[_at] is
