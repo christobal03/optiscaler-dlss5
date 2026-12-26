@@ -25,6 +25,8 @@ inline std::atomic<float> reach { 1.0f };
 inline std::atomic<float> edgeDetail { 1.0f };
 // Test A to D, 0 to 1: they do nothing until an effect from a file reads them (cbuffer b1).
 inline std::atomic<float> test[4] {};
+// The lights and shadows that move, as v7.28 follows them. Off: as v7.27 did, to compare.
+inline std::atomic<bool> followLight = true;
 
 inline std::mutex noteMutex;
 inline std::map<std::string, std::string> notes; // by file, what reading it gave

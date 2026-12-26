@@ -207,6 +207,29 @@ float ContextPrevAt(float2 uv)
 // sitting on the threshold does not flicker between the two.
 float Soft(float d, float tol) { return saturate((2.0 * tol - d) / max(tol, 1e-4)); }
 
+// Whether a shadow or a light has just passed over this spot: everything within a few pixels got darker, or brighter,
+// together, by more than the picture's own noise. Leaves and hair change too, but some pixels one way and some the other.
+// before is a texture with the log luma of the frame at one of its channels, read where this pixel was (q).
+float Swept(Texture2D<float4> before, float4 channel, float shift, int2 here, float2 q, out float drift)
+{
+    const float2 size = float2(gWidth, gHeight);
+    float up = 0.0, down = 0.0;
+    drift = 0.0;
+
+    [unroll] for (int k = 0; k < 9; ++k)
+    {
+        const float2 o = k == 8 ? float2(0.0, 0.0) : float2(cos(k * 0.78539816), sin(k * 0.78539816)) * 3.0 * size.y / 1080.0;
+        const int2 t = clamp(int2(q * size + o), int2(0, 0), int2(size) - 1);
+        const int2 n = clamp(int2(float2(here) + 0.5 + o), int2(0, 0), int2(size) - 1);
+        const float d = LogLuma(gColour.Load(int3(n, 0)).rgb) - dot(before.Load(int3(t, 0)), channel) - shift;
+        drift += d / 9.0;
+        up += smoothstep(0.15, 0.35, d);
+        down += smoothstep(0.15, 0.35, -d);
+    }
+
+    return smoothstep(2.0, 4.0, max(up, down)) * (1.0 - smoothstep(1.0, 2.0, min(up, down)));
+}
+
 float Outside(float v, float lo, float hi) { return max(max(lo - v, v - hi), 0.0); }
 
 // Whether the frame still looks like what the edit was computed for. The source is compared with the
@@ -985,6 +1008,16 @@ void CSMain(uint3 id : SV_DispatchThreadID, uint3 gtid : SV_GroupThreadID, uint3
                 }
             }
 
+            // A shadow that slides over a wall has no motion of its own: the wall's says that nothing moved, and the edit made
+            // for the lit wall stayed on it in the shade, and the other way round -- a pale copy of the shadow behind it.
+            // Where one has passed since the answer, that answer is no longer about this picture. Until the next one, the
+            // edit is that of the same surface around, where it is lit as this spot is now; the next is taken whole.
+            float swept = 0.0;
+            float drift;
+
+            [branch] if (h.valid > 0.0 && gTestB < 0.5 && Ghost(kGhostPrint))
+                swept = Swept(gHistPrint, float4(1.0, 0.0, 0.0, 0.0), log2(WhitePoint()), int2(id.xy), q, drift);
+
             // Colour: the same surface should look roughly the same. A leaf that swayed, a particle,
             // water: the frame under the edit is no longer the frame it was computed for. This
             // rejects only the high band -- the low band is a property of the region, and survives.
@@ -1003,7 +1036,6 @@ void CSMain(uint3 id : SV_DispatchThreadID, uint3 gtid : SV_GroupThreadID, uint3
                 colourDiff = Outside(h.logLuma - logWhite, nlo.x, nhi.x);
             }
 
-            const float vColour = saturate((2.0 * colourTol - colourDiff) / colourTol);
 
             // Anti-ghosting. The fingerprint: does the frame still look like what the edit was computed
             // for? Its verdicts multiply and only a model run restores them, so an edit rejected once stays
@@ -1024,6 +1056,49 @@ void CSMain(uint3 id : SV_DispatchThreadID, uint3 gtid : SV_GroupThreadID, uint3
                     match = PrintMatch(h.print, lo, hi, contextNow);
             }
 
+            [branch] if (gMode == 1 && swept > 0.0)
+            {
+                const float2 size = float2(gWidth, gHeight);
+                const float now = logLuma - log2(WhitePoint());
+                float4 lent = 0.0;
+                float4 dark = 0.0, bright = 0.0; // the same, from what is darker and from what is brighter
+
+                [unroll] for (int s = 0; s < 40; ++s)
+                {
+                    const float angle = (s + 0.5 * (s >> 3)) * 0.78539816;
+                    const float reach = 7.0 * exp2(s >> 3) * size.y / 1080.0;
+                    const int2 t = int2(q * size + float2(cos(angle), sin(angle)) * reach);
+
+                    if (any(t < 0) || any(t >= int2(size)))
+                        continue;
+
+                    const float far = RelDepthDiff(gHistGuide.Load(int3(t, 0)).x, linC);
+                    const float d = gHistPrint.Load(int3(t, 0)).x - now;
+                    const float4 one = float4(gHistTarget.Load(int3(t, 0)).rgb, 1.0) * exp(-far * far * 20.0) *
+                                       saturate(gHistMeta.Load(int3(t, 0)).y) / reach;
+                    lent += one * exp(-d * d * 8.0);
+                    const float side = smoothstep(-0.25, 0.25, d);
+                    dark += float4(one.rgb, one.a) * (1.0 - side) * exp(-d * d);
+                    bright += float4(one.rgb, one.a) * side * exp(-d * d);
+                }
+
+                [flatten] if (lent.a > 1e-4)
+                {
+                    // In the soft edge of a shadow the light is one that is hardly anywhere else: there, halfway between the two.
+                    [flatten] if (dark.a > 1e-4 && bright.a > 1e-4)
+                    {
+                        const float sure = saturate(lent.a / (dark.a + bright.a) * 3.0 - 0.5);
+                        lent.rgb = lerp(0.5 * (dark.rgb / dark.a + bright.rgb / bright.a) * lent.a, lent.rgb, sure);
+                    }
+                    lent.rgb /= lent.a;
+                    h.edit = lerp(h.edit, lent.rgb, swept);
+                    h.target = lerp(h.target, lent.rgb, swept);
+                    match = lerp(match, 1.0, swept);
+                    colourDiff = lerp(colourDiff, 0.0, swept);
+                }
+            }
+
+            const float vColour = saturate((2.0 * colourTol - colourDiff) / colourTol);
             const float validity = !Ghost(kGhostPrint) ? 1.0 : (gHistValid != 0 && onScreen ? saturate(h.meta.y) * match : 0.0);
 
             // How far this frame moved the pixel, camera jitter left out: what ages a carried edit.
@@ -1041,8 +1116,11 @@ void CSMain(uint3 id : SV_DispatchThreadID, uint3 gtid : SV_GroupThreadID, uint3
 
                 if (gCrossfadeOn != 0)
                 {
-                    shownEdit = lerp(h.edit, h.target, saturate(gCrossfade));
-                    shownConfidence = lerp(h.confidence, h.targetConfidence, saturate(gCrossfade));
+                    // In three frames at most while the view moves: at Speed 4 to 8 the light came that much later than the
+                    // scenery it belongs to.
+                    const float share = max(saturate(gCrossfade), gTestB < 0.5 ? 0.5 * smoothstep(1.5, 6.0, motionPx * 1080.0 / float(gHeight)) : 0.0);
+                    shownEdit = lerp(h.edit, h.target, share);
+                    shownConfidence = lerp(h.confidence, h.targetConfidence, share);
                 }
 
                 edit = shownEdit;
@@ -1086,7 +1164,7 @@ void CSMain(uint3 id : SV_DispatchThreadID, uint3 gtid : SV_GroupThreadID, uint3
                 float ok;
                 // An edit the fingerprint rejected is not something to hold the new answer to.
                 const float3 fresh = Stabilize(FreshEditTiled(gtid, int2(id.xy), ok),
-                                               h.edit, gHistValid != 0 ? h.valid * vColour * validity : 0.0);
+                                               h.edit, gHistValid != 0 ? h.valid * vColour * validity * (1.0 - swept) : 0.0);
 
                 // Optional temporal smoothing of the refresh: where the carried edit is still valid,
                 // move only part of the way to the new one. 1 takes the new answer whole. A pixel the
@@ -1139,6 +1217,8 @@ void CSMain(uint3 id : SV_DispatchThreadID, uint3 gtid : SV_GroupThreadID, uint3
                         }
                     }
 
+                    a = max(a, gTestB < 0.5 ? 0.34 * smoothstep(1.5, 6.0, motionPx * 1080.0 / float(gHeight)) : 0.0);
+                    a = lerp(a, 1.0, swept);
                     gOut6[id.xy] = float4(edit, 1.0);
                     edit = lerp(from, edit, a);
                     gOut0[id.xy] = float4(edit, carry ? lerp(h.confidence, 1.0, a) : 1.0);
@@ -1530,6 +1610,7 @@ void CSMain(uint3 id : SV_DispatchThreadID, uint3 gtid : SV_GroupThreadID, uint3
         const float sigma = sqrt(max(m2 / 9.0 - mu * mu, 0.0));
 
         float3 outEdit = e;
+        float seen = 1.0; // for how many frames this spot has been in view, lit as it is: see the end of this mode
 
         // The regional light of this frame's edit, for the luminance stability and the anti pop-in below.
         const float2 texel = 12.0 / float2(gWidth, gHeight);
@@ -1567,6 +1648,7 @@ void CSMain(uint3 id : SV_DispatchThreadID, uint3 gtid : SV_GroupThreadID, uint3
                 const float2 f = pos - floor(pos);
 
                 float3 hist = 0.0;
+                float before = 0.0;
                 float wsum = 0.0;
 
                 [unroll] for (int j = 0; j < 4; ++j)
@@ -1576,13 +1658,16 @@ void CSMain(uint3 id : SV_DispatchThreadID, uint3 gtid : SV_GroupThreadID, uint3
                     const float wb = (o.x ? f.x : 1.0 - f.x) * (o.y ? f.y : 1.0 - f.y);
                     const float rel = RelDepthDiff(gAux2.Load(int3(t, 0)).x, linC);
                     const float w = wb * saturate((2.0 * gDepthTol - rel) / max(gDepthTol, 1e-6));
-                    hist += gAux1.Load(int3(t, 0)).rgb * w;
+                    const float4 shown = gAux1.Load(int3(t, 0));
+                    hist += shown.rgb * w;
+                    before += shown.a * w;
                     wsum += w;
                 }
 
                 if (wsum > 0.25)
                 {
                     hist /= wsum;
+                    before /= wsum;
                     const float lh = dot(hist, kLuma);
                     const float lc = clamp(lh, mu - sigma - 0.02, mu + sigma + 0.02);
                     const float valid = saturate(2.0 * wsum - 1.0);
@@ -1649,7 +1734,9 @@ void CSMain(uint3 id : SV_DispatchThreadID, uint3 gtid : SV_GroupThreadID, uint3
                             const float dl = dot(lowOut - lowHist, kLuma);
                             // More than half a stop is no change of mind: what was shown there was a guess, or nothing yet.
                             const float guess = smoothstep(0.5, 0.9, abs(dl));
-                            lowOut += (clamp(dl, -gAntiPopStep, gAntiPopStep) - dl) * still * (1.0 - guess);
+                            // And faster while the view moves: nobody sees the light turn then, only that it comes late.
+                            const float most = gAntiPopStep * (1.0 + (gTestB < 0.5 ? motionPx * 1.8 : 0.0));
+                            lowOut += (clamp(dl, -most, most) - dl) * still * (1.0 - guess);
                         }
 
                         // The detail is held to its neighbourhood without the regional light: the clip above, on the whole
@@ -1660,6 +1747,23 @@ void CSMain(uint3 id : SV_DispatchThreadID, uint3 gtid : SV_GroupThreadID, uint3
                         const float dc = clamp(dh, mu - base - sigma - 0.02, mu - base + sigma + 0.02);
                         const float3 detail = lerp(e - lowNow, hist - lowHist + (dc - dh), gTemporal * valid);
                         outEdit = lerp(plain, lowOut + detail, same);
+
+                        // Scenery that somebody has just uncovered, or that his shadow has just crossed: what was shown there
+                        // is a guess, or an answer about another picture. Easing away from it as from a settled light kept it
+                        // on screen for half a second, as a rim of another colour behind whoever moves. While the spot is
+                        // new the edit follows its answers closely, and only then do the brakes apply again.
+                        [branch] if (gLowTemporal > 0.0 && gTestB < 0.5)
+                        {
+                            float drift;
+                            float passed = Swept(gAux2, float4(0.0, 1.0, 0.0, 0.0), 0.0, int2(id.xy), q, drift);
+                            // A light that only drifts by takes its share too.
+                            // Less readily in a still view, where the eye rests on what it does.
+                            const float moves = saturate(motionPx * 3.0);
+                            passed = max(passed, smoothstep(lerp(0.05, 0.02, moves), lerp(0.2, 0.1, moves), abs(drift)));
+                            seen = min(before * (1.0 - passed) + 1.0, 60.0);
+                            const float fresh = 1.0 - smoothstep(6.0, 14.0, seen);
+                            outEdit = lerp(outEdit, lerp(hist, e, max(1.0 / seen, 0.5)), fresh);
+                        }
                     }
                 }
             }
@@ -1667,7 +1771,7 @@ void CSMain(uint3 id : SV_DispatchThreadID, uint3 gtid : SV_GroupThreadID, uint3
 
         const float eps = Eps();
         gOut0[id.xy] = float4(max((max(original.rgb, 0.0) + eps) * exp2(outEdit) - eps, 0.0), original.a);
-        gOut3[id.xy] = float4(outEdit, 1.0);
+        gOut3[id.xy] = float4(outEdit, seen);
         return;
     }
 

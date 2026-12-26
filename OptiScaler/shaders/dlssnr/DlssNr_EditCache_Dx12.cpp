@@ -1135,7 +1135,7 @@ DlssNrCacheConstants DlssNrEditCache_Dx12::BaseConstants(const DlssNrCacheInputs
     c.DilatedReady = _dilatedReady ? 1u : 0u;
 
     for (int i = 0; i < 4; ++i)
-        c.Test[i] = DlssNrEffects::test[i];
+        c.Test[i] = i == 1 && !DlssNrEffects::followLight ? 1.0f : DlssNrEffects::test[i].load();
 
     return c;
 }

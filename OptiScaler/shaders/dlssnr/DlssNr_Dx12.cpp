@@ -7314,6 +7314,20 @@ void NoteGameFeature(bool made, unsigned int feature)
 
 std::string LastRun() { return g_journal.Previous(); }
 
+WhiteReading GameWhite()
+{
+    WhiteReading w;
+
+    if (g_nr.gameExposure > 1e-6f)
+    {
+        const float trim = std::clamp(Config::Instance()->DlssNrWhitePointTrim.value_or_default(), 0.25f, 4.0f);
+        w.game = g_nr.gamePreExposure / g_nr.gameExposure * trim;
+        w.used = std::clamp(w.game, 0.01f, 4096.0f);
+    }
+
+    return w;
+}
+
 void StopAuto(::Config* config)
 {
     std::lock_guard<std::mutex> lock(g_autoMutex);

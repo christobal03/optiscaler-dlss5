@@ -917,6 +917,12 @@ static std::string ReportText(Config* config)
              DlssNrEffects::gpuClock.ms[DlssNrEffects::Cost_Turn].load(), DlssNrEffects::gpuClock.ms[DlssNrEffects::Cost_Spread].load(),
              DlssNrEffects::gpuClock.ms[DlssNrEffects::Cost_Smooth].load());
 
+    if (!DlssNrEffects::followLight)
+        line("v7.28 corrections: off");
+
+    if (const auto white = DlssNr::GameWhite(); white.game > 0.0f)
+        line("White point: %.5f, the game's exposure alone gives %.5f", white.used, white.game);
+
     line("Test A to D: %.2f %.2f %.2f %.2f", DlssNrEffects::test[0].load(), DlssNrEffects::test[1].load(),
          DlssNrEffects::test[2].load(), DlssNrEffects::test[3].load());
 
@@ -1011,6 +1017,14 @@ static void SectionTest(Config* config)
         ImGui::TextDisabled("Starts in %.0f s: close the menu.", ceil(now.wait));
     else if (!now.said.empty())
         ImGui::TextDisabled("%s", now.said.c_str());
+
+    bool follow = DlssNrEffects::followLight;
+
+    if (ImGui::Checkbox("v7.28 corrections", &follow))
+        DlssNrEffects::followLight = follow;
+
+    HelpMarker("Off: as v7.27, to compare the two while playing. Moving shadows and lamps, scenery that has just come into"
+               "\nview, and the light while the view moves. Not saved: on again at the next start.");
 
     if (ImGui::Button("Reload effects"))
         DlssNrEffects::reloadWanted = true;

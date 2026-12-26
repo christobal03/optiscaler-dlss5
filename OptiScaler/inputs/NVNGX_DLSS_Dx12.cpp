@@ -7,6 +7,7 @@
 #include "proxies/NVNGX_Proxy.h"
 #include "dlssnr/DlssNr.h"
 #include "dlssnr/DlssNr_ExposureScan.h"
+#include "dlssnr/DlssNr_GpuTrace.h"
 #include <shaders/checker_guard/CheckerGuard.h>
 #include <framegen/synced/FGMeter.h>
 #include <upscalers/dlss/DLSSFeature_Dx12.h>
@@ -35,6 +36,23 @@ static std::unordered_map<unsigned int, NVSDK_NGX_Feature> HandleToFeature;
 static ID3D12Device* D3D12Device = nullptr;
 static int evalCounter = 0;
 static bool shutdown = false;
+
+// Features the game has let go, freed once no frame can be using them any more. Only touched from the game's own calls.
+// Never destroyed: at the end of the process there is nothing left to free them with.
+static auto& lettingGo = *new std::vector<std::pair<std::unique_ptr<IFeature_Dx12>, ULONGLONG>>();
+static std::mutex lettingGoMutex;
+
+static void LetGoLater(std::unique_ptr<IFeature_Dx12>&& feature)
+{
+    std::lock_guard<std::mutex> lock(lettingGoMutex);
+    lettingGo.emplace_back(std::move(feature), GetTickCount64());
+}
+
+static void LetGoNow(bool all = false)
+{
+    std::lock_guard<std::mutex> lock(lettingGoMutex);
+    std::erase_if(lettingGo, [all](const auto& f) { return all || GetTickCount64() - f.second > 5000; });
+}
 static bool _skipInit = false;
 static wchar_t const** paths;
 
@@ -375,6 +393,7 @@ NVSDK_NGX_API NVSDK_NGX_Result NVSDK_NGX_D3D12_Init_with_ProjectID(
 NVSDK_NGX_API NVSDK_NGX_Result NVSDK_NGX_D3D12_Shutdown(void)
 {
     shutdown = true;
+    LetGoNow(true);
     State::Instance().nvngxDx12Inited = false;
 
     D3D12Device = nullptr;
@@ -434,6 +453,7 @@ NVSDK_NGX_API NVSDK_NGX_Result NVSDK_NGX_D3D12_Shutdown(void)
 NVSDK_NGX_API NVSDK_NGX_Result NVSDK_NGX_D3D12_Shutdown1(ID3D12Device* InDevice)
 {
     shutdown = true;
+    LetGoNow(true);
     State::Instance().nvngxDx12Inited = false;
 
     if (State::Instance().activeFgNvngx != FGNvngxReplacement::None)
@@ -900,6 +920,11 @@ NVSDK_NGX_API NVSDK_NGX_Result NVSDK_NGX_D3D12_ReleaseFeature(NVSDK_NGX_Handle* 
             if (deviceContext == State::Instance().currentFeature)
                 State::Instance().currentFeature = nullptr;
 
+            // Silent Hill 2 lets its upscaler go when it loads after a death, and the GPU was lost right then: ours is
+            // kept a few seconds more, in case the frames still on their way use it.
+            if (!shutdown && DlssNr::GpuTrace::IsSilentHill2())
+                LetGoLater(std::move(entry.feature));
+
             // Erase from map (smart pointer reset is implicit on erase)
             Dx12Contexts.erase(it);
         }
@@ -1218,6 +1243,7 @@ NVSDK_NGX_API NVSDK_NGX_Result NVSDK_NGX_D3D12_EvaluateFeature(ID3D12GraphicsCom
 
     // Silent Hill 2: DLSS 5 and frame generation stay out of its menu and of the first seconds of a level.
     DlssNr::LevelHoldTick();
+    LetGoNow();
 
     const bool checkerCleaned =
         feature == NVSDK_NGX_Feature_SuperSampling && CheckerGuard::BeginBeforeUpscale(InCmdList, InParameters);

@@ -289,6 +289,14 @@ struct RecordingStatus
     bool justSaid = false; // and that was a moment ago
 };
 
+// The white point in use, and what the game's own exposure gives before it is kept above 0.01. 0: the game gives none.
+struct WhiteReading
+{
+    float used = 0.0f;
+    float game = 0.0f;
+};
+WhiteReading GameWhite();
+
 // The key: a reference recording, at once.
 void RecordReferenceNow(::Config* config);
 
