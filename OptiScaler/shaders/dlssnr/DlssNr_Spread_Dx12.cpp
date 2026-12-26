@@ -78,31 +78,60 @@ void Seen(uint3 id : SV_DispatchThreadID)
 {
     if (any(id.xy >= (uint2) Grid)) return;
     float3 change = 0.0;
-    float seen = 0.0, seenNear = 0.0, gone = 0.0, goneNear = 0.0, goneFar = 0.0;
-    for (int y = 0; y < 4; ++y)
-        for (int x = 0; x < 4; ++x)
+    float seen = 0.0, seenNear = 0.0, gone = 0.0, goneNear = 0.0, goneFar = 0.0, farthest = 1e9;
+    float4 spot[16];
+    float place[16];
+    int k;
+    [loop] for (k = 0; k < 16; ++k)
+    {
+        float2 uv = min((id.xy + (float2(k & 3, k >> 2) + 0.5) * 0.25) * Tile, Target - 0.5) / Target;
+        float here = Near(uv);
+        float2 move = Moved(uv);
+        float3 sum = 0.0;
+        float total = 0.0;
+        Sample4(uv + move, here, sum, total);
+        spot[k] = 0.0;
+        place[k] = here;
+        if (total >= 0.05)
         {
-            float2 uv = min((id.xy + (float2(x, y) + 0.5) * 0.25) * Tile, Target - 0.5) / Target;
-            float here = Near(uv);
-            float2 move = Moved(uv);
-            float3 sum = 0.0;
-            float total = 0.0;
-            Sample4(uv + move, here, sum, total);
-            if (total >= 0.05)
+            // A place seen right beside somebody, in a gap between his hair and his shoulder, was given his change, not
+            // that of the scenery. It counts for next to nothing: it was spread over all that he had just uncovered.
+            // The model darkens the scenery farther than that around dark hair, so a second look goes wider, and counts for less.
+            float2 was = (uv + move) * Target;
+            float alone = 1.0;
+            [loop] for (int i = 0; i < 8; ++i)
             {
-                change += sum / total;
-                seen += 1.0;
-                seenNear += here;
+                float angle = i * 0.78539816;
+                float2 way = float2(cos(angle), sin(angle)) * Target.y;
+                int2 q = int2(was + way * 0.012);
+                if (all(q >= 0) && all(q < int2(Target)) && B.Load(int3(q, 0)).a > here * 1.6 + 0.00001) alone = min(alone, 0.002);
+                q = int2(was + way * 0.02);
+                if (all(q >= 0) && all(q < int2(Target)) && B.Load(int3(q, 0)).a > here * 1.6 + 0.00001) alone = min(alone, 0.02);
             }
-            else
-            {
-                gone += 1.0;
-                goneNear += here;
-                goneFar += length(move * Target) / Tile;
-            }
+            spot[k] = float4(sum / total, alone);
+            farthest = min(farthest, here);
         }
-    Out[id.xy] = float4(change / max(seen, 1.0), seen / 16.0);
-    Out1[id.xy] = float4(gone / 16.0, goneNear / max(gone, 1.0), seenNear / max(seen, 1.0), goneFar / max(gone, 1.0));
+        else
+        {
+            gone += 1.0;
+            goneNear += here;
+            goneFar += length(move * Target) / Tile;
+        }
+    }
+    // Somebody and the scenery behind him in one tile: it speaks for the scenery. Their mean was taken for scenery not far
+    // from him, and where nothing else was near enough it left patches of his colour behind him.
+    float share = 0.0;
+    [loop] for (k = 0; k < 16; ++k)
+    {
+        if (spot[k].a <= 0.0) continue;
+        share += 1.0;
+        if (place[k] > farthest * 1.6 + 0.00001) continue;
+        change += spot[k].rgb * spot[k].a;
+        seenNear += place[k] * spot[k].a;
+        seen += spot[k].a;
+    }
+    Out[id.xy] = float4(change / max(seen, 0.0000001), seen / 16.0);
+    Out1[id.xy] = float4(gone / 16.0, goneNear / max(gone, 1.0), seenNear / max(seen, 0.0000001), goneFar / max(gone, 1.0));
 }
 
 // How light the frame (A) is over a tile, in stops.
@@ -178,7 +207,7 @@ void Soften(uint3 id : SV_DispatchThreadID)
             r *= 1.5;
         }
     }
-    Out[id.xy] = float4(total > 0.0001 ? sum / total : 0.0, left);
+    Out[id.xy] = float4(total > 0.0000001 ? sum / total : 0.0, left);
     Out1[id.xy] = float4(surface, 0.0, 0.0, 0.0);
 }
 
@@ -232,7 +261,9 @@ void Lay(uint3 id : SV_DispatchThreadID)
             {
                 int2 q = clamp(t + int2(x, y), 0, int2(Grid) - 1);
                 float w = (x == 0 ? 1.0 - f.x : f.x) * (y == 0 ? 1.0 - f.y : f.y);
-                if (here <= Tile1.Load(int3(q, 0)).x * 1.5 + 0.00001)
+                // Nor what is behind him: where he has just left, the tiles still hold him, and the scenery was given his change.
+                float whose = Tile1.Load(int3(q, 0)).x;
+                if (here <= whose * 1.5 + 0.00001 && whose <= here * 2.5 + 0.00001)
                 {
                     float4 c = Tile0.Load(int3(q, 0));
                     around += c.rgb * w;
@@ -248,11 +279,11 @@ void Lay(uint3 id : SV_DispatchThreadID)
     {
         sum = 0.0;
         total = 0.0;
-        for (int r = 0; r < 2; ++r)
+        for (int r = 0; r < 3 && total < 0.5; ++r)
             for (int i = 0; i < 8; ++i)
             {
                 float angle = (i + 0.5 * r) * 0.78539816;
-                float2 off = float2(cos(angle), sin(angle)) * Target.y * (r == 0 ? 0.012 : 0.035);
+                float2 off = float2(cos(angle), sin(angle)) * Target.y * (r == 0 ? 0.012 : r == 1 ? 0.035 : 0.08);
                 Take(int2(own * Target + off), here, 1.0, sum, total);
             }
     }

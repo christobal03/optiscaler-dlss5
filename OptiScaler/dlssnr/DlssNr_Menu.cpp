@@ -419,6 +419,10 @@ static void SectionAuto(Config* config)
 
 static void SectionSimple(Config* config)
 {
+    if (DlssNr::HeldForLevel())
+        ImGui::TextColored(ImVec4(1.0f, 0.75f, 0.3f, 1.0f),
+                           "Silent Hill 2: DLSS 5 and frame generation start a few seconds after a game is loaded.");
+
     SectionAuto(config);
     ImGui::SeparatorText("Manual");
 
@@ -972,6 +976,18 @@ static void SectionTest(Config* config)
                "\nOne sound when it starts, another when it is done. Each one gets its own folder in"
                "\ndlssnr-recordings, beside OptiScaler, with the settings: zip that folder and send it."
                "\nThe game stutters while it writes, and what every pass was given and made is in it.");
+
+    ImGui::BeginDisabled(!can || now.running || now.wait > 0.0);
+    ImGui::SameLine();
+
+    if (ImGui::Button("Record a reference"))
+        DlssNr::StartRecording(delay, ReportText(config), 0u, onMotion, true);
+
+    ImGui::EndDisabled();
+    HelpMarker("Two seconds of play with DLSS 5 on every frame, to try Speed 2, 3 and 4 against afterwards. Leave your"
+               "\nsettings as they are: it runs at Speed 1 with one pass by itself, then gives them back. The same countdown and"
+               "\nthe same folder. Keep playing until the second sound, then the game stops for a few seconds while it writes."
+               "\nIt takes about 0.5 GB of memory meanwhile, and as much on the disk; zipped, about 100 MB.");
     ImGui::SameLine();
     ImGui::SetNextItemWidth(120.0f);
     ImGui::SliderInt("##delay", &delay, 2, 15, "after %d s");
@@ -3747,13 +3763,54 @@ static const PeripheryPreset kPeripheryPresets[] = { { "Quality", 0.5f, 1.0f, 0.
                                                      { "Balanced", 0.3f, 1.0f, 0.64f },
                                                      { "Performance", 0.2f, 1.0f, 0.47f } };
 
+// What a slider is being moved to. The setting itself changes on release: a new size rebuilds the model.
+static std::unordered_map<const void*, float> g_sliderMoving;
+
 static DlssNrPeriphery_Dx12::Axis PeripheryAxis(Config* config, bool vertical)
 {
+    auto shown = [](CustomOptional<float>& option)
+    {
+        const auto it = g_sliderMoving.find(&option);
+        return it != g_sliderMoving.end() ? it->second : option.value_or_default();
+    };
+
     return DlssNrPeriphery_Dx12::Resolve(
-        vertical ? config->DlssNrPeripheryCenterY.value_or_default()
-                 : config->DlssNrPeripheryCenter.value_or_default(),
-        vertical ? config->DlssNrCoverageY.value_or_default() : config->DlssNrCoverage.value_or_default(),
-        vertical ? config->DlssNrEdgeQualityY.value_or_default() : config->DlssNrEdgeQuality.value_or_default());
+        shown(vertical ? config->DlssNrPeripheryCenterY : config->DlssNrPeripheryCenter),
+        shown(vertical ? config->DlssNrCoverageY : config->DlssNrCoverage),
+        shown(vertical ? config->DlssNrEdgeQualityY : config->DlssNrEdgeQuality));
+}
+
+// The share of the screen's detail DLSS 5 works at, at the rim of what it covers. In the middle it is 1.
+static float RimDetail(const DlssNrPeriphery_Dx12::Axis& a)
+{
+    const float k = (a.work - a.center) / (1.0f - a.center);
+    return k * k;
+}
+
+// How far from the middle that share is down to detail, 0 to 1 of what it covers. 1 where it never gets that low.
+static float DetailReach(const DlssNrPeriphery_Dx12::Axis& a, float detail)
+{
+    const float k = (a.work - a.center) / (1.0f - a.center);
+
+    if (k > 0.999f || detail <= k * k)
+        return detail >= 0.999f && k <= 0.999f ? a.center : 1.0f;
+
+    const float t = (k / sqrtf(detail) - k) / (1.0f - k);
+    return a.center + (1.0f - a.center) * std::clamp(t, 0.0f, 1.0f);
+}
+
+// Green: all the detail. Yellow: about 70%. Orange: 30% and less.
+static ImU32 DetailColour(float detail, int alpha)
+{
+    const float g = std::clamp((detail - 0.3f) / 0.7f, 0.0f, 1.0f);
+    const float low[3] = { 255, 95, 35 }, middle[3] = { 250, 205, 50 }, high[3] = { 50, 215, 100 };
+    int c[3];
+
+    for (int i = 0; i < 3; ++i)
+        c[i] = (int) (g < 0.6f ? low[i] + (middle[i] - low[i]) * g / 0.6f
+                               : middle[i] + (high[i] - middle[i]) * (g - 0.6f) / 0.4f);
+
+    return IM_COL32(c[0], c[1], c[2], alpha);
 }
 
 // Off = 0, presets = 1..3, Custom = 4.
@@ -3790,40 +3847,110 @@ static void ApplyPeripheryPreset(Config* config, const PeripheryPreset& p)
     config->DlssNrEdgeQualityY = p.edge;
 }
 
-// Green: full quality. Orange: where DLSS 5 stops. Dashed: where the fade starts.
-static void DrawZoneOutline(Config* config)
+// Over the game: how much of the screen's detail DLSS 5 works at. A light tint, and a few lines with their share.
+static void DrawDetailMap(Config* config)
 {
-    const auto x = PeripheryAxis(config, false);
-    const auto y = PeripheryAxis(config, true);
-    const float fade = std::clamp(config->DlssNrCentreFade.value_or_default(), 0.05f, 0.5f);
-    const ImVec2 size = ImGui::GetIO().DisplaySize;
-    ImDrawList* draw = ImGui::GetBackgroundDrawList();
+    // Asked for by the menu and by the option in one frame: once is enough.
+    static int drawn = -1;
 
-    auto corner = [&](float fx, float fy) { return ImVec2(size.x * (1 + fx) * 0.5f, size.y * (1 + fy) * 0.5f); };
-
-    draw->AddRect(corner(-x.zone * x.center, -y.zone * y.center), corner(x.zone * x.center, y.zone * y.center),
-                  IM_COL32(60, 230, 110, 230), 0.0f, 0, 3.0f);
-
-    if (x.zone > 0.999f && y.zone > 0.999f)
+    if (drawn == ImGui::GetFrameCount())
         return;
 
-    draw->AddRect(corner(-x.zone, -y.zone), corner(x.zone, y.zone), IM_COL32(255, 150, 40, 230), 0.0f, 0, 3.0f);
+    drawn = ImGui::GetFrameCount();
 
-    const ImVec2 a = corner(-x.zone * (1 - fade), -y.zone * (1 - fade));
-    const ImVec2 b = corner(x.zone * (1 - fade), y.zone * (1 - fade));
-    const ImU32 dash = IM_COL32(255, 150, 40, 140);
+    const auto x = PeripheryAxis(config, false);
+    const auto y = PeripheryAxis(config, true);
+    const ImVec2 size = ImGui::GetIO().DisplaySize;
+    const float rim = std::min(RimDetail(x), RimDetail(y));
+    constexpr int kTint = 72;
+    ImDrawList* draw = ImGui::GetBackgroundDrawList();
 
-    for (float px = a.x; px < b.x; px += 16.0f)
+    // Half of a rectangle's size, in whole pixels: the bands of the tint must neither overlap nor leave a gap.
+    auto half = [&](float detail)
     {
-        draw->AddLine(ImVec2(px, a.y), ImVec2(std::min(px + 8.0f, b.x), a.y), dash);
-        draw->AddLine(ImVec2(px, b.y), ImVec2(std::min(px + 8.0f, b.x), b.y), dash);
+        return ImVec2(floorf(size.x * 0.5f * x.zone * DetailReach(x, detail)),
+                      floorf(size.y * 0.5f * y.zone * DetailReach(y, detail)));
+    };
+    const ImVec2 mid(floorf(size.x * 0.5f), floorf(size.y * 0.5f));
+    auto band = [&](const ImVec2& in, const ImVec2& out, ImU32 colour)
+    {
+        if (out.y > in.y)
+        {
+            draw->AddRectFilled(ImVec2(mid.x - out.x, mid.y - out.y), ImVec2(mid.x + out.x, mid.y - in.y), colour);
+            draw->AddRectFilled(ImVec2(mid.x - out.x, mid.y + in.y), ImVec2(mid.x + out.x, mid.y + out.y), colour);
+        }
+
+        if (out.x > in.x)
+        {
+            draw->AddRectFilled(ImVec2(mid.x - out.x, mid.y - in.y), ImVec2(mid.x - in.x, mid.y + in.y), colour);
+            draw->AddRectFilled(ImVec2(mid.x + in.x, mid.y - in.y), ImVec2(mid.x + out.x, mid.y + in.y), colour);
+        }
+    };
+
+    ImVec2 in = half(1.0f);
+    draw->AddRectFilled(ImVec2(mid.x - in.x, mid.y - in.y), ImVec2(mid.x + in.x, mid.y + in.y),
+                        DetailColour(1.0f, kTint));
+    constexpr int kBands = 48;
+
+    for (int i = 1; i <= kBands; ++i)
+    {
+        const float detail = 1.0f + (rim - 1.0f) * (float) i / (float) kBands;
+        const ImVec2 out = i == kBands ? half(0.0f) : half(detail);
+        band(in, out, DetailColour(detail, kTint));
+        in = out;
     }
 
-    for (float py = a.y; py < b.y; py += 16.0f)
+    // Beyond what DLSS 5 covers the picture is the game's own.
+    const bool partly = x.zone < 0.999f || y.zone < 0.999f;
+
+    if (partly)
+        band(in, ImVec2(mid.x + 1.0f, mid.y + 1.0f), IM_COL32(120, 120, 120, kTint));
+
+    ImFont* font = ImGui::GetFont();
+    const float letters = std::max(16.0f, floorf(size.y / 38.0f));
+    auto text = [&](ImVec2 at, const char* words)
     {
-        draw->AddLine(ImVec2(a.x, py), ImVec2(a.x, std::min(py + 8.0f, b.y)), dash);
-        draw->AddLine(ImVec2(b.x, py), ImVec2(b.x, std::min(py + 8.0f, b.y)), dash);
+        for (const ImVec2 o : { ImVec2(-1, -1), ImVec2(1, -1), ImVec2(-1, 1), ImVec2(1, 1), ImVec2(0, 2) })
+            draw->AddText(font, letters, ImVec2(at.x + o.x, at.y + o.y), IM_COL32(0, 0, 0, 230), words);
+
+        draw->AddText(font, letters, at, IM_COL32(255, 255, 255, 255), words);
+    };
+    char words[48];
+
+    // Few enough to be read at a glance.
+    const float step = rim > 0.65f ? 0.1f : rim > 0.3f ? 0.2f : 0.25f;
+    float free = 1e9f;
+
+    for (int i = 0; i < 5; ++i)
+    {
+        const float detail = 1.0f - step * (float) i;
+
+        if (i > 0 && detail < rim + 0.03f)
+            break;
+
+        const ImVec2 h = half(detail);
+        const ImVec2 a(mid.x - h.x, mid.y - h.y);
+        draw->AddRect(a, ImVec2(mid.x + h.x, mid.y + h.y), IM_COL32(255, 255, 255, i == 0 ? 235 : 190), 0.0f, 0,
+                      i == 0 ? 3.0f : 2.0f);
+        snprintf(words, sizeof(words), "%d%%", (int) lroundf(detail * 100.0f));
+
+        if (a.y + 4.0f + letters < free)
+        {
+            text(ImVec2(mid.x - font->CalcTextSizeA(letters, FLT_MAX, 0.0f, words).x * 0.5f, a.y + 4.0f), words);
+            free = a.y + 4.0f;
+        }
     }
+
+    if (partly)
+    {
+        const ImVec2 h = half(0.0f);
+        draw->AddRect(ImVec2(mid.x - h.x, mid.y - h.y), ImVec2(mid.x + h.x, mid.y + h.y), IM_COL32(255, 150, 40, 230),
+                      0.0f, 0, 3.0f);
+    }
+
+    snprintf(words, sizeof(words), partly ? "DLSS 5 detail: %d%% at its edge, none beyond" : "DLSS 5 detail: %d%% at the edge",
+             (int) lroundf(rim * 100.0f));
+    text(ImVec2(size.x - font->CalcTextSizeA(letters, FLT_MAX, 0.0f, words).x - letters, size.y - letters * 2.0f), words);
 }
 
 // Small picture of the three zones, with its legend.
@@ -3844,21 +3971,19 @@ static void DrawZoneDiagram(Config* config, float scale)
 
     box(1.0f, 1.0f, IM_COL32(80, 80, 80, 255));
 
-    // The model's resolution, from the rim to the middle: orange at a third of the screen's, green at all of it.
+    // The same colours as the detail map over the game, from the rim to the middle.
+    const float rim = std::min(RimDetail(x), RimDetail(y));
+
     for (int i = 0; i <= 24; ++i)
     {
-        const float t = 1.0f - (float) i / 24.0f; // 1 at the rim, 0 where full quality starts
-        const float k = std::min((x.work - x.center) / (1.0f - x.center), (y.work - y.center) / (1.0f - y.center));
-        const float part = k / (k + (1.0f - k) * t);
-        const float green = std::clamp((part * part - 0.33f) / 0.67f, 0.0f, 1.0f);
-        box(x.zone * (x.center + (1.0f - x.center) * t), y.zone * (y.center + (1.0f - y.center) * t),
-            IM_COL32((int) (190 - 145 * green), (int) (115 + 35 * green), (int) (35 + 45 * green), 255));
+        const float detail = i == 0 ? 0.0f : rim + (1.0f - rim) * (float) i / 24.0f;
+        box(x.zone * DetailReach(x, detail), y.zone * DetailReach(y, detail), DetailColour(std::max(detail, rim), 255));
     }
 
     ImGui::Dummy(size);
 
-    ImGui::TextColored(ImVec4(0.35f, 0.9f, 0.5f, 1.0f), "Green: DLSS 5, full quality");
-    ImGui::TextColored(ImVec4(1.0f, 0.65f, 0.25f, 1.0f), "Orange: DLSS 5, coarser");
+    ImGui::TextColored(ImVec4(0.35f, 0.9f, 0.5f, 1.0f), "Green: all the detail");
+    ImGui::TextColored(ImVec4(1.0f, 0.65f, 0.25f, 1.0f), "Yellow to orange: less, %.0f%% at the edge", rim * 100.0f);
 
     if (x.zone < 0.999f || y.zone < 0.999f)
         ImGui::TextDisabled("Grey: no DLSS 5");
@@ -3878,6 +4003,11 @@ static bool PercentSlider(const char* label, CustomOptional<float>& option, int 
         pending[id] = value;
 
     const bool active = ImGui::IsItemActive();
+
+    if (active)
+        g_sliderMoving[&option] = value / 100.0f;
+    else
+        g_sliderMoving.erase(&option);
 
     if (ImGui::IsItemDeactivatedAfterEdit() && pending.count(id) != 0)
     {
@@ -3922,10 +4052,12 @@ void RenderPeripheryMenu(Config* config, float menuResScale)
 
     bool outline = config->DlssNrPeripheryOutline.value_or_default();
 
-    if (ImGui::Checkbox("Keep zone outlines on screen", &outline))
+    if (ImGui::Checkbox("Show detail map", &outline))
         config->DlssNrPeripheryOutline = outline;
 
-    HelpMarker("The outlines also appear by themselves while an Advanced slider is being moved.");
+    HelpMarker("Over the game: how much of the screen's detail DLSS 5 works at. Green in the middle, where it is all of it,"
+               "\nthen yellow and orange towards the edges. Close the menu to see it whole."
+               "\nIt also appears by itself while an Advanced slider is being moved, and follows it.");
 
     if (ImGui::TreeNodeEx("Advanced", ImGuiTreeNodeFlags_Framed | ImGuiTreeNodeFlags_SpanAvailWidth))
     {
@@ -3957,7 +4089,7 @@ void RenderPeripheryMenu(Config* config, float menuResScale)
                                   " An estimate: lower it if colours bleed. 0%: off.");
 
         if (dragging)
-            DrawZoneOutline(config);
+            DrawDetailMap(config);
 
         ImGui::TreePop();
     }
@@ -4182,7 +4314,7 @@ bool OverlayWanted() { return OutlineWanted() || StatsWanted() || AutoLineWanted
 void RenderOverlay(float alpha)
 {
     if (OutlineWanted())
-        DrawZoneOutline(Config::Instance());
+        DrawDetailMap(Config::Instance());
 
     if (AutoLineWanted())
         DrawAutoLine(alpha, StatsWanted());

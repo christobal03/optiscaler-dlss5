@@ -925,6 +925,66 @@ void CSMain(uint3 id : SV_DispatchThreadID, uint3 gtid : SV_GroupThreadID, uint3
             if (gHistValid != 0 && onScreen)
                 h = ReadHistory(q, linC, depthTol);
 
+            // Hair, beside somebody: the game's distances stop short of it, so its strands count as the scenery behind, and
+            // when the view turns their edit went with that. What the frame shows there gives the strands away -- they are
+            // light on a dark wall, and gone the frame after -- but not the few pixels beside them, which show the wall
+            // already and still have the glow the model drew around the hair: a thin copy of the outline, on every frame.
+            // So where a strand stood beside this pixel and has left, the pixel starts again too.
+            bool besideHair = false;
+
+            [branch] if (h.valid > 0.0)
+            {
+                const float2 size = float2(gWidth, gHeight);
+                const float px = size.y / 1080.0;
+                bool stood = false;
+
+                [unroll] for (int s = 0; s < 8; ++s)
+                {
+                    const float2 o = float2(cos(s * 0.78539816), sin(s * 0.78539816)) * 20.0 * px;
+                    const int2 t = int2(q * size + o);
+
+                    if (any(t < 0) || any(t >= int2(size)) || gHistGuide.Load(int3(t, 0)).x > linC * 0.6)
+                        continue;
+
+                    // Not a branch before a far hill: that turns with it. Somebody stays about where he was on the screen.
+                    const float2 there = (float2(t) + 0.5) / size;
+                    const float2 apart = (MotionUvOffset(there) - (q - uv)) * size;
+
+                    if (LinDepth(gDepth.Load(int3(DepthTexel(there), 0)).r) < linC * 0.6 &&
+                        length(apart) > max(1.5, 0.5 * length((q - uv) * size)))
+                        stood = true;
+                }
+
+                [branch] if (stood)
+                {
+                    float2 most = 0.0;
+
+                    [unroll] for (int s = 0; s < 16; ++s)
+                    {
+                        const float2 o = float2(cos(s * 0.78539816 + (s >> 3) * 0.39), sin(s * 0.78539816 + (s >> 3) * 0.39)) *
+                                         (s < 8 ? 3.0 : 8.0) * px;
+                        const int2 t = clamp(int2(q * size + o), int2(0, 0), int2(size) - 1);
+                        const int2 n = clamp(int2(float2(id.xy) + 0.5 + o), int2(0, 0), int2(size) - 1);
+                        const float2 then = gHistGuide.Load(int3(t, 0)).xy;
+
+                        // Somebody there on either frame is not a strand: his own outline is Clean turns' business.
+                        if (RelDepthDiff(then.x, linC) < 0.15)
+                            most[s >> 3] = max(most[s >> 3], abs(then.y - LogLuma(gColour.Load(int3(n, 0)).rgb)));
+                        else if (then.x < linC * 0.6 && s < 8)
+                            most.x = 1.0; // his own edge: a mix of the two
+                    }
+
+                    besideHair = max(most.x, most.y) > 0.5;
+                }
+
+                if (besideHair)
+                {
+                    h.valid = 0.0;
+                    h.confidence = 0.0;
+                    h.targetConfidence = 0.0;
+                }
+            }
+
             // Colour: the same surface should look roughly the same. A leaf that swayed, a particle,
             // water: the frame under the edit is no longer the frame it was computed for. This
             // rejects only the high band -- the low band is a property of the region, and survives.
@@ -1014,6 +1074,9 @@ void CSMain(uint3 id : SV_DispatchThreadID, uint3 gtid : SV_GroupThreadID, uint3
                     gOut7[id.xy] = h.print;
                     gOut8[id.xy] = float4(h.meta.x + 1.0, validity, h.meta.z + saturate(motionPx / max(gStalePx, 0.1)),
                                           h.valid);
+
+                    if (besideHair)
+                        gOut8[id.xy] = float4(-1000.0, 0.0, 0.0, 0.0); // as Clean turns says it: just uncovered
                 }
 
                 InterlockedAdd(sMotion, (uint) (min(motionPx, 32.0) * 8.0));
@@ -1584,12 +1647,18 @@ void CSMain(uint3 id : SV_DispatchThreadID, uint3 gtid : SV_GroupThreadID, uint3
                             const float framePrev = ContextPrevAt(q);
                             const float still = saturate(1.0 - abs(frameNow - framePrev) / max(gAntiPopFrameTol, 1e-3)) * valid;
                             const float dl = dot(lowOut - lowHist, kLuma);
-                            lowOut += (clamp(dl, -gAntiPopStep, gAntiPopStep) - dl) * still;
+                            // More than half a stop is no change of mind: what was shown there was a guess, or nothing yet.
+                            const float guess = smoothstep(0.5, 0.9, abs(dl));
+                            lowOut += (clamp(dl, -gAntiPopStep, gAntiPopStep) - dl) * still * (1.0 - guess);
                         }
 
-                        hist += lc - lh;
-                        const float3 plain = lerp(e, hist, gTemporal * valid);
-                        const float3 detail = lerp(e - lowNow, hist - lowHist, gTemporal * valid);
+                        // The detail is held to its neighbourhood without the regional light: the clip above, on the whole
+                        // edit, moved the history by the very change of light just held back, and the detail brought it in.
+                        const float3 plain = lerp(e, hist + (lc - lh), gTemporal * valid);
+                        const float base = dot(lowNow, kLuma);
+                        const float dh = lh - dot(lowHist, kLuma);
+                        const float dc = clamp(dh, mu - base - sigma - 0.02, mu - base + sigma + 0.02);
+                        const float3 detail = lerp(e - lowNow, hist - lowHist + (dc - dh), gTemporal * valid);
                         outEdit = lerp(plain, lowOut + detail, same);
                     }
                 }

@@ -18,6 +18,86 @@
 
 #include "precompile/DlssNr_Cache_Shader.h"
 
+static const char* kReferenceHlsl = R"(
+// A frame of a reference recording, at half its size: the game's picture, what the model changes in it, and where
+// everything is. Its own small shader, so a cache.hlsl beside OptiScaler does not get in its way.
+cbuffer Params : register(b0)
+{
+    uint  gMode;
+    uint  gWidth;
+    uint  gHeight;
+    uint  gDepthW;
+    uint  gDepthH;
+    uint  gMotionW;
+    uint  gMotionH;
+    float gMvScaleX;
+    float gMvScaleY;
+    uint  gDepthInverted;
+    float gEpsilon;
+    float gDepthTol;
+    float gColourTol;
+    float gHighDecay;
+    float gRefreshBlend;
+    uint  gHistValid;
+    float gLowGain;
+    float gHighGain;
+    uint  gBilateral;
+    uint  gDebugView;
+    uint  gStatsSlot;
+    uint  gAccReset;
+    uint  gPassthrough;
+    float gJbuSigma;
+    uint  gSrcW;
+    uint  gSrcH;
+    uint  gFrameIndex;
+    uint  gUseGameExposure;
+    float gExposurePreMul;
+};
+Texture2D<float4> Colour : register(t2);
+Texture2D<float4> Depth : register(t3);
+Texture2D<float4> Motion : register(t4);
+Texture2D<float4> Model : register(t5);
+Texture2D<float4> GameDepth : register(t6);
+Texture2D<float4> Exposure : register(t10);
+RWTexture2D<float4> OutGame : register(u0);
+RWTexture2D<float4> OutPlace : register(u1);
+RWTexture2D<float4> OutChange : register(u3);
+
+float Far(float d, uint inverted) { return inverted != 0 ? 1.0 / max(d, 1e-7) : 1.0 / max(1.0 - d, 1e-7); }
+
+[numthreads(8, 8, 1)]
+void Reference(uint3 id : SV_DispatchThreadID)
+{
+    if (id.x >= gWidth || id.y >= gHeight) return;
+    float white = max(gEpsilon * 512.0, 1e-4);
+    if (gUseGameExposure != 0)
+    {
+        float e = Exposure.Load(int3(0, 0, 0)).r;
+        if (e > 1e-6 && e < 1e6) white = clamp(gExposurePreMul / e, 0.01, 4096.0);
+    }
+    float eps = white / 512.0;
+
+    uint2 full;
+    Colour.GetDimensions(full.x, full.y);
+    float3 game = 0.0, model = 0.0;
+    for (uint k = 0; k < 4; ++k)
+    {
+        int3 t = int3(min(id.xy * 2 + uint2(k & 1, k >> 1), full - 1), 0);
+        game += max(Colour.Load(t).rgb, 0.0) * 0.25;
+        model += max(Model.Load(t).rgb, 0.0) * 0.25;
+    }
+    OutGame[id.xy] = float4(game, 1.0);
+    OutChange[id.xy] = float4(saturate(log2((model + eps) / (game + eps)) / 8.0 + 0.5), 1.0);
+
+    // Of one spot, not of four: a mean between two surfaces is neither.
+    float2 uv = (id.xy + 0.5) / float2(gWidth, gHeight);
+    int2 d = clamp(int2(uv * float2(gDepthW, gDepthH)), 0, int2(gDepthW, gDepthH) - 1);
+    int2 m = clamp(int2(uv * float2(gMotionW, gMotionH)), 0, int2(gMotionW, gMotionH) - 1);
+    float2 move = Motion.Load(int3(m, 0)).xy * float2(gMvScaleX, gMvScaleY) / float2(gMotionW, gMotionH);
+    OutPlace[id.xy] = float4(move, log2(Far(Depth.Load(int3(d, 0)).r, gDepthInverted)), log2(Far(GameDepth.Load(int3(d, 0)).r, gSrcH)));
+}
+)";
+
 namespace
 {
 void Barrier(ID3D12GraphicsCommandList* cmd, ID3D12Resource* res, D3D12_RESOURCE_STATES from,
@@ -292,6 +372,7 @@ DlssNrEditCache_Dx12::~DlssNrEditCache_Dx12()
     SAFE_RELEASE(_dummyUav);
     SAFE_RELEASE(_stampHeap);
     SAFE_RELEASE(_stampReadback);
+    SAFE_RELEASE(_referencePipeline);
 }
 
 void DlssNrEditCache_Dx12::Park(ID3D12Resource*& res)
@@ -1092,7 +1173,7 @@ bool DlssNrEditCache_Dx12::Pass(ID3D12GraphicsCommandList* cmd, const DlssNrCach
     ID3D12DescriptorHeap* heaps[] = { heap.GetHeapCSU() };
     cmd->SetDescriptorHeaps(_countof(heaps), heaps);
     cmd->SetComputeRootSignature(_rootSignature);
-    cmd->SetPipelineState(_pipelineState);
+    cmd->SetPipelineState(_passPipeline != nullptr ? _passPipeline : _pipelineState);
     cmd->SetComputeRootDescriptorTable(0, heap.GetTableGPUStart());
     cmd->Dispatch(std::max(groupsX, 1u), std::max(groupsY, 1u), 1);
     return true;
@@ -2014,6 +2095,8 @@ void DlssNrEditCache_Dx12::RequestDump(unsigned int frames, bool observe, const 
 
     DumpRelease();
     _dumpObserve = observe;
+    _dumpReference = false;
+    _dumpWarmUp = 0;
     _dumpFolder = folder;
     _dumpNotes = notes;
     _dumpWanted = std::clamp(frames, 2u, 32u);
@@ -2022,19 +2105,54 @@ void DlssNrEditCache_Dx12::RequestDump(unsigned int frames, bool observe, const 
     LOG_INFO("DLSS-NR edit cache: measurement dump of {} frames requested", _dumpWanted);
 }
 
+bool DlssNrEditCache_Dx12::RequestReference(unsigned int frames, const std::filesystem::path& folder,
+                                            const std::string& notes)
+{
+    if (_dumpWanted > 0 || _device == nullptr)
+        return false;
+
+    if (_referencePipeline == nullptr)
+    {
+        ID3DBlob* code = CompileShader(kReferenceHlsl, "Reference", "cs_5_0");
+
+        if (code == nullptr)
+            return false;
+
+        const bool ok =
+            CreateComputePipeline(_device, &_referencePipeline, code->GetBufferPointer(), code->GetBufferSize(), nullptr);
+        code->Release();
+
+        if (!ok || _referencePipeline == nullptr)
+            return false;
+    }
+
+    RequestDump(2, false, folder, notes);
+    _dumpReference = true;
+    _dumpWanted = std::clamp(frames, 2u, 120u);
+    _dumpWarmUp = 6; // the model settles: it has just gone from one frame in several to all of them
+    return true;
+}
+
 void DlssNrEditCache_Dx12::DumpRecord(ID3D12GraphicsCommandList* cmd, ID3D12Device* device, ID3D12Resource* target,
                                       ID3D12Resource* original, const DlssNrCacheInputs& in)
 {
     if (_dumpCaptured >= _dumpWanted)
         return;
 
-    static const DXGI_FORMAT kFormats[3] = { DXGI_FORMAT_R16G16B16A16_FLOAT, DXGI_FORMAT_R16G16B16A16_FLOAT,
-                                             DXGI_FORMAT_R32G32B32A32_FLOAT };
+    static const DXGI_FORMAT kWhole[3] = { DXGI_FORMAT_R16G16B16A16_FLOAT, DXGI_FORMAT_R16G16B16A16_FLOAT,
+                                           DXGI_FORMAT_R32G32B32A32_FLOAT };
+    // The game's picture, the model's change in it (log2, -4 to 4), motion and distances.
+    static const DXGI_FORMAT kLight[3] = { DXGI_FORMAT_R11G11B10_FLOAT, DXGI_FORMAT_R10G10B10A2_UNORM,
+                                           DXGI_FORMAT_R16G16B16A16_FLOAT };
+    const DXGI_FORMAT(&kFormats)[3] = _dumpReference ? kLight : kWhole;
 
     if (_dumpTex[0] == nullptr)
     {
+        _dumpWidth = _dumpReference ? _width / 2 : _width;
+        _dumpHeight = _dumpReference ? _height / 2 : _height;
+
         for (int i = 0; i < 3; ++i)
-            _dumpTex[i] = CreateTexture(device, kFormats[i], _width, _height, true, kUav);
+            _dumpTex[i] = CreateTexture(device, kFormats[i], _dumpWidth, _dumpHeight, true, kUav);
 
         _dumpFrames.resize(_dumpWanted);
 
@@ -2068,6 +2186,12 @@ void DlssNrEditCache_Dx12::DumpRecord(ID3D12GraphicsCommandList* cmd, ID3D12Devi
         }
     }
 
+    if (_dumpWarmUp > 0)
+    {
+        --_dumpWarmUp;
+        return;
+    }
+
     // target is SRV here (CaptureRefresh), original is SRV from the main pass.
     DlssNrCacheConstants c = BaseConstants(in);
     c.Mode = DlssNrCacheMode_DumpPack;
@@ -2075,7 +2199,7 @@ void DlssNrEditCache_Dx12::DumpRecord(ID3D12GraphicsCommandList* cmd, ID3D12Devi
     ID3D12Resource* srv[kSrvCount] = { nullptr, nullptr, original, in.depth, in.motion, target };
 
     // A recording: the distance as the game has it, in place of the light.
-    if (_dumpObserve)
+    if (_dumpObserve || _dumpReference)
     {
         srv[6] = in.gameDepth != nullptr ? in.gameDepth : in.depth;
         c.SourceWidth = 1u;
@@ -2083,7 +2207,11 @@ void DlssNrEditCache_Dx12::DumpRecord(ID3D12GraphicsCommandList* cmd, ID3D12Devi
     }
 
     ID3D12Resource* uav[kUavCount] = { _dumpTex[0], _dumpTex[2], nullptr, _dumpTex[1] };
-    Pass(cmd, c, srv, uav, Groups(_width), Groups(_height));
+    c.Width = _dumpWidth;
+    c.Height = _dumpHeight;
+    _passPipeline = _dumpReference ? _referencePipeline : nullptr;
+    Pass(cmd, c, srv, uav, Groups(_dumpWidth), Groups(_dumpHeight));
+    _passPipeline = nullptr;
 
     DumpFrame& f = _dumpFrames[_dumpCaptured];
     f.whitePoint = in.passthrough ? 1.0f : in.whitePoint;
@@ -2145,9 +2273,11 @@ void DlssNrEditCache_Dx12::DumpWrite()
         e.readback->Unmap(0, &nothing);
     }
 
-    static const char* kNames[3] = { "orig", "nr", "geo" };
-    static const char* kDescr[3] = { "<f2", "<f2", "<f4" };
-    static const unsigned int kBpp[3] = { 8, 8, 16 };
+    static const char* kNames[2][3] = { { "orig", "nr", "geo" }, { "game", "change", "place" } };
+    static const char* kDescr[2][3] = { { "<f2", "<f2", "<f4" }, { "<u4", "<u4", "<f2" } };
+    static const unsigned int kBpp[2][3] = { { 8, 8, 16 }, { 4, 4, 8 } };
+    static const unsigned int kChannels[2][3] = { { 4, 4, 4 }, { 1, 1, 4 } };
+    const int kind = _dumpReference ? 1 : 0;
 
     std::string whitePoints;
     std::string sinceRun;
@@ -2164,9 +2294,10 @@ void DlssNrEditCache_Dx12::DumpWrite()
                 continue;
 
             char name[64];
-            snprintf(name, sizeof(name), "frame_%03u_%s.npy", k, kNames[i]);
-            WriteNpy(dir / name, kDescr[i], _height, _width, 4, (const unsigned char*) mapped + f.layout[i].Offset,
-                     (size_t) _width * kBpp[i], f.layout[i].Footprint.RowPitch);
+            snprintf(name, sizeof(name), "frame_%03u_%s.npy", k, kNames[kind][i]);
+            WriteNpy(dir / name, kDescr[kind][i], _dumpHeight, _dumpWidth, kChannels[kind][i],
+                     (const unsigned char*) mapped + f.layout[i].Offset, (size_t) _dumpWidth * kBpp[kind][i],
+                     f.layout[i].Footprint.RowPitch);
 
             D3D12_RANGE nothing { 0, 0 };
             f.readback[i]->Unmap(0, &nothing);
@@ -2187,6 +2318,7 @@ void DlssNrEditCache_Dx12::DumpWrite()
              << "  \"frames_since_model\": [" << sinceRun << "],\n"
              << "  \"epsilon_rule\": \"white_point / 512\",\n"
              << "  \"observe\": " << (_dumpObserve ? "true" : "false") << ",\n"
+             << "  \"reference\": " << (_dumpReference ? "true" : "false") << ",\n"
              << "  \"orig\": \"the frame as the upscaler wrote it, linear, RGBA float16\",\n"
              << "  \"nr\": \"the same frame after Neural Rendering (the model ran on every dumped frame)\",\n"
              << "  \"geo\": \"float32: [0:2] uv offset to the PREVIOUS frame (prev_uv = uv + geo.xy), "

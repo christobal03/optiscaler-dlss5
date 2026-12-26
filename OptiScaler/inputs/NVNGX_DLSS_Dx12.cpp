@@ -1216,6 +1216,9 @@ NVSDK_NGX_API NVSDK_NGX_Result NVSDK_NGX_D3D12_EvaluateFeature(ID3D12GraphicsCom
     if (feature == NVSDK_NGX_Feature_SuperSampling)
         FGMeter::OnRealFrame();
 
+    // Silent Hill 2: DLSS 5 and frame generation stay out of its menu and of the first seconds of a level.
+    DlssNr::LevelHoldTick();
+
     const bool checkerCleaned =
         feature == NVSDK_NGX_Feature_SuperSampling && CheckerGuard::BeginBeforeUpscale(InCmdList, InParameters);
 

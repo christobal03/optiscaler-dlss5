@@ -288,8 +288,14 @@ struct RecordingStatus
     std::string said; // how the last one ended
 };
 
-void StartRecording(double delay, const std::string& notes, unsigned int frames, bool onMotion);
+// reference: two seconds with the model on every frame, one pass, whatever the settings, at half the size.
+void StartRecording(double delay, const std::string& notes, unsigned int frames, bool onMotion, bool reference = false);
 RecordingStatus GetRecordingStatus();
+
+// Silent Hill 2 (Safe start on): neither DLSS 5 nor frame generation works in its menu, nor in the first seconds of a level.
+// Called before every upscaled frame, whether DLSS 5 is on or off.
+void LevelHoldTick();
+bool HeldForLevel();
 
 // The A/B benchmark: Neural Rendering off (optional), as OptiScaler ships it, with the user's settings
 // and (optional) those settings before the upscaler, on the same scene one after the other. Rendered

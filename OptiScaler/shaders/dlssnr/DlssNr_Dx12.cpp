@@ -580,6 +580,10 @@ unsigned int EffPasses(const Config& cfg)
     if (ActiveCompare() == 1)
         return 1;
 
+    // A reference recording: the model on every frame costs what it can, once.
+    if (g_cache != nullptr && g_cache->RecordsReference())
+        return 1;
+
     const unsigned int p = g_benchPasses > 0 ? (unsigned int) g_benchPasses : cfg.DlssNrPasses.value_or_default();
     return std::clamp(p, 1u, (unsigned int) kMaxPasses);
 }
@@ -734,6 +738,8 @@ double g_recordAt = 0.0; // when it starts; 0: none waiting
 bool g_recordRunning = false;
 unsigned int g_recordFrames = 0; // 0: one whole turn of the model and a frame more
 bool g_recordOnMotion = false; // after the countdown, not before the view moves
+bool g_recordReference = false; // the model on every frame, two seconds, to tune against
+constexpr unsigned int kReferenceFrames = 60;
 double g_recordBegan = 0.0;
 
 double RecordClock()
@@ -783,7 +789,17 @@ void RecordTick()
 
         g_recordFolder = beside / std::format("recording-{:02}", n);
         const unsigned int frames = g_recordFrames > 0 ? g_recordFrames : g_cache->GetStatus().intervalNow + 1;
-        g_cache->RequestDump(std::clamp(frames, 4u, 12u), true, g_recordFolder, g_recordNotes);
+
+        if (!g_recordReference)
+            g_cache->RequestDump(std::clamp(frames, 4u, 12u), true, g_recordFolder, g_recordNotes);
+        else if (!g_cache->RequestReference(kReferenceFrames, g_recordFolder, g_recordNotes))
+        {
+            g_recordAt = 0.0;
+            g_recordSaid = "Nothing recorded: the reference could not be set up.";
+            MessageBeep(MB_ICONERROR);
+            return;
+        }
+
         g_recordRunning = true;
         g_recordBegan = now;
         MessageBeep(MB_OK);
@@ -799,7 +815,8 @@ void RecordTick()
     if (!done && g_cache != nullptr)
         g_cache->CancelDump();
 
-    g_recordSaid = done ? "Saved: dlssnr-recordings\\" + g_recordFolder.filename().string()
+    g_recordSaid = done ? "Saved: dlssnr-recordings\\" + g_recordFolder.filename().string() +
+                              (g_recordReference ? " (reference)" : "")
                         : std::string("Nothing recorded: DLSS 5 must be on, with Speed above 1.");
     g_recordRunning = false;
     g_recordAt = 0.0;
@@ -5115,7 +5132,8 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
                           g_spread->Holds((int) spreadPasses - 2) &&
                           !frame.Reset && !g_nr.reset && !g_nr.passReset[spreadPasses - 1] && g_nr.passIn != nullptr;
 
-    if (g_spread != nullptr && (!cfg.DlssNrSpreadPasses.value_or_default() || !spreadable))
+    if (g_spread != nullptr && (!cfg.DlssNrSpreadPasses.value_or_default() || !spreadable) &&
+        (g_cache == nullptr || !g_cache->RecordsReference()))
         g_spread->Free([](ID3D12Resource*& r) { ParkNrResource(r); });
 
     // The game's own guides of this frame, before the cache swaps the motion for the accumulated one.
@@ -5794,9 +5812,14 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
     // Safe start holds the later passes back too, without letting go of those already built.
     const bool passesHeld = g_cacheHeld;
 
+    // During a reference recording the later passes only wait. What they remember is old by its end.
+    const bool passesWait = g_cache != nullptr && g_cache->RecordsReference();
+
     for (unsigned int p = passesWanted; p < kMaxPasses; ++p)
     {
-        if (p > 0 && g_nr.passFeature[p] != nullptr)
+        if (passesWait)
+            g_nr.passReset[p] = p > 0;
+        else if (p > 0 && g_nr.passFeature[p] != nullptr)
         {
             LOG_INFO("DLSS-NR: pass {} released", p + 1);
             ParkNrFeature(g_nr.passFeature[p]);
@@ -7195,9 +7218,72 @@ AutoStatus GetAutoStatus()
     return s;
 }
 
+// Silent Hill 2 lost the GPU on the way from its menu into a level, about one time in two when a game was loaded within
+// some twenty seconds: first with the edit cache and the second pass at work in the menu, then with the model alone, and each
+// time DLSS 5 was standing aside when it happened and FSR frame generation had work waiting. So neither of them does anything
+// there. Both come in some seconds after the level's upscaler was made, one after the other.
+namespace
+{
+std::mutex g_levelMutex;
+double g_levelAt = 0.0;               // when the game last made or let go its upscaler
+std::atomic<bool> g_levelModel = false; // DLSS 5 waits
+bool g_levelFg = false;               // frame generation was switched off here
+std::optional<bool> g_levelFgWas;     // and what it was set to
+} // namespace
+
+bool HeldForLevel() { return g_levelModel; }
+
+void LevelHoldTick()
+{
+    static const bool concerned = DlssNr::GpuTrace::IsSilentHill2();
+
+    if (!concerned)
+        return;
+
+    std::lock_guard<std::mutex> lock(g_levelMutex);
+    Config& cfg = *Config::Instance();
+    const bool on = cfg.DlssNrSafeStart.value_or_default();
+    const double since = RecordClock() - g_levelAt;
+    const bool model = on && (!g_gameRemade || since < 2.0);
+    const bool fg = on && (!g_gameRemade || since < 5.0);
+
+    if (model != g_levelModel)
+    {
+        g_levelModel = model;
+        g_journal.Event(model ? "DLSS 5 waits for a level" : "a level is loaded: DLSS 5 may start");
+    }
+
+    if (fg && !g_levelFg && cfg.FGEnabled.value_or_default())
+    {
+        // Not saved: the setting in the file stays the user's.
+        g_levelFgWas = static_cast<const std::optional<bool>&>(cfg.FGEnabled);
+        cfg.FGEnabled.set_volatile_value(false);
+        g_levelFg = true;
+        g_journal.Event("frame generation waits for a level");
+    }
+    else if (!fg && g_levelFg)
+    {
+        g_levelFg = false;
+
+        // Unless it was switched on by hand in the meantime.
+        if (!cfg.FGEnabled.value_or_default())
+        {
+            cfg.FGEnabled = g_levelFgWas;
+            State::Instance().fgChanged = true;
+        }
+
+        g_journal.Event("frame generation may start");
+    }
+}
+
 void NoteGameFeature(bool made, unsigned int feature)
 {
     g_gameChanged = true;
+
+    {
+        std::lock_guard<std::mutex> lock(g_levelMutex);
+        g_levelAt = RecordClock();
+    }
 
     if (made)
         g_gameMade = true;
@@ -7217,6 +7303,7 @@ void NoteGameFeature(bool made, unsigned int feature)
     }
 
     g_journal.Event("the game %s its DLSS feature %u", made ? "made" : "let go", feature);
+    LevelHoldTick();
 }
 
 std::string LastRun() { return g_journal.Previous(); }
@@ -7506,6 +7593,12 @@ void EvaluateAfterUpscale(ID3D12GraphicsCommandList* cmdList, NVSDK_NGX_Paramete
         return;
     }
 
+    if (HeldForLevel())
+    {
+        lookAtResult();
+        return;
+    }
+
     if (!EffEnabled(*Config::Instance()))
     {
         ReportSkipOnce("it is switched off");
@@ -7591,7 +7684,7 @@ bool EvaluateBeforeUpscale(ID3D12GraphicsCommandList* cmdList, NVSDK_NGX_Paramet
     g_preSr.swapped = false;
     g_preSr.ranThisFrame = false;
 
-    if (cmdList == nullptr || params == nullptr || !EffEnabled(cfg) || !EffPreSr(cfg))
+    if (cmdList == nullptr || params == nullptr || HeldForLevel() || !EffEnabled(cfg) || !EffPreSr(cfg))
     {
         if (g_preSr.wasOn)
         {
@@ -7961,7 +8054,7 @@ CacheStatus GetCacheStatus()
     return s;
 }
 
-void StartRecording(double delay, const std::string& notes, unsigned int frames, bool onMotion)
+void StartRecording(double delay, const std::string& notes, unsigned int frames, bool onMotion, bool reference)
 {
     std::lock_guard<std::mutex> lock(g_recordMutex);
 
@@ -7971,6 +8064,7 @@ void StartRecording(double delay, const std::string& notes, unsigned int frames,
     g_recordNotes = notes;
     g_recordFrames = frames;
     g_recordOnMotion = onMotion;
+    g_recordReference = reference;
     g_recordSaid.clear();
     g_recordAt = RecordClock() + std::max(delay, 0.01);
 }

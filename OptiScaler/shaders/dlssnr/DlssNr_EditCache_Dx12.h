@@ -215,6 +215,10 @@ class DlssNrEditCache_Dx12 : public Shader_Dx12
     // folder: where to, in place of dlssnr-cachedump; what is there already stays. notes: written beside the frames.
     void RequestDump(unsigned int frames, bool observe = false, const std::filesystem::path& folder = {},
                      const std::string& notes = {});
+    // The same for a longer run and at half the size, to try other Speeds against afterwards: the model's own answer on
+    // every frame. False: it could not be set up.
+    bool RequestReference(unsigned int frames, const std::filesystem::path& folder, const std::string& notes);
+    bool RecordsReference() const { return _dumpWanted > 0 && _dumpReference; }
     bool DumpActive() const { return _dumpWanted > 0; }
     // Mean motion of the view, in pixels a frame, over the last few; below 0 until it is known.
     float Speed() const { return _speed; }
@@ -470,6 +474,12 @@ class DlssNrEditCache_Dx12 : public Shader_Dx12
     bool _shaderFromFile = false;
     unsigned int _dumpWanted = 0;
     bool _dumpObserve = false;
+    bool _dumpReference = false;
+    unsigned int _dumpWarmUp = 0; // frames let by before the first
+    unsigned int _dumpWidth = 0;
+    unsigned int _dumpHeight = 0;
+    ID3D12PipelineState* _referencePipeline = nullptr;
+    ID3D12PipelineState* _passPipeline = nullptr; // in place of the cache's own, for one pass
     unsigned int _dumpCaptured = 0;
     unsigned long long _dumpWriteAt = 0;
     unsigned int _dumpWritten = 0;
