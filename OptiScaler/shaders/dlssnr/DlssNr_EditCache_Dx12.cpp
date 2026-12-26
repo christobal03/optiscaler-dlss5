@@ -17,6 +17,7 @@
 #include <fstream>
 
 #include "precompile/DlssNr_Cache_Shader.h"
+#include "precompile/DlssNr_Cache_Steps_Shader.h"
 
 static const char* kReferenceHlsl = R"(
 // A frame of a reference recording, at half its size: the game's picture, what the model changes in it, and where
@@ -332,6 +333,12 @@ DlssNrEditCache_Dx12::DlssNrEditCache_Dx12(ID3D12Device* device) : Shader_Dx12("
         return;
     }
 
+    // The steps every frame takes, each compiled alone: the shader that holds them all asks for the registers of the
+    // largest whatever it runs, so the GPU had fewer of the small ones at work at once. The same code, the same picture.
+    for (const auto& step : DlssNrCacheSteps)
+        if (step.mode < kSteps && !CreateComputePipeline(device, &_steps[step.mode], step.code, step.size, nullptr))
+            _steps[step.mode] = nullptr;
+
     // One from a file takes its place, for tuning.
     if (ID3D12PipelineState* builtIn = ReloadShader(); builtIn != nullptr)
         builtIn->Release();
@@ -392,6 +399,9 @@ DlssNrEditCache_Dx12::~DlssNrEditCache_Dx12()
     SAFE_RELEASE(_stampReadback);
     SAFE_RELEASE(_referencePipeline);
     SAFE_RELEASE(_referencePassPipeline);
+
+    for (auto& step : _steps)
+        SAFE_RELEASE(step);
 }
 
 void DlssNrEditCache_Dx12::Park(ID3D12Resource*& res)
@@ -1201,7 +1211,8 @@ bool DlssNrEditCache_Dx12::Pass(ID3D12GraphicsCommandList* cmd, const DlssNrCach
     ID3D12DescriptorHeap* heaps[] = { heap.GetHeapCSU() };
     cmd->SetDescriptorHeaps(_countof(heaps), heaps);
     cmd->SetComputeRootSignature(_rootSignature);
-    cmd->SetPipelineState(_passPipeline != nullptr ? _passPipeline : _pipelineState);
+    ID3D12PipelineState* alone = !_shaderFromFile && constants.Mode < kSteps ? _steps[constants.Mode] : nullptr;
+    cmd->SetPipelineState(_passPipeline != nullptr ? _passPipeline : alone != nullptr ? alone : _pipelineState);
     cmd->SetComputeRootDescriptorTable(0, heap.GetTableGPUStart());
     cmd->Dispatch(std::max(groupsX, 1u), std::max(groupsY, 1u), 1);
     return true;
@@ -1239,6 +1250,7 @@ void DlssNrEditCache_Dx12::BuildCoarseLevels(ID3D12GraphicsCommandList* cmd)
     DlssNrCacheInputs none {};
     DlssNrCacheConstants c = BaseConstants(none);
     c.Mode = DlssNrCacheMode_Downsample;
+    const DlssNrEffects::Timed timed(cmd, DlssNrEffects::Cost_Apply);
 
     // The same-surface fill reads every level bilaterally: each one carries its guide down with it.
     const bool surface = (_ghostFlags & DlssNrCacheGhost_SurfaceFill) != 0 && _levelGuideCoarse[0] != nullptr &&
@@ -1310,6 +1322,7 @@ void DlssNrEditCache_Dx12::DilatePass(ID3D12GraphicsCommandList* cmd, const Dlss
         Barrier(cmd, _dilatedMv, kSrv, kUav);
 
     DlssNrCacheConstants c = BaseConstants(in);
+    const DlssNrEffects::Timed timed(cmd, DlssNrEffects::Cost_Light);
     c.Mode = DlssNrCacheMode_DilateMotion;
     c.Width = w;
     c.Height = h;
@@ -1334,6 +1347,7 @@ void DlssNrEditCache_Dx12::ContextPass(ID3D12GraphicsCommandList* cmd, ID3D12Res
     _contextFrame = _frame;
 
     DlssNrCacheConstants c = BaseConstants(in);
+    const DlssNrEffects::Timed timed(cmd, DlssNrEffects::Cost_Light);
     c.Mode = DlssNrCacheMode_Context;
     c.Width = LevelDim(_width, 0);
     c.Height = LevelDim(_height, 0);
@@ -1372,6 +1386,7 @@ void DlssNrEditCache_Dx12::StirPass(ID3D12GraphicsCommandList* cmd, const DlssNr
         Barrier(cmd, _stir, kSrv, kUav);
 
     DlssNrCacheConstants c = BaseConstants(in);
+    const DlssNrEffects::Timed timed(cmd, DlssNrEffects::Cost_Light);
     c.Mode = DlssNrCacheMode_Stir;
     // Last frame's surroundings, when the smoothing uses them too.
     ID3D12Resource* before = c.AntiPopStep > 0.0f ? _contextPrev : nullptr;
@@ -1481,7 +1496,10 @@ void DlssNrEditCache_Dx12::ApplyPass(ID3D12GraphicsCommandList* cmd, ID3D12Resou
     srv[16] = surface ? _levelGuideCoarse[0] : nullptr;
     srv[17] = surface ? _levelGuideCoarse[1] : nullptr;
     ID3D12Resource* uav[kUavCount] = { target, nullptr, nullptr, (stabilise || guided) ? _finalRaw : nullptr };
-    Pass(cmd, c, srv, uav, Groups(_width), Groups(_height));
+    {
+        const DlssNrEffects::Timed timed(cmd, DlssNrEffects::Cost_Apply);
+        Pass(cmd, c, srv, uav, Groups(_width), Groups(_height));
+    }
     Stamp(cmd, 3);
 
     if (guided)
@@ -1775,6 +1793,7 @@ bool DlssNrEditCache_Dx12::RunCached(ID3D12GraphicsCommandList* cmd, ID3D12Devic
         ID3D12Resource* uav[kUavCount] = { _histEdit[next], _histGuide[next], keep,
                                            _level[0],       _levelGuide,      _stats,
                                            _histTarget[next], _histPrint[next], _histMeta[next] };
+        const DlssNrEffects::Timed timed(cmd, DlssNrEffects::Cost_Carry);
         Pass(cmd, c, srv, uav, Groups(_width), Groups(_height));
         Stamp(cmd, 1);
     }
@@ -1925,6 +1944,7 @@ bool DlssNrEditCache_Dx12::CaptureRefresh(ID3D12GraphicsCommandList* cmd, ID3D12
         srv[13] = context ? _context : nullptr;
         ID3D12Resource* uav[kUavCount] = { _histEdit[next], _histGuide[next], nullptr, _level[0], _levelGuide, nullptr,
                                            _histTarget[next], _histPrint[next], _histMeta[next] };
+        const DlssNrEffects::Timed timed(cmd, DlssNrEffects::Cost_Carry);
         Pass(cmd, c, srv, uav, Groups(_width), Groups(_height));
         Stamp(cmd, 6);
     }

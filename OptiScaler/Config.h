@@ -414,6 +414,10 @@ class Config
     CustomOptional<bool> DlssNrCleanTurns { true };
     // Two model passes on two frames instead of one, with Speed at 2 or more.
     CustomOptional<bool> DlssNrSpreadPasses { false };
+    // The first of the spread passes works on a picture of two thirds of the size; the last one stays whole.
+    CustomOptional<bool> DlssNrFirstPassSmall { false };
+    // The Test tools section of the menu, and its recording key.
+    CustomOptional<bool> DlssNrTestTools { false };
     // Takes the model's light rim off the scenery just behind close objects. 0 = off.
     CustomOptional<float> DlssNrCleanOutlines { 0.0f };
     CustomOptional<bool> DlssNrCleanOutlinesShow { false };

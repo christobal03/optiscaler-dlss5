@@ -494,6 +494,8 @@ class DlssNrEditCache_Dx12 : public Shader_Dx12
     ID3D12Resource* _dumpPassTex = nullptr;
     ID3D12PipelineState* _referencePipeline = nullptr;
     ID3D12PipelineState* _referencePassPipeline = nullptr;
+    static constexpr uint32_t kSteps = 21;
+    ID3D12PipelineState* _steps[kSteps] {}; // by mode: that step alone
     ID3D12PipelineState* _passPipeline = nullptr; // in place of the cache's own, for one pass
     unsigned int _dumpCaptured = 0;
     unsigned long long _dumpWriteAt = 0;

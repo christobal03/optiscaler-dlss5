@@ -124,10 +124,12 @@ struct AutoStatus
     std::string gpuName;
     double modelFrameMs = 0.0; // the pass on frames the model runs on, GPU, averaged; 0 until Speed is above 1
     double otherFrameMs = 0.0; // and on the others
+    bool otherFrameOld = false; // there have been none for a while: every frame has a pass
     bool spread = false;       // Spread passes is at work: each pass on a frame of its own
     double firstPassMs = 0.0;
     double secondPassMs = 0.0; // the last one
     double middlePassMs = 0.0; // 0 unless there are three
+    unsigned int firstSmall[2] {}; // the size the first pass works at, when it is a smaller one
     unsigned int guide[2] {};  // the depth the game hands over, and its motion vectors: width and height in use
     unsigned int motion[2] {};
     DlssNrAuto::State state = DlssNrAuto::State::Measuring;

@@ -1,5 +1,6 @@
 #include "pch.h"
 #include "DlssNrFeature_Vk.h"
+#include "DlssNr_ModelFile.h"
 #include <dlssnr/DlssNr_GpuTrace.h>
 
 #include "DlssNr.h"
@@ -504,6 +505,17 @@ static void SectionSimple(Config* config)
                "\nlight frames between them."
                "\nOnly after the upscaler, with a model resolution of 100% or less.");
 
+    ImGui::BeginDisabled(!several || !spread);
+    bool firstSmall = config->DlssNrFirstPassSmall.value_or_default();
+
+    if (ImGui::Checkbox("First pass at two thirds of the size", &firstSmall))
+        config->DlssNrFirstPassSmall = firstSmall;
+
+    ImGui::EndDisabled();
+    HelpMarker("The first pass costs about half as much, and the last one, which draws the fine detail, stays whole. Compare the"
+               "\npicture with and without: it can be a little softer. Takes some more video memory. Only while the passes are"
+               "\nspread, with a model resolution of 100% and Periphery off. The model is built again when it is switched.");
+
     if (several && spread && config->DlssNrEnabled.value_or_default())
     {
         const auto status = DlssNr::GetAutoStatus();
@@ -590,6 +602,7 @@ template <typename Visit> static void VisitProfile(Config& c, Visit&& visit)
     visit("FillNewScenery", c.DlssNrFillNewScenery);
     visit("Passes", c.DlssNrPasses);
     visit("SpreadPasses", c.DlssNrSpreadPasses);
+    visit("FirstPassSmall", c.DlssNrFirstPassSmall);
     visit("PassStyles", c.DlssNrPassStyles);
     visit("Preset", c.DlssNrPreset);
     visit("Intensity", c.DlssNrIntensity);
@@ -875,15 +888,23 @@ static std::string ReportText(Config* config)
     line("Model: %ux%u, %u pass(es), resolution %.0f%%, style %s, %s the upscaler", live.modelWidth, live.modelHeight,
          live.passes, config->DlssNrWorkingScale.value_or_default() * 100.0f, kStyles[std::min(live.style, 2u)],
          live.preSr ? "before" : "after");
+    static const char* kPresets[] = { "default", "1", "2" };
+    const auto presetSet = config->DlssNrPreset.value_or_default();
+    line("Model file: %s, preset %s", DlssNr::ModelFile::Describe().c_str(), presetSet < 3 ? kPresets[presetSet] : "?");
     line("From the game: depth %ux%u, motion %ux%u", now.guide[0], now.guide[1], now.motion[0], now.motion[1]);
-    line("Cost on the GPU: %.2f ms average, %.2f ms with the model, %.2f ms without", live.nrMs, now.modelFrameMs,
-         now.otherFrameMs);
+    line("Cost on the GPU: %.2f ms average, %.2f ms with the model, %.2f ms without%s", live.nrMs, now.modelFrameMs,
+         now.otherFrameMs, now.otherFrameOld ? " (from earlier: every frame has a pass now)" : "");
     if (now.spread && now.middlePassMs > 0.0)
         line("Passes spread over 3 frames: %.2f ms, %.2f ms, %.2f ms", now.firstPassMs, now.middlePassMs, now.secondPassMs);
     else if (now.spread)
         line("Passes spread over 2 frames: first %.2f ms, second %.2f ms", now.firstPassMs, now.secondPassMs);
     else if (config->DlssNrSpreadPasses.value_or_default())
         line("Passes spread: ticked, not at work");
+
+    if (now.spread && now.firstSmall[0] != 0)
+        line("First pass: %ux%u", now.firstSmall[0], now.firstSmall[1]);
+    else if (config->DlssNrFirstPassSmall.value_or_default())
+        line("First pass at two thirds: ticked, not at work");
 
     line("Speed: set %g, real %.2f, Auto %s (max load %.0f%%, max x%.0f)",
          config->DlssNrCacheEnabled.value_or_default() ? std::max(config->DlssNrPace.value_or_default(), 1.0f) : 1.0f,
@@ -917,6 +938,11 @@ static std::string ReportText(Config* config)
              DlssNrEffects::gpuClock.ms[DlssNrEffects::Cost_Turn].load(), DlssNrEffects::gpuClock.ms[DlssNrEffects::Cost_Spread].load(),
              DlssNrEffects::gpuClock.ms[DlssNrEffects::Cost_Smooth].load());
 
+    if (DlssNrEffects::gpuClock.wanted)
+        line("Cost of the rest, ms a frame: light %.2f, carry %.2f, apply %.2f",
+             DlssNrEffects::gpuClock.ms[DlssNrEffects::Cost_Light].load(), DlssNrEffects::gpuClock.ms[DlssNrEffects::Cost_Carry].load(),
+             DlssNrEffects::gpuClock.ms[DlssNrEffects::Cost_Apply].load());
+
     if (!DlssNrEffects::followLight)
         line("Moving light corrections: off");
 
@@ -940,6 +966,8 @@ static std::string ReportText(Config* config)
 
 static void SectionReport(Config* config)
 {
+    DlssNr::ModelFile::Start(); // read once, on a thread of its own, for the report
+
     static double copiedAt = -10.0;
 
     if (ImGui::SmallButton("Copy report"))
@@ -1038,9 +1066,10 @@ static void SectionTest(Config* config)
     // What our own effects cost, and the smoothing (Trails <> Stability).
     {
         using namespace DlssNrEffects;
-        ImGui::TextDisabled("GPU, ms a frame: outlines %.2f, fill %.2f, turns %.2f,\nspread %.2f, smoothing %.2f",
+        ImGui::TextDisabled("GPU, ms a frame: outlines %.2f, fill %.2f, turns %.2f,\nspread %.2f, smoothing %.2f, light %.2f, carry %.2f, apply %.2f",
                             gpuClock.ms[Cost_Outline].load(), gpuClock.ms[Cost_Fill].load(), gpuClock.ms[Cost_Turn].load(),
-                            gpuClock.ms[Cost_Spread].load(), gpuClock.ms[Cost_Smooth].load());
+                            gpuClock.ms[Cost_Spread].load(), gpuClock.ms[Cost_Smooth].load(), gpuClock.ms[Cost_Light].load(),
+                            gpuClock.ms[Cost_Carry].load(), gpuClock.ms[Cost_Apply].load());
     }
 
     auto slider = [](const char* label, std::atomic<float>& value, float most)
@@ -2673,14 +2702,17 @@ static void GroupModel(Config* config)
 {
     ImGui::TextUnformatted("Read when the model is built, so a change rebuilds it after a moment.");
 
-    static const char* nrPresetNames[] = { "Default", "Preset 1", "Preset 2", "Preset 3" };
-    int preset = (int) config->DlssNrPreset.value_or_default();
+    static const char* nrPresetNames[] = { "Default (the model's own choice)", "Preset 1 (old model, slower)",
+                                           "Preset 2 (new model, faster)" };
+    const auto asked = config->DlssNrPreset.value_or_default();
+    int preset = asked < 3 ? (int) asked : 0;
+
     if (ImGui::Combo("Model preset", &preset, nrPresetNames, IM_ARRAYSIZE(nrPresetNames)))
         config->DlssNrPreset = (uint32_t) preset;
 
-    HelpMarker("Default leaves the choice to the model."
-                   "\n\nNot the same scale as the super resolution or ray reconstruction presets --"
-                   "\nthe same number means something different here.");
+    HelpMarker("nvngx_dlssnr.dll 310.9.16 holds two models, and Default is Preset 2 there. The older files hold only the"
+               "\nfirst. Preset 1 draws stronger shadows and reflections, and more of a glow around characters."
+               "\n\nNot the same scale as the super resolution or ray reconstruction presets.");
 
     DeferredSlider("Intensity", &config->DlssNrIntensity, 0.0f, 2.0f, 1.0f);
 
@@ -4141,7 +4173,9 @@ void RenderMenu(Config* config, float menuResScale)
         ImGui::Spacing();
         SectionReport(config);
         SectionProfiles(config);
-        SectionTest(config);
+
+        if (config->DlssNrTestTools.value_or_default())
+            SectionTest(config);
 
         ImGui::Spacing();
 
@@ -4150,6 +4184,14 @@ void RenderMenu(Config* config, float menuResScale)
             ImGui::PopItemWidth();
             return;
         }
+
+        bool tools = config->DlssNrTestTools.value_or_default();
+
+        if (ImGui::Checkbox("Show Test tools", &tools))
+            config->DlssNrTestTools = tools;
+
+        HelpMarker("Recordings, what each effect costs, and switches to compare with, above. For tracking a defect down: nothing"
+                   "\nin there is needed to play. The recording key works only while this is on.");
 
         ImGui::SeparatorText("Quick setup");
         SectionQuickSetup(config);

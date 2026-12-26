@@ -6,6 +6,7 @@
 
 #include <windows.h>
 #include <algorithm>
+#include "DlssNr_WindowsLoad.h"
 
 namespace DlssNr
 {
@@ -19,8 +20,9 @@ class GpuLoad
         if (!_tried)
             Init();
 
+        // No NVIDIA driver to ask: Windows' own counters, the figure of the Task Manager.
         if (_read == nullptr)
-            return -1.0;
+            return WindowsLoad::Read();
 
         double load = -1.0;
 
@@ -34,7 +36,7 @@ class GpuLoad
                 load = std::max(load, (double) std::min(info.domain[0].percent, 100u));
         }
 
-        return load;
+        return load >= 0.0 ? load : WindowsLoad::Read();
     }
 
     struct Memory

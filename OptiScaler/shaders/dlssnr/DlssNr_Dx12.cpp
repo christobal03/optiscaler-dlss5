@@ -229,6 +229,14 @@ struct NrState
     // every index here equal to the pass number it belongs to.
     void* passFeature[kMaxPasses] = {};
 
+    // The first pass at two thirds of the size, when it runs ahead of the others: a feature, a picture and an answer of its
+    // own. Whichever of the two ran last knows what came before; the other one starts again.
+    void* firstSmall = nullptr;
+    ID3D12Resource* firstSmallIn = nullptr;
+    ID3D12Resource* firstSmallOut = nullptr;
+    unsigned int firstSmallSize[2] {};
+    bool firstWasSmall = false;
+
     // Multi-pass: each extra pass's first evaluate resets its history, and the copy of the previous
     // pass's answer the next pass reads (the model cannot read and write one resource).
     bool passReset[kMaxPasses] = {};
@@ -512,6 +520,7 @@ double g_avgGpuTime = 0.0;
 // starts late from a ring of three, so the kind travels with its slot.
 double g_costRefresh = 0.0;
 double g_costCached = 0.0;
+unsigned long long g_costCachedAt = 0; // the frame it was last measured on
 double g_costFirst = 0.0;  // Spread passes: a frame with the first pass
 double g_costSecond = 0.0; // one with the last
 double g_costMiddle = 0.0; // and, of three, one with the middle one
@@ -1333,6 +1342,13 @@ void ForgetCalibration()
     g_nr.calibWhy = "measuring...";
 }
 
+void ParkFirstSmall()
+{
+    ParkNrFeature(g_nr.firstSmall);
+    ParkNrResource(g_nr.firstSmallIn);
+    ParkNrResource(g_nr.firstSmallOut);
+}
+
 void ReleaseSurfacesIfFormatChanged(DXGI_FORMAT needed)
 {
     if (g_nr.output == nullptr || g_nr.output->GetDesc().Format == needed)
@@ -1348,6 +1364,8 @@ void ReleaseSurfacesIfFormatChanged(DXGI_FORMAT needed)
     // The extras go with it: they were built for this raster and this tuning too.
     for (void*& f : g_nr.passFeature)
         ParkNrFeature(f);
+
+    ParkFirstSmall();
 
     for (ID3D12Resource** r :
          { &g_nr.output, &g_nr.passIn, &g_nr.passMix, &g_nr.colorCopy, &g_nr.hdrCopy, &g_nr.colorSmall })
@@ -4163,6 +4181,8 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
         for (void*& f : g_nr.passFeature)
             ParkNrFeature(f);
 
+        ParkFirstSmall();
+
         // Only a resolution change invalidates the scratch textures. Tuning does not, and throwing
         // them away for it would mean a reallocation every time a slider moves.
         if (resolutionChanged)
@@ -5126,6 +5146,13 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
                           cacheActive && !asyncWanted && !g_preSrDispatch && workScale <= 1.0f &&
                           !g_cache->RecordsReference() && // every pass on every frame
                           g_cache->SpreadPace(spreadPasses) && passBuilt(1) && (spreadPasses < 3 || passBuilt(2));
+    // The first of them on a smaller picture. With a working size or a periphery of its own the model is reduced already.
+    const bool firstSmallWanted = cfg.DlssNrFirstPassSmall.value_or_default() && spreadOn && !reduced && !periphery;
+
+    if (g_nr.firstSmall != nullptr &&
+        (!cfg.DlssNrFirstPassSmall.value_or_default() || !cfg.DlssNrSpreadPasses.value_or_default() || reduced || periphery))
+        ParkFirstSmall();
+
     const bool lastOnly = spreadOn && cacheRefresh && g_spread != nullptr && g_spreadKeptAt != 0 &&
                           g_spreadKeptPasses + 1 == spreadPasses && g_spreadChainAt + 1 == g_spreadClock &&
                           g_spread->Holds((int) spreadPasses - 2) &&
@@ -5364,7 +5391,10 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
         // Its history is moved by the motion since it last ran -- its own count, a frame or two off the last pass's.
         const uint32_t historyMode = cfg.DlssNrCacheModelHistory.value_or_default();
         const bool followed = g_spread->Chained(pass);
-        const bool resetPass = historyMode == 2 || !followed || (pass > 0 && g_nr.passReset[pass]);
+        const bool smallFirst = pass == 0 && firstSmallWanted && g_nr.firstSmall != nullptr && g_nr.firstSmallIn != nullptr &&
+                           g_nr.firstSmallOut != nullptr;
+        const bool resetPass = historyMode == 2 || !followed || (pass > 0 && g_nr.passReset[pass]) ||
+                               (pass == 0 && smallFirst != g_nr.firstWasSmall);
         ID3D12Resource* since = historyMode == 1 && followed ? g_spread->BeginMotion(cmdList, pass) : nullptr;
         ID3D12Resource* moved = since != nullptr ? since : motionReadable;
 
@@ -5399,14 +5429,62 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
             mvX = mvY = 1.0f;
         }
 
+        unsigned int passWidth = modelWidth, passHeight = modelHeight;
+
+        if (smallFirst)
+        {
+            passWidth = g_nr.firstSmallSize[0];
+            passHeight = g_nr.firstSmallSize[1];
+            DlssNrConstants down {};
+            down.Mode = DlssNrMode_Downsample;
+            down.Width = passWidth;
+            down.Height = passHeight;
+            DispatchPass(cmdList, down, shown, nullptr, nullptr, nullptr, nullptr, g_nr.firstSmallIn, nullptr);
+            Barrier(cmdList, g_nr.firstSmallIn, rest, read);
+            inColour = g_nr.firstSmallIn;
+            out = g_nr.firstSmallOut;
+            mvX *= (float) passWidth / (float) modelWidth;
+            mvY *= (float) passHeight / (float) modelHeight;
+        }
+
         SetExtras(cfg, nullptr, nullptr, 0, 0, 0, 0);
         DlssNr::GpuTrace::Mark(cmdList, L"model, pass ahead");
-        const int result = g_nr.evaluate(
-            cmdList, pass > 0 ? g_nr.passFeature[pass] : g_nr.feature, g_nr.capabilityParams, inColour, inDepth, inMotion,
-            out, modelWidth, modelHeight, guideW, guideH, g_nr.guideDepthInverted ? 1 : 0, resetPass ? 1 : 0,
+        int result = g_nr.evaluate(
+            cmdList, smallFirst ? g_nr.firstSmall : pass > 0 ? g_nr.passFeature[pass] : g_nr.feature, g_nr.capabilityParams, inColour, inDepth, inMotion,
+            out, passWidth, passHeight, guideW, guideH, g_nr.guideDepthInverted ? 1 : 0, resetPass ? 1 : 0,
             cfg.DlssNrIntensity.value_or_default(), (int) (pass > 0 ? g_nr.passStyle[pass] : EffStyle(cfg)), cfg.DlssNrLocalStructure.value_or_default(),
             cfg.DlssNrLocalTone.value_or_default(), cfg.DlssNrSkinStructure.value_or_default(),
             cfg.DlssNrAutoMask.value_or_default() ? 1 : 0, mvX, mvY);
+
+        if (pass == 0)
+            g_nr.firstWasSmall = smallFirst;
+
+        // Its answer at the size of the others: what it changed, laid along the edges of the whole picture.
+        if (smallFirst)
+        {
+            Barrier(cmdList, g_nr.firstSmallOut, rest, read);
+            ID3D12Resource* up = result == NVSDK_NGX_Result_Success
+                                     ? g_cache->UpsampleModel(cmdList, device, shown, g_nr.firstSmallIn, g_nr.firstSmallOut,
+                                                              !isHdrBuffer, cfg.DlssNrJbuSigma.value_or_default())
+                                     : nullptr;
+
+            if (up != nullptr)
+            {
+                Barrier(cmdList, up, read, D3D12_RESOURCE_STATE_COPY_SOURCE);
+                Barrier(cmdList, g_nr.output, rest, D3D12_RESOURCE_STATE_COPY_DEST);
+                cmdList->CopyResource(g_nr.output, up);
+                Barrier(cmdList, g_nr.output, D3D12_RESOURCE_STATE_COPY_DEST, rest);
+                Barrier(cmdList, up, D3D12_RESOURCE_STATE_COPY_SOURCE, read);
+                g_cache->FinishUpsample(cmdList);
+            }
+            else if (result == NVSDK_NGX_Result_Success)
+            {
+                result = (int) NVSDK_NGX_Result_Fail;
+            }
+
+            Barrier(cmdList, g_nr.firstSmallOut, read, rest);
+            Barrier(cmdList, g_nr.firstSmallIn, read, rest);
+        }
 
         if (periphery)
             peri->Unpack(cmdList, shown, g_nr.output);
@@ -5889,6 +5967,49 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
         break;
     }
 
+    if (firstSmallWanted && !passesHeld && passesReady == passesWanted && g_nr.firstSmall == nullptr)
+    {
+        auto snip = Util::FindFilePath(g_dllDir, "nvngx_dlssnr.dll");
+
+        if (!snip.has_value())
+            snip = Util::FindFilePath(Util::ExePath().remove_filename(), "nvngx_dlssnr.dll");
+
+        const unsigned int w = (workWidth * 2 + 1) / 3, h = (workHeight * 2 + 1) / 3;
+        g_nr.firstSmallIn = CreateScratch(device, desc.Format, w, h);
+        g_nr.firstSmallOut = CreateScratch(device, desc.Format, w, h);
+
+        if (snip.has_value() && g_nr.firstSmallIn != nullptr && g_nr.firstSmallOut != nullptr)
+        {
+            ID3D12GraphicsCommandList* createList =
+                cfg.DlssNrPrivateCreate.value_or_default() ? PrivateCreateBegin(device) : nullptr;
+            const bool privateCreate = createList != nullptr;
+
+            g_nr.firstSmall =
+                g_nr.create(snip->wstring().c_str(), State::Instance().NVNGX_ApplicationDataPath.c_str(), device,
+                            privateCreate ? createList : cmdList, g_nr.capabilityParams, w, h,
+                            (int) cfg.DlssNrPreset.value_or_default(), cfg.DlssNrIntensity.value_or_default(),
+                            (int) EffStyle(cfg), cfg.DlssNrLocalStructure.value_or_default(),
+                            cfg.DlssNrLocalTone.value_or_default(), cfg.DlssNrSkinStructure.value_or_default(),
+                            cfg.DlssNrAutoMask.value_or_default() ? 1 : 0, 1);
+
+            if (privateCreate && !PrivateCreateEnd())
+                LOG_WARN("DLSS-NR: the small first pass's creation on our queue could not be confirmed");
+        }
+
+        g_nr.firstSmallSize[0] = w;
+        g_nr.firstSmallSize[1] = h;
+        g_nr.firstWasSmall = false;
+        g_journal.Event("small first pass %s at %ux%u", g_nr.firstSmall != nullptr ? "built" : "NOT built", w, h);
+
+        if (g_nr.firstSmall == nullptr)
+        {
+            // Not tried again until the box is ticked anew.
+            ParkFirstSmall();
+            Config::Instance()->DlssNrFirstPassSmall.set_volatile_value(false);
+            LOG_WARN("DLSS-NR: the small first pass could not be built, the first pass stays whole");
+        }
+    }
+
     if (passesReady > 1 && g_nr.passIn == nullptr)
     {
         g_nr.passIn = CreateScratch(device, desc.Format, modelWidth, modelHeight);
@@ -5950,11 +6071,14 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
     int result = firstLaid != nullptr ? (int) NVSDK_NGX_Result_Success : g_nr.evaluate(
         cmdList, g_nr.feature, g_nr.capabilityParams, evalColour, evalDepth, evalMotion, evalOutput,
         modelWidth, modelHeight, evalGuideW, evalGuideH, g_nr.guideDepthInverted ? 1 : 0,
-        g_nr.reset ? 1 : 0, cfg.DlssNrIntensity.value_or_default(),
+        g_nr.reset || g_nr.firstWasSmall ? 1 : 0, cfg.DlssNrIntensity.value_or_default(),
         (int) EffStyle(cfg), cfg.DlssNrLocalStructure.value_or_default(),
         cfg.DlssNrLocalTone.value_or_default(), cfg.DlssNrSkinStructure.value_or_default(),
         cfg.DlssNrAutoMask.value_or_default() ? 1 : 0, evalMvX,
         evalMvY);
+
+    if (firstLaid == nullptr)
+        g_nr.firstWasSmall = false;
 
     if (firstLaid == nullptr && result == NVSDK_NGX_Result_Success)
         keepOutlines(evalOutput, evalColour, nullptr, evalDepth, periphery ? nullptr : frameMotion, evalGuideW, evalGuideH, 0,
@@ -6361,6 +6485,9 @@ void FinishPassTiming(ID3D12GraphicsCommandList* cmdList, ID3D12CommandQueue* ti
                                : kind == 5 ? g_costSecond
                                : kind == 6 ? g_costMiddle
                                            : g_costCached;
+
+                if (&cost == &g_costCached && kind != 0)
+                    g_costCachedAt = g_spreadClock;
 
                 if (kind != 0)
                     cost = cost <= 0.0 ? ms.value() : cost * 0.9 + ms.value() * 0.1;
@@ -7208,10 +7335,13 @@ AutoStatus GetAutoStatus()
     s.firstPassMs = g_costFirst;
     s.secondPassMs = g_costSecond;
     s.middlePassMs = EffPasses(*Config::Instance()) == 3 ? g_costMiddle : 0.0;
+    s.firstSmall[0] = g_nr.firstWasSmall ? g_nr.firstSmallSize[0] : 0;
+    s.firstSmall[1] = g_nr.firstWasSmall ? g_nr.firstSmallSize[1] : 0;
     s.guide[0] = g_guideSizes[0], s.guide[1] = g_guideSizes[1];
     s.motion[0] = g_guideSizes[2], s.motion[1] = g_guideSizes[3];
     s.modelFrameMs = g_costRefresh;
     s.otherFrameMs = g_costCached;
+    s.otherFrameOld = g_costCachedAt + 300 < g_spreadClock;
 
     if (s.active)
     {
@@ -8151,6 +8281,19 @@ void Shutdown()
             g_nr.release(f);
 
         f = nullptr;
+    }
+
+    if (g_nr.firstSmall != nullptr && g_nr.release != nullptr)
+        g_nr.release(g_nr.firstSmall);
+
+    g_nr.firstSmall = nullptr;
+
+    for (ID3D12Resource** r : { &g_nr.firstSmallIn, &g_nr.firstSmallOut })
+    {
+        if (*r != nullptr)
+            (*r)->Release();
+
+        *r = nullptr;
     }
 
     if (g_preSr.tex != nullptr)

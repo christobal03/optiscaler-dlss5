@@ -130,6 +130,9 @@ enum Cost
     Cost_Turn,
     Cost_Spread,
     Cost_Smooth,
+    Cost_Light, // the motion, the surroundings and where the light moves
+    Cost_Carry, // the edit brought to this frame, or stored with a new answer
+    Cost_Apply, // its coarse levels, and laying it on the frame
     Cost_Count
 };
 
@@ -214,7 +217,7 @@ class Clock
     }
 
   private:
-    static constexpr int kPairs = 32;
+    static constexpr int kPairs = 64;
     static constexpr int kFrames = 8;
 
     ID3D12QueryHeap* _heap = nullptr;

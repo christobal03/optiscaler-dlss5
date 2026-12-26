@@ -47,6 +47,22 @@ float4 Bilinear(Texture2D<float4> tex, float2 at, float2 size)
     return lerp(lerp(a, b, f.x), lerp(c, d, f.x), f.y);
 }
 
+// Two rings around a texel, a share of the height: twelve spots, then sixteen farther out.
+static const float2 kRing[28] =
+{
+    float2(0.010000000, 0.000000000), float2(0.008660254, 0.005000000), float2(0.005000000, 0.008660254), float2(-0.000000000, 0.010000000),
+    float2(-0.005000000, 0.008660254), float2(-0.008660254, 0.005000000), float2(-0.010000000, -0.000000000), float2(-0.008660254, -0.005000000),
+    float2(-0.005000000, -0.008660254), float2(0.000000000, -0.010000000), float2(0.005000000, -0.008660254), float2(0.008660254, -0.005000000),
+    float2(0.021577276, 0.004291987), float2(0.018292332, 0.012222545), float2(0.012222545, 0.018292331), float2(0.004291987, 0.021577276),
+    float2(-0.004291987, 0.021577276), float2(-0.012222545, 0.018292332), float2(-0.018292331, 0.012222545), float2(-0.021577276, 0.004291987),
+    float2(-0.021577276, -0.004291987), float2(-0.018292332, -0.012222545), float2(-0.012222545, -0.018292331), float2(-0.004291988, -0.021577276),
+    float2(0.004291987, -0.021577276), float2(0.012222545, -0.018292332), float2(0.018292331, -0.012222546), float2(0.021577276, -0.004291988)
+};
+float2 Around(int k) { return round(kRing[k] * GuideSize.y); }
+
+// The distance there, 0 off the picture.
+float NearInside(int2 t) { return any(t < 0) || any(t >= int2(GuideSize)) ? 0.0 : Near(t); }
+
 // Where everything around moves together there is nothing to find, and that is known for eight by eight texels at once.
 // First how far apart the motions are in each tile of sixteen: the least and the most of both directions.
 groupshared float4 sBox[256];
@@ -187,80 +203,72 @@ void Measure(uint3 id : SV_DispatchThreadID)
     // is a plane on the screen for anything flat), and the edit is dropped where the leg stood a frame ago.
     //
     // All of it takes something around that moves another way. Most of the time there is nothing, and that is asked first.
-    float around[28];
-    float2 offsets[28];
-    float2 moves[28];
-    float widest = 0.0;
-    int k;
-    [unroll] for (k = 0; k < 28; ++k)
-        moves[k] = 0.0, offsets[k] = 0.0;
-
-    [branch] if (together.x < 0.5)
-    [unroll] for (k = 0; k < 28; ++k)
-    {
-        bool inner = k < 12;
-        float angle = inner ? k * 0.52359878 : (k - 11.5) * 0.39269908;
-        offsets[k] = round(float2(cos(angle), sin(angle)) * GuideSize.y * (inner ? 0.010 : 0.022));
-        moves[k] = Shift(here + int2(offsets[k])) - v0;
-        widest = max(widest, dot(moves[k], moves[k]));
-    }
-
     bool beside = false;
     bool left = false;
+    float widest = 0.0;
+    int k;
+
+    [branch] if (together.x < 0.5)
+    {
+        // Only ever read at a fixed place, and only in here: so it stays in registers. A table in memory, as it was, is slow.
+        float2 moves[28];
+        [unroll] for (k = 0; k < 28; ++k)
+        {
+            moves[k] = Shift(here + int2(Around(k))) - v0;
+            widest = max(widest, dot(moves[k], moves[k]));
+        }
+
     [branch] if (widest > 0.25)
     {
-    [unroll] for (k = 0; k < 28; ++k)
-    {
-        int2 t = here + int2(offsets[k]);
-        around[k] = any(t < 0) || any(t >= int2(GuideSize)) ? 0.0 : Near(t);
-    }
+    float around[28];
+    [unroll] for (k = 0; k < 28; ++k) around[k] = NearInside(here + int2(Around(k)));
 
     float2 slope = 0.0;
-    if (Detect > 0.0)
+    [branch] if (Detect > 0.0)
     {
         // From the opposite spots that lie flat with this one.
         float far = GuideSize.y * 0.022;
         float xx = 0.4 * far * far, yy = xx, xy = 0.0;
         float2 rise = 0.0;
-        for (k = 0; k < 20; ++k)
+        [unroll] for (k = 0; k < 14; ++k)
         {
-            if (k >= 6 && k < 12) continue;
-            int o = k < 6 ? k + 6 : k + 8;
-            if (around[k] <= 0.0 || around[o] <= 0.0 || abs(around[k] + around[o] - 2.0 * n0) > n0 * 0.04) continue;
-            float2 p = offsets[k];
-            xx += p.x * p.x;
-            yy += p.y * p.y;
-            xy += p.x * p.y;
-            rise += p * (around[k] - around[o]) * 0.5;
+            int one = k < 6 ? k : k + 6;
+            float2 p = Around(one);
+            float a = around[one];
+            float b = around[k < 6 ? k + 6 : k + 14];
+            if (a > 0.0 && b > 0.0 && abs(a + b - 2.0 * n0) <= n0 * 0.04)
+            {
+                xx += p.x * p.x;
+                yy += p.y * p.y;
+                xy += p.x * p.y;
+                rise += p * (a - b) * 0.5;
+            }
         }
         slope = float2(rise.x * yy - rise.y * xy, rise.y * xx - rise.x * xy) / (xx * yy - xy * xy);
     }
 
-    for (k = 0; k < 28 && !left; ++k)
+    [unroll] for (k = 0; k < 28; ++k)
     {
-        if (around[k] <= 0.0) continue;
-        bool wide = around[k] > n0 * 1.6 + 0.00001;
-        if (!wide && Detect <= 0.0) continue;
-
+        float2 offset = Around(k);
         float2 apart = moves[k];
         float gap = length(apart);
-        if (gap <= 0.5) continue;
-        float nearer = around[k] / max(n0 + dot(slope, offsets[k]), n0 * 0.4) - 1.0;
-        if (wide || (nearer > 0.15 * exp2(-2.6 * Detect) && gap > 0.5 + 1.5 * nearer * length(v0))) beside = true;
-        if (Detect <= 0.0)
-        {
-            if (beside) break;
-            continue;
-        }
+        bool wide = around[k] > n0 * 1.6 + 0.00001;
 
-        // What stood here a frame ago is now at -apart from here, if it moves like that spot does. So close, a surface
-        // that only turns or bends moves almost as this spot does: only something else can be that far apart. That
-        // holds down to the feet, where there is no step in distance left to go by.
-        float2 now = -apart * (1.0 + 0.75 / gap);
-        int2 t = here + int2(round(now));
-        if (any(t < 0) || any(t >= int2(GuideSize))) continue;
-        left = Near(t) > max(n0 + dot(slope, now), n0 * 0.4) * 0.97 &&
-               length(Shift(t) - v0 - apart) < 0.3 * gap;
+        [branch] if (!left && gap > 0.5 && around[k] > 0.0 && (wide || Detect > 0.0))
+        {
+            float nearer = around[k] / max(n0 + dot(slope, offset), n0 * 0.4) - 1.0;
+            if (wide || (nearer > 0.15 * exp2(-2.6 * Detect) && gap > 0.5 + 1.5 * nearer * length(v0))) beside = true;
+
+            // What stood here a frame ago is now at -apart from here, if it moves like that spot does. So close, a surface
+            // that only turns or bends moves almost as this spot does: only something else can be that far apart. That
+            // holds down to the feet, where there is no step in distance left to go by.
+            float2 now = -apart * (1.0 + 0.75 / gap);
+            int2 t = here + int2(round(now));
+            [branch] if (Detect > 0.0 && all(t >= 0) && all(t < int2(GuideSize)))
+                left = Near(t) > max(n0 + dot(slope, now), n0 * 0.4) * 0.97 &&
+                       length(Shift(t) - v0 - apart) < 0.3 * gap;
+        }
+    }
     }
     }
     if (left) beside = true;

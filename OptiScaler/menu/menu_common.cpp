@@ -437,7 +437,8 @@ void MenuCommon::UpdateManualInput(HWND targetHwnd)
                       "Periphery key pressed, will be toggling the active mode");
         CheckShortcut(config->DlssNrPaceKey.value_or_default(), inputPace, "Speed key pressed");
         CheckShortcut(config->DlssNrTrailKey.value_or_default(), inputTrail, "Trails/Stability key pressed");
-        CheckShortcut(config->DlssNrRecordKey.value_or_default(), inputRecord, "Record a reference key pressed");
+        if (config->DlssNrTestTools.value_or_default())
+            CheckShortcut(config->DlssNrRecordKey.value_or_default(), inputRecord, "Record a reference key pressed");
     }
     else if (capturingKey)
     {

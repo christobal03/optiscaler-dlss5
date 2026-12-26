@@ -10,7 +10,7 @@
 
 cbuffer Params : register(b0)
 {
-    uint  gMode;
+    uint  gModeAsked;
     uint  gWidth;
     uint  gHeight;
     uint  gDepthW;
@@ -74,6 +74,13 @@ cbuffer Params : register(b0)
     float gTestD;
     uint  gStirReady;       // where the light moves is at t22 (mode 20)
 };
+
+// One step alone, when it is compiled for it: what the others need is left out, and the GPU runs more of it at once.
+#ifdef ONLY_MODE
+static const uint gMode = ONLY_MODE;
+#else
+#define gMode gModeAsked
+#endif
 
 Texture2D<float4>   gHistEdit  : register(t0); // rgb: log2 edit, a: high-band confidence
 Texture2D<float4>   gHistGuide : register(t1); // r: pseudo-linear depth, g: log2 luma of the frame
@@ -890,14 +897,16 @@ float2 StirredAt(float2 corner)
 {
     const float2 size = float2(gWidth, gHeight);
     const bool answered = gHistValid != 0 && Ghost(kGhostPrint) && Ghost(kGhostContext);
-    float2 taps[16];
+    float2 sum = 0.0;
+    float2 first = 0.0, last = 0.0;
 
+    // A shadow or a lamp changes places side by side the same way. Leaves change them one up, one down.
     [loop] for (uint tap = 0; tap < 16; ++tap)
     {
         const float angle = (tap + (tap >> 3) * 0.5) * 0.78539816;
         const float2 there = (corner + float2(cos(angle), sin(angle)) * (tap < 8 ? 40.0 : 120.0) * size.y / 1080.0) / size;
         const float2 was = there + MotionUvOffset(there);
-        taps[tap] = 0.0;
+        float2 one = 0.0;
 
         if (all(there >= 0.0) && all(there <= 1.0) && all(was >= 0.0) && all(was <= 1.0))
         {
@@ -908,20 +917,20 @@ float2 StirredAt(float2 corner)
             const float far = LinDepth(gDepth.Load(int3(DepthTexel(there), 0)).r);
 
             if (RelDepthDiff(gHistGuide.Load(int3(was * size, 0)).x, far) < 0.08)
-                taps[tap] = (before != 0.0 ? 1.0 : 0.0) * smoothstep(float2(0.3, 0.15), float2(0.7, 0.4), abs(now - before)) *
+                one = (before != 0.0 ? 1.0 : 0.0) * smoothstep(float2(0.3, 0.15), float2(0.7, 0.4), abs(now - before)) *
                             (tap < 8 ? 0.6 : 0.5) * (now < before ? -1.0 : 1.0);
         }
-    }
 
-    float2 sum = 0.0;
+        // Two rings of eight: each place with the one before, and the last with the first.
+        const float2 beside = (tap & 7) == 0 ? 0.0 : last;
+        sum += one * beside > 0.0 ? min(abs(one), abs(beside)) * 2.0 : 0.0;
+        first = (tap & 7) == 0 ? one : first;
 
-    // A shadow or a lamp changes places side by side the same way. Leaves change them one up, one down.
-    [unroll] for (uint k = 0; k < 16; ++k)
-    {
-        const float2 a = taps[k];
-        const float2 b = taps[(k & 8) + ((k + 1) & 7)];
-        sum += a * b > 0.0 ? min(abs(a), abs(b)) * 2.0 : 0.0;
-        sum += abs(a) * 0.2;
+        if ((tap & 7) == 7)
+            sum += one * first > 0.0 ? min(abs(one), abs(first)) * 2.0 : 0.0;
+
+        sum += abs(one) * 0.2;
+        last = one;
     }
 
     return saturate(sum);
