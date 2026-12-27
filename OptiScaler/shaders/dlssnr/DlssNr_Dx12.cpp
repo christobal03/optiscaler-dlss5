@@ -5521,10 +5521,9 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
         else
             pass = -1;
 
-        // On a frame between two of them, new scenery still gets its detail from what they have so far.
-        const bool layOnly = pass < 0 && g_spreadKeptPasses > 0 && cfg.DlssNrFillNewScenery.value_or_default();
-
-        if ((pass < 0 && !layOnly) || (pass > 0 && g_nr.passIn == nullptr))
+        // Nothing on a frame between two of them. What they had so far was carried on for the new scenery, but a face that
+        // comes out from behind hair was given the wall's: as far away, to the few percent the distances tell.
+        if (pass < 0 || (pass > 0 && g_nr.passIn == nullptr))
             return;
 
         // The packed surfaces are made on a full run.
@@ -5579,15 +5578,6 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
             written.UAV.pResource = g_nr.hdrCopy;
             cmdList->ResourceBarrier(1, &written);
         };
-
-        if (layOnly)
-        {
-            ID3D12Resource* laid = spreadLay(shown, g);
-            composeAhead(shown, laid, motionReadable);
-            g_spread->EndLay(cmdList);
-            putBack();
-            return;
-        }
 
         // Its history is moved by the motion since it last ran -- its own count, a frame or two off the last pass's.
         const uint32_t historyMode = cfg.DlssNrCacheModelHistory.value_or_default();

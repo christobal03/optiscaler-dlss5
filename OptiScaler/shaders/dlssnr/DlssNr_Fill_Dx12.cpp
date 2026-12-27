@@ -247,10 +247,10 @@ void Gather(uint3 id : SV_DispatchThreadID)
             float angle = (k + 0.5 * (ring & 1)) * 0.39269908;
             int2 t = here + int2(round(float2(cos(angle), sin(angle)) * r));
             if (any(t < 0) || any(t >= int2(Quarter))) continue;
-)"
-    R"(
             float4 e = Level.Load(int3(t, 0));
             if (e.a < 0.25 || Left(t)) continue;
+)"
+    R"(
             float2 g = LevelGuide.Load(int3(t, 0)).xy - surface;
             if (g.x < -0.5) continue;
             // What has just left this spot is as far away as the ground at its feet. It moves; the ground does not.
@@ -339,7 +339,8 @@ void Even(uint3 id : SV_DispatchThreadID)
             sum += c * w;
             total += w;
         }
-    Out[id.xy] = sum / max(total, 0.0001);
+    sum /= max(total, 0.0001);
+    Out[id.xy] = lerp(own, sum, saturate((sum.a - 1.0) * 2.5));
 }
 
 // Hair and leaves: the game's distances have holes there, others on every frame, and a pixel that falls into one is given the
@@ -373,8 +374,10 @@ float4 Mended(int2 p, float4 edit)
         int2 q = p + o;
         if (k == 24 || any(q < 0) || any(q >= int2(Target))) continue;
         float d = Guide.Load(int3(q, 0)).y - mine.y;
-        float w = exp(-dot(o, o) * 0.12 - d * d * 2.0);
-        sum += Edit.Load(int3(q, 0)) * w;
+        // One without an edit has nothing to give: it would take away what this pixel has just been filled with.
+        float4 e = Edit.Load(int3(q, 0));
+        float w = exp(-dot(o, o) * 0.12 - d * d * 2.0) * saturate(e.a * 4.0);
+        sum += e * w;
         total += w;
     }
     return lerp(edit, sum / total, much);

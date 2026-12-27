@@ -134,7 +134,8 @@ void Hear(uint3 id : SV_DispatchThreadID)
         float2 at = here + Moved(here);
         int2 t = int2(floor(at));
         float2 f = at - t;
-        float total = 0.0, lit = 0.0;
+        float total = 0.0;
+        float4 before = 0.0;
         for (k = 0; k < 4; ++k)
         {
             int2 o = int2(k & 1, k >> 1);
@@ -144,13 +145,15 @@ void Hear(uint3 id : SV_DispatchThreadID)
             if (abs(b.a - surface.x) > 0.2) continue;
             float w = (o.x == 1 ? f.x : 1.0 - f.x) * (o.y == 1 ? f.y : 1.0 - f.y) + 0.001;
             change += b.rgb * w;
-            lit += Before1.Load(int3(q, 0)).a * w;
+            before += Before1.Load(int3(q, 0)) * w;
             total += w;
         }
         if (total > 0.05)
         {
             change /= total;
-            light = lit / total;
+            // What that pass said goes along too: it is not asked again.
+            heard = before.rgb / total;
+            light = before.a / total;
             there = surface.x;
         }
         else
@@ -158,14 +161,14 @@ void Hear(uint3 id : SV_DispatchThreadID)
     }
     Out[id.xy] = float4(change, there);
     Out1[id.xy] = float4(heard, light);
-    Out2[id.xy] = float4(edit + change, surface.x);
+    Out2[id.xy] = float4(edit + change, there);
 }
 
 // The edit with that difference, between the blocks of the same surface.
-[numthreads(8, 8, 1)]
-void Lay(uint3 id : SV_DispatchThreadID)
 )"
     R"(
+[numthreads(8, 8, 1)]
+void Lay(uint3 id : SV_DispatchThreadID)
 {
     if (any(id.xy >= Target)) return;
     float4 edit = Edit.Load(int3(id.xy, 0));

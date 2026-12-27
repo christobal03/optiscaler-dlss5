@@ -1755,7 +1755,7 @@ void DlssNrEditCache_Dx12::ListenPass(ID3D12GraphicsCommandList* cmd, const Dlss
         return;
     }
 
-    if (answer ? _heardAt == 0 || _heardAt + 1 != _frame : in.ahead == nullptr || !in.aheadLast || _turnEdit == nullptr)
+    if (answer ? _heardAt == 0 || _heardAt + 1 != _frame : !in.aheadLast || _turnEdit == nullptr)
         return;
 
     // Carried on only from the frame before.
