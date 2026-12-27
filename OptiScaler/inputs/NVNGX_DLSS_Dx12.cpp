@@ -8,6 +8,7 @@
 #include "dlssnr/DlssNr.h"
 #include "dlssnr/DlssNr_ExposureScan.h"
 #include "dlssnr/DlssNr_GpuTrace.h"
+#include <dlssnr/DlssNr_SmoothHook.h>
 #include <shaders/checker_guard/CheckerGuard.h>
 #include <framegen/synced/FGMeter.h>
 #include <upscalers/dlss/DLSSFeature_Dx12.h>
@@ -1239,7 +1240,10 @@ NVSDK_NGX_API NVSDK_NGX_Result NVSDK_NGX_D3D12_EvaluateFeature(ID3D12GraphicsCom
     // both read the cleaned colour; the game's colour is put back last.
     // A new rendered frame, for the frame generation meter and the auto multiplier (both off by default).
     if (feature == NVSDK_NGX_Feature_SuperSampling)
+    {
         FGMeter::OnRealFrame();
+        DlssNr::SmoothFrame();
+    }
 
     // Silent Hill 2: DLSS 5 and frame generation stay out of its menu and of the first seconds of a level.
     DlssNr::LevelHoldTick();

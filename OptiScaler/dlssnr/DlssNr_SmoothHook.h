@@ -1,0 +1,29 @@
+#pragma once
+
+// Measure smoothness (Test tools): what the rest of OptiScaler tells it, and what the menu asks. See DlssNr_Smooth.h.
+
+#include <string>
+
+namespace DlssNr
+{
+
+struct SmoothStatus
+{
+    bool waiting = false;
+    bool running = false;
+    bool writing = false;
+    double seconds = 0.0; // until it starts, or until it ends
+    bool justStarted = false;
+    bool justSaid = false;
+    std::string said;
+    std::string text; // the last report
+};
+
+void StartSmooth(double delay, double minutes, const std::string& notes);
+void StopSmooth();
+bool SmoothRunning();
+SmoothStatus GetSmoothStatus();
+void SmoothFrame();                       // a frame of the game's, on its render thread
+void SmoothShown(const void* swapChain);  // a frame handed to the screen, on any thread
+
+} // namespace DlssNr

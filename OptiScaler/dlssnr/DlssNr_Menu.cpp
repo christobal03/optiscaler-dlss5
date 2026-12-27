@@ -1,6 +1,7 @@
 #include "pch.h"
 #include "DlssNrFeature_Vk.h"
 #include "DlssNr_ModelFile.h"
+#include "DlssNr_SmoothHook.h"
 #include <dlssnr/DlssNr_GpuTrace.h>
 
 #include "DlssNr.h"
@@ -514,7 +515,8 @@ static void SectionSimple(Config* config)
     ImGui::EndDisabled();
     HelpMarker("The first pass costs about half as much, and the last one, which draws the fine detail, stays whole. Compare the"
                "\npicture with and without: it can be a little softer. Takes some more video memory. Only while the passes are"
-               "\nspread, with a model resolution of 100% and Periphery off. The model is built again when it is switched.");
+               "\nspread, with a model resolution of 100%. It adds to Periphery: the sides of the screen are then reduced twice in the"
+               "\nfirst pass. The model is built again when it is switched.");
 
     if (several && spread && config->DlssNrEnabled.value_or_default())
     {
@@ -1045,6 +1047,44 @@ static void SectionTest(Config* config)
         ImGui::TextDisabled("Starts in %.0f s: close the menu.", ceil(now.wait));
     else if (!now.said.empty())
         ImGui::TextDisabled("%s", now.said.c_str());
+
+    // How even the frames are, over some minutes of play, and what goes on at every hitch.
+    {
+        const auto smooth = DlssNr::GetSmoothStatus();
+        int minutes = std::clamp(config->DlssNrSmoothMinutes.value_or_default(), 1, 30);
+
+        if (smooth.waiting || smooth.running)
+        {
+            if (ImGui::Button("Stop measuring"))
+                DlssNr::StopSmooth();
+
+            ImGui::SameLine();
+            ImGui::TextDisabled(smooth.waiting ? "Starts in %.0f s: close the menu." : "%.0f s left: play as usual.", ceil(smooth.seconds));
+        }
+        else
+        {
+            ImGui::BeginDisabled(smooth.writing);
+
+            if (ImGui::Button("Measure smoothness"))
+                DlssNr::StartSmooth(6.0, minutes, ReportText(config));
+
+            ImGui::EndDisabled();
+            ImGui::SameLine();
+            ImGui::SetNextItemWidth(120.0f);
+
+            if (ImGui::SliderInt("##minutes", &minutes, 1, 15, "for %d min"))
+                config->DlssNrSmoothMinutes = minutes;
+        }
+
+        HelpMarker("Looks at every frame while you play: how even they are, every hitch, how long, when, and what was going on"
+                   "\nat that moment: Speed changing, a pass that took longer, our own code, the disk, the video memory. It"
+                   "\nworks with DLSS 5 off too: measure once with and once without, at the same place, to compare."
+                   "\nOne sound at the start, another at the end; the key below starts and stops it. Close the menu meanwhile."
+                   "\nIt is saved in dlssnr-recordings, beside OptiScaler.");
+
+        if (!smooth.text.empty() && ImGui::Button("Copy smoothness report"))
+            ImGui::SetClipboardText(smooth.text.c_str());
+    }
 
     bool follow = DlssNrEffects::followLight;
 
@@ -4344,7 +4384,16 @@ static void DrawAutoLine(float alpha, bool belowStats)
 static bool CountdownWanted()
 {
     const auto now = DlssNr::GetRecordingStatus();
-    return now.wait > 0.0 || now.running || now.justSaid;
+    const auto smooth = DlssNr::GetSmoothStatus();
+    return now.wait > 0.0 || now.running || now.justSaid || smooth.waiting || smooth.justStarted || smooth.justSaid;
+}
+
+void MeasureSmoothnessNow(Config* config)
+{
+    if (SmoothRunning())
+        StopSmooth();
+    else
+        StartSmooth(3.0, std::clamp(config->DlssNrSmoothMinutes.value_or_default(), 1, 30), ReportText(config));
 }
 
 void RecordReferenceNow(Config* config) { StartRecording(0.0, ReportText(config), 0u, false, true); }
@@ -4363,7 +4412,15 @@ static void DrawCountdown()
     {
         const auto now = DlssNr::GetRecordingStatus();
 
-        if (now.running)
+        const auto smooth = DlssNr::GetSmoothStatus();
+
+        if (smooth.waiting)
+            ImGui::Text("Measuring in %.0f", ceil(smooth.seconds));
+        else if (smooth.justStarted)
+            ImGui::TextUnformatted("Measuring: play as usual");
+        else if (smooth.justSaid)
+            ImGui::TextUnformatted(smooth.said.c_str());
+        else if (now.running)
             ImGui::Text("Recording... keep playing");
         else if (now.forMotion)
             ImGui::Text("Turn the view");

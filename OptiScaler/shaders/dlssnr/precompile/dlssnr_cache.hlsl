@@ -73,6 +73,7 @@ cbuffer Params : register(b0)
     float gTestC;
     float gTestD;
     uint  gStirReady;       // where the light moves is at t22 (mode 20)
+    uint  gLawReady;        // what the model does when the light changes is at t23 (mode 21), and is learned at u2 (mode 2)
 };
 
 // One step alone, when it is compiled for it: what the others need is left out, and the GPU runs more of it at once.
@@ -107,6 +108,7 @@ Texture2D<float4>   gContextPrev : register(t18); // anti pop-in: last frame's s
 Texture2D<float4>   gDilated   : register(t19); // per depth texel: the nearest surface's motion, uv (mode 16)
 Texture2D<float4>   gRegNow    : register(t20); // mode 10: the 12 px tent of this frame's edit, quarter size
 Texture2D<float4>   gRegPrev   : register(t21); // mode 10: the same of last frame's shown edit
+Texture2D<float4>   gLaw       : register(t23); // how the model answers a change of light here (mode 21)
 Texture2D<float4>   gStir      : register(t22); // where the light moves, one texel per corner of the 8x8 groups (mode 20)
 
 RWTexture2D<float4> gOut0  : register(u0);
@@ -690,6 +692,7 @@ groupshared float2 sFresh[100];
 groupshared float sEditLuma[100];
 // What is looked at around the group, one place by each of its threads: the light that moves (four corners, sixteen places
 // each), and what a spot in another light may borrow (a lattice fixed on the screen).
+groupshared float4 sLearn[64];    // capture: the change of answer times the change of light, and the latter squared; the same of the tint
 groupshared float4 sLend[64];     // rgb: the answer's edit there, a: how far it is to be believed
 groupshared float2 sLendGuide[64]; // the light it was given for, log2 depth
 
@@ -889,6 +892,21 @@ float3 SurfaceLow(float2 uv, float logD, float logL)
     return low * have;
 }
 
+// How much the light of this spot changed since the model's last answer about it, over a few pixels: log2, this frame's
+// fingerprints against the carried one. y and z: its tint, red and blue against green.
+float3 LightChange(uint3 gtid, float2 q)
+{
+    float3 now = 0.0;
+
+    [unroll] for (int k = 0; k < 9; ++k)
+        now += sPrint[(gtid.y + k / 3) * 10 + gtid.x + k % 3] / 9.0;
+
+    const float2 t = 1.0 / float2(gWidth, gHeight);
+    const float3 then = 0.25 * (gHistPrint.SampleLevel(gLinear, q + float2(-t.x, -t.y), 0).xyz + gHistPrint.SampleLevel(gLinear, q + float2(t.x, -t.y), 0).xyz +
+                                gHistPrint.SampleLevel(gLinear, q + float2(-t.x, t.y), 0).xyz + gHistPrint.SampleLevel(gLinear, q + float2(t.x, t.y), 0).xyz);
+    return clamp(now - then, -3.0, 3.0);
+}
+
 // Mode 20, one texel per corner of the 8x8 groups. How much the light moves somewhere around it, up to some 120 pixels
 // away. The model lifts the inside of a shadow by how far its edge is: when the shadow moves, its answer changes all
 // through it, where the game's own picture did not change at all.
@@ -1031,6 +1049,7 @@ void CSMain(uint3 id : SV_DispatchThreadID, uint3 gtid : SV_GroupThreadID, uint3
         GroupMemoryBarrierWithGroupSync();
 
         float w = 0.0;
+        float4 learned = 0.0;
         float3 edit = 0.0;
         float linC = 1.0;
         float logLuma = 0.0;
@@ -1162,6 +1181,21 @@ void CSMain(uint3 id : SV_DispatchThreadID, uint3 gtid : SV_GroupThreadID, uint3
                     match = PrintMatch(h.print, lo, hi, contextNow);
             }
 
+            // What the model makes of a shadow or a lamp differs from scene to scene: one it all but wipes out, another it
+            // leaves alone. Each answer shows it, where the light changed since the one before; between two, the answer is
+            // corrected by as much for the light that has changed since. Among leaves it learns that nothing follows from it.
+            float shift = 0.0;
+            float2 tint = 0.0;
+            float shifted = 0.0;
+
+            [branch] if (gLawReady != 0 && h.valid > 0.0 && gTestB < 0.5 && Ghost(kGhostPrint) && gHistValid != 0)
+            {
+                const float3 change = LightChange(gtid, q);
+                shift = change.x;
+                tint = change.yz;
+                shifted = max(smoothstep(0.04, 0.12, abs(shift)), smoothstep(0.04, 0.12, max(abs(tint.x), abs(tint.y))));
+            }
+
             // The answer is taken whole as far around as the shadow's passing changed it. Until then, where that is plain, all
             // of it is lent the edit of what is lit alike, or the edge it had stays inside it as a pale line.
             if (stir && h.valid > 0.0)
@@ -1169,6 +1203,16 @@ void CSMain(uint3 id : SV_DispatchThreadID, uint3 gtid : SV_GroupThreadID, uint3
 
             // As the model gave it. It goes on untouched: lent on as an answer, one spot passed the shade's edit to the next.
             float3 answer = h.target;
+            float3 loaned = h.target;
+            float lent_ = 0.0;
+            float3 lawful = h.target - 0.38 * clamp(logLuma - log2(WhitePoint()) - h.print.x, -3.0, 3.0);
+
+            [branch] if (gMode == 1 && shifted > 0.0)
+            {
+                const float2 law = gLaw.SampleLevel(gLinear, uv, 0).xy;
+                const float3 hue = float3(tint.x, 0.0, tint.y) * law.y;
+                lawful = h.target + law.x * shift + hue - dot(hue, kLuma);
+            }
 
             [branch] if (gMode == 1 && swept > 0.0 && lending > 0.0)
             {
@@ -1197,8 +1241,7 @@ void CSMain(uint3 id : SV_DispatchThreadID, uint3 gtid : SV_GroupThreadID, uint3
                 }
 
                 // Nothing alike in reach: the edit goes against the light by about this much, a stop darker lifts it so far.
-                const float then = h.print.x;
-                const float3 own = h.target - 0.38 * clamp(now - then, -3.0, 3.0);
+                const float3 own = lawful;
                 float3 loan = lent.rgb / max(lent.a, 1e-4);
 
                 // In the soft edge of a shadow the light is one that is hardly anywhere else: there, halfway between the two.
@@ -1217,10 +1260,19 @@ void CSMain(uint3 id : SV_DispatchThreadID, uint3 gtid : SV_GroupThreadID, uint3
                 // Only where a light really moves about: among leaves everything changes a little, and what they were given
                 // is worth more than the mean of the others.
                 const float lends = swept * lending;
-                h.edit = lerp(h.edit, loan, lends);
-                h.target = lerp(h.target, loan, lends);
-                match = lerp(match, 1.0, lends);
-                colourDiff = lerp(colourDiff, 0.0, lends);
+                loaned = loan;
+                lent_ = lends;
+            }
+
+            [branch] if (gMode == 1 && max(shifted, lent_) > 0.0)
+            {
+                const float3 best = lerp(lawful, loaned, lent_ * 0.75);
+                const float most = max(shifted, lent_);
+                h.edit = lerp(h.edit, best, most);
+                h.target = lerp(h.target, best, most);
+                const float sure = max(lent_, shifted * (1.0 - smoothstep(0.4, 0.9, abs(shift))));
+                match = lerp(match, 1.0, sure);
+                colourDiff = lerp(colourDiff, 0.0, sure);
             }
 
             const float vColour = saturate((2.0 * colourTol - colourDiff) / colourTol);
@@ -1288,8 +1340,16 @@ void CSMain(uint3 id : SV_DispatchThreadID, uint3 gtid : SV_GroupThreadID, uint3
             {
                 float ok;
                 // An edit the fingerprint rejected is not something to hold the new answer to.
-                const float3 fresh = Stabilize(FreshEditTiled(gtid, int2(id.xy), ok),
-                                               h.edit, gHistValid != 0 ? h.valid * vColour * validity * (1.0 - swept) : 0.0);
+                const float3 given = FreshEditTiled(gtid, int2(id.xy), ok);
+                const float3 turn = clamp(given - h.target, -3.0, 3.0);
+                const float2 turned = float2(turn.r - turn.g, turn.b - turn.g);
+                const float steady = ok > 0.5 && h.valid > 0.97 ? 1.0 : 0.0;
+                learned = float4(float2(dot(turn, kLuma) * shift, shift * shift) *
+                                     (abs(shift) > 0.08 ? steady * swept / (1.0 + shift * shift * shift * shift * 0.5) : 0.0),
+                                 float2(dot(turned, tint), dot(tint, tint)) *
+                                     (abs(shift) > 0.08 && dot(tint, tint) > 0.0025 ? steady / (1.0 + dot(tint, tint)) : 0.0));
+                const float3 fresh = Stabilize(given,
+                                               h.edit, gHistValid != 0 ? h.valid * vColour * validity * (1.0 - max(swept, shifted)) : 0.0);
 
                 // Optional temporal smoothing of the refresh: where the carried edit is still valid,
                 // move only part of the way to the new one. 1 takes the new answer whole. A pixel the
@@ -1343,7 +1403,7 @@ void CSMain(uint3 id : SV_DispatchThreadID, uint3 gtid : SV_GroupThreadID, uint3
                     }
 
                     a = max(a, gTestB < 0.5 ? 0.34 * smoothstep(1.5, 6.0, motionPx * 1080.0 / float(gHeight)) : 0.0);
-                    a = lerp(a, 1.0, swept);
+                    a = lerp(a, 1.0, max(swept, shifted));
                     gOut6[id.xy] = float4(edit, 1.0);
                     edit = lerp(from, edit, a);
                     gOut0[id.xy] = float4(edit, carry ? lerp(h.confidence, 1.0, a) : 1.0);
@@ -1371,7 +1431,21 @@ void CSMain(uint3 id : SV_DispatchThreadID, uint3 gtid : SV_GroupThreadID, uint3
             gOut1[id.xy] = float4(linC, logLuma, 0.0, 0.0);
         }
 
+        if (gMode == 2)
+            sLearn[gtid.y * 8 + gtid.x] = learned;
+
         ReduceToFirstLevel(gtid, id, w, edit, linC, logLuma);
+
+        // The barrier is in there.
+        [branch] if (gMode == 2 && gLawReady != 0 && gtid.x == 0 && gtid.y == 0)
+        {
+            float4 sum = 0.0;
+
+            [unroll] for (uint k = 0; k < 64; ++k)
+                sum += sLearn[k];
+
+            gOut2[gid.xy] = sum / 64.0;
+        }
 
         if (gMode == 1)
         {
@@ -1891,7 +1965,7 @@ void CSMain(uint3 id : SV_DispatchThreadID, uint3 gtid : SV_GroupThreadID, uint3
                             passed = max(passed, smoothstep(lerp(0.05, 0.02, moves), lerp(0.2, 0.1, moves), abs(drift)));
                             seen = min(before * (1.0 - passed) + 1.0, 60.0);
                             const float fresh = 1.0 - smoothstep(6.0, 14.0, seen);
-                            outEdit = lerp(outEdit, lerp(hist, e, max(1.0 / seen, 0.5)), fresh);
+                            outEdit = lerp(outEdit, lerp(hist, e, max(1.0 / seen, 0.8)), fresh);
                         }
                     }
                 }
@@ -1901,6 +1975,56 @@ void CSMain(uint3 id : SV_DispatchThreadID, uint3 gtid : SV_GroupThreadID, uint3
         const float eps = Eps();
         gOut0[id.xy] = float4(max((max(original.rgb, 0.0) + eps) * exp2(outEdit) - eps, 0.0), original.a);
         gOut3[id.xy] = float4(outEdit, seen);
+        return;
+    }
+
+    if (gMode == 21)
+    {
+        // What the model did where the light changed since its answer before, gathered from some hundred pixels around, and
+        // what it did there before that. gAux0: this answer's, one texel per 8x8 group; gAux1: gathered so far.
+        const float2 cell = (float2(id.xy) + 0.5) / float2(gWidth, gHeight);
+        const float2 stride = float2(16.0 * gSrcH / 1080.0 / float(gSrcW), 16.0 / 1080.0);
+        float4 near = 0.0, whole = 0.0;
+        float weight = 0.0;
+
+        // For the scenery: somebody in front of it is shaded in his own way, all the time. The farthest of the cell speaks for it.
+        float behind = 0.0;
+
+        [unroll] for (int c = 0; c < 5; ++c)
+        {
+            const float2 o = c == 4 ? 0.0 : float2(c & 1 ? 0.35 : -0.35, c & 2 ? 0.35 : -0.35);
+            behind = max(behind, log2(LinDepth(gDepth.Load(int3(DepthTexel(cell + o / float2(gWidth, gHeight)), 0)).r)));
+        }
+
+        [loop] for (int y = -5; y <= 5; ++y)
+        {
+            [loop] for (int x = -5; x <= 5; ++x)
+            {
+                const float2 at = cell + float2(x, y) * stride;
+
+                if (all(at >= 0.0) && all(at <= 1.0))
+                {
+                    const float apart = log2(LinDepth(gDepth.Load(int3(DepthTexel(at), 0)).r)) - behind;
+                    const float k = exp(-float(x * x + y * y) / 28.0) * exp(-min(apart * apart * 14.0, 20.0));
+                    near += gAux0.SampleLevel(gLinear, at, 0) * k;
+                    weight += k;
+                }
+            }
+        }
+
+        near /= max(weight, 1e-4);
+
+        // Over the whole picture, for the places that show nothing of their own.
+        [loop] for (int j = 0; j < 9; ++j)
+        {
+            [loop] for (int i = 0; i < 16; ++i)
+                whole += (gAccReset != 0 ? 0.0 : gAux1.SampleLevel(gLinear, (float2(i, j) + 0.5) / float2(16.0, 9.0), 0)) + near / 144.0;
+        }
+
+        const float4 sum = near + (gAccReset != 0 ? 0.0 : gAux1.Load(int3(id.xy, 0)) * 0.5);
+        const float2 usual = float2(whole.x - 0.3e-4, whole.z - 0.3e-4) / (whole.yw + 1e-4);
+        gOut0[id.xy] = sum;
+        gOut1[id.xy] = float4(clamp((sum.xz + usual * 2e-4) / (sum.yw + 2e-4), float2(-1.5, -1.0), float2(0.5, 0.2)), sum.yw);
         return;
     }
 

@@ -5,6 +5,7 @@
 
 #include <detours/detours.h>
 #include "FGMeter.h"
+#include <dlssnr/DlssNr_SmoothHook.h>
 
 #include <mutex>
 
@@ -24,7 +25,10 @@ HRESULT STDMETHODCALLTYPE hkPresent(IDXGISwapChain* self, UINT syncInterval, UIN
     const bool real = (flags & DXGI_PRESENT_TEST) == 0;
 
     if (real)
+    {
+        DlssNr::SmoothShown(self);
         FGMeter::BeforePresent(syncInterval, flags);
+    }
 
     const HRESULT result = o_Present(self, syncInterval, flags);
 
@@ -40,7 +44,10 @@ HRESULT STDMETHODCALLTYPE hkPresent1(IDXGISwapChain1* self, UINT syncInterval, U
     const bool real = (flags & DXGI_PRESENT_TEST) == 0;
 
     if (real)
+    {
+        DlssNr::SmoothShown(self);
         FGMeter::BeforePresent(syncInterval, flags);
+    }
 
     const HRESULT result = o_Present1(self, syncInterval, flags, parameters);
 
@@ -68,8 +75,8 @@ std::string ModuleOf(void* address)
 
 void PresentPacer::Hook(IDXGISwapChain* swapChain)
 {
-    // Only for the frame generation meter or the auto multiplier; neither on, no hook.
-    if (g_hooked || swapChain == nullptr || !FGMeter::WantsPresentHook())
+    // Only for the frame generation meter, the auto multiplier or a measure of smoothness; none on, no hook.
+    if (g_hooked || swapChain == nullptr || (!FGMeter::WantsPresentHook() && !DlssNr::SmoothRunning()))
         return;
 
     std::lock_guard<std::mutex> lock(g_mutex);

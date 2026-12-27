@@ -177,6 +177,7 @@ static bool inputPeriphery = false;
 static bool inputPace = false;
 static bool inputTrail = false;
 static bool inputRecord = false;
+static bool inputSmooth = false;
 static bool capturingKey = false;
 static int selectedMenuTab = 0;
 
@@ -438,7 +439,10 @@ void MenuCommon::UpdateManualInput(HWND targetHwnd)
         CheckShortcut(config->DlssNrPaceKey.value_or_default(), inputPace, "Speed key pressed");
         CheckShortcut(config->DlssNrTrailKey.value_or_default(), inputTrail, "Trails/Stability key pressed");
         if (config->DlssNrTestTools.value_or_default())
+        {
             CheckShortcut(config->DlssNrRecordKey.value_or_default(), inputRecord, "Record a reference key pressed");
+            CheckShortcut(config->DlssNrSmoothKey.value_or_default(), inputSmooth, "Measure smoothness key pressed");
+        }
     }
     else if (capturingKey)
     {
@@ -1667,6 +1671,12 @@ void MenuCommon::HandleMenuShortcuts(RenderMenuContext& ctx)
             toast.setTitle(speed ? "DLSS 5 speed" : "Trails <> Stability");
             toast.setContent(what.c_str());
             ImGui::InsertNotification(toast);
+        }
+
+        if (inputSmooth)
+        {
+            inputSmooth = false;
+            DlssNr::MeasureSmoothnessNow(config);
         }
 
         if (inputRecord)
@@ -6394,6 +6404,8 @@ void MenuCommon::RenderDlssNrSettings(RenderMenuContext& ctx)
     trailKey.Render(ctx.config->DlssNrTrailKey);
     static auto recordKey = Keybind("Record a reference", 19);
     recordKey.Render(ctx.config->DlssNrRecordKey);
+    static auto smoothKey = Keybind("Measure smoothness", 21);
+    smoothKey.Render(ctx.config->DlssNrSmoothKey);
 }
 
 void MenuCommon::RenderPeripherySettings(RenderMenuContext& ctx)

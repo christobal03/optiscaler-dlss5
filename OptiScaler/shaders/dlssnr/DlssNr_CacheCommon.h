@@ -38,7 +38,8 @@ enum DlssNrCacheMode : uint32_t
     DlssNrCacheMode_RegionalLow = 17, // the 12 px tent of an edit, at a quarter of the frame
     DlssNrCacheMode_AsyncWarp = 18,   // CacheAsync: the background answer carried to this frame
     DlssNrCacheMode_PulseProbe = 19,  // ShowStats: the regional step and the detail of the edit on screen
-    DlssNrCacheMode_Stir = 20         // where the light moves, per corner of the 8x8 groups
+    DlssNrCacheMode_Stir = 20,        // where the light moves, per corner of the 8x8 groups
+    DlssNrCacheMode_Learn = 21        // how the model answers a change of light, gathered from what the capture saw
 };
 
 // Anti-ghosting switches (GhostFlags). Each one off is the cache exactly as it was before it.
@@ -201,4 +202,7 @@ struct alignas(256) DlssNrCacheConstants
 
     // Where the light moves (mode 20) is at t22. Last, so that a cache.hlsl made before it still reads the rest right.
     uint32_t StirReady;
+
+    // How the model answers a change of light (mode 21) is at t23. For the capture: what it sees of it is wanted at u2.
+    uint32_t LawReady;
 };

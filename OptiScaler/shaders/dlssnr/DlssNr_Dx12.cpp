@@ -40,6 +40,10 @@
 #include "DlssNr_Fill_Dx12.h"
 #include <atomic>
 #include <dlssnr/DlssNr_GpuLoad.h>
+#include <dlssnr/DlssNr_SideReader.h>
+#include <dlssnr/DlssNr_Smooth.h>
+#include <dlssnr/DlssNr_SmoothHook.h>
+#include <menu/menu_overlay_base.h>
 #include <dlssnr/DlssNr_Journal.h>
 #include <dlssnr/DlssNr_GpuTrace.h>
 
@@ -836,6 +840,12 @@ void CheckCaptureTrigger()
     static unsigned long long calls = 0;
 
     if ((calls++ % 60) != 0)
+        return;
+
+    // Seven files looked for on the disk, in the middle of a frame: only for whoever tests, and once one is there.
+    static const auto folder = Util::DllPath().remove_filename();
+
+    if (!Config::Instance()->DlssNrTestTools.value_or_default() || !DlssNr::SideReader::FileWaiting(folder))
         return;
 
     std::error_code ec;
@@ -3445,8 +3455,55 @@ struct AutoRun
 AutoRun g_auto;
 std::mutex g_autoMutex;
 
+// Measure smoothness (DlssNr_Smooth.h). The menu or a key asks, the render thread feeds it, a thread of its own writes.
+enum class SmoothState
+{
+    Idle,
+    Waiting, // the countdown
+    Running,
+    Writing
+};
+
+std::mutex g_smoothMutex; // the texts and the asking
+std::atomic<SmoothState> g_smoothState = SmoothState::Idle;
+DlssNr::Smoothness g_smooth;
+std::string g_smoothNotes;
+std::string g_smoothSaid;
+std::string g_smoothText;
+double g_smoothSaidAt = 0.0;
+double g_smoothAt = 0.0; // when it starts, then when it started
+double g_smoothSeconds = 300.0;
+double g_ourMs = 0.0;           // our own code on the game's thread since the frame before
+std::atomic<bool> g_smoothBuilt = false;
+
+double SmoothClock()
+{
+    LARGE_INTEGER now, frequency;
+    QueryPerformanceCounter(&now);
+    QueryPerformanceFrequency(&frequency);
+    return (double) now.QuadPart / (double) frequency.QuadPart;
+}
+
+// How long a call of ours keeps the game's thread, calls within it left out.
+struct OurTime
+{
+    static inline thread_local int depth = 0;
+    double from = 0.0;
+
+    OurTime()
+    {
+        if (depth++ == 0)
+            from = SmoothClock();
+    }
+
+    ~OurTime()
+    {
+        if (--depth == 0)
+            g_ourMs += (SmoothClock() - from) * 1000.0;
+    }
+};
+
 // Under g_autoMutex: what the frames and the GPU look like, Auto or not. Read once a second.
-DlssNr::GpuLoad g_gpuLoad;
 DlssNrAuto::FrameMeter g_meter;
 DlssNrAuto::FrameMeter::Reading g_meterRead;
 double g_loadRead = -1.0;
@@ -3676,8 +3733,10 @@ void AutoTick()
     {
         span = std::min(g_sinceRead, 2.0);
         g_sinceRead = 0.0;
-        g_loadRead = g_gpuLoad.Read();
-        g_memoryRead = g_gpuLoad.ReadMemory();
+        // Read beside the frame, a second old at most (DlssNr_SideReader.h).
+        const auto side = DlssNr::SideReader::Get();
+        g_loadRead = side.load;
+        g_memoryRead = side.memory;
 
         // The last full reading stays through a pause: loading, or the game left for another window.
         if (const auto read = g_meter.Read(); read.valid)
@@ -4343,6 +4402,7 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
         RecordBuiltTuning(cfg);
         LOG_INFO("DLSS-NR running at {}x{}, guides {}x{} (preset {}, intensity {}, style {})", width,
                  height, guideWidth, guideHeight, g_nr.builtPreset, g_nr.builtIntensity, g_nr.builtStyle);
+        g_smoothBuilt = true;
         g_journal.Event("model built at %ux%u, frame %ux%u, game %ux%u, on %s", modelWidth, modelHeight, width, height,
                         guideWidth, guideHeight, privateCreate ? "our queue" : "the game's frame");
 
@@ -5146,11 +5206,12 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
                           cacheActive && !asyncWanted && !g_preSrDispatch && workScale <= 1.0f &&
                           !g_cache->RecordsReference() && // every pass on every frame
                           g_cache->SpreadPace(spreadPasses) && passBuilt(1) && (spreadPasses < 3 || passBuilt(2));
-    // The first of them on a smaller picture. With a working size or a periphery of its own the model is reduced already.
-    const bool firstSmallWanted = cfg.DlssNrFirstPassSmall.value_or_default() && spreadOn && !reduced && !periphery;
+    // The first of them on a smaller picture: of the packed one with Periphery on, made larger again before it is unpacked.
+    // With a working size of its own the model is reduced already.
+    const bool firstSmallWanted = cfg.DlssNrFirstPassSmall.value_or_default() && spreadOn && !reduced;
 
     if (g_nr.firstSmall != nullptr &&
-        (!cfg.DlssNrFirstPassSmall.value_or_default() || !cfg.DlssNrSpreadPasses.value_or_default() || reduced || periphery))
+        (!cfg.DlssNrFirstPassSmall.value_or_default() || !cfg.DlssNrSpreadPasses.value_or_default() || reduced))
         ParkFirstSmall();
 
     const bool lastOnly = spreadOn && cacheRefresh && g_spread != nullptr && g_spreadKeptAt != 0 &&
@@ -5430,6 +5491,9 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
         }
 
         unsigned int passWidth = modelWidth, passHeight = modelHeight;
+        // What it is shown whole, and where its answer belongs.
+        ID3D12Resource* const whole = periphery ? peri->Colour() : shown;
+        ID3D12Resource* const wholeAnswer = periphery ? peri->Output() : g_nr.output;
 
         if (smallFirst)
         {
@@ -5439,7 +5503,7 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
             down.Mode = DlssNrMode_Downsample;
             down.Width = passWidth;
             down.Height = passHeight;
-            DispatchPass(cmdList, down, shown, nullptr, nullptr, nullptr, nullptr, g_nr.firstSmallIn, nullptr);
+            DispatchPass(cmdList, down, whole, nullptr, nullptr, nullptr, nullptr, g_nr.firstSmallIn, nullptr);
             Barrier(cmdList, g_nr.firstSmallIn, rest, read);
             inColour = g_nr.firstSmallIn;
             out = g_nr.firstSmallOut;
@@ -5464,16 +5528,16 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
         {
             Barrier(cmdList, g_nr.firstSmallOut, rest, read);
             ID3D12Resource* up = result == NVSDK_NGX_Result_Success
-                                     ? g_cache->UpsampleModel(cmdList, device, shown, g_nr.firstSmallIn, g_nr.firstSmallOut,
+                                     ? g_cache->UpsampleModel(cmdList, device, whole, g_nr.firstSmallIn, g_nr.firstSmallOut,
                                                               !isHdrBuffer, cfg.DlssNrJbuSigma.value_or_default())
                                      : nullptr;
 
             if (up != nullptr)
             {
                 Barrier(cmdList, up, read, D3D12_RESOURCE_STATE_COPY_SOURCE);
-                Barrier(cmdList, g_nr.output, rest, D3D12_RESOURCE_STATE_COPY_DEST);
-                cmdList->CopyResource(g_nr.output, up);
-                Barrier(cmdList, g_nr.output, D3D12_RESOURCE_STATE_COPY_DEST, rest);
+                Barrier(cmdList, wholeAnswer, rest, D3D12_RESOURCE_STATE_COPY_DEST);
+                cmdList->CopyResource(wholeAnswer, up);
+                Barrier(cmdList, wholeAnswer, D3D12_RESOURCE_STATE_COPY_DEST, rest);
                 Barrier(cmdList, up, D3D12_RESOURCE_STATE_COPY_SOURCE, read);
                 g_cache->FinishUpsample(cmdList);
             }
@@ -5954,6 +6018,7 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
 
             g_nr.passReset[p] = true;
             g_nr.passStyle[p] = style;
+            g_smoothBuilt = true;
             g_journal.Event("pass %u %s at %ux%u, on %s", p + 1, g_nr.passFeature[p] != nullptr ? "built" : "NOT built",
                             modelWidth, modelHeight, privateCreate ? "our queue" : "the game's frame");
 
@@ -5974,7 +6039,7 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
         if (!snip.has_value())
             snip = Util::FindFilePath(Util::ExePath().remove_filename(), "nvngx_dlssnr.dll");
 
-        const unsigned int w = (workWidth * 2 + 1) / 3, h = (workHeight * 2 + 1) / 3;
+        const unsigned int w = (modelWidth * 2 + 1) / 3, h = (modelHeight * 2 + 1) / 3;
         g_nr.firstSmallIn = CreateScratch(device, desc.Format, w, h);
         g_nr.firstSmallOut = CreateScratch(device, desc.Format, w, h);
 
@@ -5999,6 +6064,7 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
         g_nr.firstSmallSize[0] = w;
         g_nr.firstSmallSize[1] = h;
         g_nr.firstWasSmall = false;
+        g_smoothBuilt = true;
         g_journal.Event("small first pass %s at %ux%u", g_nr.firstSmall != nullptr ? "built" : "NOT built", w, h);
 
         if (g_nr.firstSmall == nullptr)
@@ -7309,6 +7375,173 @@ BenchmarkStatus GetBenchmarkStatus()
     return s;
 }
 
+static void SmoothSay(const std::string& text)
+{
+    std::lock_guard<std::mutex> lock(g_smoothMutex);
+    g_smoothSaid = text;
+    g_smoothSaidAt = SmoothClock();
+}
+
+void StartSmooth(double delay, double minutes, const std::string& notes)
+{
+    if (g_smoothState != SmoothState::Idle)
+        return;
+
+    {
+        std::lock_guard<std::mutex> lock(g_smoothMutex);
+        g_smoothNotes = notes;
+        g_smoothSaid.clear();
+        g_smoothAt = SmoothClock() + delay;
+        g_smoothSeconds = std::clamp(minutes, 0.5, 30.0) * 60.0;
+    }
+
+    g_smoothState = SmoothState::Waiting;
+}
+
+// Asked again while it runs: it ends there, with what it has.
+void StopSmooth()
+{
+    if (g_smoothState == SmoothState::Waiting)
+        g_smoothState = SmoothState::Idle;
+    else if (g_smoothState == SmoothState::Running)
+        g_smoothSeconds = 0.0;
+}
+
+bool SmoothRunning() { return g_smoothState == SmoothState::Running || g_smoothState == SmoothState::Waiting; }
+
+SmoothStatus GetSmoothStatus()
+{
+    std::lock_guard<std::mutex> lock(g_smoothMutex);
+    SmoothStatus s {};
+    const auto state = g_smoothState.load();
+    const double now = SmoothClock();
+    s.waiting = state == SmoothState::Waiting;
+    s.running = state == SmoothState::Running;
+    s.writing = state == SmoothState::Writing;
+    s.seconds = s.waiting ? std::max(0.0, g_smoothAt - now) : s.running ? std::max(0.0, g_smoothAt + g_smoothSeconds - now) : 0.0;
+    s.justStarted = s.running && now - g_smoothAt < 3.0;
+    s.justSaid = !g_smoothSaid.empty() && now - g_smoothSaidAt < 6.0;
+    s.said = g_smoothSaid;
+    s.text = g_smoothText;
+    return s;
+}
+
+// A frame handed to the screen, on whatever thread does it.
+void SmoothShown(const void* swapChain)
+{
+    if (g_smoothState == SmoothState::Running)
+        g_smooth.Shown(SmoothClock() - g_smoothAt, swapChain);
+}
+
+static void SmoothWrite()
+{
+    // A frame may still be on its way to the screen, on another thread.
+    Sleep(300);
+    std::string said = "Smoothness: could not be written";
+
+    try
+    {
+        std::string notes;
+        {
+            std::lock_guard<std::mutex> lock(g_smoothMutex);
+            notes = g_smoothNotes;
+        }
+
+        const std::string text = "Smoothness report\n" + g_smooth.Report() + "\n" + notes;
+        const auto folder = Util::DllPath().remove_filename() / "dlssnr-recordings";
+        std::error_code error;
+        std::filesystem::create_directories(folder, error);
+        int n = 1;
+
+        while (n < 999 && std::filesystem::exists(folder / std::format("smoothness-{:02}.txt", n), error))
+            ++n;
+
+        std::ofstream(folder / std::format("smoothness-{:02}.txt", n)) << text;
+        std::ofstream(folder / std::format("smoothness-{:02}.csv", n)) << g_smooth.Table();
+        said = std::format("Smoothness: saved as smoothness-{:02}", n);
+        std::lock_guard<std::mutex> lock(g_smoothMutex);
+        g_smoothText = text;
+    }
+    catch (...)
+    {
+    }
+
+    SmoothSay(said);
+    MessageBeep(MB_ICONASTERISK);
+    g_smoothState = SmoothState::Idle;
+}
+
+// The game's render thread, at the start of every frame's upscaling, DLSS 5 on or off.
+void SmoothFrame()
+{
+    static double last = 0.0;
+    static ULONGLONG readBefore = 0;
+    static float paceBefore = -1.0f;
+    const double now = SmoothClock();
+    const double since = now - last;
+
+    // Some games upscale twice for one frame.
+    if (since < 0.002)
+        return;
+
+    last = now;
+    const double ours = std::exchange(g_ourMs, 0.0);
+    const auto state = g_smoothState.load();
+
+    if (state == SmoothState::Waiting && now >= g_smoothAt)
+    {
+        g_smooth.Start(g_smoothSeconds);
+        g_smoothAt = now;
+        readBefore = 0;
+        paceBefore = -1.0f;
+        g_smoothBuilt = false;
+        g_smoothState = SmoothState::Running;
+        MessageBeep(MB_OK);
+        return;
+    }
+
+    if (state != SmoothState::Running)
+        return;
+
+    const Config& cfg = *Config::Instance();
+    const bool on = EffEnabled(cfg);
+    Smoothness::Frame f {};
+    f.at = now - g_smoothAt;
+    f.ms = (float) (since * 1000.0);
+    f.ours = (float) ours;
+    f.gpu = on && g_lastGpuTime.has_value() ? (float) g_lastGpuTime.value() : 0.0f;
+    f.speed = on && g_cache != nullptr ? g_cache->Speed() : 0.0f;
+    f.pace = !on ? 0.0f : EffCache(cfg) ? cfg.DlssNrPace.value_or_default() : 1.0f;
+    f.kind = !on ? 0 : g_frameKind == 0 ? 1 : (uint8_t) g_frameKind;
+
+    if (on && g_frameKind == 3)
+        f.kind = 1;
+
+    IO_COUNTERS io {};
+
+    if (GetProcessIoCounters(GetCurrentProcess(), &io))
+    {
+        f.readMb = readBefore != 0 ? (float) ((double) (io.ReadTransferCount - readBefore) / 1048576.0) : 0.0f;
+        readBefore = io.ReadTransferCount;
+    }
+
+    const auto side = SideReader::Get();
+    f.load = (float) side.load;
+    f.video = (float) side.memory.usedGb;
+    f.flags = (uint16_t) ((MenuOverlayBase::IsVisible() ? Smoothness::Menu : 0) |
+                          (g_smoothBuilt.exchange(false) ? Smoothness::Built : 0) |
+                          (paceBefore >= 0.0f && paceBefore != f.pace ? Smoothness::Paced : 0) |
+                          (side.memory.Full() ? Smoothness::VideoFull : 0) | (g_cacheHeld ? Smoothness::Held : 0));
+    paceBefore = f.pace;
+
+    if (!g_smooth.Add(f) || f.at >= g_smoothSeconds)
+    {
+        g_smooth.Stop();
+        g_smoothState = SmoothState::Writing;
+        std::thread(SmoothWrite).detach();
+    }
+}
+
 CompareMode GetCompareMode() { return (CompareMode) g_userCompare; }
 
 AutoStatus GetAutoStatus()
@@ -7330,7 +7563,7 @@ AutoStatus GetAutoStatus()
     s.load = g_loadRead;
     s.frames = g_meterRead;
     s.memory = g_memoryRead;
-    s.gpuName = g_gpuLoad.Name();
+    s.gpuName = DlssNr::SideReader::Get().name;
     s.spread = SpreadLive();
     s.firstPassMs = g_costFirst;
     s.secondPassMs = g_costSecond;
@@ -7709,6 +7942,7 @@ void EvaluateAfterUpscale(ID3D12GraphicsCommandList* cmdList, NVSDK_NGX_Paramete
                           ID3D12CommandQueue* timingQueue)
 {
     ScopedHudfixSkip skipHudfix {};
+    const OurTime ourTime;
 
     // Every rendered frame reaches here, Neural Rendering on or off, which is what lets the benchmark
     // time the off phase the same way as the others -- and what the line on screen counts.
@@ -7829,6 +8063,7 @@ bool EvaluateBeforeUpscale(ID3D12GraphicsCommandList* cmdList, NVSDK_NGX_Paramet
                            ID3D12CommandQueue* timingQueue)
 {
     ScopedHudfixSkip skipHudfix {};
+    const OurTime ourTime;
 
     const Config& cfg = *Config::Instance();
     g_preSr.swapped = false;

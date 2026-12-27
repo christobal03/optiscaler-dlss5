@@ -431,6 +431,8 @@ class Config
     CustomOptional<int> DlssNrTrailKey { UnboundKey };
     // Test tools: Record a reference, without the menu.
     CustomOptional<int> DlssNrRecordKey { VK_F7 };
+    CustomOptional<int> DlssNrSmoothKey { VK_F8 }; // Test tools: Measure smoothness
+    CustomOptional<int> DlssNrSmoothMinutes { 5 };
     CustomOptional<int> DlssNrPeripheryKey { UnboundKey };
 
     // Filter used for NR supersampling (working scale > 1): the model runs above native, and this is

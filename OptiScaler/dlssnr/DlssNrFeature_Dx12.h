@@ -301,6 +301,8 @@ WhiteReading GameWhite();
 
 // The key: a reference recording, at once.
 void RecordReferenceNow(::Config* config);
+// The same for Measure smoothness: starts it, or ends it early.
+void MeasureSmoothnessNow(::Config* config);
 
 // reference: 60 frames with the model on every one and as many passes as set, each one kept, at half the size.
 void StartRecording(double delay, const std::string& notes, unsigned int frames, bool onMotion, bool reference = false);

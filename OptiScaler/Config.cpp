@@ -361,6 +361,8 @@ bool Config::Reload(std::filesystem::path iniPath)
             DlssNrPaceKey.set_from_config(readInt("DlssNr", "PaceKey"));
             DlssNrTrailKey.set_from_config(readInt("DlssNr", "TrailKey"));
             DlssNrRecordKey.set_from_config(readInt("DlssNr", "RecordKey"));
+            DlssNrSmoothKey.set_from_config(readInt("DlssNr", "SmoothKey"));
+            DlssNrSmoothMinutes.set_from_config(readInt("DlssNr", "SmoothMinutes"));
             DlssNrAuto.set_from_config(readBool("DlssNr", "Auto"));
             DlssNrAutoMaxPace.set_from_config(readFloat("DlssNr", "AutoMaxPace"));
             DlssNrAutoMaxLoad.set_from_config(readFloat("DlssNr", "AutoMaxLoad"));
@@ -1366,6 +1368,8 @@ bool Config::SaveIni()
     ini.SetValue("DlssNr", "PaceKey", GetIntValue(Instance()->DlssNrPaceKey.value_for_config()).c_str());
     ini.SetValue("DlssNr", "TrailKey", GetIntValue(Instance()->DlssNrTrailKey.value_for_config()).c_str());
     ini.SetValue("DlssNr", "RecordKey", GetIntValue(Instance()->DlssNrRecordKey.value_for_config()).c_str());
+    ini.SetValue("DlssNr", "SmoothKey", GetIntValue(Instance()->DlssNrSmoothKey.value_for_config()).c_str());
+    ini.SetValue("DlssNr", "SmoothMinutes", GetIntValue(Instance()->DlssNrSmoothMinutes.value_for_config()).c_str());
     ini.SetValue("DlssNr", "Auto", GetBoolValue(Instance()->DlssNrAuto.value_for_config()).c_str());
     ini.SetValue("DlssNr", "AutoMaxPace", GetFloatValue(Instance()->DlssNrAutoMaxPace.value_for_config()).c_str());
     ini.SetValue("DlssNr", "AutoMaxLoad", GetFloatValue(Instance()->DlssNrAutoMaxLoad.value_for_config()).c_str());

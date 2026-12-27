@@ -432,6 +432,8 @@ void DlssNrEditCache_Dx12::TickRetired()
 void DlssNrEditCache_Dx12::ReleaseAll(bool immediately)
 {
     _finalValid = false;
+    _lawValid = false;
+    _lawIsSrv = false;
 
     // The pre-SR copy target belongs to the caller and is not here.
     ID3D12Resource** all[] = { &_finalRaw,     &_finalHist[0], &_finalHist[1], &_histTarget[0], &_histTarget[1],
@@ -439,7 +441,8 @@ void DlssNrEditCache_Dx12::ReleaseAll(bool immediately)
                                &_level[1],     &_level[2],     &_levelGuide,   &_stats,         &_modelUp,
                                &_accMv[0],     &_accMv[1],     &_histPrint[0], &_histPrint[1],  &_histMeta[0],
                                &_histMeta[1],  &_context,      &_contextPrev,  &_guideSum[0],   &_guideSum[1],
-                               &_guideCoef[0], &_dilatedMv,    &_stir,         &_regNow,       &_regPrev,
+                               &_guideCoef[0], &_dilatedMv,    &_stir,         &_learnNow,     &_lawSum[0],
+                               &_lawSum[1],    &_law,          &_regNow,       &_regPrev,
                                &_guideCoef[1], &_guidedOut,    &_levelGuideCoarse[0], &_levelGuideCoarse[1],
                                &_asyncWarp,    &_pulse[0],     &_pulse[1],     &_pulseStats,
                                &_turnEdit,     &_turnGuide,    &_fillLow,
@@ -1145,6 +1148,7 @@ DlssNrCacheConstants DlssNrEditCache_Dx12::BaseConstants(const DlssNrCacheInputs
     c.NoiseAware = _noiseAware ? 1u : 0u;
     c.DilatedReady = _dilatedReady ? 1u : 0u;
     c.StirReady = _stirReady ? 1u : 0u;
+    c.LawReady = _lawValid && _law != nullptr && DlssNrEffects::followLight ? 1u : 0u;
 
     for (int i = 0; i < 4; ++i)
         c.Test[i] = i == 1 && !DlssNrEffects::followLight ? 1.0f : DlssNrEffects::test[i].load();
@@ -1186,6 +1190,13 @@ bool DlssNrEditCache_Dx12::Pass(ID3D12GraphicsCommandList* cmd, const DlssNrCach
             continue;
         }
 
+        // And for how the model answers it.
+        if (i == 23 && srv[23] == nullptr && constants.LawReady != 0 && _law != nullptr && _lawIsSrv)
+        {
+            MakeSrv(_device, _law, heap.GetSrvCPU(23));
+            continue;
+        }
+
         MakeSrv(_device, srv[i] != nullptr ? srv[i] : _dummySrv, heap.GetSrvCPU(i));
     }
 
@@ -1205,8 +1216,8 @@ bool DlssNrEditCache_Dx12::Pass(ID3D12GraphicsCommandList* cmd, const DlssNrCach
     static const wchar_t* const names[] = { L"cache 0", L"cache 1", L"cache 2", L"cache 3", L"cache 4", L"cache 5", L"cache 6",
                                             L"cache 7", L"cache 8", L"cache 9", L"cache 10", L"cache 11", L"cache 12",
                                             L"cache 13", L"cache 14", L"cache 15", L"cache 16", L"cache 17", L"cache 18",
-                                            L"cache 19", L"cache 20" };
-    DlssNr::GpuTrace::Mark(cmd, names[std::min((unsigned int) constants.Mode, 20u)]);
+                                            L"cache 19", L"cache 20", L"cache 21" };
+    DlssNr::GpuTrace::Mark(cmd, names[std::min((unsigned int) constants.Mode, 21u)]);
 
     ID3D12DescriptorHeap* heaps[] = { heap.GetHeapCSU() };
     cmd->SetDescriptorHeaps(_countof(heaps), heaps);
@@ -1403,6 +1414,67 @@ void DlssNrEditCache_Dx12::StirPass(ID3D12GraphicsCommandList* cmd, const DlssNr
     Barrier(cmd, _stir, kUav, kSrv);
     _stirIsSrv = true;
     _stirReady = true;
+}
+
+bool DlssNrEditCache_Dx12::LawResources()
+{
+    if (!DlssNrEffects::followLight || (_ghostFlags & DlssNrCacheGhost_Fingerprint) == 0)
+        return false;
+
+    if (_learnNow == nullptr)
+        _learnNow = CreateTexture(_device, DXGI_FORMAT_R16G16B16A16_FLOAT, Groups(_width), Groups(_height), true, kUav);
+
+    for (auto& sum : _lawSum)
+        if (sum == nullptr)
+            sum = CreateTexture(_device, DXGI_FORMAT_R16G16B16A16_FLOAT, kLawWidth, kLawHeight, true, kUav);
+
+    if (_law == nullptr)
+    {
+        _law = CreateTexture(_device, DXGI_FORMAT_R16G16B16A16_FLOAT, kLawWidth, kLawHeight, true, kUav);
+        _lawIsSrv = false;
+    }
+
+    return _learnNow != nullptr && _lawSum[0] != nullptr && _lawSum[1] != nullptr && _law != nullptr;
+}
+
+// After the capture of an answer: what it shows of how the model takes a change of light joins what is known. _law is left
+// readable until the next one.
+void DlssNrEditCache_Dx12::LearnPass(ID3D12GraphicsCommandList* cmd, const DlssNrCacheInputs& in)
+{
+    const DlssNrEffects::Timed timed(cmd, DlssNrEffects::Cost_Light);
+    ID3D12Resource* before = _lawSum[_lawCur];
+    ID3D12Resource* after = _lawSum[1 - _lawCur];
+
+    if (_lawIsSrv)
+        Barrier(cmd, _law, kSrv, kUav);
+
+    _lawIsSrv = false;
+    Barrier(cmd, _learnNow, kUav, kSrv);
+    Barrier(cmd, before, kUav, kSrv);
+
+    DlssNrCacheConstants c = BaseConstants(in);
+    c.Mode = DlssNrCacheMode_Learn;
+    c.Width = kLawWidth;
+    c.Height = kLawHeight;
+    c.SourceWidth = _width;
+    c.SourceHeight = _height;
+    c.AccumulateReset = _lawValid ? 0u : 1u;
+    c.LawReady = 0u;
+
+    ID3D12Resource* srv[kSrvCount] = { nullptr, nullptr, nullptr, in.depth, nullptr, _learnNow, before };
+    ID3D12Resource* uav[kUavCount] = { after, _law };
+    const bool ok = Pass(cmd, c, srv, uav, Groups(kLawWidth), Groups(kLawHeight));
+
+    Barrier(cmd, _learnNow, kSrv, kUav);
+    Barrier(cmd, before, kSrv, kUav);
+
+    if (!ok)
+        return;
+
+    Barrier(cmd, _law, kUav, kSrv);
+    _lawIsSrv = true;
+    _lawCur = 1 - _lawCur;
+    _lawValid = true;
 }
 
 // The guided filter, on a cached frame: _finalRaw holds Apply's edit. Writes the frame to target, or, with
@@ -1929,6 +2001,13 @@ bool DlssNrEditCache_Dx12::CaptureRefresh(ID3D12GraphicsCommandList* cmd, ID3D12
 
     DlssNrCacheConstants c = BaseConstants(in);
     c.Mode = DlssNrCacheMode_Capture;
+    // Nothing is learned from the first answer: there is none before it.
+    const bool learns = LawResources() && _historyValid;
+    c.LawReady = learns ? 1u : 0u;
+
+    if (!_historyValid)
+        _lawValid = false;
+
     c.AsyncWarp = nrFrame != nullptr ? 1u : 0u;
 
     // Soft refresh: last frame's edit on screen (the temporal stabiliser's), for the pixels that have nothing
@@ -1942,12 +2021,15 @@ bool DlssNrEditCache_Dx12::CaptureRefresh(ID3D12GraphicsCommandList* cmd, ID3D12
                                            nullptr,         _histPrint[prev], nullptr,  _histTarget[prev] };
         srv[12] = _histMeta[prev];
         srv[13] = context ? _context : nullptr;
-        ID3D12Resource* uav[kUavCount] = { _histEdit[next], _histGuide[next], nullptr, _level[0], _levelGuide, nullptr,
+        ID3D12Resource* uav[kUavCount] = { _histEdit[next], _histGuide[next], learns ? _learnNow : nullptr, _level[0], _levelGuide, nullptr,
                                            _histTarget[next], _histPrint[next], _histMeta[next] };
         const DlssNrEffects::Timed timed(cmd, DlssNrEffects::Cost_Carry);
         Pass(cmd, c, srv, uav, Groups(_width), Groups(_height));
         Stamp(cmd, 6);
     }
+
+    if (learns)
+        LearnPass(cmd, in);
 
     Barrier(cmd, shown, kSrv, kUav);
 

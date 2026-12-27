@@ -253,7 +253,7 @@ class DlssNrEditCache_Dx12 : public Shader_Dx12
     ID3D12Resource* _constantBuffers[DLSSNR_CACHE_NUM_OF_HEAPS] = {};
     uint32_t _heapIndex = 0;
 
-    static constexpr uint32_t kSrvCount = 23;
+    static constexpr uint32_t kSrvCount = 24;
     static constexpr uint32_t kUavCount = 9;
 
     // The frame-sized history, two of each so one is read while the other is written.
@@ -320,6 +320,16 @@ class DlssNrEditCache_Dx12 : public Shader_Dx12
     ID3D12Resource* _stir = nullptr;
     bool _stirIsSrv = false;
     bool _stirReady = false; // this frame's
+    // How the model answers when a shadow or a lamp passes: one scene's shadows it all but wipes out, another's it leaves.
+    // Each answer is compared with the one before where the light changed between them, gathered over the picture, and what
+    // is carried between two answers is corrected by it. Kept in light and in tint, on a coarse grid.
+    static constexpr unsigned int kLawWidth = 96, kLawHeight = 54;
+    ID3D12Resource* _learnNow = nullptr;  // what one answer shows, a texel per 8x8 group
+    ID3D12Resource* _lawSum[2] = {};      // gathered so far
+    ID3D12Resource* _law = nullptr;       // what follows from it
+    unsigned int _lawCur = 0;
+    bool _lawValid = false;
+    bool _lawIsSrv = false;
     ID3D12Resource* _regNow = nullptr;
     ID3D12Resource* _regPrev = nullptr;
     void DilatePass(ID3D12GraphicsCommandList* cmd, const DlssNrCacheInputs& in);
@@ -494,7 +504,7 @@ class DlssNrEditCache_Dx12 : public Shader_Dx12
     ID3D12Resource* _dumpPassTex = nullptr;
     ID3D12PipelineState* _referencePipeline = nullptr;
     ID3D12PipelineState* _referencePassPipeline = nullptr;
-    static constexpr uint32_t kSteps = 21;
+    static constexpr uint32_t kSteps = 22;
     ID3D12PipelineState* _steps[kSteps] {}; // by mode: that step alone
     ID3D12PipelineState* _passPipeline = nullptr; // in place of the cache's own, for one pass
     unsigned int _dumpCaptured = 0;
@@ -527,6 +537,8 @@ class DlssNrEditCache_Dx12 : public Shader_Dx12
     void BuildCoarseLevels(ID3D12GraphicsCommandList* cmd);
     void ContextPass(ID3D12GraphicsCommandList* cmd, ID3D12Resource* frame, const DlssNrCacheInputs& in);
     void StirPass(ID3D12GraphicsCommandList* cmd, const DlssNrCacheInputs& in);
+    bool LawResources();
+    void LearnPass(ID3D12GraphicsCommandList* cmd, const DlssNrCacheInputs& in);
     void ApplyPass(ID3D12GraphicsCommandList* cmd, ID3D12Resource* target, ID3D12Resource* original,
                    const DlssNrCacheInputs& in);
 
