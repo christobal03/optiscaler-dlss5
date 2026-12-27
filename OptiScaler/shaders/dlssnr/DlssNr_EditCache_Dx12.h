@@ -37,6 +37,7 @@
 #include <d3dx/d3dx12.h>
 #include <shaders/Shader_Dx12.h>
 #include <shaders/Shader_Dx12Utils.h>
+#include "DlssNr_Listen_Dx12.h"
 
 #include <filesystem>
 #include <string>
@@ -72,6 +73,10 @@ struct DlssNrCacheInputs
     bool fillAll = false; // not only what Clean turns found uncovered
     // This frame composed with the answer of a pass that ran ahead (Spread passes). Null on the other frames.
     ID3D12Resource* ahead = nullptr;
+    // Follow the first pass: null when off. aheadFresh: that pass ran on this frame. aheadLast: only the last one is to come.
+    DlssNrListen_Dx12* listen = nullptr;
+    bool aheadFresh = false;
+    bool aheadLast = false;
 
     // The buffer's own "1.0", so the ratio floor is in the right units.
     float whitePoint = 1.0f;
@@ -290,15 +295,20 @@ class DlssNrEditCache_Dx12 : public Shader_Dx12
     ID3D12Resource* _turnGuide = nullptr;
     bool _turned = false; // _turnGuide is this frame's
     ID3D12Resource* _fillLow = nullptr; // Fill new scenery: what goes over the places without an edit, a quarter size
+    ID3D12Resource* _fillEven = nullptr;    // the same once the blocks of one surface agree
     ID3D12Resource* _fillSurface = nullptr; // and which surface each block of it is for
     ID3D12Resource* _hueCounts = nullptr; // what the model does to each colour (DlssNrFill_Dx12::Hues)
     ID3D12Resource* _hueSum[2] {};
     ID3D12Resource* _hueKnown = nullptr;
     unsigned int _hueCur = 0;
+    ID3D12Resource* _ear[DlssNrListen_Dx12::kTextures] {}; // Follow the first pass
+    unsigned long long _heardAt = 0;                        // the last frame it was listened to
+    ID3D12Resource* _corrected = nullptr;                   // this frame's edit with that, instead of the history's
     ID3D12Resource* _fillFresh[2] {}; // the same size: the edit of the pass ahead, there and around
     // keep: the frame as the game drew it.
     void FillPass(ID3D12GraphicsCommandList* cmd, ID3D12Device* device, const DlssNrCacheInputs& in,
                   ID3D12Resource* keep);
+    void ListenPass(ID3D12GraphicsCommandList* cmd, const DlssNrCacheInputs& in, ID3D12Resource* original, bool answer);
     void HuePass(ID3D12GraphicsCommandList* cmd, const DlssNrCacheInputs& in, ID3D12Resource* original);
     void TurnPass(ID3D12GraphicsCommandList* cmd, ID3D12Device* device, const DlssNrCacheInputs& in, bool refresh);
 

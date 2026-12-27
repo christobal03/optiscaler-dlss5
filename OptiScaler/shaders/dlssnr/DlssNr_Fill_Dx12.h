@@ -61,8 +61,8 @@ class DlssNrFill_Dx12
 
     // low is a quarter of the size, out is the frame's; fresh[2], a quarter as well, is only used with ahead. Everything
     // is in UNORDERED_ACCESS, and left so, but what is said to be readable.
-    // surface, as large as low: which surface each of its blocks is for.
-    void Run(ID3D12GraphicsCommandList* list, const Inputs& in, ID3D12Resource* low, ID3D12Resource* surface,
+    // surface and even, as large as low: which surface each of its blocks is for, and low once those agree.
+    void Run(ID3D12GraphicsCommandList* list, const Inputs& in, ID3D12Resource* low, ID3D12Resource* surface, ID3D12Resource* even,
              ID3D12Resource* const (&fresh)[2], ID3D12Resource* out, unsigned int width, unsigned int height);
 
     // The model has answered: answer is its edit, original the picture it is about, shader-readable.
@@ -82,7 +82,7 @@ class DlssNrFill_Dx12
     static constexpr UINT kSlots = 96;
     static constexpr UINT kInputs = 15;
     static constexpr UINT kOutputs = 4;
-    static constexpr int kShaders = 6;
+    static constexpr int kShaders = 7;
     static constexpr UINT kViews = kInputs + kOutputs;
 
     void Dispatch(ID3D12GraphicsCommandList* list, int shader, const Constants& c, ID3D12Resource* const (&in)[kInputs],
@@ -91,7 +91,7 @@ class DlssNrFill_Dx12
 
     ID3D12Device* _device = nullptr;
     ID3D12RootSignature* _root = nullptr;
-    ID3D12PipelineState* _pso[kShaders] {}; // gather, lay, fresh, count, settle, sum
+    ID3D12PipelineState* _pso[kShaders] {}; // gather, lay, fresh, count, settle, sum, even
     ID3D12DescriptorHeap* _heap = nullptr;
     UINT _slot = 0;
 };

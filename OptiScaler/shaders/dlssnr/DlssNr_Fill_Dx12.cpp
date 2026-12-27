@@ -115,8 +115,21 @@ void Sum(uint3 id : SV_DispatchThreadID)
     }
     float3 mean = sum.rgb / max(sum.a, 0.0000001);
     float3 spread = sqrt(max(squares / max(sum.a, 0.0000001) - mean * mean, 0.0));
+    // A colour not seen lately: what is done to that light, whatever its colour. Hardly believed, but better than nothing.
+    if (sum.a * 8000.0 < 1.0)
+    {
+        float4 light = 0.0;
+        for (int m = 0; m < 256; ++m)
+        {
+            float4 e = Known.Load(int3(c.x + (m & 15) * 16, m >> 4, 0));
+            light += e;
+            if (c.x > 0) light += Known.Load(int3(c.x - 1 + (m & 15) * 16, m >> 4, 0)) * 0.3;
+            if (c.x < 15) light += Known.Load(int3(c.x + 1 + (m & 15) * 16, m >> 4, 0)) * 0.3;
+        }
+        if (light.a > 0.0000001) mean = lerp(light.rgb / light.a, mean, saturate(sum.a * 8000.0));
+    }
     float sure = saturate(sum.a * 8000.0) * saturate((0.75 - max(max(spread.r, spread.g), spread.b)) / 0.15);
-    Out[id.xy] = float4(mean, sure);
+    Out[id.xy] = float4(mean, max(sure, 0.02));
 }
 float4 Recall(float3 colour)
 {
@@ -191,6 +204,7 @@ void Gather(uint3 id : SV_DispatchThreadID)
 
     // Which surface it is for: the mean of its holes.
     float2 surface = 0.0, tint = 0.0;
+    float3 colour = 0.0;
     float holes = 0.0;
     bool uncovered = false;
     int k;
@@ -200,6 +214,7 @@ void Gather(uint3 id : SV_DispatchThreadID)
         float h = Hole(p);
         if (h <= 0.0) continue;
         tint += Tint(p) * h;
+        colour += max(Original.Load(int3(min(p, int2(Target) - 1), 0)).rgb, 0.0) * h;
         float2 g = Guide.Load(int3(clamp(p, 0, int2(Target) - 1), 0)).xy;
         surface += float2(log2(max(g.x, 0.0000001)), g.y) * h;
         holes += h;
@@ -227,13 +242,13 @@ void Gather(uint3 id : SV_DispatchThreadID)
     [loop] for (int ring = 0; ring < 12; ++ring)
     {
         if (ring > 7 && any3.a > 0.03) break;
-)"
-    R"(
         [loop] for (k = 0; k < 16; ++k)
         {
             float angle = (k + 0.5 * (ring & 1)) * 0.39269908;
             int2 t = here + int2(round(float2(cos(angle), sin(angle)) * r));
             if (any(t < 0) || any(t >= int2(Quarter))) continue;
+)"
+    R"(
             float4 e = Level.Load(int3(t, 0));
             if (e.a < 0.25 || Left(t)) continue;
             float2 g = LevelGuide.Load(int3(t, 0)).xy - surface;
@@ -286,8 +301,45 @@ void Gather(uint3 id : SV_DispatchThreadID)
     float foreign = max(abs(tint.x), abs(tint.y));
     if (hue0.z > 0.5) { float2 d = abs(hue0.xy / hue0.z - tint); foreign = max(d.x, d.y); }
     if (hue1.z > 0.5) { float2 d = abs(hue1.xy / hue1.z - tint); foreign = min(foreign, max(d.x, d.y)); }
-    Out[id.xy] = float4(fill, any3.a > 0.0 ? 1.0 + max(saturate((foreign - 0.5) * 2.5), lonely) : 0.0);
+    float strange = any3.a > 0.0 ? max(saturate((foreign - 0.5) * 2.5), lonely) : 1.0;
+    if (strange > 0.0 && HasAhead < 0.5)
+    {
+        float4 r = Recall(colour / holes);
+        fill = any3.a > 0.0 ? lerp(fill, r.rgb, strange * r.a) : r.rgb;
+    }
+    Out[id.xy] = float4(fill, any3.a > 0.0 || HasAhead < 0.5 ? 1.0 + strange : 0.0);
     Out1[id.xy] = float4(fill1, 0.0);
+}
+
+// Where much is unknown each block finds something else around it, and the picture was a mosaic. So a block goes with those of
+// the same surface next to it.
+[numthreads(8, 8, 1)]
+void Even(uint3 id : SV_DispatchThreadID)
+{
+    if (any(id.xy >= Quarter)) return;
+    int2 here = int2(id.xy);
+    float4 own = Low.Load(int3(here, 0));
+    float4 mine = Surface.Load(int3(here, 0));
+    if (own.a <= 0.0)
+    {
+        Out[id.xy] = own;
+        return;
+    }
+    float4 sum = 0.0;
+    float total = 0.0;
+    [loop] for (int y = -4; y <= 4; ++y)
+        [loop] for (int x = -4; x <= 4; ++x)
+        {
+            int2 q = here + int2(x, y);
+            if (any(q < 0) || any(q >= int2(Quarter))) continue;
+            float4 c = Low.Load(int3(q, 0));
+            if (c.a <= 0.0) continue;
+            float4 d = Surface.Load(int3(q, 0)) - mine;
+            float w = exp(-(x * x + y * y) * 0.08 - d.x * d.x * 16.0 - d.y * d.y * 3.0 - dot(d.zw, d.zw) * 6.0);
+            sum += c * w;
+            total += w;
+        }
+    Out[id.xy] = sum / max(total, 0.0001);
 }
 
 // Hair and leaves: the game's distances have holes there, others on every frame, and a pixel that falls into one is given the
@@ -456,7 +508,7 @@ static void FillBarrier(ID3D12GraphicsCommandList* list, ID3D12Resource* r, D3D1
 
 DlssNrFill_Dx12::~DlssNrFill_Dx12()
 {
-    IUnknown* all[] = { _root, _pso[0], _pso[1], _pso[2], _pso[3], _pso[4], _pso[5], _heap };
+    IUnknown* all[] = { _root, _pso[0], _pso[1], _pso[2], _pso[3], _pso[4], _pso[5], _pso[6], _heap };
 
     for (IUnknown* u : all)
         if (u != nullptr)
@@ -495,7 +547,7 @@ bool DlssNrFill_Dx12::Init(ID3D12Device* device)
     if (FAILED(hr))
         return false;
 
-    const char* entries[kShaders] = { "Gather", "Lay", "Mean", "Count", "Settle", "Sum" };
+    const char* entries[kShaders] = { "Gather", "Lay", "Mean", "Count", "Settle", "Sum", "Even" };
 
     for (int i = 0; i < kShaders; ++i)
     {
@@ -607,6 +659,7 @@ void DlssNrFill_Dx12::Learn(ID3D12GraphicsCommandList* list, ID3D12Resource* ans
 }
 
 void DlssNrFill_Dx12::Run(ID3D12GraphicsCommandList* list, const Inputs& in, ID3D12Resource* low, ID3D12Resource* surface,
+                          ID3D12Resource* even,
                           ID3D12Resource* const (&fresh)[2], ID3D12Resource* out, unsigned int width,
                           unsigned int height)
 {
@@ -650,6 +703,9 @@ void DlssNrFill_Dx12::Run(ID3D12GraphicsCommandList* list, const Inputs& in, ID3
     FillBarrier(list, surface, kFillRest, kFillRead);
     s[7] = low;
     s[14] = surface;
+    Dispatch(list, 6, c, s, even, nullptr, c.quarter[0], c.quarter[1]);
+    FillBarrier(list, even, kFillRest, kFillRead);
+    s[7] = even;
 
     if (ahead)
     {
@@ -660,6 +716,7 @@ void DlssNrFill_Dx12::Run(ID3D12GraphicsCommandList* list, const Inputs& in, ID3
     Dispatch(list, 1, c, s, out, nullptr, width, height);
     FillBarrier(list, low, kFillRead, kFillRest);
     FillBarrier(list, surface, kFillRead, kFillRest);
+    FillBarrier(list, even, kFillRead, kFillRest);
 
     if (ahead)
     {

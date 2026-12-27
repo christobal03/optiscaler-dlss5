@@ -374,6 +374,14 @@ static void SectionAuto(Config* config)
                "\nThe fast ones need many rendered frames, or their edits get too old: x4 from about 25 fps,"
                "\nx6 from 38, x8 from 50. Meant for high frame rates.");
 
+    bool anyRate = config->DlssNrAutoAnyRate.value_or_default();
+
+    if (ImGui::Checkbox("Allow x4, x6 and x8 at any frame rate", &anyRate))
+        config->DlssNrAutoAnyRate = anyRate;
+
+    HelpMarker("Off: Auto stops at the speed whose edits stay fresh at the frame rate there is."
+               "\nOn: it goes up to Max Speed whenever the GPU is full. Fewer drops, more trails.");
+
     if (config->DlssNrAuto.value_or_default())
     {
         const char* note = "Waiting for Neural Rendering to run.";
@@ -528,6 +536,17 @@ static void SectionSimple(Config* config)
                "\nspread, with a model resolution of 100%. It adds to Periphery: the sides of the screen are then reduced twice in the"
                "\nfirst pass. The model is built again when it is switched.");
 
+    ImGui::BeginDisabled(!several || !spread || !config->DlssNrFillNewScenery.value_or_default());
+    bool follow = config->DlssNrFollowFirstPass.value_or_default();
+
+    if (ImGui::Checkbox("Follow the first pass between runs", &follow))
+        config->DlssNrFollowFirstPass = follow;
+
+    ImGui::EndDisabled();
+    HelpMarker("The first pass sees the frame it runs on. With this, the light and colour of the picture follow what it saw"
+               "\nuntil the last pass runs: a torch that swings, people who turn round. It learns by itself where to trust it."
+               "\nNeeds Fill new scenery.");
+
     if (several && spread && config->DlssNrEnabled.value_or_default())
     {
         const auto status = DlssNr::GetAutoStatus();
@@ -607,6 +626,7 @@ template <typename Visit> static void VisitProfile(Config& c, Visit&& visit)
     visit("Pace", c.DlssNrPace);
     visit("Auto", c.DlssNrAuto);
     visit("AutoMaxPace", c.DlssNrAutoMaxPace);
+    visit("AutoAnyRate", c.DlssNrAutoAnyRate);
     visit("AutoMaxLoad", c.DlssNrAutoMaxLoad);
     visit("CleanOutlines", c.DlssNrCleanOutlines);
     visit("CleanTurns", c.DlssNrCleanTurns);
@@ -615,6 +635,7 @@ template <typename Visit> static void VisitProfile(Config& c, Visit&& visit)
     visit("Passes", c.DlssNrPasses);
     visit("SpreadPasses", c.DlssNrSpreadPasses);
     visit("FirstPassSmall", c.DlssNrFirstPassSmall);
+    visit("FollowFirstPass", c.DlssNrFollowFirstPass);
     visit("PassStyles", c.DlssNrPassStyles);
     visit("Preset", c.DlssNrPreset);
     visit("Intensity", c.DlssNrIntensity);
@@ -927,8 +948,10 @@ static std::string ReportText(Config* config)
     line("Clean outlines: %.0f%%, speckle cleanup %s", config->DlssNrCleanOutlines.value_or_default() * 100.0f,
          config->FGSpeckleCleanup.value_or_default() ? "on" : "off");
 
-    line("Outline detection: %.0f%%, fill new scenery %s", config->DlssNrOutlineDetection.value_or_default() * 100.0f,
-         config->DlssNrFillNewScenery.value_or_default() ? "on" : "off");
+    line("Outline detection: %.0f%%, fill new scenery %s, follow the first pass %s",
+         config->DlssNrOutlineDetection.value_or_default() * 100.0f,
+         config->DlssNrFillNewScenery.value_or_default() ? "on" : "off",
+         config->DlssNrFollowFirstPass.value_or_default() ? "on" : "off");
     line("Clean turns %s, far scenery as one %.2f", config->DlssNrCleanTurns.value_or_default() ? "on" : "off",
          config->DlssNrCacheFarMerge.value_or_default());
 
@@ -951,7 +974,8 @@ static std::string ReportText(Config* config)
              DlssNrEffects::gpuClock.ms[DlssNrEffects::Cost_Smooth].load());
 
     if (DlssNrEffects::gpuClock.wanted)
-        line("Cost of the rest, ms a frame: light %.2f, carry %.2f, apply %.2f",
+        line("Cost of the rest, ms a frame: first pass followed %.2f, light %.2f, carry %.2f, apply %.2f",
+             DlssNrEffects::gpuClock.ms[DlssNrEffects::Cost_Listen].load(),
              DlssNrEffects::gpuClock.ms[DlssNrEffects::Cost_Light].load(), DlssNrEffects::gpuClock.ms[DlssNrEffects::Cost_Carry].load(),
              DlssNrEffects::gpuClock.ms[DlssNrEffects::Cost_Apply].load());
 

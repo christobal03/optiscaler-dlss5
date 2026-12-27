@@ -453,7 +453,22 @@ void DlssNrEditCache_Dx12::ReleaseAll(bool immediately)
                                &_asyncWarp,    &_pulse[0],     &_pulse[1],     &_pulseStats,
                                &_turnEdit,     &_turnGuide,    &_fillLow,
                                 &_fillFresh[0], &_fillFresh[1],
-                               &_fillSurface,  &_hueCounts,    &_hueSum[0],    &_hueSum[1],    &_hueKnown };
+                               &_fillSurface,  &_fillEven,     &_hueCounts,    &_hueSum[0],    &_hueSum[1],    &_hueKnown };
+
+    _heardAt = 0;
+    _corrected = nullptr;
+
+    for (ID3D12Resource*& r : _ear)
+    {
+        if (immediately)
+        {
+            SAFE_RELEASE(r);
+        }
+        else
+        {
+            Park(r);
+        }
+    }
 
     for (ID3D12Resource** r : all)
     {
@@ -1553,10 +1568,12 @@ void DlssNrEditCache_Dx12::ApplyPass(ID3D12GraphicsCommandList* cmd, ID3D12Resou
 {
     // _histEdit/_histGuide[_cur] were just written; the levels are all SRV from BuildCoarseLevels.
     ID3D12Resource* meta = _histMeta[_cur];
+    ID3D12Resource* edit = _corrected != nullptr ? _corrected : _histEdit[_cur];
+    _corrected = nullptr;
     const bool surface = (_ghostFlags & DlssNrCacheGhost_SurfaceFill) != 0 && _levelGuideCoarse[0] != nullptr &&
                          _levelGuideCoarse[1] != nullptr;
 
-    Barrier(cmd, _histEdit[_cur], kUav, kSrv);
+    Barrier(cmd, edit, kUav, kSrv);
     Barrier(cmd, _histGuide[_cur], kUav, kSrv);
     Barrier(cmd, meta, kUav, kSrv);
 
@@ -1577,7 +1594,7 @@ void DlssNrEditCache_Dx12::ApplyPass(ID3D12GraphicsCommandList* cmd, ID3D12Resou
     if (!guided)
         c.GhostFlags &= ~DlssNrCacheGhost_Guided;
 
-    ID3D12Resource* srv[kSrvCount] = { _histEdit[_cur], _histGuide[_cur], original, in.depth, nullptr,
+    ID3D12Resource* srv[kSrvCount] = { edit, _histGuide[_cur], original, in.depth, nullptr,
                                        _level[0],       _levelGuide,      _level[1], _level[2] };
     srv[12] = meta;
     srv[16] = surface ? _levelGuideCoarse[0] : nullptr;
@@ -1595,7 +1612,7 @@ void DlssNrEditCache_Dx12::ApplyPass(ID3D12GraphicsCommandList* cmd, ID3D12Resou
         Stamp(cmd, 4);
     }
 
-    Barrier(cmd, _histEdit[_cur], kSrv, kUav);
+    Barrier(cmd, edit, kSrv, kUav);
     Barrier(cmd, _histGuide[_cur], kSrv, kUav);
     Barrier(cmd, meta, kSrv, kUav);
 
@@ -1655,6 +1672,7 @@ void DlssNrEditCache_Dx12::FillPass(ID3D12GraphicsCommandList* cmd, ID3D12Device
     {
         Park(_fillLow);
         Park(_fillSurface);
+        Park(_fillEven);
         Park(_fillFresh[0]);
         Park(_fillFresh[1]);
         Park(_hueCounts);
@@ -1675,7 +1693,11 @@ void DlssNrEditCache_Dx12::FillPass(ID3D12GraphicsCommandList* cmd, ID3D12Device
         _fillSurface = CreateTexture(device, DXGI_FORMAT_R16G16B16A16_FLOAT, LevelDim(_width, 0), LevelDim(_height, 0),
                                      true, kUav);
 
-    if (_turnEdit == nullptr || _fillLow == nullptr || _fillSurface == nullptr)
+    if (_fillEven == nullptr)
+        _fillEven = CreateTexture(device, DXGI_FORMAT_R16G16B16A16_FLOAT, LevelDim(_width, 0), LevelDim(_height, 0), true,
+                                  kUav);
+
+    if (_turnEdit == nullptr || _fillLow == nullptr || _fillSurface == nullptr || _fillEven == nullptr)
         return;
 
     DlssNrFill_Dx12::Inputs f {};
@@ -1714,8 +1736,93 @@ void DlssNrEditCache_Dx12::FillPass(ID3D12GraphicsCommandList* cmd, ID3D12Device
         f.ahead = in.ahead;
     }
 
-    in.fill->Run(cmd, f, _fillLow, _fillSurface, _fillFresh, _turnEdit, _width, _height);
+    in.fill->Run(cmd, f, _fillLow, _fillSurface, _fillEven, _fillFresh, _turnEdit, _width, _height);
     std::swap(_histEdit[_cur], _turnEdit);
+}
+
+// Follow the first pass. Between two answers, original in UNORDERED_ACCESS: the edit with its correction goes into the texture
+// the last frame's was in, for the apply only, so the history stays as it was. On an answer, original shader-readable: what
+// that pass said is held against it.
+void DlssNrEditCache_Dx12::ListenPass(ID3D12GraphicsCommandList* cmd, const DlssNrCacheInputs& in, ID3D12Resource* original,
+                                      bool answer)
+{
+    if (in.listen == nullptr)
+    {
+        for (ID3D12Resource*& r : _ear)
+            Park(r);
+
+        _heardAt = 0;
+        return;
+    }
+
+    if (answer ? _heardAt == 0 || _heardAt + 1 != _frame : in.ahead == nullptr || !in.aheadLast || _turnEdit == nullptr)
+        return;
+
+    // Carried on only from the frame before.
+    if (!answer && !in.aheadFresh && (_heardAt == 0 || _heardAt + 1 != _frame))
+        return;
+
+    using Listen = DlssNrListen_Dx12;
+    const unsigned int qw = LevelDim(_width, 0), qh = LevelDim(_height, 0);
+
+    if (_ear[0] == nullptr)
+    {
+        if (answer)
+            return;
+
+        for (int i = 0; i < Listen::kTextures; ++i)
+        {
+            const bool table = i >= Listen::Sums0, tiles = i == Listen::Trust0 || i == Listen::Trust1;
+            _ear[i] = CreateTexture(_device,
+                                    i == Listen::Counts ? DXGI_FORMAT_R32_SINT
+                                    : table             ? DXGI_FORMAT_R32G32B32A32_FLOAT
+                                                        : DXGI_FORMAT_R16G16B16A16_FLOAT,
+                                    table   ? 256u
+                                    : tiles ? (qw + 1) / 2
+                                            : qw,
+                                    i == Listen::Counts ? 64u
+                                    : table             ? 16u
+                                    : tiles             ? (qh + 1) / 2
+                                                        : qh,
+                                    true, kUav);
+        }
+
+        in.listen->Forget();
+    }
+
+    for (ID3D12Resource* r : _ear)
+        if (r == nullptr)
+            return;
+
+    Listen::Inputs l {};
+    l.edit = answer ? _histTarget[_cur] : _histEdit[_cur];
+    l.meta = _histMeta[_cur];
+    l.guide = _histGuide[_cur];
+    l.levelGuide = _levelGuide;
+    l.original = original;
+    l.originalReadable = answer;
+    l.ahead = in.ahead;
+    l.motion = in.motion;
+    l.motionWidth = (float) in.motionWidth;
+    l.motionHeight = (float) in.motionHeight;
+    l.mvToUvX = in.mvScaleX / (float) std::max(in.motionWidth, 1u);
+    l.mvToUvY = in.mvScaleY / (float) std::max(in.motionHeight, 1u);
+    l.exposure = _exposure;
+    l.white = in.passthrough ? 1.0f : in.whitePoint;
+    l.exposurePreMul = in.exposurePreMul;
+    l.width = _width, l.height = _height;
+    l.quarterWidth = qw, l.quarterHeight = qh;
+
+    if (answer)
+    {
+        in.listen->Answer(cmd, l, _ear);
+        _heardAt = 0;
+        return;
+    }
+
+    in.listen->Hear(cmd, l, _ear, in.aheadFresh, _turnEdit);
+    _corrected = _turnEdit;
+    _heardAt = _frame;
 }
 
 // The model has just answered: what it did to each colour joins what is known. original is shader-readable.
@@ -1965,6 +2072,7 @@ bool DlssNrEditCache_Dx12::RunCached(ID3D12GraphicsCommandList* cmd, ID3D12Devic
     _cur = next;
     TurnPass(cmd, device, in, false);
     FillPass(cmd, device, in, keep);
+    ListenPass(cmd, in, keep, false);
 
     // keep now holds the untouched frame; the apply reads it and writes target.
     Barrier(cmd, keep, kUav, kSrv);
@@ -2101,6 +2209,7 @@ bool DlssNrEditCache_Dx12::CaptureRefresh(ID3D12GraphicsCommandList* cmd, ID3D12
     _cur = next;
     _historyValid = true;
     HuePass(cmd, in, original);
+    ListenPass(cmd, in, original, true);
     TurnPass(cmd, device, in, true);
 
     if (_dumpWanted > 0 && !_dumpObserve)

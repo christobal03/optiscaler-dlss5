@@ -405,6 +405,8 @@ class Config
     CustomOptional<bool> DlssNrAuto { false };
     CustomOptional<float> DlssNrAutoMaxLoad { 95.0f };
     CustomOptional<float> DlssNrAutoMaxPace { 2.0f };
+    // Auto takes Speed 4 and more at any frame rate, however old the edits get.
+    CustomOptional<bool> DlssNrAutoAnyRate { false };
     // Real speed, frame rate, GPU load and evenness of the frames, on screen while playing.
     CustomOptional<bool> DlssNrStatusLine { true };
     // The edit cache takes everything further than 1 / this times the picture's typical distance for one surface:
@@ -416,6 +418,8 @@ class Config
     CustomOptional<bool> DlssNrSpreadPasses { false };
     // The first of the spread passes works on a picture of two thirds of the size; the last one stays whole.
     CustomOptional<bool> DlssNrFirstPassSmall { false };
+    // Between two answers of the last pass, the light and colour of the edit go by what the pass before it says.
+    CustomOptional<bool> DlssNrFollowFirstPass { true };
     // The Test tools section of the menu, and its recording key.
     CustomOptional<bool> DlssNrTestTools { false };
     // Takes the model's light rim off the scenery just behind close objects. 0 = off.

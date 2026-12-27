@@ -369,6 +369,8 @@ bool Config::Reload(std::filesystem::path iniPath)
             DlssNrStatusLine.set_from_config(readBool("DlssNr", "StatusLine"));
             DlssNrSpreadPasses.set_from_config(readBool("DlssNr", "SpreadPasses"));
             DlssNrFirstPassSmall.set_from_config(readBool("DlssNr", "FirstPassSmall"));
+            DlssNrFollowFirstPass.set_from_config(readBool("DlssNr", "FollowFirstPass"));
+            DlssNrAutoAnyRate.set_from_config(readBool("DlssNr", "AutoAnyRate"));
             DlssNrTestTools.set_from_config(readBool("DlssNr", "TestTools"));
             DlssNrCleanTurns.set_from_config(readBool("DlssNr", "CleanTurns"));
             DlssNrCacheFarMerge.set_from_config(readFloat("DlssNr", "CacheFarMerge"));
@@ -1376,6 +1378,8 @@ bool Config::SaveIni()
     ini.SetValue("DlssNr", "StatusLine", GetBoolValue(Instance()->DlssNrStatusLine.value_for_config()).c_str());
     ini.SetValue("DlssNr", "SpreadPasses", GetBoolValue(Instance()->DlssNrSpreadPasses.value_for_config()).c_str());
     ini.SetValue("DlssNr", "FirstPassSmall", GetBoolValue(Instance()->DlssNrFirstPassSmall.value_for_config()).c_str());
+    ini.SetValue("DlssNr", "FollowFirstPass", GetBoolValue(Instance()->DlssNrFollowFirstPass.value_for_config()).c_str());
+    ini.SetValue("DlssNr", "AutoAnyRate", GetBoolValue(Instance()->DlssNrAutoAnyRate.value_for_config()).c_str());
     ini.SetValue("DlssNr", "TestTools", GetBoolValue(Instance()->DlssNrTestTools.value_for_config()).c_str());
     ini.SetValue("DlssNr", "CleanTurns", GetBoolValue(Instance()->DlssNrCleanTurns.value_for_config()).c_str());
     ini.SetValue("DlssNr", "CacheFarMerge", GetFloatValue(Instance()->DlssNrCacheFarMerge.value_for_config()).c_str());

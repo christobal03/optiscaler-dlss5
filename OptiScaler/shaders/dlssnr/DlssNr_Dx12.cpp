@@ -447,6 +447,7 @@ unsigned long long g_farAt = 0;    // the last one it was made on
 
 // Spread passes (DlssNr_Spread_Dx12.h). The clock counts the frames this pass is reached on.
 std::unique_ptr<DlssNrSpread_Dx12> g_spread;
+std::unique_ptr<DlssNrListen_Dx12> g_listen; // Follow the first pass
 unsigned long long g_spreadClock = 0;
 unsigned long long g_spreadKeptAt = 0;   // frame whose passes ahead are kept
 unsigned int g_spreadKeptPasses = 0;     // how many passes are in what is kept
@@ -1406,6 +1407,7 @@ void ReloadEffects()
     ParkEffect(g_outline);
     ParkEffect(g_turn);
     ParkEffect(g_fill);
+    ParkEffect(g_listen);
     ParkEffect(g_spread);
     g_turnAt = 0;
     g_spreadAhead = false;
@@ -3923,6 +3925,8 @@ void AutoTick()
     // The lowest Speed above 1 that leaves each pass a frame of its own.
     const int apart = cfg.DlssNrSpreadPasses.value_or_default() ? std::min((int) EffPasses(cfg), 3) : 1;
 
+    g_auto.controller.AnyRate(cfg.DlssNrAutoAnyRate.value_or_default());
+
     if (g_auto.controller.Sample(span, g_loadRead, maxLoad, maxPace, modelMs, g_meterRead.fps, apart))
     {
         AutoApply(cfg);
@@ -5018,6 +5022,21 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
             in.fill = g_fill->Ready() ? g_fill.get() : nullptr;
         }
 
+        // Follow the first pass (DlssNr_Listen_Dx12.h).
+        if (cacheActive && in.fill != nullptr && in.fillAll && cfg.DlssNrFollowFirstPass.value_or_default() &&
+            cfg.DlssNrSpreadPasses.value_or_default() && EffPasses(cfg) > 1)
+        {
+            if (g_listen == nullptr)
+            {
+                g_listen = std::make_unique<DlssNrListen_Dx12>();
+
+                if (!g_listen->Init(device))
+                    LOG_WARN("DLSS-NR: Follow the first pass could not be set up");
+            }
+
+            in.listen = g_listen->Ready() ? g_listen.get() : nullptr;
+        }
+
         if (ID3D12Resource* merged = farMerged(depthReadable); merged != nullptr)
         {
             in.gameDepth = in.depth;
@@ -5786,6 +5805,8 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
 
             DlssNrCacheInputs in = cacheInputs(depthIn, motionIn);
             in.ahead = aheadComposed;
+            in.aheadFresh = aheadComposed != nullptr && g_spreadKeptAt == g_spreadClock;
+            in.aheadLast = g_spreadKeptPasses + 1 == spreadPasses;
             const bool applied = g_cache->RunCached(cmdList, device, target, keep, in);
 
             if (aheadComposed != nullptr)
@@ -8853,6 +8874,7 @@ void Shutdown()
     g_farDepth.reset();
     g_turn.reset();
     g_fill.reset();
+    g_listen.reset();
     g_turnAt = 0;
     g_farAt = 0;
     g_spread.reset();

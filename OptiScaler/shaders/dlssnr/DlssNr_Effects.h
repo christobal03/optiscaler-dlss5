@@ -127,6 +127,7 @@ enum Cost
 {
     Cost_Outline,
     Cost_Fill,
+    Cost_Listen,
     Cost_Turn,
     Cost_Spread,
     Cost_Smooth,

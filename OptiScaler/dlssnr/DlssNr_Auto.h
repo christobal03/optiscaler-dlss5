@@ -118,6 +118,8 @@ class Controller
     }
 
     int Pace() const { return _pace; }
+    // However old the edits get at the frame rate there is.
+    void AnyRate(bool on) { _anyRate = on; }
     State Now() const { return _state; }
     // The load expected one step slower (more model runs), percent. 0 at Speed 1.
     double Expected() const { return _expected; }
@@ -142,7 +144,7 @@ class Controller
             return Move(_apart);
 
         // The game has slowed since: the edits of 6 or 8 frames would trail.
-        if (_pace > 4 && fps > 0.0 && _pace / fps > kTooOld)
+        if (!_anyRate && _pace > 4 && fps > 0.0 && _pace / fps > kTooOld)
             return Move(Before(_pace));
 
         if (load < 0.0)
@@ -169,7 +171,7 @@ class Controller
             // Four frames at 25 fps make an edit 0.16 s old, as eight do at 50. Below that it would trail too much.
             const int next = std::max(Next(_pace), _apart);
 
-            if (_pace >= _maxPace || (next > 3 && (fps <= 0.0 || next / fps > kMaxAge)))
+            if (_pace >= _maxPace || (!_anyRate && next > 3 && (fps <= 0.0 || next / fps > kMaxAge)))
             {
                 _state = State::AtLimit;
                 return false;
@@ -210,6 +212,7 @@ class Controller
     int _pace = 1;
     int _maxPace = 2;
     int _apart = 1;
+    bool _anyRate = false;
     double _over = 0.0;
     double _under = 0.0;
     double _settle = 0.0;
