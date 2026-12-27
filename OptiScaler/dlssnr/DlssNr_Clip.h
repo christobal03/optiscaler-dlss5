@@ -363,14 +363,12 @@ class ClipWriter
         Text = 4,
     };
 
-    explicit ClipWriter(const std::filesystem::path& path) : _path(path), _part(path)
-    {
-        _part += ".part";
-        _file.open(_part, std::ios::binary);
-        _file.write("NRCLIP1\n", 8);
-    }
+    // No file goes past this: larger ones cannot be sent for analysis. What is left goes on in clip-b.nrclip, then -c.
+    static constexpr uint64_t kMost = 380'000'000;
 
-    bool Good() const { return _file.good(); }
+    explicit ClipWriter(const std::filesystem::path& path) : _path(path) { Open(path); }
+
+    bool Good() const { return _good && _file.good(); }
 
     void Texture(const char* name, uint32_t frame, Kind kind, uint32_t width, uint32_t height, const uint8_t* data, size_t pitch)
     {
@@ -391,8 +389,10 @@ class ClipWriter
 
                 for (uint32_t x = 0; x < width; ++x)
                 {
+                    // Half floats, to a part in 512, the third to one in 1024: the rest is noise that does not pack.
                     if (kind == Kind::Four16)
-                        now[x] = ((const uint16_t*) row)[x * 4 + c];
+                        now[x] = c == 2 ? Rounded<1>(((const uint16_t*) row)[x * 4 + c])
+                                        : Rounded<2>(((const uint16_t*) row)[x * 4 + c]);
                     else
                     {
                         const uint32_t v = ((const uint32_t*) row)[x];
@@ -421,23 +421,67 @@ class ClipWriter
         Write(name, 0, Kind::Text, (uint32_t) text.size(), 1, std::vector<uint8_t>(text.begin(), text.end()));
     }
 
-    // Under its own name only once it is whole.
+    // Under their own names only once all is written, the first last: it stands for the whole.
     bool Finish()
     {
-        const bool good = _file.good();
+        const bool good = Good();
         _file.close();
         std::error_code error;
 
-        if (good)
-            std::filesystem::rename(_part, _path, error);
+        if (!good)
+            return false;
 
-        return good && !error;
+        for (size_t i = _parts.size(); i-- > 0 && !error;)
+            std::filesystem::rename(Unfinished(_parts[i]), _parts[i], error);
+
+        return !error;
     }
 
   private:
+    // The magnitude, without its last bits; the largest as they are.
+    template <int Bits> static uint16_t Rounded(uint16_t v)
+    {
+        const uint32_t size = v & 0x7fff;
+
+        if (size >= 0x7bfc)
+            return v;
+
+        return (uint16_t) ((v & 0x8000) | ((size + (1u << (Bits - 1))) & ~((1u << Bits) - 1)));
+    }
+
+    static std::filesystem::path Unfinished(std::filesystem::path path)
+    {
+        path += ".part";
+        return path;
+    }
+
+    void Open(const std::filesystem::path& path)
+    {
+        if (_file.is_open())
+        {
+            _good = _good && _file.good();
+            _file.close();
+        }
+
+        _parts.push_back(path);
+        _file.open(Unfinished(path), std::ios::binary);
+        _file.write("NRCLIP1\n", 8);
+        _written = 8;
+    }
+
     void Write(const char* name, uint32_t frame, Kind kind, uint32_t width, uint32_t height, const std::vector<uint8_t>& bytes)
     {
         const std::vector<uint8_t> packed = bytes.empty() ? std::vector<uint8_t>() : Deflate::Pack(bytes);
+
+        if (_written + 36 + packed.size() > kMost)
+        {
+            std::filesystem::path next = _path;
+            next.replace_extension();
+            next += std::string("-") + (char) ('a' + _parts.size()) + ".nrclip";
+            Open(next);
+        }
+
+        _written += 36 + packed.size();
         char label[16] {};
         snprintf(label, sizeof(label), "%s", name);
         const uint32_t head[5] = { frame, (uint32_t) kind, width, height, (uint32_t) packed.size() };
@@ -447,7 +491,9 @@ class ClipWriter
     }
 
     std::filesystem::path _path;
-    std::filesystem::path _part;
+    std::vector<std::filesystem::path> _parts;
+    uint64_t _written = 0;
+    bool _good = true;
     std::ofstream _file;
 };
 

@@ -290,10 +290,15 @@ class DlssNrEditCache_Dx12 : public Shader_Dx12
     ID3D12Resource* _turnGuide = nullptr;
     bool _turned = false; // _turnGuide is this frame's
     ID3D12Resource* _fillLow = nullptr; // Fill new scenery: what goes over the places without an edit, a quarter size
+    ID3D12Resource* _hueCounts = nullptr; // what the model does to each colour (DlssNrFill_Dx12::Hues)
+    ID3D12Resource* _hueSum[2] {};
+    ID3D12Resource* _hueKnown = nullptr;
+    unsigned int _hueCur = 0;
     ID3D12Resource* _fillFresh[2] {}; // the same size: the edit of the pass ahead, there and around
     // keep: the frame as the game drew it.
     void FillPass(ID3D12GraphicsCommandList* cmd, ID3D12Device* device, const DlssNrCacheInputs& in,
                   ID3D12Resource* keep);
+    void HuePass(ID3D12GraphicsCommandList* cmd, const DlssNrCacheInputs& in, ID3D12Resource* original);
     void TurnPass(ID3D12GraphicsCommandList* cmd, ID3D12Device* device, const DlssNrCacheInputs& in, bool refresh);
 
     // CacheAsync: the background answer carried to this frame, as the capture reads it.

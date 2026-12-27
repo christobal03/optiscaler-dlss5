@@ -1051,7 +1051,7 @@ static void SectionTest(Config* config)
     HelpMarker("Play as usual: at the moments that are hard to get right -- scenery uncovered at once, light that moves, a fast"
                "\nview -- it records a reference of 120 frames by itself, 8 of them at most and never two within 25 seconds."
                "\nEach shows for every Speed what goes wrong there. The game is slower for those four seconds or so. Sound at"
-               "\nthe end. About 300 MB each in dlssnr-recordings, and 1 GB of memory while one is taken.");
+               "\nthe end. About 350 MB each in dlssnr-recordings, and 1 GB of memory while one is taken.");
     ImGui::Checkbox("Start when the view moves", &onMotion);
     HelpMarker("For what only shows while turning: after the countdown it waits for the view to move. Keep turning the"
                "\nsame way until the second sound.");

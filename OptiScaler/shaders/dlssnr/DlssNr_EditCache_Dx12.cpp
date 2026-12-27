@@ -452,7 +452,8 @@ void DlssNrEditCache_Dx12::ReleaseAll(bool immediately)
                                &_guideCoef[1], &_guidedOut,    &_levelGuideCoarse[0], &_levelGuideCoarse[1],
                                &_asyncWarp,    &_pulse[0],     &_pulse[1],     &_pulseStats,
                                &_turnEdit,     &_turnGuide,    &_fillLow,
-                                &_fillFresh[0], &_fillFresh[1] };
+                                &_fillFresh[0], &_fillFresh[1],
+                               &_hueCounts,    &_hueSum[0],    &_hueSum[1],    &_hueKnown };
 
     for (ID3D12Resource** r : all)
     {
@@ -1655,6 +1656,10 @@ void DlssNrEditCache_Dx12::FillPass(ID3D12GraphicsCommandList* cmd, ID3D12Device
         Park(_fillLow);
         Park(_fillFresh[0]);
         Park(_fillFresh[1]);
+        Park(_hueCounts);
+        Park(_hueSum[0]);
+        Park(_hueSum[1]);
+        Park(_hueKnown);
         return;
     }
 
@@ -1688,6 +1693,11 @@ void DlssNrEditCache_Dx12::FillPass(ID3D12GraphicsCommandList* cmd, ID3D12Device
     f.mvToUvX = in.mvScaleX / (float) std::max(in.motionWidth, 1u);
     f.mvToUvY = in.mvScaleY / (float) std::max(in.motionHeight, 1u);
     f.all = in.fillAll;
+    f.original = keep;
+    f.known = _hueKnown;
+    f.white = in.passthrough ? 1.0f : in.whitePoint;
+    f.exposure = _exposure;
+    f.exposurePreMul = in.exposurePreMul;
 
     if (in.ahead != nullptr)
     {
@@ -1697,14 +1707,37 @@ void DlssNrEditCache_Dx12::FillPass(ID3D12GraphicsCommandList* cmd, ID3D12Device
                                   true, kUav);
 
         f.ahead = in.ahead;
-        f.original = keep;
-        f.white = in.passthrough ? 1.0f : in.whitePoint;
-        f.exposure = _exposure;
-        f.exposurePreMul = in.exposurePreMul;
     }
 
     in.fill->Run(cmd, f, _fillLow, _fillFresh, _turnEdit, _width, _height);
     std::swap(_histEdit[_cur], _turnEdit);
+}
+
+// The model has just answered: what it did to each colour joins what is known. original is shader-readable.
+void DlssNrEditCache_Dx12::HuePass(ID3D12GraphicsCommandList* cmd, const DlssNrCacheInputs& in, ID3D12Resource* original)
+{
+    if (in.fill == nullptr || !in.fillAll)
+        return;
+
+    using Fill = DlssNrFill_Dx12;
+
+    if (_hueCounts == nullptr)
+        _hueCounts = CreateTexture(_device, DXGI_FORMAT_R32_SINT, Fill::kHueWidth, 7 * Fill::kHueHeight, true, kUav);
+
+    for (auto& sum : _hueSum)
+        if (sum == nullptr)
+            sum = CreateTexture(_device, DXGI_FORMAT_R32G32B32A32_FLOAT, Fill::kHueWidth, 2 * Fill::kHueHeight, true, kUav);
+
+    if (_hueKnown == nullptr)
+        _hueKnown = CreateTexture(_device, DXGI_FORMAT_R16G16B16A16_FLOAT, Fill::kHueWidth, Fill::kHueHeight, true, kUav);
+
+    if (_hueCounts == nullptr || _hueSum[0] == nullptr || _hueSum[1] == nullptr || _hueKnown == nullptr)
+        return;
+
+    const Fill::Hues hues { _hueCounts, _hueSum[_hueCur], _hueSum[1 - _hueCur], _hueKnown };
+    in.fill->Learn(cmd, _histTarget[_cur], original, _exposure, in.passthrough ? 1.0f : in.whitePoint, in.exposurePreMul,
+                   hues, _width, _height);
+    _hueCur = 1 - _hueCur;
 }
 
 void DlssNrEditCache_Dx12::TemporalPass(ID3D12GraphicsCommandList* cmd, ID3D12Resource* target,
@@ -2059,6 +2092,7 @@ bool DlssNrEditCache_Dx12::CaptureRefresh(ID3D12GraphicsCommandList* cmd, ID3D12
     const bool wasValid = _historyValid;
     _cur = next;
     _historyValid = true;
+    HuePass(cmd, in, original);
     TurnPass(cmd, device, in, true);
 
     if (_dumpWanted > 0 && !_dumpObserve)

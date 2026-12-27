@@ -498,7 +498,36 @@ float3 CatmullRom(Texture2D<float4> tex, float2 q)
     return r / max(wsum, 1e-6);
 }
 
-History ReadHistory(float2 q, float linC, float tol)
+// Whether what the frame shows around here is what was seen around q a frame ago, although the game puts it at another
+// distance. A window close by does that: its glass has a distance, what is behind it has the motion, and as the view passes
+// by all of the garden behind it seemed to have come into view at once. The drawing tells: twenty-five spots that vary
+// together. Where there is no drawing nothing is claimed. before: distance and light of the last frame.
+float StillShown(Texture2D<float4> before, int2 here, float2 q)
+{
+    const int2 last = int2(gWidth, gHeight) - 1;
+    const int2 there = int2(q * float2(gWidth, gHeight));
+    const int apart = max((int) gHeight / 360, 1);
+    float a = 0.0, b = 0.0, aa = 0.0, bb = 0.0, ab = 0.0;
+
+    [loop] for (int k = 0; k < 25; ++k)
+    {
+        const int2 o = int2((uint) k % 5, (uint) k / 5) * apart - 2 * apart;
+        const float now = LogLuma(gColour.Load(int3(clamp(here + o, int2(0, 0), last), 0)).rgb);
+        const float then = before.Load(int3(clamp(there + o, int2(0, 0), last), 0)).y;
+        a += now;
+        b += then;
+        aa += now * now;
+        bb += then * then;
+        ab += now * then;
+    }
+
+    const float va = max(aa - a * a / 25.0, 0.0), vb = max(bb - b * b / 25.0, 0.0);
+    const float drawn = smoothstep(0.02, 0.08, sqrt(min(va, vb) / 25.0));
+    const float alike = (ab - a * b / 25.0) / sqrt(max(va * vb, 1e-8));
+    return drawn * smoothstep(0.6, 0.8, alike) * (1.0 - smoothstep(1.0, 1.6, abs(a - b) / 25.0));
+}
+
+History ReadHistory(float2 q, float linC, float tol, float same)
 {
     History h;
     h.edit = 0.0;
@@ -534,7 +563,7 @@ History ReadHistory(float2 q, float linC, float tol)
 
         // Full weight inside the tolerance, fading to none at twice it, so the decision does not
         // flicker for a surface sitting right on the threshold.
-        const float wd = saturate((2.0 * tol - rel) / max(tol, 1e-6));
+        const float wd = max(saturate((2.0 * tol - rel) / max(tol, 1e-6)), same);
         const float w = wb * wd;
         allValid = min(allValid, wd);
 
@@ -1077,7 +1106,15 @@ void CSMain(uint3 id : SV_DispatchThreadID, uint3 gtid : SV_GroupThreadID, uint3
             History h = (History) 0;
 
             if (gHistValid != 0 && onScreen)
-                h = ReadHistory(q, linC, depthTol);
+            {
+                float same = 0.0;
+                const float last = gHistGuide.Load(int3(int2(q * float2(gWidth, gHeight)), 0)).x;
+
+                [branch] if (gTestB < 0.5 && RelDepthDiff(last, linC) > depthTol)
+                    same = StillShown(gHistGuide, int2(id.xy), q);
+
+                h = ReadHistory(q, linC, depthTol, same);
+            }
 
             // Hair, beside somebody: the game's distances stop short of it, so its strands count as the scenery behind, and
             // when the view turns their edit went with that. What the frame shows there gives the strands away -- they are
@@ -1870,6 +1907,10 @@ void CSMain(uint3 id : SV_DispatchThreadID, uint3 gtid : SV_GroupThreadID, uint3
                 float3 hist = 0.0;
                 float before = 0.0;
                 float wsum = 0.0;
+                float same = 0.0;
+
+                [branch] if (gTestB < 0.5 && RelDepthDiff(gAux2.Load(int3(int2(q * float2(gWidth, gHeight)), 0)).x, linC) > gDepthTol)
+                    same = StillShown(gAux2, int2(id.xy), q);
 
                 [unroll] for (int j = 0; j < 4; ++j)
                 {
@@ -1877,7 +1918,7 @@ void CSMain(uint3 id : SV_DispatchThreadID, uint3 gtid : SV_GroupThreadID, uint3
                     const int2 t = clamp(i0 + o, int2(0, 0), int2(gWidth, gHeight) - 1);
                     const float wb = (o.x ? f.x : 1.0 - f.x) * (o.y ? f.y : 1.0 - f.y);
                     const float rel = RelDepthDiff(gAux2.Load(int3(t, 0)).x, linC);
-                    const float w = wb * saturate((2.0 * gDepthTol - rel) / max(gDepthTol, 1e-6));
+                    const float w = wb * max(saturate((2.0 * gDepthTol - rel) / max(gDepthTol, 1e-6)), same);
                     const float4 shown = gAux1.Load(int3(t, 0));
                     hist += shown.rgb * w;
                     before += shown.a * w;

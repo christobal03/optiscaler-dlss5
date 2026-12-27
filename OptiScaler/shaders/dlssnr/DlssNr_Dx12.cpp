@@ -757,7 +757,7 @@ double g_recordBegan = 0.0;
 struct Hunt
 {
     static constexpr int kMost = 8;
-    static constexpr unsigned int kFrames = 120; // long enough for x8 to be judged: 15 answers of the model
+    static constexpr unsigned int kFrames = 96; // long enough for x8 to be judged: 12 answers of the model
     static constexpr double kApart = 25.0;       // seconds of plain play between two
 
     bool on = false;
@@ -802,7 +802,7 @@ void HuntTick()
     if (kind < 0 || now < g_hunt.nextAt || MenuOverlayBase::IsVisible())
         return;
 
-    // A clip is some 300 MB, twice that while it is written.
+    // A clip is some 350 MB, twice that while it is written.
     std::error_code error;
     const auto room = std::filesystem::space(Util::DllPath().remove_filename(), error);
 

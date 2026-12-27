@@ -28,6 +28,8 @@ Texture2D<float4> Fresh : register(t11);
 Texture2D<float4> Around : register(t12);
 RWTexture2D<float4> Out : register(u0);
 RWTexture2D<float4> Out1 : register(u1);
+Texture2D<float4> Known : register(t13);
+RWTexture2D<int> Counts : register(u2);
 
 float Luma(float3 c) { return dot(c, float3(0.2126, 0.7152, 0.0722)); }
 
@@ -43,6 +45,93 @@ float Eps()
     return white / 512.0;
 }
 
+// What the model does to a colour, wherever it is: 16 lights by 16 by 16 hues, laid out as 256 x 16. A hand that comes out from
+// behind a strap has no edit yet, and that of the grass around makes it glow; but the arm was there a moment ago.
+float3 Cell(float3 c, float eps)
+{
+    c = max(c, 0.0) + eps;
+    float3 v = float3((log2(Luma(c) / eps) + 0.5) / 12.0, (log2(c.r / c.g) + 1.0) / 3.5, (log2(c.b / c.g) + 2.5) / 3.5);
+    return clamp(v * 16.0 - 0.5, 0.0, 14.999);
+}
+float2 Tint(int2 p)
+{
+    float3 c = max(Original.Load(int3(clamp(p, 0, int2(Target) - 1), 0)).rgb, 0.0) + Eps();
+    return log2(c.rb / c.g);
+}
+// The model has just answered (Edit: that answer): one pixel per block is counted. Seven sheets, one above the other.
+[numthreads(8, 8, 1)]
+void Count(uint3 id : SV_DispatchThreadID)
+{
+    if (any(id.xy >= Quarter)) return;
+    int2 p = min(int2(id.xy) * 4 + 1, int2(Target) - 1);
+    float4 e = Edit.Load(int3(p, 0));
+    if (e.a < 0.5) return;
+    e = clamp(e, -4.0, 4.0);
+    int3 c = int3(Cell(Original.Load(int3(p, 0)).rgb, Eps()) + 0.5);
+    int2 at = int2(c.x + c.z * 16, c.y);
+    int old;
+    for (int k = 0; k < 3; ++k)
+    {
+        InterlockedAdd(Counts[at + int2(0, 16 * k)], int(round(e[k] * 256.0)), old);
+        InterlockedAdd(Counts[at + int2(0, 16 * k + 64)], int(round(e[k] * e[k] * 64.0)), old);
+    }
+    InterlockedAdd(Counts[at + int2(0, 48)], 256, old);
+}
+// Added to what was known, which fades. Known: the sums so far. Two sheets: edits and how many, then their squares.
+[numthreads(8, 8, 1)]
+void Settle(uint3 id : SV_DispatchThreadID)
+{
+    int2 at = int2(id.xy);
+    if (at.x >= 256 || at.y >= 32) return;
+    int2 c = int2(at.x, at.y & 15);
+    float4 now;
+    if (at.y < 16)
+        now = float4(Counts[c], Counts[c + int2(0, 16)], Counts[c + int2(0, 32)], Counts[c + int2(0, 48)]) / 256.0;
+    else
+        now = float4(float3(Counts[c + int2(0, 64)], Counts[c + int2(0, 80)], Counts[c + int2(0, 96)]) / 64.0, 0.0);
+    Out[at] = Known.Load(int3(at, 0)) * 0.7 + now / (float(Quarter.x) * float(Quarter.y));
+}
+// Known: the sums. Each cell with some of its neighbours: the edit, and how far it is to be believed. Counts back to zero.
+[numthreads(8, 8, 1)]
+void Sum(uint3 id : SV_DispatchThreadID)
+{
+    if (id.x >= 256 || id.y >= 112) return;
+    Counts[id.xy] = 0;
+    if (id.y >= 16) return;
+    int3 c = int3(id.x & 15, id.y, id.x >> 4);
+    float4 sum = 0.0;
+    float3 squares = 0.0;
+    for (int k = 0; k < 27; ++k)
+    {
+        int3 o = int3(k % 3, (k / 3) % 3, k / 9) - 1;
+        int3 n = c + o;
+        if (any(n < 0) || any(n > 15)) continue;
+        float w = (o.x == 0 ? 1.0 : 0.25) * (o.y == 0 ? 1.0 : 0.25) * (o.z == 0 ? 1.0 : 0.25) / 3.375;
+        int2 at = int2(n.x + n.z * 16, n.y);
+        sum += Known.Load(int3(at, 0)) * w;
+        squares += Known.Load(int3(at + int2(0, 16), 0)).rgb * w;
+    }
+    float3 mean = sum.rgb / max(sum.a, 0.0000001);
+    float3 spread = sqrt(max(squares / max(sum.a, 0.0000001) - mean * mean, 0.0));
+    float sure = saturate(sum.a * 8000.0) * saturate((0.75 - max(max(spread.r, spread.g), spread.b)) / 0.15);
+    Out[id.xy] = float4(mean, sure);
+}
+float4 Recall(float3 colour)
+{
+    float3 v = Cell(colour, Eps());
+    int3 i = int3(v);
+    float3 f = v - i;
+    float4 sum = 0.0;
+    for (int k = 0; k < 8; ++k)
+    {
+        int3 o = int3(k & 1, (k >> 1) & 1, k >> 2);
+        float3 b = lerp(1.0 - f, f, float3(o));
+        int3 n = i + o;
+        float4 e = Known.Load(int3(n.x + n.z * 16, n.y, 0));
+        sum += float4(e.rgb * e.a, e.a) * b.x * b.y * b.z;
+    }
+    return float4(sum.rgb / max(sum.a, 0.0001), sum.a);
+}
 float3 AheadEdit(int2 p, float eps)
 {
     float3 a = max(Ahead.Load(int3(p, 0)).rgb, 0.0);
@@ -99,7 +188,7 @@ void Gather(uint3 id : SV_DispatchThreadID)
     int2 here = int2(id.xy);
 
     // Which surface it is for: the mean of its holes.
-    float2 surface = 0.0;
+    float2 surface = 0.0, tint = 0.0;
     float holes = 0.0;
     bool uncovered = false;
     int k;
@@ -108,6 +197,7 @@ void Gather(uint3 id : SV_DispatchThreadID)
         int2 p = here * 4 + int2((k & 1) * 2, (k >> 1) * 2) + 1;
         float h = Hole(p);
         if (h <= 0.0) continue;
+        tint += Tint(p) * h;
         float2 g = Guide.Load(int3(clamp(p, 0, int2(Target) - 1), 0)).xy;
         surface += float2(log2(max(g.x, 0.0000001)), g.y) * h;
         holes += h;
@@ -120,9 +210,11 @@ void Gather(uint3 id : SV_DispatchThreadID)
         return;
     }
     surface /= holes;
+    tint /= holes;
     float2 move = Moved(here);
 
     // Three sums: the same surface; one like it, at another distance; anything that does not stand in front.
+    float3 hue0 = 0.0, hue1 = 0.0;
     float4 same = 0.0, like = 0.0, any3 = 0.0;
     float3 same1 = 0.0, like1 = 0.0, any1 = 0.0;
     float r = 1.0;
@@ -141,8 +233,17 @@ void Gather(uint3 id : SV_DispatchThreadID)
             if (g.x < -0.5) continue;
             // What has just left this spot is as far away as the ground at its feet. It moves; the ground does not.
             if (uncovered && length(Moved(t) - move) > 0.7 + 0.5 * length(move)) continue;
+            float2 hue = Tint(t * 4 + 1);
+            if (ring < 5)
+            {
+                float kw = e.a * (ring < 2 ? 1.0 : 0.6);
+                if (ring < 2) hue0 += float3(hue, 1.0) * kw;
+                hue1 += float3(hue, 1.0) * kw;
+            }
+            hue -= tint;
+            // Lit alike, and of the same colour: an arm is given an arm's, not that of the grass beside it.
             float w = e.a / r;
-            float light = exp(-g.y * g.y * 3.0);
+            float light = exp(-g.y * g.y * 3.0 - dot(hue, hue) * 2.5);
             float3 e1 = HasAhead > 0.5 ? Fresh.Load(int3(t, 0)).rgb : 0.0;
             any3 += float4(e.rgb, 1.0) * w * (0.02 + light);
             any1 += e1 * w * (0.02 + light);
@@ -169,7 +270,11 @@ void Gather(uint3 id : SV_DispatchThreadID)
         fill = lerp(fill, same.rgb / same.a, saturate(same.a * 0.8));
         fill1 = lerp(fill1, same1 / same.a, saturate(same.a * 0.8));
     }
-    Out[id.xy] = float4(fill, any3.a > 0.0 ? 1.0 : 0.0);
+    // From 1 to 2: how foreign its colour is to what is known around, near and a little further.
+    float foreign = 9.0;
+    if (hue0.z > 0.5) { float2 d = abs(hue0.xy / hue0.z - tint); foreign = max(d.x, d.y); }
+    if (hue1.z > 0.5) { float2 d = abs(hue1.xy / hue1.z - tint); foreign = min(foreign, max(d.x, d.y)); }
+    Out[id.xy] = float4(fill, any3.a > 0.0 ? 1.0 + saturate((foreign - 0.5) * 2.5) : 0.0);
     Out1[id.xy] = float4(fill1, 0.0);
 }
 
@@ -227,13 +332,15 @@ void Lay(uint3 id : SV_DispatchThreadID)
         float2 f = at - floor(at);
         float4 low = 0.0;
         float3 around = 0.0;
-        float good = 0.0;
+        float good = 0.0, foreign = 0.0;
         for (int k = 0; k < 4; ++k)
         {
             int2 o = int2(k & 1, k >> 1);
             int2 q = clamp(t + o, 0, int2(Quarter) - 1);
             float w = (o.x == 1 ? f.x : 1.0 - f.x) * (o.y == 1 ? f.y : 1.0 - f.y);
             float4 c = Low.Load(int3(q, 0));
+            foreign += max(c.a - 1.0, 0.0) * w;
+            c.a = min(c.a, 1.0);
             low += float4(c.rgb * c.a, c.a) * w;
             if (HasAhead > 0.5) around += Around.Load(int3(q, 0)).rgb * c.a * w;
             good += Level.Load(int3(q, 0)).a * w;
@@ -264,7 +371,18 @@ void Lay(uint3 id : SV_DispatchThreadID)
         else
         {
             if (!uncovered) hole *= 1.0 - smoothstep(0.35, 0.75, good);
-            if (low.a > 0.01) edit = lerp(edit, float4(low.rgb / low.a, 1.0), hole);
+            if (low.a > 0.01)
+            {
+                float3 fill = low.rgb / low.a;
+                foreign /= low.a;
+                if (foreign > 0.0)
+                {
+                    float4 r = Recall(Original.Load(int3(id.xy, 0)).rgb);
+                    float3 d = abs(r.rgb - fill);
+                    fill = lerp(fill, r.rgb, foreign * r.a * saturate((max(max(d.r, d.g), d.b) - 0.2) * 3.0));
+                }
+                edit = lerp(edit, float4(fill, 1.0), hole);
+            }
         }
     }
     Out[id.xy] = Mended(int2(id.xy), edit);
@@ -312,7 +430,7 @@ static void FillBarrier(ID3D12GraphicsCommandList* list, ID3D12Resource* r, D3D1
 
 DlssNrFill_Dx12::~DlssNrFill_Dx12()
 {
-    IUnknown* all[] = { _root, _pso[0], _pso[1], _pso[2], _heap };
+    IUnknown* all[] = { _root, _pso[0], _pso[1], _pso[2], _pso[3], _pso[4], _pso[5], _heap };
 
     for (IUnknown* u : all)
         if (u != nullptr)
@@ -351,9 +469,9 @@ bool DlssNrFill_Dx12::Init(ID3D12Device* device)
     if (FAILED(hr))
         return false;
 
-    const char* entries[3] = { "Gather", "Lay", "Mean" };
+    const char* entries[kShaders] = { "Gather", "Lay", "Mean", "Count", "Settle", "Sum" };
 
-    for (int i = 0; i < 3; ++i)
+    for (int i = 0; i < kShaders; ++i)
     {
         ID3DBlob* cs = DlssNrEffects::Compile("fill", kFillHlsl, entries[i]);
 
@@ -377,7 +495,7 @@ bool DlssNrFill_Dx12::Init(ID3D12Device* device)
 
 void DlssNrFill_Dx12::Dispatch(ID3D12GraphicsCommandList* list, int shader, const Constants& c,
                                ID3D12Resource* const (&in)[kInputs], ID3D12Resource* out,
-                               ID3D12Resource* out1, unsigned int width, unsigned int height)
+                               ID3D12Resource* out1, unsigned int width, unsigned int height, ID3D12Resource* counts)
 {
     const UINT step = _device->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
     const UINT base = (_slot++ % kSlots) * kViews;
@@ -398,10 +516,13 @@ void DlssNrFill_Dx12::Dispatch(ID3D12GraphicsCommandList* list, int shader, cons
         cpu.ptr += step;
     }
 
-    for (ID3D12Resource* r : { out, out1 })
+    ID3D12Resource* const written[kOutputs] = { out, out1, counts };
+
+    for (UINT i = 0; i < kOutputs; ++i)
     {
+        ID3D12Resource* const r = written[i];
         D3D12_UNORDERED_ACCESS_VIEW_DESC u {};
-        u.Format = r != nullptr ? r->GetDesc().Format : DXGI_FORMAT_R16G16B16A16_FLOAT;
+        u.Format = r != nullptr ? r->GetDesc().Format : i == 2 ? DXGI_FORMAT_R32_SINT : DXGI_FORMAT_R16G16B16A16_FLOAT;
         u.ViewDimension = D3D12_UAV_DIMENSION_TEXTURE2D;
         _device->CreateUnorderedAccessView(r, nullptr, &u, cpu);
         cpu.ptr += step;
@@ -416,6 +537,46 @@ void DlssNrFill_Dx12::Dispatch(ID3D12GraphicsCommandList* list, int shader, cons
     list->SetComputeRoot32BitConstants(1, sizeof(Constants) / 4, &c, 0);
     DlssNrEffects::SetTest(list, 2);
     list->Dispatch((width + 7) / 8, (height + 7) / 8, 1);
+}
+
+static void FillWait(ID3D12GraphicsCommandList* list, ID3D12Resource* r)
+{
+    D3D12_RESOURCE_BARRIER b {};
+    b.Type = D3D12_RESOURCE_BARRIER_TYPE_UAV;
+    b.UAV.pResource = r;
+    list->ResourceBarrier(1, &b);
+}
+
+void DlssNrFill_Dx12::Learn(ID3D12GraphicsCommandList* list, ID3D12Resource* answer, ID3D12Resource* original,
+                            ID3D12Resource* exposure, float white, float exposurePreMul, const Hues& hues,
+                            unsigned int width, unsigned int height)
+{
+    Constants c {};
+    c.target[0] = width, c.target[1] = height;
+    c.quarter[0] = (width + 3) / 4, c.quarter[1] = (height + 3) / 4;
+    c.white = white;
+    c.exposurePreMul = exposure != nullptr ? exposurePreMul : 0.0f;
+
+    ID3D12Resource* s[kInputs] = {};
+    s[0] = answer, s[9] = original, s[10] = c.exposurePreMul > 0.0f ? exposure : nullptr;
+
+    FillBarrier(list, answer, kFillRest, kFillRead);
+    Dispatch(list, 3, c, s, nullptr, nullptr, c.quarter[0], c.quarter[1], hues.counts);
+    FillBarrier(list, answer, kFillRead, kFillRest);
+    FillWait(list, hues.counts);
+
+    s[0] = nullptr, s[9] = nullptr;
+    s[13] = hues.before;
+    FillBarrier(list, hues.before, kFillRest, kFillRead);
+    Dispatch(list, 4, c, s, hues.after, nullptr, kHueWidth, 2 * kHueHeight, hues.counts);
+    FillBarrier(list, hues.before, kFillRead, kFillRest);
+    FillWait(list, hues.counts);
+
+    s[13] = hues.after;
+    FillBarrier(list, hues.after, kFillRest, kFillRead);
+    Dispatch(list, 5, c, s, hues.known, nullptr, kHueWidth, 7 * kHueHeight, hues.counts);
+    FillBarrier(list, hues.after, kFillRead, kFillRest);
+    FillWait(list, hues.counts);
 }
 
 void DlssNrFill_Dx12::Run(ID3D12GraphicsCommandList* list, const Inputs& in, ID3D12Resource* low,
@@ -438,8 +599,9 @@ void DlssNrFill_Dx12::Run(ID3D12GraphicsCommandList* list, const Inputs& in, ID3
     c.white = in.white;
     c.exposurePreMul = in.exposure != nullptr ? in.exposurePreMul : 0.0f;
 
-    ID3D12Resource* original = ahead ? in.original : nullptr;
-    ID3D12Resource* const reads[] = { in.edit, in.guide, in.meta, in.level, in.levelGuide, original };
+    // The game's picture is always there: what is laid somewhere depends on the colour there.
+    ID3D12Resource* original = in.original;
+    ID3D12Resource* const reads[] = { in.edit, in.guide, in.meta, in.level, in.levelGuide, original, in.known };
 
     // The dispatches before wrote these, one of them (the age) twice: the change of state waits for all of it.
     for (ID3D12Resource* r : reads)
@@ -447,7 +609,7 @@ void DlssNrFill_Dx12::Run(ID3D12GraphicsCommandList* list, const Inputs& in, ID3
 
     ID3D12Resource* s[kInputs] = { in.edit,   in.guide, in.meta,                     in.map,   in.level,
                                    in.levelGuide, in.motion, nullptr, ahead ? in.ahead : nullptr, original,
-                                   ahead ? in.exposure : nullptr, nullptr, nullptr };
+                                   in.exposure, nullptr, nullptr, in.known };
 
     if (ahead)
     {

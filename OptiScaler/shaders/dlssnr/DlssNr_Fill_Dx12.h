@@ -33,11 +33,25 @@ class DlssNrFill_Dx12
         float mvToUvX, mvToUvY;
         // This frame as the pass that ran ahead would have it, shader-readable. Null on the other frames.
         ID3D12Resource* ahead;
-        ID3D12Resource* original; // and as the game drew it, in UNORDERED_ACCESS
+        ID3D12Resource* original; // and as the game drew it, in UNORDERED_ACCESS. On every frame
+        ID3D12Resource* known;    // Hues::known, or null
         // The white point, as the edit cache reads it. exposure may be null.
         ID3D12Resource* exposure;
         float white, exposurePreMul;
         bool all; // false: only what Clean turns found uncovered
+    };
+
+    // What the model does to each colour, wherever it is, from its latest answers. For what comes out from behind something
+    // and is of another colour than all around it: a hand would be given what the grass beside it has. All in
+    // UNORDERED_ACCESS and left so; zeros at first.
+    static constexpr unsigned int kHueWidth = 256, kHueHeight = 16;
+
+    struct Hues
+    {
+        ID3D12Resource* counts; // R32_SINT, seven times as high: this answer's
+        ID3D12Resource* before; // R32G32B32A32_FLOAT, twice as high: the sums so far
+        ID3D12Resource* after;  // and with this answer
+        ID3D12Resource* known;  // R16G16B16A16_FLOAT: the edit, and how far it is believed
     };
 
     ~DlssNrFill_Dx12();
@@ -50,6 +64,11 @@ class DlssNrFill_Dx12
     void Run(ID3D12GraphicsCommandList* list, const Inputs& in, ID3D12Resource* low, ID3D12Resource* const (&fresh)[2],
              ID3D12Resource* out, unsigned int width, unsigned int height);
 
+    // The model has answered: answer is its edit, original the picture it is about, shader-readable.
+    void Learn(ID3D12GraphicsCommandList* list, ID3D12Resource* answer, ID3D12Resource* original,
+               ID3D12Resource* exposure, float white, float exposurePreMul, const Hues& hues, unsigned int width,
+               unsigned int height);
+
   private:
     struct Constants
     {
@@ -60,16 +79,18 @@ class DlssNrFill_Dx12
         float all, hasAhead, white, exposurePreMul; // the last one 0: no exposure
     };
     static constexpr UINT kSlots = 96;
-    static constexpr UINT kInputs = 13;
-    static constexpr UINT kOutputs = 2;
+    static constexpr UINT kInputs = 14;
+    static constexpr UINT kOutputs = 3;
+    static constexpr int kShaders = 6;
     static constexpr UINT kViews = kInputs + kOutputs;
 
     void Dispatch(ID3D12GraphicsCommandList* list, int shader, const Constants& c, ID3D12Resource* const (&in)[kInputs],
-                  ID3D12Resource* out, ID3D12Resource* out1, unsigned int width, unsigned int height);
+                  ID3D12Resource* out, ID3D12Resource* out1, unsigned int width, unsigned int height,
+                  ID3D12Resource* counts = nullptr);
 
     ID3D12Device* _device = nullptr;
     ID3D12RootSignature* _root = nullptr;
-    ID3D12PipelineState* _pso[3] {}; // gather, lay, fresh
+    ID3D12PipelineState* _pso[kShaders] {}; // gather, lay, fresh, count, settle, sum
     ID3D12DescriptorHeap* _heap = nullptr;
     UINT _slot = 0;
 };
