@@ -114,3 +114,20 @@ jobs:
         archive: false
         compression-level: 0
         if-no-files-found: error
+
+    # The DLL alone, on a branch of its own that holds only the latest one: it can be fetched with git, without opening
+    # this page. The branch is written over by every build.
+    - name: Put the DLL on the latest-dll branch
+      shell: bash
+      run: |
+        mkdir "$RUNNER_TEMP/dll"
+        cd "$RUNNER_TEMP/dll"
+        cp "$GITHUB_WORKSPACE/x64/Release/a/OptiScaler.dll" .
+        printf 'commit %s\nrun %s\nsha256 %s\n' "$GITHUB_SHA" "$GITHUB_RUN_ID" "$(sha256sum OptiScaler.dll | cut -d' ' -f1)" > build.txt
+        git init -q
+        git config core.autocrlf false
+        git config user.name "github-actions[bot]"
+        git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+        git add OptiScaler.dll build.txt
+        git commit -q -m "OptiScaler.dll of ${GITHUB_SHA::7}"
+        git push -q --force "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" HEAD:refs/heads/latest-dll
