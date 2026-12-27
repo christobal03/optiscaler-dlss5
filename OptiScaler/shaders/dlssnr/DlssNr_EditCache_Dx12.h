@@ -32,6 +32,7 @@
 
 #include "DlssNr_CacheCommon.h"
 
+#include <atomic>
 #include <d3d12.h>
 #include <d3dx/d3dx12.h>
 #include <shaders/Shader_Dx12.h>
@@ -231,6 +232,11 @@ class DlssNrEditCache_Dx12 : public Shader_Dx12
     void DumpExtra(ID3D12GraphicsCommandList* cmd, ID3D12Device* device, ID3D12Resource* source,
                    D3D12_RESOURCE_STATES state, const char* name);
     void CancelDump();
+    static bool DumpWriting() { return s_dumpsWriting > 0; }
+    // Shares of the picture, 0 to 1: scenery that has just come into view; light or things that changed on it. The hunt
+    // for defects goes by them.
+    float Revealed() const { return _lastRejected; }
+    float Changed() const { return _printRejected; }
 
     Status GetStatus() const;
     // With a whole or fractional Speed of 2 or more: whether the next frame is the model's turn (unless the game
@@ -325,9 +331,13 @@ class DlssNrEditCache_Dx12 : public Shader_Dx12
     // is carried between two answers is corrected by it. Kept in light and in tint, on a coarse grid.
     static constexpr unsigned int kLawWidth = 96, kLawHeight = 54;
     ID3D12Resource* _learnNow = nullptr;  // what one answer shows, a texel per 8x8 group
+    // One above the other in the same texture: what follows from the light; the pace at which the tone of a region goes from
+    // one answer to the next; and how far each pace told the one after it.
+    static constexpr unsigned int kSumShelves = 3, kLawShelves = 2;
     ID3D12Resource* _lawSum[2] = {};      // gathered so far
     ID3D12Resource* _law = nullptr;       // what follows from it
     unsigned int _lawCur = 0;
+    unsigned int _answerGap = 1; // frames between the last two answers
     bool _lawValid = false;
     bool _lawIsSrv = false;
     ID3D12Resource* _regNow = nullptr;
@@ -538,7 +548,7 @@ class DlssNrEditCache_Dx12 : public Shader_Dx12
     void ContextPass(ID3D12GraphicsCommandList* cmd, ID3D12Resource* frame, const DlssNrCacheInputs& in);
     void StirPass(ID3D12GraphicsCommandList* cmd, const DlssNrCacheInputs& in);
     bool LawResources();
-    void LearnPass(ID3D12GraphicsCommandList* cmd, const DlssNrCacheInputs& in);
+    void LearnPass(ID3D12GraphicsCommandList* cmd, const DlssNrCacheInputs& in, unsigned int prev, unsigned int next);
     void ApplyPass(ID3D12GraphicsCommandList* cmd, ID3D12Resource* target, ID3D12Resource* original,
                    const DlssNrCacheInputs& in);
 
@@ -554,6 +564,8 @@ class DlssNrEditCache_Dx12 : public Shader_Dx12
     void DumpRecord(ID3D12GraphicsCommandList* cmd, ID3D12Device* device, ID3D12Resource* target,
                     ID3D12Resource* original, const DlssNrCacheInputs& in);
     void DumpWrite();
+    void DumpWriteReference();
+    static std::atomic<int> s_dumpsWriting; // references still being packed
     void DumpRelease();
 
     DlssNrCacheConstants BaseConstants(const DlssNrCacheInputs& in) const;

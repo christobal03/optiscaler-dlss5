@@ -205,4 +205,7 @@ struct alignas(256) DlssNrCacheConstants
 
     // How the model answers a change of light (mode 21) is at t23. For the capture: what it sees of it is wanted at u2.
     uint32_t LawReady;
+
+    // Frames since the model's latest answer; for mode 21, those between the last two.
+    float Since;
 };

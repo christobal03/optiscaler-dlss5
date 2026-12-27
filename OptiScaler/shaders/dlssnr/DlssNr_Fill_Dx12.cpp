@@ -142,7 +142,7 @@ void Gather(uint3 id : SV_DispatchThreadID)
             // What has just left this spot is as far away as the ground at its feet. It moves; the ground does not.
             if (uncovered && length(Moved(t) - move) > 0.7 + 0.5 * length(move)) continue;
             float w = e.a / r;
-            float light = exp(-g.y * g.y * 0.25);
+            float light = exp(-g.y * g.y * 3.0);
             float3 e1 = HasAhead > 0.5 ? Fresh.Load(int3(t, 0)).rgb : 0.0;
             any3 += float4(e.rgb, 1.0) * w * (0.02 + light);
             any1 += e1 * w * (0.02 + light);

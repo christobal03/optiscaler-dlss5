@@ -301,6 +301,11 @@ WhiteReading GameWhite();
 
 // The key: a reference recording, at once.
 void RecordReferenceNow(::Config* config);
+// Hunt for defects: references by themselves while one plays. HuntTaken: how many so far, -1 when there is no hunt.
+void StartHunt(const std::string& notes);
+void StopHunt();
+int HuntTaken();
+int HuntMost();
 // The same for Measure smoothness: starts it, or ends it early.
 void MeasureSmoothnessNow(::Config* config);
 

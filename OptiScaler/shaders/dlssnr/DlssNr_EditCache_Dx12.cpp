@@ -4,6 +4,10 @@
 #include "DlssNr_Effects.h"
 #include "DlssNr_Turn_Dx12.h"
 #include "DlssNr_Fill_Dx12.h"
+#include <dlssnr/DlssNr_Clip.h>
+#include <atomic>
+#include <memory>
+#include <thread>
 #include <dlssnr/DlssNr_GpuTrace.h>
 
 #include <Config.h>
@@ -60,6 +64,7 @@ Texture2D<float4> Motion : register(t4);
 Texture2D<float4> Model : register(t5);
 Texture2D<float4> GameDepth : register(t6);
 Texture2D<float4> Exposure : register(t10);
+SamplerState Smooth : register(s0);
 RWTexture2D<float4> OutGame : register(u0);
 RWTexture2D<float4> OutPlace : register(u1);
 RWTexture2D<float4> OutChange : register(u3);
@@ -81,11 +86,12 @@ void Reference(uint3 id : SV_DispatchThreadID)
     uint2 full;
     Colour.GetDimensions(full.x, full.y);
     float3 game = 0.0, model = 0.0;
-    for (uint k = 0; k < 4; ++k)
+    // The mean of what lies under it: four texels at half size, nine and more below.
+    for (uint k = 0; k < 9; ++k)
     {
-        int3 t = int3(min(id.xy * 2 + uint2(k & 1, k >> 1), full - 1), 0);
-        game += max(Colour.Load(t).rgb, 0.0) * 0.25;
-        model += max(Model.Load(t).rgb, 0.0) * 0.25;
+        float2 at = (float2(id.xy) + (float2(k % 3, k / 3) + 0.5) / 3.0) / float2(gWidth, gHeight);
+        game += max(Colour.SampleLevel(Smooth, at, 0).rgb, 0.0) / 9.0;
+        model += max(Model.SampleLevel(Smooth, at, 0).rgb, 0.0) / 9.0;
     }
     OutGame[id.xy] = float4(game, 1.0);
     OutChange[id.xy] = float4(saturate(log2((model + eps) / (game + eps)) / 8.0 + 0.5), 1.0);
@@ -902,6 +908,7 @@ bool DlssNrEditCache_Dx12::BeginFrame(const Config& cfg, ID3D12Device* device, u
     _refreshNext = false;
 
     _refreshReason = why;
+    _answerGap = (unsigned int) std::min(_frame - _lastRefresh, 64ull);
     _lastRefresh = _frame;
     _cumulativeRejected = 0.0f;
     _staleNow = 0.0f;
@@ -1149,6 +1156,7 @@ DlssNrCacheConstants DlssNrEditCache_Dx12::BaseConstants(const DlssNrCacheInputs
     c.DilatedReady = _dilatedReady ? 1u : 0u;
     c.StirReady = _stirReady ? 1u : 0u;
     c.LawReady = _lawValid && _law != nullptr && DlssNrEffects::followLight ? 1u : 0u;
+    c.Since = (float) std::min(_frame - _lastRefresh, 64ull);
 
     for (int i = 0; i < 4; ++i)
         c.Test[i] = i == 1 && !DlssNrEffects::followLight ? 1.0f : DlssNrEffects::test[i].load();
@@ -1426,11 +1434,11 @@ bool DlssNrEditCache_Dx12::LawResources()
 
     for (auto& sum : _lawSum)
         if (sum == nullptr)
-            sum = CreateTexture(_device, DXGI_FORMAT_R16G16B16A16_FLOAT, kLawWidth, kLawHeight, true, kUav);
+            sum = CreateTexture(_device, DXGI_FORMAT_R16G16B16A16_FLOAT, kLawWidth, kLawHeight * kSumShelves, true, kUav);
 
     if (_law == nullptr)
     {
-        _law = CreateTexture(_device, DXGI_FORMAT_R16G16B16A16_FLOAT, kLawWidth, kLawHeight, true, kUav);
+        _law = CreateTexture(_device, DXGI_FORMAT_R16G16B16A16_FLOAT, kLawWidth, kLawHeight * kLawShelves, true, kUav);
         _lawIsSrv = false;
     }
 
@@ -1439,7 +1447,9 @@ bool DlssNrEditCache_Dx12::LawResources()
 
 // After the capture of an answer: what it shows of how the model takes a change of light joins what is known. _law is left
 // readable until the next one.
-void DlssNrEditCache_Dx12::LearnPass(ID3D12GraphicsCommandList* cmd, const DlssNrCacheInputs& in)
+// prev and next: the history before this answer, readable still, and with it.
+void DlssNrEditCache_Dx12::LearnPass(ID3D12GraphicsCommandList* cmd, const DlssNrCacheInputs& in, unsigned int prev,
+                                     unsigned int next)
 {
     const DlssNrEffects::Timed timed(cmd, DlssNrEffects::Cost_Light);
     ID3D12Resource* before = _lawSum[_lawCur];
@@ -1451,6 +1461,7 @@ void DlssNrEditCache_Dx12::LearnPass(ID3D12GraphicsCommandList* cmd, const DlssN
     _lawIsSrv = false;
     Barrier(cmd, _learnNow, kUav, kSrv);
     Barrier(cmd, before, kUav, kSrv);
+    Barrier(cmd, _histTarget[next], kUav, kSrv);
 
     DlssNrCacheConstants c = BaseConstants(in);
     c.Mode = DlssNrCacheMode_Learn;
@@ -1460,11 +1471,14 @@ void DlssNrEditCache_Dx12::LearnPass(ID3D12GraphicsCommandList* cmd, const DlssN
     c.SourceHeight = _height;
     c.AccumulateReset = _lawValid ? 0u : 1u;
     c.LawReady = 0u;
+    c.Since = (float) std::max(_answerGap, 1u);
 
-    ID3D12Resource* srv[kSrvCount] = { nullptr, nullptr, nullptr, in.depth, nullptr, _learnNow, before };
+    ID3D12Resource* srv[kSrvCount] = { nullptr,   _histGuide[prev], nullptr,           in.depth, in.motion, _learnNow,
+                                       before,    _histTarget[next], nullptr,          nullptr,  nullptr,   _histTarget[prev] };
     ID3D12Resource* uav[kUavCount] = { after, _law };
     const bool ok = Pass(cmd, c, srv, uav, Groups(kLawWidth), Groups(kLawHeight));
 
+    Barrier(cmd, _histTarget[next], kSrv, kUav);
     Barrier(cmd, _learnNow, kSrv, kUav);
     Barrier(cmd, before, kSrv, kUav);
 
@@ -2029,7 +2043,7 @@ bool DlssNrEditCache_Dx12::CaptureRefresh(ID3D12GraphicsCommandList* cmd, ID3D12
     }
 
     if (learns)
-        LearnPass(cmd, in);
+        LearnPass(cmd, in, prev, next);
 
     Barrier(cmd, shown, kSrv, kUav);
 
@@ -2155,7 +2169,12 @@ void DlssNrEditCache_Dx12::EndFrame(ID3D12GraphicsCommandList* cmd)
     _accInModelState = false;
 
     if (_dumpWanted > 0 && _dumpCaptured >= _dumpWanted && _dumpWriteAt != 0 && _frame >= _dumpWriteAt)
-        DumpWrite();
+    {
+        if (_dumpReference)
+            DumpWriteReference();
+        else
+            DumpWrite();
+    }
 }
 
 ID3D12Resource* DlssNrEditCache_Dx12::UpsampleModel(ID3D12GraphicsCommandList* cmd, ID3D12Device* device,
@@ -2386,8 +2405,10 @@ void DlssNrEditCache_Dx12::DumpRecord(ID3D12GraphicsCommandList* cmd, ID3D12Devi
 
     if (_dumpTex[0] == nullptr)
     {
-        _dumpWidth = _dumpReference ? _width / 2 : _width;
-        _dumpHeight = _dumpReference ? _height / 2 : _height;
+        // What the bench works at, whatever the screen: 540 lines, or half of a smaller picture.
+        _dumpHeight = _dumpReference ? std::min(_height, std::max(_height / 2, 1u)) : _height;
+        _dumpHeight = _dumpReference ? std::min(_dumpHeight, 540u) : _dumpHeight;
+        _dumpWidth = _dumpReference ? (unsigned int) std::lround((double) _width * _dumpHeight / _height) : _width;
 
         for (int i = 0; i < 3; ++i)
             _dumpTex[i] = CreateTexture(device, kFormats[i], _dumpWidth, _dumpHeight, true, kUav);
@@ -2603,6 +2624,112 @@ void DlssNrEditCache_Dx12::DumpWrite()
     _dumpWritten = _dumpCaptured;
     LOG_INFO("DLSS-NR edit cache: wrote {} dumped frames to {}", _dumpCaptured, dir.string());
 
+    DumpRelease();
+    _dumpWanted = 0;
+}
+
+std::atomic<int> DlssNrEditCache_Dx12::s_dumpsWriting = 0;
+
+// A reference goes in one file, <folder>.nrclip, on a thread of its own: packing some seconds of it takes a while, and the
+// game goes on meanwhile. The frames' memory goes with it.
+void DlssNrEditCache_Dx12::DumpWriteReference()
+{
+    struct Job
+    {
+        std::vector<DumpFrame> frames;
+        std::filesystem::path path;
+        std::string notes;
+        std::string manifest;
+        unsigned int width, height;
+    };
+
+    auto job = std::make_shared<Job>();
+    job->frames = std::move(_dumpFrames);
+    _dumpFrames.clear();
+    job->path = _dumpFolder;
+    job->path += ".nrclip";
+    job->notes = _dumpNotes;
+    job->width = _dumpWidth;
+    job->height = _dumpHeight;
+
+    std::string whites, passes;
+
+    for (size_t k = 0; k < job->frames.size(); ++k)
+    {
+        whites += std::format("{}{:.6f}", k == 0 ? "" : ", ", job->frames[k].whitePoint);
+        passes += std::format("{}{}", k == 0 ? "" : ", ", job->frames[k].passes);
+    }
+
+    job->manifest = std::format("{{\"frames\": {}, \"width\": {}, \"height\": {}, \"white_points\": [{}], \"reference\": true, "
+                                "\"passes\": {}, \"passes_before_the_last\": [{}]}}\n",
+                                job->frames.size(), _width, _height, whites, _dumpPasses, passes);
+    ++s_dumpsWriting;
+
+    std::thread(
+        [job]()
+        {
+            SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_LOWEST);
+            using Kind = DlssNr::ClipWriter::Kind;
+            static const char* kNames[3] = { "game", "change", "place" };
+            static const Kind kKinds[3] = { Kind::R11G11B10, Kind::R10G10B10, Kind::Four16 };
+
+            try
+            {
+                std::error_code error;
+                std::filesystem::create_directories(job->path.parent_path(), error);
+                DlssNr::ClipWriter clip(job->path);
+                clip.Text("manifest", job->manifest);
+                clip.Text("settings", job->notes);
+
+                auto put = [&](ID3D12Resource*& readback, const D3D12_PLACED_SUBRESOURCE_FOOTPRINT& layout, const char* name,
+                               uint32_t frame, Kind kind)
+                {
+                    void* mapped = nullptr;
+
+                    if (readback != nullptr && SUCCEEDED(readback->Map(0, nullptr, &mapped)) && mapped != nullptr)
+                    {
+                        clip.Texture(name, frame, kind, job->width, job->height, (const uint8_t*) mapped + layout.Offset,
+                                     layout.Footprint.RowPitch);
+                        D3D12_RANGE nothing { 0, 0 };
+                        readback->Unmap(0, &nothing);
+                    }
+
+                    // One by one: it is a lot of memory.
+                    SAFE_RELEASE(readback);
+                };
+
+                for (uint32_t k = 0; k < job->frames.size(); ++k)
+                {
+                    DumpFrame& f = job->frames[k];
+
+                    for (int i = 0; i < 3; ++i)
+                        put(f.readback[i], f.layout[i], kNames[i], k, kKinds[i]);
+
+                    for (unsigned int p = 0; p < f.passes; ++p)
+                        put(f.passReadback[p], f.passLayout, p == 0 ? "pass1" : "pass2", k, Kind::R10G10B10);
+                }
+
+                if (!clip.Finish())
+                    LOG_ERROR("DLSS-NR edit cache: could not write {}", job->path.string());
+            }
+            catch (...)
+            {
+            }
+
+            for (DumpFrame& f : job->frames)
+            {
+                for (auto& r : f.readback)
+                    SAFE_RELEASE(r);
+
+                for (auto& r : f.passReadback)
+                    SAFE_RELEASE(r);
+            }
+
+            --s_dumpsWriting;
+        })
+        .detach();
+
+    _dumpWritten = _dumpCaptured;
     DumpRelease();
     _dumpWanted = 0;
 }

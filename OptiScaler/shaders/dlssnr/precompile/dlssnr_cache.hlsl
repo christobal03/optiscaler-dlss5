@@ -74,6 +74,7 @@ cbuffer Params : register(b0)
     float gTestD;
     uint  gStirReady;       // where the light moves is at t22 (mode 20)
     uint  gLawReady;        // what the model does when the light changes is at t23 (mode 21), and is learned at u2 (mode 2)
+    float gSince;           // frames since the model's latest answer; for mode 21, those between the last two
 };
 
 // One step alone, when it is compiled for it: what the others need is left out, and the GPU runs more of it at once.
@@ -894,6 +895,13 @@ float3 SurfaceLow(float2 uv, float logD, float logL)
 
 // How much the light of this spot changed since the model's last answer about it, over a few pixels: log2, this frame's
 // fingerprints against the carried one. y and z: its tint, red and blue against green.
+// What is learned lies on shelves, one above the other in one texture: a place of the picture on one of them, never read
+// across the edge between two.
+float2 Shelf(float2 uv, float shelf, float shelves)
+{
+    return float2(uv.x, (shelf + clamp(uv.y, 0.5 / 54.0, 53.5 / 54.0)) / shelves);
+}
+
 float3 LightChange(uint3 gtid, float2 q)
 {
     float3 now = 0.0;
@@ -1203,13 +1211,24 @@ void CSMain(uint3 id : SV_DispatchThreadID, uint3 gtid : SV_GroupThreadID, uint3
 
             // As the model gave it. It goes on untouched: lent on as an answer, one spot passed the shade's edit to the next.
             float3 answer = h.target;
+
+            // Where a whole region's tone is on its way somewhere from one answer to the next, it goes on between them at the
+            // pace it had, as far as that has proven right there: the picture moves on evenly and not by a jump at each answer.
+            [branch] if (gMode == 1 && gLawReady != 0 && h.valid > 0.0 && gTestB < 0.5)
+            {
+                const float3 pace = gLaw.SampleLevel(gLinear, Shelf(uv, 1.0, 2.0), 0).rgb;
+                // Not for long: a guess of four frames ahead is as far as it holds.
+                h.target += pace * min(gSince, 4.0);
+                h.edit += gSince < 4.5 ? pace : 0.0;
+            }
+
             float3 loaned = h.target;
             float lent_ = 0.0;
             float3 lawful = h.target - 0.38 * clamp(logLuma - log2(WhitePoint()) - h.print.x, -3.0, 3.0);
 
             [branch] if (gMode == 1 && shifted > 0.0)
             {
-                const float2 law = gLaw.SampleLevel(gLinear, uv, 0).xy;
+                const float2 law = gLaw.SampleLevel(gLinear, Shelf(uv, 0.0, 2.0), 0).xy;
                 const float3 hue = float3(tint.x, 0.0, tint.y) * law.y;
                 lawful = h.target + law.x * shift + hue - dot(hue, kLuma);
             }
@@ -1266,7 +1285,9 @@ void CSMain(uint3 id : SV_DispatchThreadID, uint3 gtid : SV_GroupThreadID, uint3
 
             [branch] if (gMode == 1 && max(shifted, lent_) > 0.0)
             {
-                const float3 best = lerp(lawful, loaned, lent_ * 0.75);
+                // Learned from small changes of the light, the law says little of a hard shadow's coming or going, of a stop and
+                // more: there what is lit alike around knows better.
+                const float3 best = lerp(lawful, loaned, lent_ * lerp(0.75, 1.0, smoothstep(1.0, 2.0, abs(shift))));
                 const float most = max(shifted, lent_);
                 h.edit = lerp(h.edit, best, most);
                 h.target = lerp(h.target, best, most);
@@ -1867,6 +1888,10 @@ void CSMain(uint3 id : SV_DispatchThreadID, uint3 gtid : SV_GroupThreadID, uint3
                 {
                     hist /= wsum;
                     before /= wsum;
+
+                    // Where the tone is on its way, last frame's goes along, or easing towards it would hold it back.
+                    const float3 pace = gLawReady != 0 && gTestB < 0.5 && gSince < 4.5 ? gLaw.SampleLevel(gLinear, Shelf(uv, 1.0, 2.0), 0).rgb : 0.0;
+                    hist += pace;
                     const float lh = dot(hist, kLuma);
                     const float lc = clamp(lh, mu - sigma - 0.02, mu + sigma + 0.02);
                     const float valid = saturate(2.0 * wsum - 1.0);
@@ -1908,6 +1933,7 @@ void CSMain(uint3 id : SV_DispatchThreadID, uint3 gtid : SV_GroupThreadID, uint3
                             }
                         }
 
+                        lowHist += pace;
                         const float step = dot(lowHist - lowNow, kLuma) / 0.35;
 
                         // Full strength standing still and in slow motion, where the breathing shows; let
@@ -1982,6 +2008,10 @@ void CSMain(uint3 id : SV_DispatchThreadID, uint3 gtid : SV_GroupThreadID, uint3
     {
         // What the model did where the light changed since its answer before, gathered from some hundred pixels around, and
         // what it did there before that. gAux0: this answer's, one texel per 8x8 group; gAux1: gathered so far.
+        // 54 rows are not a whole number of groups: what is past them would land on the next shelf.
+        if (id.y >= gHeight)
+            return;
+
         const float2 cell = (float2(id.xy) + 0.5) / float2(gWidth, gHeight);
         const float2 stride = float2(16.0 * gSrcH / 1080.0 / float(gSrcW), 16.0 / 1080.0);
         float4 near = 0.0, whole = 0.0;
@@ -2018,13 +2048,55 @@ void CSMain(uint3 id : SV_DispatchThreadID, uint3 gtid : SV_GroupThreadID, uint3
         [loop] for (int j = 0; j < 9; ++j)
         {
             [loop] for (int i = 0; i < 16; ++i)
-                whole += (gAccReset != 0 ? 0.0 : gAux1.SampleLevel(gLinear, (float2(i, j) + 0.5) / float2(16.0, 9.0), 0)) + near / 144.0;
+                whole += (gAccReset != 0 ? 0.0 : gAux1.SampleLevel(gLinear, Shelf((float2(i, j) + 0.5) / float2(16.0, 9.0), 0.0, 3.0), 0)) + near / 144.0;
         }
 
         const float4 sum = near + (gAccReset != 0 ? 0.0 : gAux1.Load(int3(id.xy, 0)) * 0.5);
         const float2 usual = float2(whole.x - 0.3e-4, whole.z - 0.3e-4) / (whole.yw + 1e-4);
         gOut0[id.xy] = sum;
         gOut1[id.xy] = float4(clamp((sum.xz + usual * 2e-4) / (sum.yw + 2e-4), float2(-1.5, -1.0), float2(0.5, 0.2)), sum.yw);
+
+        // The pace of the tone around here: this answer less the one before, carried here (gHistTarget), a frame's share.
+        float4 went = 0.0;
+
+        [loop] for (int v = -3; v <= 3; ++v)
+        {
+            [loop] for (int u = -3; u <= 3; ++u)
+            {
+                const float2 at = cell + float2(u, v) * stride;
+                const float2 from = at + MotionUvOffset(at);
+
+                if (all(at >= 0.0) && all(at <= 1.0) && all(from >= 0.0) && all(from <= 1.0))
+                {
+                    const float linC = LinDepth(gDepth.Load(int3(DepthTexel(at), 0)).r);
+                    const int2 there = int2(from * float2(gSrcW, gSrcH));
+                    const float4 before = gHistTarget.Load(int3(there, 0));
+                    // Only what has an answer of its own from then: scenery that came into view since holds nothing.
+                    const float k = exp(-float(u * u + v * v) / 8.0) * smoothstep(0.02, 0.2, before.a) *
+                                    (RelDepthDiff(gHistGuide.Load(int3(there, 0)).x, linC) < 0.1 ? 1.0 : 0.0);
+                    went += float4(gAux2.Load(int3(int2(at * float2(gSrcW, gSrcH)), 0)).rgb - before.rgb, 1.0) * k;
+                }
+            }
+        }
+
+        const float3 pace = clamp(went.rgb / max(went.a, 1.0) / max(gSince, 1.0), -0.15, 0.15);
+        const float3 paced = gAccReset != 0 ? 0.0 : gAux1.Load(int3(id.x, id.y + gHeight, 0)).rgb;
+        // How far the pace before it told this one, here and around. A thousandfold: they are small numbers squared.
+        float2 told = float2(dot(pace, paced), dot(paced, paced)) * 1000.0;
+
+        if (gAccReset == 0)
+        {
+            [unroll] for (int n = 0; n < 5; ++n)
+            {
+                const float2 o = n == 4 ? 0.0 : float2(n & 1 ? 1.5 : -1.5, n & 2 ? 1.5 : -1.5) / float2(gWidth, gHeight);
+                told += gAux1.SampleLevel(gLinear, Shelf(cell + o, 2.0, 3.0), 0).xy * 0.16;
+            }
+        }
+
+        const float trust = saturate(told.x / (told.y + 0.1)) * 0.7;
+        gOut0[uint2(id.x, id.y + gHeight)] = float4(pace, 1.0);
+        gOut0[uint2(id.x, id.y + gHeight * 2)] = float4(told, 0.0, 0.0);
+        gOut1[uint2(id.x, id.y + gHeight)] = float4(pace * trust, trust);
         return;
     }
 

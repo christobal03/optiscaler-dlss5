@@ -167,7 +167,14 @@ class Smoothness
         const double minutes = sum / 60000.0;
         line("Hitches: %u (%.1f a minute): %d slight, %d clear (half as long again), %d large (twice as long or more)",
              (unsigned) hitches.size(), hitches.size() / minutes, slight, clear, large);
-        line("Rhythm: %s", Rhythm(hitches).c_str());
+        std::vector<Hitch> plain;
+
+        for (const Hitch& h : hitches)
+            if (_frames[h.frame].ms >= h.around * 1.5f)
+                plain.push_back(h);
+
+        const std::string beat = Beat(plain);
+        line("Rhythm: %s", beat.empty() ? Rhythm(hitches).c_str() : beat.c_str());
 
         // What each kind of frame takes, so that an uneven turn of heavy and light ones shows.
         static const char* kKinds[] = { "without DLSS 5", "with the whole model", "between two runs", "", "with the first pass",
@@ -209,9 +216,28 @@ class Smoothness
         {
             line("What was going on at the hitches (one can count twice):");
 
+            // Half the frames have the disk or a full memory about them: it means something only when hitches have it more.
+            int ordinary[kCauses] {};
+            int looked = 0;
+
+            for (size_t p = 0; p < played.size(); p += 5)
+            {
+                const uint32_t c = Causes({ played[p], _frames[played[p]].ms });
+                ++looked;
+
+                for (int k = 0; k < kCauses; ++k)
+                    ordinary[k] += (c >> k) & 1;
+            }
+
             for (int k = 0; k < kCauses; ++k)
-                if (why[k] > 0)
-                    line("  %3d  %s", why[k], CauseText(k));
+            {
+                if (why[k] == 0)
+                    continue;
+
+                const double here = 100.0 * why[k] / hitches.size(), usually = 100.0 * ordinary[k] / std::max(looked, 1);
+                line("  %3d  %s: %.0f%% of the hitches, %.0f%% of any frames%s", why[k], CauseText(k), here, usually,
+                     k == kCauses - 1 ? "" : here > usually * 1.5 + 5.0 ? " -- linked" : " -- no link");
+            }
 
             line("The longest ones:");
             std::vector<Hitch> longest = hitches;
@@ -317,6 +343,48 @@ class Smoothness
         c |= f.speed > 20.0f ? 1u << 6 : 0u;
         c |= (flags & Menu) != 0 ? 1u << 7 : 0u;
         return c != 0 ? c : 1u << 8;
+    }
+
+    // One clock among the clear hitches, whatever else there is between: at least four of them, on every beat but one in four.
+    std::string Beat(const std::vector<Hitch>& hitches) const
+    {
+        const double end = _frames.empty() ? 0.0 : _frames.back().at;
+        double best = 0.0, period = 0.0, first = 0.0;
+
+        for (size_t i = 0; i < hitches.size(); ++i)
+        {
+            for (size_t j = i + 1; j < hitches.size(); ++j)
+            {
+                const double p = _frames[hitches[j].frame].at - _frames[hitches[i].frame].at;
+
+                if (p < 5.0 || p > end / 3.0)
+                    continue;
+
+                int beats = 0, kept = 0;
+                const double from = std::fmod(_frames[hitches[i].frame].at, p);
+
+                for (double at = from; at < end; at += p)
+                {
+                    ++beats;
+                    kept += std::any_of(hitches.begin(), hitches.end(),
+                                        [&](const Hitch& h) { return std::fabs(_frames[h.frame].at - at) < std::min(0.02 * p, 0.6); })
+                                ? 1
+                                : 0;
+                }
+
+                // Of a clock and its half, the slower one that explains as much.
+                if (kept >= 4 && kept * 4 >= beats * 3 && kept - 0.001 * p > best)
+                    best = kept - 0.001 * p, period = p, first = from;
+            }
+        }
+
+        if (period <= 0.0)
+            return {};
+
+        char b[160];
+        snprintf(b, sizeof(b), "clear hitches come one every %.0f s, from %d:%04.1f on: something with a clock, often another program",
+                 period, (int) (first / 60.0), std::fmod(first, 60.0));
+        return b;
     }
 
     std::string Rhythm(const std::vector<Hitch>& hitches) const

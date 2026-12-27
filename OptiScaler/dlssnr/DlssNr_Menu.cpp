@@ -1022,12 +1022,36 @@ static void SectionTest(Config* config)
     ImGui::EndDisabled();
     HelpMarker("60 frames with DLSS 5 on every one of them, to try Speed 2, 3 and 4 against afterwards. Leave your settings"
                "\nas they are: it runs at Speed 1 by itself, with as many passes as you have set, then gives Speed back. The game"
-               "\nis slow meanwhile, more so with 2 or 3 passes. Keep playing until the second sound, then it stops for a few"
-               "\nseconds while it writes. The same countdown and folder; the key below starts one at once, without the menu."
-               "\nIt takes 0.5 to 0.8 GB of memory meanwhile, and as much on the disk; zipped, 100 to 250 MB.");
+               "\nis slow meanwhile, more so with 2 or 3 passes. Keep playing until the second sound."
+               "\nThe same countdown and folder; the key below starts one at once, without the menu."
+               "\nIt is written beside the game, in one file of 150 MB or so, and takes 0.5 GB of memory meanwhile.");
     ImGui::SameLine();
     ImGui::SetNextItemWidth(120.0f);
     ImGui::SliderInt("##delay", &delay, 2, 15, "after %d s");
+
+    // Several of them without being asked, at the hard moments.
+    if (const int hunted = DlssNr::HuntTaken(); hunted >= 0)
+    {
+        if (ImGui::Button("Stop hunting"))
+            DlssNr::StopHunt();
+
+        ImGui::SameLine();
+        ImGui::TextDisabled("%d of %d so far: close the menu and play.", hunted, DlssNr::HuntMost());
+    }
+    else
+    {
+        ImGui::BeginDisabled(!can);
+
+        if (ImGui::Button("Hunt for defects"))
+            DlssNr::StartHunt(ReportText(config));
+
+        ImGui::EndDisabled();
+    }
+
+    HelpMarker("Play as usual: at the moments that are hard to get right -- scenery uncovered at once, light that moves, a fast"
+               "\nview -- it records a reference of 120 frames by itself, 8 of them at most and never two within 25 seconds."
+               "\nEach shows for every Speed what goes wrong there. The game is slower for those four seconds or so. Sound at"
+               "\nthe end. About 300 MB each in dlssnr-recordings, and 1 GB of memory while one is taken.");
     ImGui::Checkbox("Start when the view moves", &onMotion);
     HelpMarker("For what only shows while turning: after the countdown it waits for the view to move. Keep turning the"
                "\nsame way until the second sound.");
@@ -4387,6 +4411,8 @@ static bool CountdownWanted()
     const auto smooth = DlssNr::GetSmoothStatus();
     return now.wait > 0.0 || now.running || now.justSaid || smooth.waiting || smooth.justStarted || smooth.justSaid;
 }
+
+std::string ReportNow() { return ReportText(Config::Instance()); }
 
 void MeasureSmoothnessNow(Config* config)
 {

@@ -752,14 +752,85 @@ double g_recordSaidAt = 0.0;    // when g_recordSaid was first asked for
 constexpr unsigned int kReferenceFrames = 60;
 double g_recordBegan = 0.0;
 
+// Hunt for defects: while one plays, a few seconds of reference by itself, at the moments that are hard to get right. The
+// render thread's, but for the asking.
+struct Hunt
+{
+    static constexpr int kMost = 8;
+    static constexpr unsigned int kFrames = 120; // long enough for x8 to be judged: 15 answers of the model
+    static constexpr double kApart = 25.0;       // seconds of plain play between two
+
+    bool on = false;
+    int taken = 0;
+    int kinds[3] {};     // scenery uncovered, light that moves, fast view
+    float usual[3] {};   // what each comes to in this game, over the last seconds
+    double nextAt = 0.0;
+    std::string notes;
+};
+
+Hunt g_hunt;
+std::atomic<int> g_huntTaken = -1; // -1: no hunt
+
 double RecordClock()
 {
     return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
 }
 
+// Asks for a recording when the moment is one worth having. Under g_recordMutex.
+void HuntTick()
+{
+    if (!g_hunt.on || g_cache == nullptr || !EffEnabled(*Config::Instance()) || g_recordAt > 0.0 || g_recordRunning ||
+        g_cache->DumpActive() || DlssNrEditCache_Dx12::DumpWriting())
+        return;
+
+    const double now = RecordClock();
+    static const char* kNames[] = { "scenery uncovered", "light that moves", "fast view" };
+    const float seen[] = { g_cache->Revealed(), g_cache->Changed(), std::max(g_cache->Speed(), 0.0f) };
+    static constexpr float kLeast[] = { 0.03f, 0.05f, 12.0f };
+    int kind = -1;
+
+    for (int k = 0; k < 3; ++k)
+    {
+        const bool much = seen[k] > std::max(kLeast[k], g_hunt.usual[k] * 2.0f);
+        g_hunt.usual[k] += (seen[k] - g_hunt.usual[k]) * 0.01f;
+
+        // Some of each, and first what there is least of.
+        if (much && g_hunt.kinds[k] < 3 && (kind < 0 || g_hunt.kinds[k] < g_hunt.kinds[kind]))
+            kind = k;
+    }
+
+    if (kind < 0 || now < g_hunt.nextAt || MenuOverlayBase::IsVisible())
+        return;
+
+    // A clip is some 300 MB, twice that while it is written.
+    std::error_code error;
+    const auto room = std::filesystem::space(Util::DllPath().remove_filename(), error);
+
+    if (error || room.available < 4ull << 30)
+    {
+        g_hunt.on = false;
+        g_huntTaken = -1;
+        g_recordSaid = "Hunt stopped: less than 4 GB free on the disk.";
+        g_recordSaidAt = 0.0;
+        return;
+    }
+
+    ++g_hunt.kinds[kind];
+    g_recordNotes = std::format("Hunt for defects, {} of {}: {} (uncovered {:.3f}, changed {:.3f}, view {:.1f} px)\n\n",
+                                g_hunt.taken + 1, Hunt::kMost, kNames[kind], seen[0], seen[1], seen[2]) +
+                    g_hunt.notes;
+    g_recordFrames = Hunt::kFrames;
+    g_recordOnMotion = false;
+    g_recordReference = true;
+    g_recordSaid.clear();
+    g_recordSaidAt = 0.0;
+    g_recordAt = now;
+}
+
 void RecordTick()
 {
     std::lock_guard<std::mutex> lock(g_recordMutex);
+    HuntTick();
 
     if (g_recordAt <= 0.0 && !g_recordRunning)
         return;
@@ -794,15 +865,26 @@ void RecordTick()
         std::error_code ec;
         int n = 1;
 
-        while (n < 999 && std::filesystem::exists(beside / std::format("recording-{:02}", n), ec))
+        const char* const kind = g_hunt.on ? "hunt" : "recording";
+        auto taken = [&](int i)
+        {
+            auto name = beside / std::format("{}-{:02}", kind, i);
+            const bool folder = std::filesystem::exists(name, ec);
+            name += ".nrclip";
+            const bool file = std::filesystem::exists(name, ec);
+            name += ".part";
+            return folder || file || std::filesystem::exists(name, ec);
+        };
+
+        while (n < 999 && taken(n))
             ++n;
 
-        g_recordFolder = beside / std::format("recording-{:02}", n);
+        g_recordFolder = beside / std::format("{}-{:02}", kind, n);
         const unsigned int frames = g_recordFrames > 0 ? g_recordFrames : g_cache->GetStatus().intervalNow + 1;
 
         if (!g_recordReference)
             g_cache->RequestDump(std::clamp(frames, 4u, 12u), true, g_recordFolder, g_recordNotes);
-        else if (!g_cache->RequestReference(kReferenceFrames, EffPasses(*Config::Instance()), g_recordFolder,
+        else if (!g_cache->RequestReference(g_recordFrames > 0 ? g_recordFrames : kReferenceFrames, EffPasses(*Config::Instance()), g_recordFolder,
                                             g_recordNotes))
         {
             g_recordAt = 0.0;
@@ -813,18 +895,57 @@ void RecordTick()
 
         g_recordRunning = true;
         g_recordBegan = now;
-        MessageBeep(MB_OK);
+
+        if (!g_hunt.on)
+            MessageBeep(MB_OK);
+
         return;
     }
 
     if (g_cache != nullptr && g_cache->DumpActive() && now < g_recordBegan + 40.0)
         return;
 
+    // A reference is packed beside the game: over once its file is there.
+    if (g_recordReference && DlssNrEditCache_Dx12::DumpWriting())
+        return;
+
     std::error_code ec;
-    const bool done = std::filesystem::exists(g_recordFolder / "manifest.json", ec);
+    auto result = g_recordFolder;
+
+    if (g_recordReference)
+        result += ".nrclip";
+    else
+        result /= "manifest.json";
+
+    const bool done = std::filesystem::exists(result, ec);
 
     if (!done && g_cache != nullptr)
         g_cache->CancelDump();
+
+    if (g_hunt.on)
+    {
+        g_recordRunning = false;
+        g_recordAt = 0.0;
+        g_hunt.nextAt = now + Hunt::kApart;
+
+        // One that came to nothing, on a loading screen say, does not count; the next moment will do.
+        if (!done)
+            return;
+
+        g_huntTaken = ++g_hunt.taken;
+        g_recordSaid = std::format("Hunt: {} of {} saved", g_hunt.taken, Hunt::kMost);
+        g_recordSaidAt = 0.0;
+
+        if (g_hunt.taken >= Hunt::kMost)
+        {
+            g_hunt.on = false;
+            g_huntTaken = -1;
+            g_recordSaid = "Hunt over: all saved in dlssnr-recordings";
+            MessageBeep(MB_ICONASTERISK);
+        }
+
+        return;
+    }
 
     g_recordSaid = done ? "Saved: dlssnr-recordings\\" + g_recordFolder.filename().string() +
                               (g_recordReference ? " (reference)" : "")
@@ -7537,6 +7658,13 @@ void SmoothFrame()
     if (!g_smooth.Add(f) || f.at >= g_smoothSeconds)
     {
         g_smooth.Stop();
+        // The settings as they are now, at work: at the start the menu was open.
+        const std::string notes = ReportNow();
+        {
+            std::lock_guard<std::mutex> lock(g_smoothMutex);
+            g_smoothNotes = notes;
+        }
+
         g_smoothState = SmoothState::Writing;
         std::thread(SmoothWrite).detach();
     }
@@ -7981,6 +8109,34 @@ void EvaluateAfterUpscale(ID3D12GraphicsCommandList* cmdList, NVSDK_NGX_Paramete
     {
         lookAtResult();
         return;
+    }
+
+    // Off for a while and not just to compare: the model leaves the video memory, some hundreds of megabytes a pass. It is
+    // built again when DLSS 5 comes back, which takes a moment.
+    static double offSince = 0.0;
+
+    if (EffEnabled(*Config::Instance()))
+        offSince = 0.0;
+    else if (g_nr.feature != nullptr || !g_nrRetired.empty())
+    {
+        const double now = RecordClock();
+
+        if (offSince <= 0.0)
+            offSince = now;
+
+        if (g_nr.feature != nullptr && now > offSince + 60.0)
+        {
+            g_journal.Event("DLSS 5 off for a minute: the model lets go of its video memory");
+            ParkNrFeature(g_nr.feature);
+
+            for (void*& f : g_nr.passFeature)
+                ParkNrFeature(f);
+
+            ParkFirstSmall();
+        }
+
+        if (now > offSince + 60.0)
+            TickNrRetired();
     }
 
     if (!EffEnabled(*Config::Instance()))
@@ -8454,6 +8610,26 @@ void StartRecording(double delay, const std::string& notes, unsigned int frames,
     g_recordSaidAt = 0.0;
     g_recordAt = RecordClock() + std::max(delay, 0.01);
 }
+
+void StartHunt(const std::string& notes)
+{
+    std::lock_guard<std::mutex> lock(g_recordMutex);
+    g_hunt = {};
+    g_hunt.on = true;
+    g_hunt.notes = notes;
+    g_hunt.nextAt = RecordClock() + 10.0;
+    g_huntTaken = 0;
+}
+
+void StopHunt()
+{
+    std::lock_guard<std::mutex> lock(g_recordMutex);
+    g_hunt.on = false;
+    g_huntTaken = -1;
+}
+
+int HuntTaken() { return g_huntTaken; }
+int HuntMost() { return Hunt::kMost; }
 
 RecordingStatus GetRecordingStatus()
 {

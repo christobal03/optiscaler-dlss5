@@ -23,6 +23,7 @@ void StartSmooth(double delay, double minutes, const std::string& notes);
 void StopSmooth();
 bool SmoothRunning();
 SmoothStatus GetSmoothStatus();
+std::string ReportNow();                  // the DLSS 5 report, as Copy report has it (DlssNr_Menu.cpp)
 void SmoothFrame();                       // a frame of the game's, on its render thread
 void SmoothShown(const void* swapChain);  // a frame handed to the screen, on any thread
 
