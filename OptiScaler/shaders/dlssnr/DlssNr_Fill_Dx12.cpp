@@ -271,7 +271,8 @@ void Gather(uint3 id : SV_DispatchThreadID)
         fill1 = lerp(fill1, same1 / same.a, saturate(same.a * 0.8));
     }
     // From 1 to 2: how foreign its colour is to what is known around, near and a little further.
-    float foreign = 9.0;
+    // With nothing near to tell by, a colour of its own will do: a grey says nothing.
+    float foreign = max(abs(tint.x), abs(tint.y));
     if (hue0.z > 0.5) { float2 d = abs(hue0.xy / hue0.z - tint); foreign = max(d.x, d.y); }
     if (hue1.z > 0.5) { float2 d = abs(hue1.xy / hue1.z - tint); foreign = min(foreign, max(d.x, d.y)); }
     Out[id.xy] = float4(fill, any3.a > 0.0 ? 1.0 + saturate((foreign - 0.5) * 2.5) : 0.0);
