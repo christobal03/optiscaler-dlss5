@@ -90,8 +90,13 @@ bool Before(float2 p, float here, float2 offset)
 // How close things are in this picture: the mean of 1 / distance over an 8 x 8 grid of it. Every thread of a group
 // reads one spot of the grid, so it costs one read a pixel. The sky counts for nothing and a hand or a weapon at
 // the lens for little, and being a ratio it needs no knowledge of the game's near plane or units.
+#ifdef KEEP
+static float g_near[64];
+static float g_typical;
+#else
 groupshared float g_near[64];
 groupshared float g_typical;
+#endif
 
 // Its mean, once for the group: by its first thread, between two barriers.
 void Typical(uint index)
@@ -375,7 +380,7 @@ static const char* kLearnHlsl = R"(
 RWTexture2D<float4> Cell0 : register(u0); // share of the cell that counts, light shown, light answered, 1 / distance
 RWTexture2D<float4> Cell1 : register(u1); // squares: shown, shown x answered, answered; 1 when away from any rim
 RWTexture2D<float4> Cell2 : register(u2); // colour shift; nearest thing in the cell
-RWTexture2D<float4> Cell3 : register(u3); // colour shown
+RWTexture2D<float4> Cell3 : register(u3); // colour shown; how close things are in the whole picture
 groupshared float4 g_cell[64];
 groupshared float3 g_tint[64];
 groupshared float3 g_hue[64];
@@ -440,7 +445,7 @@ void Cells(uint3 group : SV_GroupID, uint3 id : SV_GroupThreadID, uint index : S
     Cell0[group.xy] = float4(n / 64.0, mean * k, level);
     Cell1[group.xy] = float4(square * k, clear);
     Cell2[group.xy] = float4(tint * k, nearest);
-    Cell3[group.xy] = float4(hue * k, 0.0);
+    Cell3[group.xy] = float4(hue * k, typical);
 }
 #endif
 #ifdef LEARN
@@ -579,6 +584,7 @@ Texture2D<float4> Cell0 : register(t4);
 Texture2D<float4> Cell2 : register(t5);
 Texture2D<float4> Rim0 : register(t6);
 Texture2D<float4> Rim1 : register(t7);
+Texture2D<float4> Cell3 : register(t8);
 
 // The scenery at a spot, between the cells that belong to it.
 struct Look
@@ -719,12 +725,9 @@ float3 Mended(float2 p, float3 shown, float level, float unit, Look l)
 }
 
 [numthreads(8, 8, 1)]
-void Keep(uint3 id : SV_DispatchThreadID, uint index : SV_GroupIndex)
+void Keep(uint3 id : SV_DispatchThreadID)
 {
-    g_near[index] = Near((float2(index % 8, index / 8) + 0.5) / 8.0 * Target);
-    GroupMemoryBarrierWithGroupSync();
-    Typical(index);
-    GroupMemoryBarrierWithGroupSync();
+    g_typical = Cell3.Load(int3(0, 0, 0)).w;
 
     if (any(id.xy >= Target)) return;
 
@@ -1045,7 +1048,7 @@ void DlssNrOutline_Dx12::Run(ID3D12GraphicsCommandList* list, ID3D12Resource* ed
         Stage(list, 3, { edited, original, depth, moved, g[0], g[2], g[4], g[5], g[6], nullptr, nullptr, given },
               { g[7], g[8] }, constants, gridX, gridY);
         turn(7, 2, write, read);
-        Stage(list, 4, { edited, original, depth, moved, g[0], g[2], g[7], g[8], nullptr, nullptr, nullptr, given },
+        Stage(list, 4, { edited, original, depth, moved, g[0], g[2], g[7], g[8], g[3], nullptr, nullptr, given },
               { target }, constants, groupsX, groupsY);
         turn(0, kGrids, read, write);
     }

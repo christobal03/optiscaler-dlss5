@@ -290,6 +290,7 @@ class DlssNrEditCache_Dx12 : public Shader_Dx12
     ID3D12Resource* _turnGuide = nullptr;
     bool _turned = false; // _turnGuide is this frame's
     ID3D12Resource* _fillLow = nullptr; // Fill new scenery: what goes over the places without an edit, a quarter size
+    ID3D12Resource* _fillSurface = nullptr; // and which surface each block of it is for
     ID3D12Resource* _hueCounts = nullptr; // what the model does to each colour (DlssNrFill_Dx12::Hues)
     ID3D12Resource* _hueSum[2] {};
     ID3D12Resource* _hueKnown = nullptr;

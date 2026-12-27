@@ -502,29 +502,69 @@ float3 CatmullRom(Texture2D<float4> tex, float2 q)
 // distance. A window close by does that: its glass has a distance, what is behind it has the motion, and as the view passes
 // by all of the garden behind it seemed to have come into view at once. The drawing tells: twenty-five spots that vary
 // together. Where there is no drawing nothing is claimed. before: distance and light of the last frame.
+// What the model lately did to this colour under this light, anywhere in the picture (the table of Fill new scenery), and how
+// sure that is.
+float4 KnownOf(float3 c)
+{
+    const float eps = Eps();
+    c = max(c, 0.0) + eps;
+    const float3 v = clamp(float3((log2(dot(c, kLuma) / eps) + 0.5) / 12.0, (log2(c.r / c.g) + 1.0) / 3.5,
+                                  (log2(c.b / c.g) + 2.5) / 3.5) * 16.0 - 0.5, 0.0, 14.999);
+    const int3 i = int3(v);
+    const float3 f = v - i;
+    float4 sum = 0.0;
+
+    [loop] for (int k = 0; k < 8; ++k)
+    {
+        const int3 o = int3(k & 1, (k >> 1) & 1, k >> 2);
+        const float3 b = lerp(1.0 - f, f, float3(o));
+        const float4 e = gGuide1.Load(int3(i.x + o.x + (i.z + o.z) * 16, i.y + o.y, 0));
+        sum += float4(e.rgb * e.a, e.a) * b.x * b.y * b.z;
+    }
+
+    return float4(sum.rgb / max(sum.a, 1e-4), sum.a);
+}
+
 float StillShown(Texture2D<float4> before, int2 here, float2 q)
 {
     const int2 last = int2(gWidth, gHeight) - 1;
     const int2 there = int2(q * float2(gWidth, gHeight));
     const int apart = max((int) gHeight / 360, 1);
-    float a = 0.0, b = 0.0, aa = 0.0, bb = 0.0, ab = 0.0;
+    float all = 1.0;
 
-    [loop] for (int k = 0; k < 25; ++k)
+    // Close by, then wider: after a cut a spot may look like what was there by chance, not both.
+    [loop] for (int ring = 0; ring < 2; ++ring)
     {
-        const int2 o = int2((uint) k % 5, (uint) k / 5) * apart - 2 * apart;
-        const float now = LogLuma(gColour.Load(int3(clamp(here + o, int2(0, 0), last), 0)).rgb);
-        const float then = before.Load(int3(clamp(there + o, int2(0, 0), last), 0)).y;
-        a += now;
-        b += then;
-        aa += now * now;
-        bb += then * then;
-        ab += now * then;
+        float a = 0.0, b = 0.0, aa = 0.0, bb = 0.0, ab = 0.0;
+        float2 sa = 0.0, sb = 0.0;
+
+        [loop] for (int k = 0; k < 25; ++k)
+        {
+            const int2 g = int2((uint) k % 5, (uint) k / 5) - 2;
+            const int2 o = g * apart * (ring == 0 ? 1 : 4);
+            const float now = LogLuma(gColour.Load(int3(clamp(here + o, int2(0, 0), last), 0)).rgb);
+            const float then = before.Load(int3(clamp(there + o, int2(0, 0), last), 0)).y;
+            a += now;
+            b += then;
+            aa += now * now;
+            bb += then * then;
+            ab += now * then;
+            sa += now * float2(g);
+            sb += then * float2(g);
+        }
+
+        // Without their slope: in fog everything goes from light to dark alike.
+        const float va = max(aa - a * a / 25.0 - dot(sa, sa) / 50.0, 0.0);
+        const float vb = max(bb - b * b / 25.0 - dot(sb, sb) / 50.0, 0.0);
+        const float drawn = smoothstep(0.02, 0.08, sqrt(min(va, vb) / 25.0));
+        const float alike = (ab - a * b / 25.0 - dot(sa, sb) / 50.0) / sqrt(max(va * vb, 1e-8));
+        all *= drawn * smoothstep(0.4, 0.7, alike) * (1.0 - smoothstep(1.0, 1.6, abs(a - b) / 25.0));
+
+        if (all <= 0.0)
+            break;
     }
 
-    const float va = max(aa - a * a / 25.0, 0.0), vb = max(bb - b * b / 25.0, 0.0);
-    const float drawn = smoothstep(0.02, 0.08, sqrt(min(va, vb) / 25.0));
-    const float alike = (ab - a * b / 25.0) / sqrt(max(va * vb, 1e-8));
-    return drawn * smoothstep(0.6, 0.8, alike) * (1.0 - smoothstep(1.0, 1.6, abs(a - b) / 25.0));
+    return all;
 }
 
 History ReadHistory(float2 q, float linC, float tol, float same)
@@ -1261,6 +1301,7 @@ void CSMain(uint3 id : SV_DispatchThreadID, uint3 gtid : SV_GroupThreadID, uint3
 
             float3 loaned = h.target;
             float lent_ = 0.0;
+            float4 known = 0.0;
             float3 lawful = h.target - 0.38 * clamp(logLuma - log2(WhitePoint()) - h.print.x, -3.0, 3.0);
 
             [branch] if (gMode == 1 && shifted > 0.0)
@@ -1268,6 +1309,14 @@ void CSMain(uint3 id : SV_DispatchThreadID, uint3 gtid : SV_GroupThreadID, uint3
                 const float2 law = gLaw.SampleLevel(gLinear, Shelf(uv, 0.0, 2.0), 0).xy;
                 const float3 hue = float3(tint.x, 0.0, tint.y) * law.y;
                 lawful = h.target + law.x * shift + hue - dot(hue, kLuma);
+
+                // Far from what it was learned on, it says less than what the model did to this colour lit as it is now.
+                [branch] if (abs(shift) > 0.7)
+                {
+                    known = KnownOf(colour);
+                    known.a *= smoothstep(0.7, 1.7, abs(shift));
+                    lawful = lerp(lawful, known.rgb, known.a);
+                }
             }
 
             [branch] if (gMode == 1 && swept > 0.0 && lending > 0.0)
@@ -1324,7 +1373,11 @@ void CSMain(uint3 id : SV_DispatchThreadID, uint3 gtid : SV_GroupThreadID, uint3
             {
                 // Learned from small changes of the light, the law says little of a hard shadow's coming or going, of a stop and
                 // more: there what is lit alike around knows better.
-                const float3 best = lerp(lawful, loaned, lent_ * lerp(0.75, 1.0, smoothstep(1.0, 2.0, abs(shift))));
+                float3 best = lerp(lawful, loaned, lent_ * lerp(0.75, 1.0, smoothstep(1.0, 2.0, abs(shift))));
+
+                // The two far apart: neither is sure, and the line between them would show. And never far from the known.
+                best = lerp(best, 0.5 * (lawful + loaned), lent_ * smoothstep(0.7, 1.7, abs(shift)) * 0.8);
+                best = lerp(best, clamp(best, known.rgb - 0.6, known.rgb + 0.6), known.a);
                 const float most = max(shifted, lent_);
                 h.edit = lerp(h.edit, best, most);
                 h.target = lerp(h.target, best, most);

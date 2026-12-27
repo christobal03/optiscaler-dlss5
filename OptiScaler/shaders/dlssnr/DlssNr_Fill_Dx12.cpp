@@ -30,6 +30,8 @@ RWTexture2D<float4> Out : register(u0);
 RWTexture2D<float4> Out1 : register(u1);
 Texture2D<float4> Known : register(t13);
 RWTexture2D<int> Counts : register(u2);
+Texture2D<float4> Surface : register(t14); // which surface each block of Low is for: distance, light, two of colour
+RWTexture2D<float4> OutSurface : register(u3);
 
 float Luma(float3 c) { return dot(c, float3(0.2126, 0.7152, 0.0722)); }
 
@@ -207,14 +209,17 @@ void Gather(uint3 id : SV_DispatchThreadID)
     {
         Out[id.xy] = 0.0;
         Out1[id.xy] = 0.0;
+        OutSurface[id.xy] = 0.0;
         return;
     }
     surface /= holes;
     tint /= holes;
+    OutSurface[id.xy] = float4(surface, tint);
     float2 move = Moved(here);
 
     // Three sums: the same surface; one like it, at another distance; anything that does not stand in front.
     float3 hue0 = 0.0, hue1 = 0.0;
+    float all = 0.0, alike = 0.0;
     float4 same = 0.0, like = 0.0, any3 = 0.0;
     float3 same1 = 0.0, like1 = 0.0, any1 = 0.0;
     float r = 1.0;
@@ -222,6 +227,8 @@ void Gather(uint3 id : SV_DispatchThreadID)
     [loop] for (int ring = 0; ring < 12; ++ring)
     {
         if (ring > 7 && any3.a > 0.03) break;
+)"
+    R"(
         [loop] for (k = 0; k < 16; ++k)
         {
             float angle = (k + 0.5 * (ring & 1)) * 0.39269908;
@@ -245,6 +252,8 @@ void Gather(uint3 id : SV_DispatchThreadID)
             float w = e.a / r;
             float light = exp(-g.y * g.y * 3.0 - dot(hue, hue) * 2.5);
             float3 e1 = HasAhead > 0.5 ? Fresh.Load(int3(t, 0)).rgb : 0.0;
+            all += w;
+            alike += w * light;
             any3 += float4(e.rgb, 1.0) * w * (0.02 + light);
             any1 += e1 * w * (0.02 + light);
             w *= light;
@@ -271,11 +280,13 @@ void Gather(uint3 id : SV_DispatchThreadID)
         fill1 = lerp(fill1, same1 / same.a, saturate(same.a * 0.8));
     }
     // From 1 to 2: how foreign its colour is to what is known around, near and a little further.
+    // Lit as nothing around is: what a dark corner was given would make it glow.
+    float lonely = 1.0 - smoothstep(0.02, 0.10, alike / max(all, 0.0001));
     // With nothing near to tell by, a colour of its own will do: a grey says nothing.
     float foreign = max(abs(tint.x), abs(tint.y));
     if (hue0.z > 0.5) { float2 d = abs(hue0.xy / hue0.z - tint); foreign = max(d.x, d.y); }
     if (hue1.z > 0.5) { float2 d = abs(hue1.xy / hue1.z - tint); foreign = min(foreign, max(d.x, d.y)); }
-    Out[id.xy] = float4(fill, any3.a > 0.0 ? 1.0 + saturate((foreign - 0.5) * 2.5) : 0.0);
+    Out[id.xy] = float4(fill, any3.a > 0.0 ? 1.0 + max(saturate((foreign - 0.5) * 2.5), lonely) : 0.0);
     Out1[id.xy] = float4(fill1, 0.0);
 }
 
@@ -334,17 +345,31 @@ void Lay(uint3 id : SV_DispatchThreadID)
         float4 low = 0.0;
         float3 around = 0.0;
         float good = 0.0, foreign = 0.0;
-        for (int k = 0; k < 4; ++k)
+        // Beside somebody a block is half hair, half wall: a pixel takes from those around that are for what it shows itself.
+        float2 g = Guide.Load(int3(id.xy, 0)).xy;
+        float4 mine = float4(log2(max(g.x, 0.0000001)), g.y, Tint(int2(id.xy)));
+        for (int k = 0; k < 9; ++k)
         {
-            int2 o = int2(k & 1, k >> 1);
-            int2 q = clamp(t + o, 0, int2(Quarter) - 1);
-            float w = (o.x == 1 ? f.x : 1.0 - f.x) * (o.y == 1 ? f.y : 1.0 - f.y);
+            int2 o = int2((uint) k % 3, (uint) k / 3) - 1;
+            int2 q = int2(id.xy >> 2) + o;
+            if (any(q < 0) || any(q >= int2(Quarter))) continue;
+            float2 away = abs(float2(q) - at);
+            float w = max(1.5 - away.x, 0.0) * max(1.5 - away.y, 0.0);
             float4 c = Low.Load(int3(q, 0));
+            if (c.a > 0.0)
+            {
+                float4 d = Surface.Load(int3(q, 0)) - mine;
+                w *= 0.01 + exp(-min(d.x * d.x * 4.0, 4.0) - d.y * d.y * 2.0 - dot(d.zw, d.zw) * 3.0);
+            }
             foreign += max(c.a - 1.0, 0.0) * w;
             c.a = min(c.a, 1.0);
             low += float4(c.rgb * c.a, c.a) * w;
             if (HasAhead > 0.5) around += Around.Load(int3(q, 0)).rgb * c.a * w;
-            good += Level.Load(int3(q, 0)).a * w;
+        }
+        for (int n = 0; n < 4; ++n)
+        {
+            int2 o = int2(n & 1, n >> 1);
+            good += Level.Load(int3(clamp(t + o, 0, int2(Quarter) - 1), 0)).a * (o.x == 1 ? f.x : 1.0 - f.x) * (o.y == 1 ? f.y : 1.0 - f.y);
         }
         if (HasAhead > 0.5)
         {
@@ -352,7 +377,7 @@ void Lay(uint3 id : SV_DispatchThreadID)
             // it often leaves a light rim, so its level may be above that of the surroundings by a little only.
             float eps = Eps();
             float3 fresh = AheadEdit(int2(id.xy), eps);
-            if (low.a > 0.01)
+            if (low.a > 0.0001)
             {
                 // Its level here, over the scenery that waits only: not over the one who stands next to it.
                 float4 own = float4(fresh, 1.0) * 0.01;
@@ -371,8 +396,8 @@ void Lay(uint3 id : SV_DispatchThreadID)
         }
         else
         {
-            if (!uncovered) hole *= 1.0 - smoothstep(0.35, 0.75, good);
-            if (low.a > 0.01)
+            if (!uncovered) hole = max(hole * (1.0 - smoothstep(0.35, 0.75, good)), hole * saturate(low.a * 4.0));
+            if (low.a > 0.0001)
             {
                 float3 fill = low.rgb / low.a;
                 foreign /= low.a;
@@ -496,7 +521,8 @@ bool DlssNrFill_Dx12::Init(ID3D12Device* device)
 
 void DlssNrFill_Dx12::Dispatch(ID3D12GraphicsCommandList* list, int shader, const Constants& c,
                                ID3D12Resource* const (&in)[kInputs], ID3D12Resource* out,
-                               ID3D12Resource* out1, unsigned int width, unsigned int height, ID3D12Resource* counts)
+                               ID3D12Resource* out1, unsigned int width, unsigned int height, ID3D12Resource* counts,
+                               ID3D12Resource* surface)
 {
     const UINT step = _device->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
     const UINT base = (_slot++ % kSlots) * kViews;
@@ -517,7 +543,7 @@ void DlssNrFill_Dx12::Dispatch(ID3D12GraphicsCommandList* list, int shader, cons
         cpu.ptr += step;
     }
 
-    ID3D12Resource* const written[kOutputs] = { out, out1, counts };
+    ID3D12Resource* const written[kOutputs] = { out, out1, counts, surface };
 
     for (UINT i = 0; i < kOutputs; ++i)
     {
@@ -580,7 +606,7 @@ void DlssNrFill_Dx12::Learn(ID3D12GraphicsCommandList* list, ID3D12Resource* ans
     FillWait(list, hues.counts);
 }
 
-void DlssNrFill_Dx12::Run(ID3D12GraphicsCommandList* list, const Inputs& in, ID3D12Resource* low,
+void DlssNrFill_Dx12::Run(ID3D12GraphicsCommandList* list, const Inputs& in, ID3D12Resource* low, ID3D12Resource* surface,
                           ID3D12Resource* const (&fresh)[2], ID3D12Resource* out, unsigned int width,
                           unsigned int height)
 {
@@ -610,7 +636,7 @@ void DlssNrFill_Dx12::Run(ID3D12GraphicsCommandList* list, const Inputs& in, ID3
 
     ID3D12Resource* s[kInputs] = { in.edit,   in.guide, in.meta,                     in.map,   in.level,
                                    in.levelGuide, in.motion, nullptr, ahead ? in.ahead : nullptr, original,
-                                   in.exposure, nullptr, nullptr, in.known };
+                                   in.exposure, nullptr, nullptr, in.known, nullptr };
 
     if (ahead)
     {
@@ -619,9 +645,11 @@ void DlssNrFill_Dx12::Run(ID3D12GraphicsCommandList* list, const Inputs& in, ID3
         s[11] = fresh[0];
     }
 
-    Dispatch(list, 0, c, s, low, ahead ? fresh[1] : nullptr, c.quarter[0], c.quarter[1]);
+    Dispatch(list, 0, c, s, low, ahead ? fresh[1] : nullptr, c.quarter[0], c.quarter[1], nullptr, surface);
     FillBarrier(list, low, kFillRest, kFillRead);
+    FillBarrier(list, surface, kFillRest, kFillRead);
     s[7] = low;
+    s[14] = surface;
 
     if (ahead)
     {
@@ -631,6 +659,7 @@ void DlssNrFill_Dx12::Run(ID3D12GraphicsCommandList* list, const Inputs& in, ID3
 
     Dispatch(list, 1, c, s, out, nullptr, width, height);
     FillBarrier(list, low, kFillRead, kFillRest);
+    FillBarrier(list, surface, kFillRead, kFillRest);
 
     if (ahead)
     {

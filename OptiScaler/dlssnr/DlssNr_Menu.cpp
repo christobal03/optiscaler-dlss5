@@ -356,13 +356,23 @@ static void SectionAuto(Config* config)
     if (ImGui::SliderInt("Max GPU load", &maxLoad, 50, 99, "%d%%"))
         config->DlssNrAutoMaxLoad = (float) maxLoad;
 
-    int maxPace = std::clamp((int) lroundf(config->DlssNrAutoMaxPace.value_or_default()), 1, 4);
+    static constexpr int kMaxSpeeds[] = { 1, 2, 3, 4, 6, 8 };
+    using AutoControl = DlssNrAuto::Controller;
+    const int maxPace = AutoControl::Known((int) lroundf(config->DlssNrAutoMaxPace.value_or_default()));
+    int choice = 0;
 
-    if (ImGui::SliderInt("Max Speed", &maxPace, 1, 4, "x%d", ImGuiSliderFlags_NoInput))
-        config->DlssNrAutoMaxPace = (float) maxPace;
+    while (choice < 5 && kMaxSpeeds[choice] < maxPace)
+        ++choice;
+
+    char label[8];
+    snprintf(label, sizeof(label), "x%d", maxPace);
+
+    if (ImGui::SliderInt("Max Speed", &choice, 0, 5, label, ImGuiSliderFlags_NoInput))
+        config->DlssNrAutoMaxPace = (float) kMaxSpeeds[std::clamp(choice, 0, 5)];
 
     HelpMarker("The most frames per model run Auto may use. Higher holds heavier scenes, with more trails."
-               "\nx4 is used only from about 25 rendered fps: below that its edits get too old.");
+               "\nThe fast ones need many rendered frames, or their edits get too old: x4 from about 25 fps,"
+               "\nx6 from 38, x8 from 50. Meant for high frame rates.");
 
     if (config->DlssNrAuto.value_or_default())
     {
@@ -381,8 +391,8 @@ static void SectionAuto(Config* config)
                 note = now.expected > 0.0 ? room : "Measuring...";
                 break;
             case DlssNrAuto::State::AtLimit:
-                note = now.pace == 3 && config->DlssNrAutoMaxPace.value_or_default() > 3
-                           ? "GPU still full, and x4 would leave trails at this frame rate: use Periphery."
+                note = now.pace >= 3 && maxPace > now.pace
+                           ? "GPU still full, and a higher speed would leave trails at this frame rate: use Periphery."
                            : "GPU still full at Max Speed: lower the load, or set an FPS limit.";
                 break;
             case DlssNrAuto::State::NoReading: note = "The driver gives no GPU load: Auto does nothing."; break;

@@ -1,7 +1,7 @@
 #pragma once
 
-// Auto: keep the GPU's load under a limit by choosing how many frames share one model run: 1 to 4. Whole
-// numbers only, so the rhythm of long and short frames stays the same. The frame rate is the user's business
+// Auto: keep the GPU's load under a limit by choosing how many frames share one model run: 1 to 4, 6 or 8.
+// Whole numbers only, so the rhythm of long and short frames stays the same. The frame rate is the user's business
 // (limiter, V-Sync, frame generation); Auto never looks at it as a goal.
 //
 // Pure logic, no OptiScaler or D3D types, so it can be simulated on its own.
@@ -96,12 +96,22 @@ class Controller
     static constexpr double kLowerAfter = 5.0; // seconds with room before lowering it
     static constexpr double kSettle = 3.0;     // the driver's reading is a one-second mean: let it catch up
     static constexpr double kMargin = 5.0;     // percent of room wanted on top when lowering
-    static constexpr double kMaxAge = 0.16;    // seconds: 4 frames per run only while its edits stay this fresh (25 fps)
+    static constexpr double kMaxAge = 0.16;    // seconds: 4 frames per run and more only while its edits stay this fresh
+    static constexpr double kTooOld = 0.18;    // and 6 or 8 are given up when they get this old
+    static constexpr int kMost = 8;
+
+    // The speeds there are: 1, 2, 3, 4, 6, 8.
+    static constexpr int Next(int pace) { return pace < 4 ? pace + 1 : pace < 6 ? 6 : 8; }
+    static constexpr int Before(int pace) { return pace > 6 ? 6 : pace > 4 ? 4 : pace > 1 ? pace - 1 : 1; }
+    static constexpr int Known(int pace) { return pace > 6 ? 8 : pace > 4 ? 6 : pace < 1 ? 1 : pace; }
+
+    // The rendered frames per second a speed needs.
+    static constexpr int LeastFps(int pace) { return (int) (pace / kMaxAge + 0.999); }
 
     void Start(int pace, int maxPace)
     {
-        _maxPace = std::clamp(maxPace, 1, 4);
-        _pace = std::clamp(pace, 1, _maxPace);
+        _maxPace = Known(maxPace);
+        _pace = Known(std::clamp(pace, 1, _maxPace));
         _over = _under = 0.0;
         _settle = 1.0;
         _state = State::Measuring;
@@ -112,14 +122,14 @@ class Controller
     // The load expected one step slower (more model runs), percent. 0 at Speed 1.
     double Expected() const { return _expected; }
     // The Speed it would lower to.
-    int Slower() const { return _pace - 1 >= _apart ? std::max(_pace - 1, 1) : 1; }
+    int Slower() const { return Before(_pace) >= _apart ? Before(_pace) : 1; }
 
     // About once a second. load: percent, negative when unknown. modelMs: what a frame with the model costs the
     // GPU more than one without. apart: the lowest Speed above 1 that leaves each model pass a frame of its own (Spread
     // passes); those under it are passed over. Returns true when Pace() changed.
     bool Sample(double seconds, double load, double maxLoad, int maxPace, double modelMs, double fps, int apart = 1)
     {
-        _maxPace = std::clamp(maxPace, 1, 4);
+        _maxPace = Known(maxPace);
         _expected = 0.0;
 
         if (_pace > _maxPace)
@@ -130,6 +140,10 @@ class Controller
 
         if (_pace > 1 && _pace < _apart)
             return Move(_apart);
+
+        // The game has slowed since: the edits of 6 or 8 frames would trail.
+        if (_pace > 4 && fps > 0.0 && _pace / fps > kTooOld)
+            return Move(Before(_pace));
 
         if (load < 0.0)
         {
@@ -152,15 +166,17 @@ class Controller
             _under = 0.0;
             _over += seconds;
 
-            // Four frames at 25 fps make an edit 0.16 s old. Below that it would trail too much.
-            if (_pace >= _maxPace || (_pace == 3 && (fps <= 0.0 || 4.0 / fps > kMaxAge)))
+            // Four frames at 25 fps make an edit 0.16 s old, as eight do at 50. Below that it would trail too much.
+            const int next = std::max(Next(_pace), _apart);
+
+            if (_pace >= _maxPace || (next > 3 && (fps <= 0.0 || next / fps > kMaxAge)))
             {
                 _state = State::AtLimit;
                 return false;
             }
 
             _state = State::TooHigh;
-            return _over >= kRaiseAfter ? Move(std::max(_pace + 1, _apart)) : false;
+            return _over >= kRaiseAfter ? Move(next) : false;
         }
 
         _over = 0.0;

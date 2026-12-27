@@ -453,7 +453,7 @@ void DlssNrEditCache_Dx12::ReleaseAll(bool immediately)
                                &_asyncWarp,    &_pulse[0],     &_pulse[1],     &_pulseStats,
                                &_turnEdit,     &_turnGuide,    &_fillLow,
                                 &_fillFresh[0], &_fillFresh[1],
-                               &_hueCounts,    &_hueSum[0],    &_hueSum[1],    &_hueKnown };
+                               &_fillSurface,  &_hueCounts,    &_hueSum[0],    &_hueSum[1],    &_hueKnown };
 
     for (ID3D12Resource** r : all)
     {
@@ -1654,6 +1654,7 @@ void DlssNrEditCache_Dx12::FillPass(ID3D12GraphicsCommandList* cmd, ID3D12Device
     if (in.fill == nullptr)
     {
         Park(_fillLow);
+        Park(_fillSurface);
         Park(_fillFresh[0]);
         Park(_fillFresh[1]);
         Park(_hueCounts);
@@ -1670,7 +1671,11 @@ void DlssNrEditCache_Dx12::FillPass(ID3D12GraphicsCommandList* cmd, ID3D12Device
         _fillLow = CreateTexture(device, DXGI_FORMAT_R16G16B16A16_FLOAT, LevelDim(_width, 0), LevelDim(_height, 0), true,
                                  kUav);
 
-    if (_turnEdit == nullptr || _fillLow == nullptr)
+    if (_fillSurface == nullptr)
+        _fillSurface = CreateTexture(device, DXGI_FORMAT_R16G16B16A16_FLOAT, LevelDim(_width, 0), LevelDim(_height, 0),
+                                     true, kUav);
+
+    if (_turnEdit == nullptr || _fillLow == nullptr || _fillSurface == nullptr)
         return;
 
     DlssNrFill_Dx12::Inputs f {};
@@ -1709,7 +1714,7 @@ void DlssNrEditCache_Dx12::FillPass(ID3D12GraphicsCommandList* cmd, ID3D12Device
         f.ahead = in.ahead;
     }
 
-    in.fill->Run(cmd, f, _fillLow, _fillFresh, _turnEdit, _width, _height);
+    in.fill->Run(cmd, f, _fillLow, _fillSurface, _fillFresh, _turnEdit, _width, _height);
     std::swap(_histEdit[_cur], _turnEdit);
 }
 
@@ -1909,11 +1914,14 @@ bool DlssNrEditCache_Dx12::RunCached(ID3D12GraphicsCommandList* cmd, ID3D12Devic
                                            nullptr,         _histPrint[prev], nullptr, _histTarget[prev] };
         srv[12] = _histMeta[prev];
         srv[13] = context ? _context : nullptr;
+        srv[15] = _hueKnown; // what the model does to each colour: for where the light has changed a lot
+        Barrier(cmd, _hueKnown, kUav, kSrv);
         ID3D12Resource* uav[kUavCount] = { _histEdit[next], _histGuide[next], keep,
                                            _level[0],       _levelGuide,      _stats,
                                            _histTarget[next], _histPrint[next], _histMeta[next] };
         const DlssNrEffects::Timed timed(cmd, DlssNrEffects::Cost_Carry);
         Pass(cmd, c, srv, uav, Groups(_width), Groups(_height));
+        Barrier(cmd, _hueKnown, kSrv, kUav);
         Stamp(cmd, 1);
     }
 

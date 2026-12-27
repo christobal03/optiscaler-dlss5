@@ -3874,7 +3874,7 @@ void AutoTick()
     if (g_benchCompare >= 0 || ActiveCompare() != 0)
         return;
 
-    const int maxPace = std::clamp((int) std::lround(cfg.DlssNrAutoMaxPace.value_or_default()), 1, 4);
+    const int maxPace = DlssNrAuto::Controller::Known((int) std::lround(cfg.DlssNrAutoMaxPace.value_or_default()));
     const double maxLoad = std::clamp(cfg.DlssNrAutoMaxLoad.value_or_default(), 50.0f, 99.0f);
 
     if (!g_auto.active)
