@@ -58,6 +58,10 @@ using LaunchFn = NvAPI_Status(__cdecl*)(ID3D12GraphicsCommandList*, const NVAPI_
 
 thread_local bool tArmed = false;
 
+// this fork: somebody who looks at the kernels of this thread
+thread_local WatchFn tWatch = nullptr;
+thread_local void* tWatchUser = nullptr;
+
 // ---- logging: deduplicated, capped per Reset, delivered after every lock is released ----
 std::atomic<LogFn> gLog { nullptr };
 struct LogState
@@ -944,11 +948,39 @@ NvAPI_Status AfterException(LaunchFn original, ID3D12GraphicsCommandList* list,
     }
     return original(list, kernels, count);
 }
+// this fork
+void ShowWatcher(ID3D12GraphicsCommandList* list, const NVAPI_CU_KERNEL_LAUNCH_PARAMS* kernels, NvU32 count)
+{
+    try
+    {
+        for (NvU32 i = 0; kernels && i < count; ++i)
+        {
+            std::string name = "?";
+            {
+                auto& names = GetNames();
+                std::lock_guard lock(names.mutex);
+                const auto found = names.functions.find(kernels[i].hFunction);
+                if (found != names.functions.end())
+                    name = found->second.name;
+            }
+            const auto& g = kernels[i].gridDim;
+            tWatch(tWatchUser, list,
+                   { name.c_str(), kernels[i].pParams, static_cast<unsigned>(kernels[i].paramSize),
+                     { static_cast<unsigned>(g.x), static_cast<unsigned>(g.y), static_cast<unsigned>(g.z) } });
+        }
+    }
+    catch (...)
+    {
+    }
+}
+
 template <unsigned S>
 NvAPI_Status __cdecl LaunchSlot(ID3D12GraphicsCommandList* list, const NVAPI_CU_KERNEL_LAUNCH_PARAMS* kernels,
                                 NvU32 count)
 {
     const auto original = GetHooks().launch[S].load(std::memory_order_acquire);
+    if (tWatch)
+        ShowWatcher(list, kernels, count);
     if (!tArmed)
         return original(list, kernels, count);
     try
@@ -1113,6 +1145,12 @@ const char* CutName(Cut cut)
 }
 
 void SetLog(LogFn fn) { gLog.store(fn); }
+
+void Watch(WatchFn fn, void* user)
+{
+    tWatch = fn;
+    tWatchUser = user;
+}
 
 void* WrapInterface(uint32_t id, void* original)
 {

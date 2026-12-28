@@ -96,4 +96,15 @@ void Status(char* buf, size_t size);
 bool Refused();
 std::string TakeUnknownSequence();
 
+// this fork: called with every kernel the calling thread launches, just before it is. Changes nothing. nullptr ends it.
+struct Seen
+{
+    const char* name;
+    const void* params;
+    unsigned int size;
+    unsigned int grid[3];
+};
+using WatchFn = void (*)(void* user, ID3D12GraphicsCommandList* list, const Seen& seen);
+void Watch(WatchFn fn, void* user);
+
 } // namespace NrPassBorrow

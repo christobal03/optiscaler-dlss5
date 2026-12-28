@@ -565,6 +565,75 @@ inline std::string Advice(const std::vector<Row>& rows, const Window& yours, dou
 
     return text;
 }
+
+// Whether passes that share their work are worth it here. empty: it was not tried.
+struct Verdict
+{
+    std::string text;
+    bool worth = false;
+};
+
+// refresh: of the screen. budget: what a frame may take, when the frame rate is held; 0 when it is not.
+inline Verdict ShareVerdict(const std::vector<Row>& rows, double game, double budget, double refresh, int pace, int passes)
+{
+    Verdict v;
+    const Row* r = nullptr;
+
+    for (const Row& row : rows)
+        if (row.what == What::Share)
+            r = &row;
+
+    if (r == nullptr)
+        return v;
+
+    game = std::max(game, 0.0);
+    const double saves = r->without - r->with, longer = r->longWith - r->longWithout;
+    const double before = game + r->without, after = game + r->with;
+
+    // Not held: what the screen asks for, as long as it is not out of reach.
+    if (budget <= 0.0 && refresh >= 20.0)
+        for (int n = 1; n <= 4 && budget <= 0.0; ++n)
+            if (before <= 1.3 * n * 1000.0 / refresh)
+                budget = n * 1000.0 / refresh;
+
+    char why[200];
+
+    if (longer <= 0.2 && saves >= 0.3)
+    {
+        v.worth = true;
+        snprintf(why, sizeof(why), "every frame gets shorter, by %.1f ms on average.", saves);
+    }
+    else if (saves < 0.3)
+        snprintf(why, sizeof(why), "it saves next to nothing%s.", longer > 0.2 ? ", and the longest frame grows" : "");
+    else if (budget <= 0.0)
+    {
+        v.worth = saves >= 0.08 * before;
+        snprintf(why, sizeof(why), "%.1f ms less on average, %.1f more on the longest frame.", saves, longer);
+    }
+    else if (game + r->longWith <= budget)
+    {
+        v.worth = true;
+        snprintf(why, sizeof(why), "it saves %.1f ms, and even the longest frame still fits in %.1f.", saves, budget);
+    }
+    else if (before > 0.92 * budget && after <= 0.92 * budget)
+    {
+        // The average had no room left to make up for a long frame, and now has.
+        v.worth = true;
+        snprintf(why, sizeof(why), "the average goes from %.0f to %.0f ms of the %.1f there are. That leaves room for the longer frame.", before,
+                 after, budget);
+    }
+    else if (after > 0.92 * budget)
+        snprintf(why, sizeof(why), "the average stays too high for it (%.0f ms of %.1f), and the longest frame grows by %.1f.", after, budget,
+                 longer);
+    else
+        snprintf(why, sizeof(why), "the average has room without it, and the longest frame would grow by %.1f ms.", longer);
+
+    char text[320];
+    snprintf(text, sizeof(text), "%s at Speed %d with %d passes: %s", v.worth ? "Worth it here," : "Leave it off here,", pace, passes, why);
+    v.text = text;
+    return v;
+}
+
 // The results as text, for the report and the file beside the recordings.
 inline std::string Table(const std::vector<Row>& rows, const Window& yours, const std::string& advice)
 {

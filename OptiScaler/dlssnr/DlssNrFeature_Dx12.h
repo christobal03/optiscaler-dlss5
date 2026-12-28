@@ -158,6 +158,7 @@ struct CostStatus
     std::vector<DlssNrCosts::Row> rows;
     DlssNrCosts::Window yours;
     std::string advice;
+    DlssNrCosts::Verdict share; // whether passes that share are worth it
     std::string said; // how the last measure ended
     bool saidNew = false;
 };

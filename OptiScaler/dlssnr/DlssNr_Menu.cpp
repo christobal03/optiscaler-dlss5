@@ -504,6 +504,9 @@ static void SectionCosts()
     if (!c.advice.empty())
         ImGui::TextWrapped("%s", c.advice.c_str());
 
+    if (!c.share.text.empty())
+        ImGui::TextWrapped("Shared passes: %s", c.share.text.c_str());
+
     if (ImGui::TreeNode("The corrections, now"))
     {
         using namespace DlssNrEffects;
@@ -829,6 +832,18 @@ static void SectionSimple(Config* config)
                "\nMethod by wilsjo2.");
     MeasuredTag(DlssNrCosts::What::Share, share);
     const auto shared = DlssNr::GetShareStatus();
+
+    if (const auto& verdict = Costs().share; several && !shared.refused)
+    {
+        if (!verdict.text.empty())
+        {
+            ImGui::PushStyleColor(ImGuiCol_Text, verdict.worth ? kSaves : kCosts);
+            ImGui::TextWrapped("%s", verdict.text.c_str());
+            ImGui::PopStyleColor();
+        }
+        else
+            ImGui::TextDisabled("Measure my settings says whether it is worth it here.");
+    }
 
     if (several && shared.refused)
         ImGui::TextColored(ImVec4(1.0f, 0.75f, 0.3f, 1.0f), "Not possible with this nvngx_dlssnr.dll: the passes run as without it.");

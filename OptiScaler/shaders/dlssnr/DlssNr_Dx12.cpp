@@ -38,6 +38,7 @@
 #include "DlssNr_FarDepth_Dx12.h"
 #include "DlssNr_DepthSense_Dx12.h"
 #include "DlssNr_Film_Dx12.h"
+#include "DlssNr_Steps_Dx12.h"
 #include <dlssnr/DlssNr_Upright.h>
 #include "DlssNr_Turn_Dx12.h"
 #include "DlssNr_Fill_Dx12.h"
@@ -4052,6 +4053,8 @@ double g_costFrame = 0.0; // the game's frames, ms
 double g_costReadAt = 0.0;
 int g_costTurn = 1;
 std::string g_costChange, g_measureSaid, g_measureAdvice;
+DlssNrCosts::Verdict g_shareVerdict;
+DlssNrSteps_Dx12 g_steps;
 double g_costChangeAt = -100.0, g_measureSaidAt = -100.0;
 
 // The settings that are tried, whole: with what the file says and what Auto has put over it.
@@ -4172,9 +4175,13 @@ void CostTick()
             MeasureEnd(cfg, "Measured: the results are in the menu");
             g_measureAdvice = DlssNrCosts::Advice(g_measure.rows, g_measure.yours, std::max(g_costGame, 0.0),
                                                   g_costGame >= 0.0 ? budget : 0.0, CostTurn(cfg));
+            g_shareVerdict = DlssNrCosts::ShareVerdict(g_measure.rows, g_costGame, budget, DlssNr::SideReader::Get().refresh,
+                                                       CostTurn(cfg), (int) EffPasses(cfg));
+            g_steps.Ask(now + 2.0);
 
             // Beside the recordings, to be sent or compared later.
-            const std::string table = DlssNrCosts::Table(g_measure.rows, g_measure.yours, g_measureAdvice);
+            const std::string table = DlssNrCosts::Table(g_measure.rows, g_measure.yours, g_measureAdvice) +
+                                      (g_shareVerdict.text.empty() ? "" : "  Shared passes: " + g_shareVerdict.text + "\n");
             LOG_INFO("DLSS-NR costs:\n{}", table);
 
             try
@@ -6038,12 +6045,14 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
 
         SetExtras(cfg, nullptr, nullptr, 0, 0, 0, 0);
         DlssNr::GpuTrace::Mark(cmdList, L"model, pass ahead");
+        g_steps.Begin(cmdList, pass);
         int result = g_nr.evaluate(
             cmdList, smallFirst ? g_nr.firstSmall : pass > 0 ? g_nr.passFeature[pass] : g_nr.feature, g_nr.capabilityParams, inColour, inDepth, inMotion,
             out, passWidth, passHeight, guideW, guideH, g_nr.guideDepthInverted ? 1 : 0, resetPass ? 1 : 0,
             cfg.DlssNrIntensity.value_or_default(), (int) (pass > 0 ? g_nr.passStyle[pass] : EffStyle(cfg)), cfg.DlssNrLocalStructure.value_or_default(),
             cfg.DlssNrLocalTone.value_or_default(), cfg.DlssNrSkinStructure.value_or_default(),
             cfg.DlssNrAutoMask.value_or_default() ? 1 : 0, mvX, mvY);
+        g_steps.End();
 
         if (pass == 0)
             g_nr.firstWasSmall = smallFirst;
@@ -6684,6 +6693,9 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
         NrPassBorrow::BeginEvaluation(0);
     }
 
+    if (firstLaid == nullptr)
+        g_steps.Begin(cmdList, 0);
+
     int result = firstLaid != nullptr ? (int) NVSDK_NGX_Result_Success : g_nr.evaluate(
         cmdList, g_nr.feature, g_nr.capabilityParams, evalColour, evalDepth, evalMotion, evalOutput,
         modelWidth, modelHeight, evalGuideW, evalGuideH, g_nr.guideDepthInverted ? 1 : 0,
@@ -6692,6 +6704,8 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
         cfg.DlssNrLocalTone.value_or_default(), cfg.DlssNrSkinStructure.value_or_default(),
         cfg.DlssNrAutoMask.value_or_default() ? 1 : 0, evalMvX,
         evalMvY);
+
+    g_steps.End();
 
     if (sharing)
         NrPassBorrow::EndEvaluation();
@@ -6752,6 +6766,7 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
         if (sharing)
             NrPassBorrow::BeginEvaluation(p);
 
+        g_steps.Begin(cmdList, p);
         result = g_nr.evaluate(
             cmdList, g_nr.passFeature[p], g_nr.capabilityParams, passColour, evalDepth, evalMotion, evalOutput,
             modelWidth, modelHeight, evalGuideW, evalGuideH, g_nr.guideDepthInverted ? 1 : 0,
@@ -6761,6 +6776,7 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
             cfg.DlssNrAutoMask.value_or_default() ? 1 : 0, evalMvX,
             evalMvY);
 
+        g_steps.End();
         g_nr.passReset[p] = false;
 
         if (sharing)
@@ -7125,6 +7141,17 @@ void FinishPassTiming(ID3D12GraphicsCommandList* cmdList, ID3D12CommandQueue* ti
                                              : (ID3D12CommandQueue*) State::Instance().currentCommandQueue;
 
         DlssNrEffects::gpuClock.Frame(cmdList, queue);
+
+        if (g_steps.Busy())
+        {
+            const Config& cfg = *Config::Instance();
+            g_steps.Frame(SmoothClock(), cmdList, queue, (int) EffPasses(cfg),
+                          Util::DllPath().remove_filename() / "dlssnr-recordings" / "steps.txt",
+                          std::format("Speed x{}, {} passes, share {}, {}x{}, Periphery {}, history {}", CostTurn(cfg),
+                                      EffPasses(cfg), EffShare(cfg), g_nr.width, g_nr.height,
+                                      cfg.DlssNrPeriphery.value_or_default() ? "on" : "off",
+                                      cfg.DlssNrCacheModelHistory.value_or_default()));
+        }
 
         if (queue != nullptr)
         {
@@ -8165,7 +8192,7 @@ CostStatus GetCosts()
     if (s.measuring)
         s.step = g_measure.At(), s.steps = g_measure.Steps(), s.doing = g_measure.Doing();
     else
-        s.rows = g_measure.rows, s.yours = g_measure.yours, s.advice = g_measureAdvice;
+        s.rows = g_measure.rows, s.yours = g_measure.yours, s.advice = g_measureAdvice, s.share = g_shareVerdict;
 
     s.said = g_measureSaid;
     s.saidNew = now < g_measureSaidAt + 6.0;
@@ -9672,6 +9699,7 @@ void Shutdown()
     g_outline.reset();
     g_effectsRetired.clear();
     DlssNrEffects::gpuClock.Release();
+    g_steps.Release();
     g_farDepth.reset();
     g_depthSense.reset();
     g_film.reset();
