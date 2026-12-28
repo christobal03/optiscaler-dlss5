@@ -1405,6 +1405,97 @@ void CSMain(uint3 id : SV_DispatchThreadID, uint3 gtid : SV_GroupThreadID, uint3
                 colourDiff = lerp(colourDiff, 0.0, sure);
             }
 
+            // A shadow that moves takes its answer along. The game says how the ground moves and not how the shadow on it does: that is
+            // looked for. The light around here, as it is now, is compared with the light as it was when the model answered, in
+            // many places around; where it looked the same, lit side, dark side and the soft edge between, is what the model
+            // makes of this spot.
+            [branch] if (gMode == 1 && h.valid > 0.0 && gTestB < 0.5 && Ghost(kGhostPrint))
+            {
+                float moved = smoothstep(0.08, 0.22, abs(LightChange(gtid, q).x));
+                
+                [branch] if (moved > 0.0)
+                {
+                    const float2 size = float2(gWidth, gHeight);
+                    const float unit = size.y / 1080.0;
+                    const float white = log2(WhitePoint());
+                    float around[5];
+                    float2 spot[5];
+
+                    [unroll] for (uint t = 0; t < 5; ++t)
+                    {
+                        spot[t] = t == 0 ? float2(0.0, 0.0) : float2(cos(t * 6.2831853 / (5 - 1)), sin(t * 6.2831853 / (5 - 1))) * ((t & 1) != 0 ? 1.0 : 1.6) * 3.0 * unit;
+                        around[t] = LogLuma(gColour.SampleLevel(gLinear, clamp(uv + spot[t] / size, 0.5 / size, 1.0 - 0.5 / size), 0).rgb) - white;
+                    }
+
+                    float4 found = 0.0;
+                    float nearest = 1e9;
+                    float stays = 0.0; // how unlike this place is to what it was itself
+                    float2 signs = 0.0;
+                    float2 best = q;
+
+                    [unroll] for (uint s0 = 0; s0 < 5; ++s0)
+                    {
+                        const float d = clamp(around[s0] - gHistPrint.SampleLevel(gLinear, q + spot[s0] / size, 0).x, -2.0, 2.0);
+                        stays += d * d / 5;
+                        signs += float2(max(d, 0.0), max(-d, 0.0));
+                    }
+
+                    [loop] for (uint n = 0; n < 64; ++n)
+                    {
+                        const float r = sqrt((float) n / 64);
+                        const float2 at = q + float2(cos(n * 2.39996323), sin(n * 2.39996323)) * r * 28.0 * unit / size;
+
+                        if (any(at < 0.0) || any(at >= 1.0) || RelDepthDiff(gHistGuide.Load(int3(int2(at * size), 0)).x, linC) > 0.1)
+                            continue;
+
+                        // Told by the middle alone when it is hopeless: most places are.
+                        const float first = min(abs(gHistPrint.SampleLevel(gLinear, at, 0).x - around[0]), 2.0);
+                        float apart = 0.05 * r * r + first * first / 5;
+
+                        if (apart > min(nearest, 0.3) + 0.2)
+                            continue;
+
+                        [unroll] for (uint k = 1; k < 5; ++k)
+                        {
+                            const float d = min(abs(gHistPrint.SampleLevel(gLinear, at + spot[k] / size, 0).x - around[k]), 2.0);
+                            apart += d * d / 5;
+                        }
+
+                        best = apart < nearest ? at : best;
+                        nearest = min(nearest, apart);
+                        found += float4(gHistTarget.SampleLevel(gLinear, at, 0).rgb, 1.0) * exp(-apart / 0.05);
+                    }
+
+                    [loop] for (uint f = 0; f < 8; ++f)
+                    {
+                        const float2 at = best + float2(cos(f * 0.78539816), sin(f * 0.78539816)) * ((f & 1) != 0 ? 1.5 : 3.0) * unit / size;
+
+                        if (any(at < 0.0) || any(at >= 1.0) || RelDepthDiff(gHistGuide.Load(int3(int2(at * size), 0)).x, linC) > 0.1)
+                            continue;
+
+                        float apart = dot((at - q) * size, (at - q) * size) * 0.000064 / (unit * unit);
+
+                        [unroll] for (uint k = 0; k < 5; ++k)
+                        {
+                            const float d = min(abs(gHistPrint.SampleLevel(gLinear, at + spot[k] / size, 0).x - around[k]), 2.0);
+                            apart += d * d / 5;
+                        }
+
+                        nearest = min(nearest, apart);
+                        found += float4(gHistTarget.SampleLevel(gLinear, at, 0).rgb, 1.0) * exp(-apart / 0.05);
+                    }
+
+                    moved *= smoothstep(0.06, 0.2, stays - nearest); // it has to explain what changed
+                    moved *= 1.0 - smoothstep(0.15, 0.4, min(signs.x, signs.y) / max(max(signs.x, signs.y), 0.01)); // leaves: some up, some down
+                    moved *= 1.0 - smoothstep(0.1, 0.3, nearest);
+                    const float3 put = found.rgb / max(found.a, 1e-12);
+                    h.edit = lerp(h.edit, put, moved);
+                    h.target = lerp(h.target, put, moved);
+                    match = lerp(match, 1.0, moved);
+                    colourDiff = lerp(colourDiff, 0.0, moved);
+                }
+            }
+
             const float vColour = saturate((2.0 * colourTol - colourDiff) / colourTol);
             const float validity = !Ghost(kGhostPrint) ? 1.0 : (gHistValid != 0 && onScreen ? saturate(h.meta.y) * match : 0.0);
 

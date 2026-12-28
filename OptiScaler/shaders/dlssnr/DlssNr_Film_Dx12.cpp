@@ -97,6 +97,89 @@ static constexpr auto kFilmRest = D3D12_RESOURCE_STATE_UNORDERED_ACCESS;
 
 std::atomic<int> DlssNrFilm_Dx12::s_saving = 0;
 
+struct DlssNrFilm_Dx12::Reel
+{
+    static constexpr unsigned int kBuffers = 16;
+    static constexpr unsigned int kBehind = 10; // frames after which the GPU is certainly done: there is no fence here
+
+    ID3D12Resource* buffer[kBuffers] {};
+    const uint8_t* mapped[kBuffers] {};
+    size_t bytes = 0;
+    std::vector<std::vector<uint8_t>> plain; // a frame each; empty when there was no memory for it
+
+    std::mutex mutex;
+    std::condition_variable changed;
+    unsigned int handed = 0, copied = 0;
+    bool over = false;
+
+    ~Reel()
+    {
+        for (unsigned int i = 0; i < kBuffers; ++i)
+        {
+            if (buffer[i] == nullptr)
+                continue;
+
+            if (mapped[i] != nullptr)
+            {
+                const D3D12_RANGE none {};
+                buffer[i]->Unmap(0, &none);
+            }
+
+            buffer[i]->Release();
+        }
+    }
+
+    static void Run(std::shared_ptr<Reel> r)
+    {
+        for (;;)
+        {
+            unsigned int i;
+
+            {
+                std::unique_lock<std::mutex> lock(r->mutex);
+                r->changed.wait(lock, [&] { return r->copied < r->handed || r->over; });
+
+                if (r->copied >= r->handed)
+                    return;
+
+                i = r->copied;
+            }
+
+            try
+            {
+                const uint8_t* from = r->mapped[i % kBuffers];
+                r->plain[i].assign(from, from + r->bytes);
+            }
+            catch (...)
+            {
+                r->plain[i] = {};
+            }
+
+            {
+                std::lock_guard<std::mutex> lock(r->mutex);
+                ++r->copied;
+            }
+
+            r->changed.notify_all();
+        }
+    }
+};
+
+void DlssNrFilm_Dx12::Hand(unsigned int upTo)
+{
+    if (_reel == nullptr || upTo <= _handed)
+        return;
+
+    _handed = upTo;
+
+    {
+        std::lock_guard<std::mutex> lock(_reel->mutex);
+        _reel->handed = upTo;
+    }
+
+    _reel->changed.notify_all();
+}
+
 // The area in pixels: even, inside the screen, and worth filming.
 static void FilmPixels(unsigned int width, unsigned int height, const DlssNrFilm_Dx12::Area& a, unsigned int (&origin)[2],
                        unsigned int (&size)[2])
@@ -141,11 +224,17 @@ void DlssNrFilm_Dx12::LetGo()
         t = nullptr;
     }
 
-    for (auto* f : _frames)
-        if (f != nullptr)
-            f->Release();
+    if (_reel != nullptr)
+    {
+        {
+            std::lock_guard<std::mutex> lock(_reel->mutex);
+            _reel->over = true;
+        }
 
-    _frames.clear();
+        _reel->changed.notify_all();
+        _reel.reset(); // let go by the last thread that needs it
+    }
+
     _notes.clear();
     _has.clear();
 }
@@ -257,9 +346,10 @@ bool DlssNrFilm_Dx12::Start(ID3D12Device* device, unsigned int width, unsigned i
         at = (_layout[p].Offset + bytes + 511) & ~511ull;
     }
 
-    _frames.reserve(frames);
+    _reel = std::make_shared<Reel>();
+    _reel->bytes = (size_t) at;
 
-    for (unsigned int i = 0; i < frames; ++i)
+    for (unsigned int i = 0; i < Reel::kBuffers; ++i)
     {
         D3D12_HEAP_PROPERTIES heap {};
         heap.Type = D3D12_HEAP_TYPE_READBACK;
@@ -271,29 +361,29 @@ bool DlssNrFilm_Dx12::Start(ID3D12Device* device, unsigned int width, unsigned i
         d.MipLevels = 1;
         d.SampleDesc.Count = 1;
         d.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
-        ID3D12Resource* r = nullptr;
+        void* mapped = nullptr;
 
-        // Less memory than hoped for: a shorter film.
         if (FAILED(device->CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &d, D3D12_RESOURCE_STATE_COPY_DEST,
-                                                   nullptr, IID_PPV_ARGS(&r))))
-            break;
+                                                   nullptr, IID_PPV_ARGS(&_reel->buffer[i]))) ||
+            FAILED(_reel->buffer[i]->Map(0, nullptr, &mapped)) || mapped == nullptr)
+        {
+            LetGo();
+            return false;
+        }
 
-        _frames.push_back(r);
+        _reel->mapped[i] = (const uint8_t*) mapped;
     }
 
-    if (_frames.size() < 2)
-    {
-        LetGo();
-        return false;
-    }
-
-    _notes.assign(_frames.size(), {});
-    _has.assign(_frames.size(), 0);
+    _reel->plain.resize(frames);
+    _notes.assign(frames, {});
+    _has.assign(frames, 0);
+    _handed = 0;
+    std::thread(Reel::Run, _reel).detach();
     _path = path;
     _text = notes;
     _taken = 0;
-    _last = (unsigned int) _frames.size();
-    _wait = 12; // asking for that much memory held the game up: let it catch its breath
+    _last = frames;
+    _wait = 12; // asking for memory holds the game up: let it catch its breath
     _over = 0;
     _open = false;
     _on = true;
@@ -342,7 +432,7 @@ void DlssNrFilm_Dx12::Take(ID3D12GraphicsCommandList* list, int part, ID3D12Reso
     D3D12_TEXTURE_COPY_LOCATION from {}, to {};
     from.pResource = _tex[part];
     from.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
-    to.pResource = _frames[_taken];
+    to.pResource = _reel->buffer[_taken % Reel::kBuffers];
     to.Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;
     to.PlacedFootprint = _layout[part];
     FilmBarrier(list, _tex[part], kFilmRest, D3D12_RESOURCE_STATE_COPY_SOURCE);
@@ -361,7 +451,7 @@ void DlssNrFilm_Dx12::Before(ID3D12GraphicsCommandList* list, ID3D12Resource* pi
     if (_taken >= _last)
     {
         // Mapped once the GPU is certainly past the last copy: this path has no fence.
-        if (++_over > 10)
+        if (++_over > Reel::kBehind)
             Save();
 
         return;
@@ -380,6 +470,19 @@ void DlssNrFilm_Dx12::Before(ID3D12GraphicsCommandList* list, ID3D12Resource* pi
     {
         Stop();
         return;
+    }
+
+    // What the GPU is done with goes to plain memory, and the buffer this frame takes has to be empty by now.
+    if (_taken >= Reel::kBehind)
+        Hand(_taken - Reel::kBehind + 1);
+
+    if (_taken >= Reel::kBuffers)
+    {
+        std::unique_lock<std::mutex> lock(_reel->mutex);
+
+        if (!_reel->changed.wait_for(lock, std::chrono::milliseconds(50),
+                                     [&] { return _reel->copied + Reel::kBuffers > _taken; }))
+            return; // this one is left out
     }
 
     FilmBarrier(list, picture, state, kFilmRead);
@@ -426,7 +529,7 @@ void DlssNrFilm_Dx12::Save()
 {
     struct Job
     {
-        std::vector<ID3D12Resource*> frames;
+        std::shared_ptr<Reel> reel;
         std::vector<unsigned char> has;
         D3D12_PLACED_SUBRESOURCE_FOOTPRINT layout[kParts];
         unsigned int size[kParts][2];
@@ -466,14 +569,8 @@ void DlssNrFilm_Dx12::Save()
     std::copy(&_size[0][0], &_size[0][0] + kParts * 2, &job->size[0][0]);
     job->has = _has;
     job->has.resize(count);
-    job->frames = std::move(_frames);
-    _frames.clear();
-
-    // What was not used.
-    for (size_t i = count; i < job->frames.size(); ++i)
-        job->frames[i]->Release();
-
-    job->frames.resize(count);
+    Hand(count);
+    job->reel = _reel;
     job->ready.assign(count, 0);
 
     for (auto& d : job->done)
@@ -507,17 +604,22 @@ void DlssNrFilm_Dx12::Save()
                 job->changed.wait(lock, [&] { return job->failed || i < job->written + 24; });
             }
 
-            void* mapped = nullptr;
+            {
+                std::unique_lock<std::mutex> lock(job->reel->mutex);
+                job->reel->changed.wait(lock, [&] { return job->reel->copied > i; });
+            }
+
+            std::vector<uint8_t> frame = std::move(job->reel->plain[i]);
 
             try
             {
-                if (!job->failed && SUCCEEDED(job->frames[i]->Map(0, nullptr, &mapped)) && mapped != nullptr)
+                if (!job->failed && !frame.empty())
                 {
                     for (int p = 0; p < kParts; ++p)
                         if ((job->has[i] >> p) & 1)
                             job->done[p][i] = DlssNr::ClipWriter::Packed(
                                 kKinds[p], job->size[p][0], job->size[p][1],
-                                (const uint8_t*) mapped + job->layout[p].Offset, job->layout[p].Footprint.RowPitch);
+                                frame.data() + job->layout[p].Offset, job->layout[p].Footprint.RowPitch);
                 }
             }
             catch (...)
@@ -525,13 +627,6 @@ void DlssNrFilm_Dx12::Save()
                 job->failed = true;
             }
 
-            if (mapped != nullptr)
-            {
-                const D3D12_RANGE none {};
-                job->frames[i]->Unmap(0, &none);
-            }
-
-            job->frames[i]->Release();
             std::lock_guard<std::mutex> lock(job->mutex);
             job->ready[i] = 1;
             job->changed.notify_all();

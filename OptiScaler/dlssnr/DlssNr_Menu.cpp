@@ -331,11 +331,12 @@ static void CostTag(double ms)
 }
 
 // Beside a setting: what the last measure found, with it against without it.
-static void MeasuredTag(DlssNrCosts::What what)
+static void MeasuredTag(DlssNrCosts::What what, int now = -1)
 {
     for (const auto& r : Costs().rows)
     {
-        if (r.what != what)
+        // Measured at another strength: it says nothing of this one.
+        if (r.what != what || (now > 0 && now != r.with_))
             continue;
 
         const double d = r.with - r.without;
@@ -343,10 +344,13 @@ static void MeasuredTag(DlssNrCosts::What what)
 
         if (std::fabs(d) < 0.1)
             ImGui::TextColored(kPlain, "no difference");
-        else if (r.on)
+        else if (r.on && now != 0)
             ImGui::TextColored(d < 0.0 ? kSaves : kCosts, d < 0.0 ? "saves %.1f ms" : "+%.1f ms", std::fabs(d));
         else
-            ImGui::TextColored(kPlain, d < 0.0 ? "would save %.1f ms" : "would cost %.1f ms", std::fabs(d));
+            ImGui::TextColored(kPlain, r.what != DlssNrCosts::What::Share ? (d < 0.0 ? "would save %.1f ms" : "would cost %.1f ms")
+                                       : d < 0.0                          ? "Shared, it would save %.1f ms"
+                                                                          : "Shared, it would cost %.1f ms",
+                               std::fabs(d));
 
         return;
     }
@@ -822,7 +826,7 @@ static void SectionSimple(Config* config)
                "\nmost at low Speeds. At higher ones the average falls, but the longest frame may stay about as long."
                "\nIt stands in for the passes on frames of their own and for the first pass at two thirds."
                "\nMethod by wilsjo2.");
-    MeasuredTag(DlssNrCosts::What::Share);
+    MeasuredTag(DlssNrCosts::What::Share, share);
     const auto shared = DlssNr::GetShareStatus();
 
     if (several && shared.refused)

@@ -4,10 +4,14 @@
 // on every frame.
 //
 // Nothing here changes what is drawn. Each frame is copied to memory and packed into a .nrclip afterwards, on other threads.
+//
+// The GPU writes to a few buffers in turn, and a thread empties them into plain memory. Asked for all at once, one buffer a
+// frame, the driver fell over in a game that had left it little room (Resident Evil Requiem, 7.4 of 8 GB).
 #include <d3d12.h>
 
 #include <atomic>
 #include <filesystem>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -89,14 +93,17 @@ class DlssNrFilm_Dx12
     ID3D12DescriptorHeap* _heap = nullptr;
     UINT _slot = 0;
 
+    struct Reel; // the buffers, and what was copied out of them
+    std::shared_ptr<Reel> _reel;
+    void Hand(unsigned int upTo); // frames the GPU is done with, for the thread
+
     ID3D12Resource* _tex[kParts] {};
     D3D12_PLACED_SUBRESOURCE_FOOTPRINT _layout[kParts] {};
-    std::vector<ID3D12Resource*> _frames;
     std::vector<Note> _notes;
     std::vector<unsigned char> _has; // a bit for each part
     unsigned int _full[2] {}, _origin[2] {}, _size[kParts][2] {};
     bool _on = false, _open = false;
-    unsigned int _taken = 0, _last = 0, _wait = 0, _over = 0;
+    unsigned int _taken = 0, _last = 0, _wait = 0, _over = 0, _handed = 0;
     std::filesystem::path _path;
     std::string _text;
 };

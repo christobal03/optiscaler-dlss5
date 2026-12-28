@@ -247,7 +247,8 @@ struct Row
     double longWith = 0.0;
     double memory = 0.0; // GB it takes, or gives back when negative; 0 not known
     What what = What::Yours;
-    int value = 0;
+    int value = 0; // what was tried
+    int with_ = 0; // Share: how much was shared in "with"
 };
 
 class Measurer
@@ -462,13 +463,20 @@ class Measurer
             if (s.builds && with.memory > 0.0 && without.memory > 0.0)
                 r.memory = with.memory - without.memory;
 
+            // A pass takes memory: less of it with one more was the game's own coming and going.
+            if (s.what == What::Passes && r.memory < 0.0)
+                r.memory = 0.0;
+
+            r.with_ = s.what == What::Share ? std::max(s.value, _yours.share) : 0;
             char text[64];
 
             switch (s.what)
             {
             case What::Periphery: r.name = "Periphery"; break;
             case What::FirstSmall: r.name = "First pass at two thirds"; break;
-            case What::Share: r.name = "Shared between passes"; break;
+            case What::Share:
+                r.name = r.with_ == 1 ? "Shared, light" : r.with_ == 2 ? "Shared, medium" : "Shared, strong";
+                break;
             case What::Passes:
                 snprintf(text, sizeof(text), "%s pass", std::max(_yours.passes, 2) == 3 ? "Third" : "Second");
                 r.name = text;
