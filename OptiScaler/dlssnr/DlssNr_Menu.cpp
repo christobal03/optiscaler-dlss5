@@ -487,6 +487,20 @@ static void SectionSimple(Config* config)
         ImGui::TextColored(ImVec4(1.0f, 0.75f, 0.3f, 1.0f),
                            "Silent Hill 2: DLSS 5 and frame generation start a few seconds after a game is loaded.");
 
+    if (DlssNr::IsRunningVk())
+    {
+        ImGui::TextColored(ImVec4(1.0f, 0.75f, 0.3f, 1.0f),
+                           "Vulkan: everything below needs \"DLSS w/Dx12\" as the upscaler.");
+
+        if (ImGui::SmallButton("Change to it"))
+        {
+            State::Instance().newBackend = Upscaler::DLSS_on12;
+
+            for (auto& [handle, change] : State::Instance().changeBackend)
+                change = true;
+        }
+    }
+
     SectionAuto(config);
     ImGui::SeparatorText("Manual");
 
@@ -1397,7 +1411,7 @@ static void SectionQuickSetup(Config* config)
         if (DlssNr::IsRunningVk())
         {
             ImGui::TextColored(ImVec4(1.0f, 0.75f, 0.3f, 1.0f),
-                               "D3D12 only: this game runs the Vulkan path, where it does nothing.");
+                               "Does nothing with this upscaler: choose \"DLSS w/Dx12\" at the top of the menu.");
         }
         else
         {

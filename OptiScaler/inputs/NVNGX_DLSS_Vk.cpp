@@ -1,5 +1,8 @@
 #include "pch.h"
+#include <dlssnr/DlssNr.h>
 #include <dlssnr/DlssNrFeature_Vk.h>
+#include <dlssnr/DlssNr_SmoothHook.h>
+#include <framegen/synced/FGMeter.h>
 #include "Util.h"
 #include "Config.h"
 #include "resource.h"
@@ -29,6 +32,17 @@ static int evalCounter = 0;
 static bool shutdown = false;
 static bool _skipInit = false;
 static wchar_t const** paths;
+
+// A backend ending in _on12 does its work on a D3D12 device, and DLSS 5 runs there with it.
+static bool IsBridged(IFeature_Vk* feature)
+{
+    if (feature == nullptr)
+        return false;
+
+    const Upscaler backend = feature->GetUpscalerType();
+    return backend == Upscaler::XeSS_on12 || backend == Upscaler::FSR21_on12 || backend == Upscaler::FSR22_on12 ||
+           backend == Upscaler::FFX_on12 || backend == Upscaler::DLSS_on12;
+}
 
 class ScopedInitVk
 {
@@ -856,6 +870,8 @@ NVSDK_NGX_API NVSDK_NGX_Result NVSDK_NGX_VULKAN_CreateFeature1(VkDevice InDevice
 
         if (Config::Instance()->VulkanUpscaler.has_value())
             upscalerChoice = Config::Instance()->VulkanUpscaler.value();
+        else if (upscalerChoice == Upscaler::DLSS && Config::Instance()->DlssNrEnabled.value_or_default())
+            upscalerChoice = Upscaler::DLSS_on12; // Speed, the passes and every correction of DLSS 5 are D3D12 only
 
         LOG_INFO("Creating new {} upscaler", UpscalerDisplayName(upscalerChoice));
 
@@ -898,7 +914,28 @@ NVSDK_NGX_API NVSDK_NGX_Result NVSDK_NGX_VULKAN_CreateFeature1(VkDevice InDevice
             std::this_thread::sleep_for(std::chrono::milliseconds(500));
             evalCounter = 0;
 
+            if (IsBridged(deviceContext))
+                DlssNr::NoteGameFeature(true, (unsigned int) InFeatureID);
+
             return NVSDK_NGX_Result_Success;
+        }
+
+        // The D3D12 bridge could not be built: DLSS as the game has it, rather than no upscaler at all.
+        if (deviceContext->GetUpscalerType() == Upscaler::DLSS_on12)
+        {
+            LOG_ERROR("DLSS w/Dx12 could not start, using DLSS on Vulkan");
+
+            if (FeatureProvider_Vk::GetFeature(Upscaler::DLSS, handleId, InParameters, &VkContexts[handleId].feature))
+            {
+                deviceContext = VkContexts[handleId].feature.get();
+
+                if (deviceContext->Init(vkInstance, vkPD, InDevice, InCmdList, vkGIPA, vkGDPA, InParameters))
+                {
+                    State::Instance().currentFeature = deviceContext;
+                    evalCounter = 0;
+                    return NVSDK_NGX_Result_Success;
+                }
+            }
         }
     }
 
@@ -969,6 +1006,9 @@ NVSDK_NGX_API NVSDK_NGX_Result NVSDK_NGX_VULKAN_ReleaseFeature(NVSDK_NGX_Handle*
     {
         if (deviceContext == State::Instance().currentFeature)
             State::Instance().currentFeature = nullptr;
+
+        if (!shutdown && IsBridged(deviceContext))
+            DlssNr::NoteGameFeature(false, handleId);
 
         vkDeviceWaitIdle(vkDevice);
         std::this_thread::sleep_for(std::chrono::milliseconds(500));
@@ -1071,6 +1111,13 @@ NVSDK_NGX_API NVSDK_NGX_Result NVSDK_NGX_VULKAN_EvaluateFeature(VkCommandBuffer 
     deviceContext = VkContexts[handleId].feature.get();
     state.currentFeature = deviceContext;
 
+    if (IsBridged(deviceContext))
+    {
+        FGMeter::OnRealFrame();
+        DlssNr::SmoothFrame();
+        DlssNr::LevelHoldTick();
+    }
+
     UpscalerTimeVk::UpscaleStart(InCmdList);
 
     auto upscaleResult = deviceContext->Evaluate(InCmdList, InParameters);
@@ -1081,7 +1128,9 @@ NVSDK_NGX_API NVSDK_NGX_Result NVSDK_NGX_VULKAN_EvaluateFeature(VkCommandBuffer 
     if ((!upscaleResult || !deviceContext->IsInited()) &&
         Config::Instance()->VulkanUpscaler.value_or_default() != Upscaler::FSR22)
     {
-        state.newBackend = Upscaler::FSR22;
+        // The D3D12 bridge gives way to DLSS as the game has it, everything else to FSR 2.
+        state.newBackend = deviceContext->GetUpscalerType() == Upscaler::DLSS_on12 ? Upscaler::DLSS : Upscaler::FSR22;
+        LOG_ERROR("{} failed, changing to {}", deviceContext->Name(), UpscalerDisplayName(state.newBackend));
         state.changeBackend[handleId] = true;
         return NVSDK_NGX_Result_Success;
     }
@@ -1101,9 +1150,14 @@ NVSDK_NGX_API NVSDK_NGX_Result NVSDK_NGX_VULKAN_EvaluateFeature(VkCommandBuffer 
     // Asked of the live feature rather than of the config: the config is what was requested and the
     // feature is what is actually running, and they differ for a frame after any backend change and
     // permanently after a fallback.
-    const auto backend = deviceContext != nullptr ? deviceContext->GetUpscalerType() : Upscaler::FSR22;
-    const bool bridged = backend == Upscaler::XeSS_on12 || backend == Upscaler::FSR21_on12 ||
-                         backend == Upscaler::FSR22_on12 || backend == Upscaler::FFX_on12;
+    const bool bridged = IsBridged(deviceContext);
+
+    // Changed over from the native path: its model leaves the video memory, there is no room for both.
+    if (bridged && DlssNr::IsRunningVk())
+    {
+        vkDeviceWaitIdle(vkDevice);
+        DlssNr::ShutdownVk(true);
+    }
 
     if (upscaleResult && !bridged)
         DlssNr::EvaluateAfterUpscaleVk(InCmdList, InParameters, vkInstance, vkPD, vkDevice);

@@ -234,6 +234,44 @@ static VkResult hkvkCreateDevice(VkPhysicalDevice physicalDevice, const VkDevice
         }
     }
 
+    // The bridge to D3D12 waits with timeline semaphores, which are a feature to switch on as well as an extension.
+    VkPhysicalDeviceTimelineSemaphoreFeatures timeline {};
+    timeline.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_TIMELINE_SEMAPHORE_FEATURES;
+
+    if (o_vkGetPhysicalDeviceFeatures2 != nullptr)
+    {
+        VkPhysicalDeviceFeatures2 offered {};
+        offered.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2;
+        offered.pNext = &timeline;
+        o_vkGetPhysicalDeviceFeatures2(physicalDevice, &offered);
+    }
+
+    if (timeline.timelineSemaphore == VK_TRUE)
+    {
+        VkBool32* asked = nullptr;
+
+        for (auto* s = (VkBaseOutStructure*) localCreteInfo.pNext; s != nullptr && asked == nullptr; s = s->pNext)
+        {
+            if (s->sType == VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_TIMELINE_SEMAPHORE_FEATURES)
+                asked = &((VkPhysicalDeviceTimelineSemaphoreFeatures*) s)->timelineSemaphore;
+            else if (s->sType == VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES)
+                asked = &((VkPhysicalDeviceVulkan12Features*) s)->timelineSemaphore;
+        }
+
+        LOG_INFO("Vulkan w/Dx12: timeline semaphores {}",
+                 asked == nullptr ? "added here" : *asked == VK_TRUE ? "on already" : "switched on here");
+
+        if (asked != nullptr)
+            *asked = VK_TRUE;
+        else
+        {
+            timeline.pNext = (void*) localCreteInfo.pNext;
+            localCreteInfo.pNext = &timeline;
+        }
+    }
+    else
+        LOG_WARN("Vulkan w/Dx12: this device offers no timeline semaphores");
+
     auto result = o_vkCreateDevice(physicalDevice, &localCreteInfo, pAllocator, pDevice);
 
     if (Config::Instance()->DlssNrEnabled.value_or_default())
