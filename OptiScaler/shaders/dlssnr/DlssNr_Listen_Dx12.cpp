@@ -105,6 +105,7 @@ void Hear(uint3 id : SV_DispatchThreadID)
     float eps = Eps();
     float3 edit = 0.0, heard = 0.0, colour = 0.0;
     float hole = 0.0;
+    float2 own = 0.0;
     int k;
     for (k = 0; k < 8; ++k)
     {
@@ -113,6 +114,8 @@ void Hear(uint3 id : SV_DispatchThreadID)
         edit += Edit.Load(p).rgb;
         heard += clamp(log2((max(Ahead.Load(p).rgb, 0.0) + eps) / (o + eps)), -4.0, 4.0);
         colour += o;
+        float2 g = Guide.Load(p).xy;
+        own += float2(log2(max(g.x, 0.0000001)), g.y);
         float4 m = Meta.Load(p);
         hole += m.x < -0.5 || min(m.y, m.w) < 0.3 ? 1.0 : 0.0;
     }
@@ -120,13 +123,15 @@ void Hear(uint3 id : SV_DispatchThreadID)
     heard /= 8.0;
     colour /= 8.0;
     hole /= 8.0;
+    // The cache leaves the blocks it has no edit for empty: those are just the ones this is for.
     float2 surface = LevelGuide.Load(int3(here, 0)).xy;
+    if (all(surface == 0.0)) surface = own / 8.0;
     float3 change = 0.0;
     float light = surface.y, there = 99.0;
 
     if (Fresh > 0.5)
     {
-        if (Learned > 0.5) change = (heard + Added(colour, eps) - edit) * Believed(here) * (1.0 - 0.5 * hole);
+        if (Learned > 0.5) change = (heard + Added(colour, eps) - edit) * lerp(Believed(here), saturate(0.25 + Believed(here)), hole);
         there = surface.x;
     }
     else
@@ -155,9 +160,45 @@ void Hear(uint3 id : SV_DispatchThreadID)
             heard = before.rgb / total;
             light = before.a / total;
             there = surface.x;
+            // Scenery that was filled in from beside it: that pass did see it. Unless something else is there now.
+            float apart = light - surface.y;
+            if (Learned > 0.5) change = lerp(change, heard + Added(colour, eps) - edit, hole * exp(-apart * apart * 6.0) * saturate(0.25 + Believed(here)));
         }
         else
+        {
             change = 0.0;
+            // Come into view since: what that pass said of the same surface nearest to it, lit alike.
+            if (hole > 0.0 && Learned > 0.5)
+            {
+                float4 near4 = 0.0;
+                float sum = 0.0, r = 1.6;
+                [loop] for (int ring = 0; ring < 5 && sum < 0.5; ++ring)
+                {
+                    [loop] for (k = 0; k < 8; ++k)
+                    {
+                        float angle = (k + 0.5 * (ring & 1)) * 0.78539816;
+                        int2 q = t + int2(round(float2(cos(angle), sin(angle)) * r));
+)"
+    R"(
+                        if (any(q < 0) || any(q >= int2(Quarter))) continue;
+                        if (abs(Before0.Load(int3(q, 0)).a - surface.x) > 0.2) continue;
+                        float4 h = Before1.Load(int3(q, 0));
+                        float d = h.a - surface.y;
+                        float w = exp(-d * d * 6.0);
+                        near4 += h * w;
+                        sum += w;
+                    }
+                    r *= 1.6;
+                }
+                if (sum > 0.05)
+                {
+                    heard = near4.rgb / sum;
+                    light = near4.a / sum;
+                    there = surface.x;
+                    change = (heard + Added(colour, eps) - edit) * hole * saturate(sum * 2.0) * saturate(0.25 + Believed(here));
+                }
+            }
+        }
     }
     Out[id.xy] = float4(change, there);
     Out1[id.xy] = float4(heard, light);
@@ -165,8 +206,6 @@ void Hear(uint3 id : SV_DispatchThreadID)
 }
 
 // The edit with that difference, between the blocks of the same surface.
-)"
-    R"(
 [numthreads(8, 8, 1)]
 void Lay(uint3 id : SV_DispatchThreadID)
 {

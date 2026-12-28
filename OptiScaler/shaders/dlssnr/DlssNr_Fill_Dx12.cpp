@@ -249,8 +249,6 @@ void Gather(uint3 id : SV_DispatchThreadID)
             if (any(t < 0) || any(t >= int2(Quarter))) continue;
             float4 e = Level.Load(int3(t, 0));
             if (e.a < 0.25 || Left(t)) continue;
-)"
-    R"(
             float2 g = LevelGuide.Load(int3(t, 0)).xy - surface;
             if (g.x < -0.5) continue;
             // What has just left this spot is as far away as the ground at its feet. It moves; the ground does not.
@@ -260,6 +258,8 @@ void Gather(uint3 id : SV_DispatchThreadID)
             {
                 float kw = e.a * (ring < 2 ? 1.0 : 0.6);
                 if (ring < 2) hue0 += float3(hue, 1.0) * kw;
+)"
+    R"(
                 hue1 += float3(hue, 1.0) * kw;
             }
             hue -= tint;
@@ -345,9 +345,16 @@ void Even(uint3 id : SV_DispatchThreadID)
 
 // Hair and leaves: the game's distances have holes there, others on every frame, and a pixel that falls into one is given the
 // edit of the scenery behind. So where near and far are mixed, the edit is that of the pixels around that look alike.
-float4 Mended(int2 p, float4 edit)
+// The distances of the group's pixels and three around them, read once for all: and where they are all alike, which is most
+// of the picture, there is nothing to mend.
+groupshared float sFar[196];
+groupshared uint sLeast;
+groupshared uint sMost;
+
+float4 Mended(int2 p, int2 at, float4 edit)
 {
-    float2 mine = Guide.Load(int3(p, 0)).xy;
+    if (asfloat(sMost) <= asfloat(sLeast) * 1.5) return edit;
+    float2 mine = float2(sFar[(at.y + 3) * 14 + at.x + 3], 0.0);
     // Around a clean edge near and far change places twice on a ring; among hair more often, or a pixel stands alone.
     float turns = 0.0;
     [loop] for (int ring = 0; ring < 2; ++ring)
@@ -357,7 +364,7 @@ float4 Mended(int2 p, float4 edit)
         {
             float angle = (k & 7) * 0.78539816;
             int2 o = int2(round(float2(cos(angle), sin(angle)) * (ring == 0 ? 1.3 : 2.8)));
-            float g = Guide.Load(int3(clamp(p + o, 0, int2(Target) - 1), 0)).x;
+            float g = sFar[(at.y + o.y + 3) * 14 + at.x + o.x + 3];
             if (k > 0 && max(g, last) > min(g, last) * 1.5) turns += 1.0;
             if (k > 0 && max(g, mine.x) > min(g, mine.x) * 1.5) alone += 1.0;
             last = g;
@@ -366,6 +373,7 @@ float4 Mended(int2 p, float4 edit)
     }
     float much = smoothstep(3.0, 5.0, turns);
     if (much <= 0.0) return edit;
+    mine.y = Guide.Load(int3(p, 0)).y;
     float4 sum = edit * 0.5;
     float total = 0.5;
     [loop] for (int k = 0; k < 49; ++k)
@@ -385,8 +393,23 @@ float4 Mended(int2 p, float4 edit)
 
 // The edit with its holes filled. A lone pixel among good ones is left to the cache, which knows its region.
 [numthreads(8, 8, 1)]
-void Lay(uint3 id : SV_DispatchThreadID)
+void Lay(uint3 id : SV_DispatchThreadID, uint3 group : SV_GroupID, uint3 thread : SV_GroupThreadID, uint index : SV_GroupIndex)
 {
+    if (index == 0)
+    {
+        sLeast = 0x7f7fffff;
+        sMost = 0;
+    }
+    GroupMemoryBarrierWithGroupSync();
+    [loop] for (uint k = index; k < 196; k += 64)
+    {
+        int2 p = int2(group.xy * 8) + int2(k % 14, k / 14) - 3;
+        float away4 = max(Guide.Load(int3(clamp(p, 0, int2(Target) - 1), 0)).x, 0.0);
+        sFar[k] = away4;
+        InterlockedMin(sLeast, asuint(away4));
+        InterlockedMax(sMost, asuint(away4));
+    }
+    GroupMemoryBarrierWithGroupSync();
     if (any(id.xy >= Target)) return;
     float4 edit = Edit.Load(int3(id.xy, 0));
     float hole = Hole(int2(id.xy));
@@ -466,7 +489,7 @@ void Lay(uint3 id : SV_DispatchThreadID)
             }
         }
     }
-    Out[id.xy] = Mended(int2(id.xy), edit);
+    Out[id.xy] = Mended(int2(id.xy), int2(thread.xy), edit);
 }
 )";
 
