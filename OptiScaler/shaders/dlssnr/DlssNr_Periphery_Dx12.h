@@ -60,6 +60,9 @@ class DlssNrPeriphery_Dx12
     // target (UAV) = proxy + the model's edit, brought back to the unpacked positions.
     void Unpack(ID3D12GraphicsCommandList* list, ID3D12Resource* proxy, ID3D12Resource* target);
 
+    // What was packed stays shader-readable after Unpack, for passes that run on it on the next frame. Until another Unpack.
+    void Reopen(ID3D12GraphicsCommandList* list);
+
     ID3D12Resource* Colour() const { return _colour; }
     ID3D12Resource* Depth() const { return _depth; }
     ID3D12Resource* Motion() const { return _motion; }
@@ -94,5 +97,6 @@ class DlssNrPeriphery_Dx12
     DXGI_FORMAT _format = DXGI_FORMAT_UNKNOWN;
     unsigned int _w = 0, _h = 0, _gw = 0, _gh = 0, _pw = 0, _ph = 0, _pgw = 0, _pgh = 0;
     Setup _setup {};
+    bool _open = false; // left readable by Reopen
     UINT _slot = 0;
 };

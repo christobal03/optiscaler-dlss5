@@ -71,6 +71,9 @@ enum class Outcome : uint8_t
     Dropped,  // failed after skipping started: its remaining launches were dropped; borrowing is now latched off
 };
 Outcome EndEvaluation(); // immediately after it
+// this fork: the evaluations still to come are recorded on another list, of a later frame. The GPU runs that list after the
+// one before. Without it, or when it says false, they run whole.
+bool Continue(ID3D12GraphicsCommandList* list);
 void EndFrame();
 
 // Snapshot buffers are replaced when a cut's tensor grows (a resolution change) and when the device changes. Command

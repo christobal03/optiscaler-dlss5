@@ -822,9 +822,9 @@ static void SectionSimple(Config* config)
     HelpMarker("With 2 or 3 passes: the later passes take the heavy inner part of the work from the first one, on the same frame, and"
                "\nonly redo the finer detail. Strong is the cheapest, up to three quarters off a later pass where it was measured."
                "\nLight keeps closest to whole passes. The picture is close, not the same: compare."
-               "\nAll passes then run on one frame, from the same moment: nothing is handed from one frame to the next. It gains"
-               "\nmost at low Speeds. At higher ones the average falls, but the longest frame may stay about as long."
-               "\nIt stands in for the passes on frames of their own and for the first pass at two thirds."
+               "\nFrom x2 on the first pass runs on one frame and the others on the next, on the same picture, so that neither frame is"
+               "\nmuch longer than the other. At x1 all of them run on every frame. The first pass at two thirds waits meanwhile:"
+               "\npasses can only share when they have the same size."
                "\nMethod by wilsjo2.");
     MeasuredTag(DlssNrCosts::What::Share, share);
     const auto shared = DlssNr::GetShareStatus();
@@ -832,7 +832,12 @@ static void SectionSimple(Config* config)
     if (several && shared.refused)
         ImGui::TextColored(ImVec4(1.0f, 0.75f, 0.3f, 1.0f), "Not possible with this nvngx_dlssnr.dll: the passes run as without it.");
     else if (several && shared.wanted && config->DlssNrEnabled.value_or_default())
-        ImGui::TextDisabled(shared.working ? "At work: the later passes share the first one's." : "Starting...");
+    {
+        if (const auto status = DlssNr::GetAutoStatus(); shared.working && status.spread)
+            ImGui::TextDisabled("At work, over two frames: %.0f and %.0f ms.", status.firstPassMs, status.secondPassMs);
+        else
+            ImGui::TextDisabled(shared.working ? "At work, on one frame." : "Starting...");
+    }
 
     ImGui::BeginDisabled(!several || (shared.wanted && !shared.refused));
     bool firstSmall = config->DlssNrFirstPassSmall.value_or_default();
