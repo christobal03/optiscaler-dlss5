@@ -57,16 +57,18 @@ void Keep(uint3 id : SV_DispatchThreadID)
     if (any(id.xy >= Target)) return;
     float2 uv = (id.xy + 0.5) / Target;
     Out[id.xy] = float4(A.Load(int3(id.xy, 0)).rgb - B.Load(int3(id.xy, 0)).rgb, Near(uv));
-    // How light it was, and how unalike within a few pixels: the rim of somebody is neither him nor what is behind him.
+    // How light it was (as Stops), and how unalike within a few pixels: the rim of somebody is neither him nor what is behind.
+    float3 sum = B.Load(int3(id.xy, 0)).rgb * 2.0;
     float low = 1e9, high = -1e9;
-    for (int k = 0; k < 8; ++k)
+    for (int k = 0; k < 4; ++k)
     {
-        int2 o = int2(k < 3 ? -1 : k < 5 ? 0 : 1, k == 0 || k == 3 || k == 5 ? -1 : k == 1 || k == 6 ? 0 : 1) * 3;
-        float l = log2(max(dot(B.Load(int3(clamp(int2(id.xy) + o, 0, int2(Target) - 1), 0)).rgb, float3(0.2126, 0.7152, 0.0722)), 0.0) + 0.004);
+        float3 c = B.Load(int3(clamp(int2(id.xy) + int2(k & 1 ? 2 : -2, k & 2 ? 2 : -2), 0, int2(Target) - 1), 0)).rgb;
+        float l = log2(max(dot(c, float3(0.2126, 0.7152, 0.0722)), 0.0) + 0.004);
+        sum += c;
         low = min(low, l);
         high = max(high, l);
     }
-    Out1[id.xy] = float4(Stops(B, int2(id.xy)), high - low, 0.0, 0.0);
+    Out1[id.xy] = float4(log2(max(dot(sum, float3(0.0354, 0.1192, 0.0121)), 0.0) + 0.004), high - low, 0.0, 0.0);
 }
 
 // One spot of the kept change, if it is there and on the same surface.

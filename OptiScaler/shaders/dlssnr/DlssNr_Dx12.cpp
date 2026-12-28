@@ -6131,6 +6131,7 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
     };
 
     bool cutLanded = false; // this frame had the second half of the last pass
+    static bool aheadSeen = false; // the frames before the model's turn have looked at the passes ahead already
 
     // The second half of a pass that is not the last, on the picture of the frame before, then as after a whole one: what it
     // changed is kept, as of that frame. And laid on this one, for Fill new scenery and Follow the first pass.
@@ -6225,8 +6226,10 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
         g_spreadKeptAt = h.at;
         g_spreadKeptPasses = (unsigned int) pass + 1;
         g_frameKind = pass > 0 ? 9 : 7;
+        aheadSeen = false;
 
-        if (!cfg.DlssNrFillNewScenery.value_or_default())
+        // The model's turn is the next frame: it lays it on its own picture anyway, and is time enough to look at it.
+        if (!cfg.DlssNrFillNewScenery.value_or_default() || g_cache->RunsWithin(1))
             return;
 
         // This frame's own picture with it.
@@ -6255,6 +6258,7 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
         }
 
         composeAhead(shown, spreadLay(shown, g), motionReadable);
+        aheadSeen = aheadComposed != nullptr && pass + 2 == (int) spreadPasses;
         g_spread->EndLay(cmdList);
 
         if (reduced)
@@ -7265,6 +7269,12 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
         if (periphery)
             Barrier(cmdList, g_nr.passIn, read, rest);
 
+        // What the passes ahead made of this picture, for Fill new scenery and Follow the first pass.
+        Barrier(cmdList, g_nr.hdrCopy, read, rest);
+
+        if (held && !aheadSeen)
+            composeAhead(modelInput, firstLaid, frameMotion);
+
         g_spread->EndLay(cmdList);
 
         if (held)
@@ -7290,9 +7300,10 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
             g_cache->RefreshNext();
         }
 
-        cacheIn.ahead = nullptr;
-        cacheIn.aheadFresh = false;
+        cacheIn.ahead = aheadComposed;
+        cacheIn.aheadFresh = aheadComposed != nullptr;
         cacheIn.aheadLast = true;
+        aheadSeen = false;
         g_spreadSecondAt = g_spreadClock;
         g_spreadKeptAt = 0;
         g_spreadKeptPasses = 0;
@@ -7301,11 +7312,15 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
         if (g_ngxTime != nullptr)
             g_ngxTime->End(cmdList);
 
-        Barrier(cmdList, g_nr.hdrCopy, read, rest);
         g_cache->CarryOn();
 
         // The motion since the model's last run was taken for it already.
-        if (g_cache->RunCached(cmdList, device, target, g_nr.hdrCopy, cacheIn, false))
+        const bool applied = g_cache->RunCached(cmdList, device, target, g_nr.hdrCopy, cacheIn, false);
+
+        if (aheadComposed != nullptr)
+            Barrier(cmdList, aheadComposed, read, rest);
+
+        if (applied)
             regionMask(g_nr.hdrCopy, rest, depthIn, frameMotion);
 
         g_cache->EndFrame(cmdList);

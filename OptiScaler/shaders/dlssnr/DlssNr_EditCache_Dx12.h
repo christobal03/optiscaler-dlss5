@@ -361,7 +361,7 @@ class DlssNrEditCache_Dx12 : public Shader_Dx12
     ID3D12Resource* _drift[2] {};
     unsigned int _driftCur = 0;
     unsigned long long _driftAt = 0;
-    ID3D12Resource* _seek = nullptr;
+    ID3D12Resource* _seek[2] {};     // this frame's is _driftCur, like _drift's
     bool _seekReady = false;         // this frame's, readable
     unsigned int _turnSince = 0;     // CarryOn: frames since the answer that is still shown
     // How the model answers when a shadow or a lamp passes: one scene's shadows it all but wipes out, another's it leaves.

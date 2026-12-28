@@ -471,7 +471,7 @@ void DlssNrEditCache_Dx12::ReleaseAll(bool immediately)
                                &_level[1],     &_level[2],     &_levelGuide,   &_stats,         &_modelUp,
                                &_accMv[0],     &_accMv[1],     &_histPrint[0], &_histPrint[1],  &_histMeta[0],
                                &_histMeta[1],  &_context,      &_contextPrev,  &_guideSum[0],   &_guideSum[1],
-                               &_guideCoef[0], &_dilatedMv,    &_stir,         &_drift[0],     &_drift[1],     &_seek,         &_learnNow,     &_lawSum[0],
+                               &_guideCoef[0], &_dilatedMv,    &_stir,         &_drift[0],     &_drift[1],     &_seek[0],      &_seek[1],      &_learnNow,     &_lawSum[0],
                                &_lawSum[1],    &_law,          &_regNow,       &_regPrev,
                                &_guideCoef[1], &_guidedOut,    &_levelGuideCoarse[0], &_levelGuideCoarse[1],
                                &_asyncWarp,    &_pulse[0],     &_pulse[1],     &_pulseStats,
@@ -1485,10 +1485,11 @@ void DlssNrEditCache_Dx12::SeekPass(ID3D12GraphicsCommandList* cmd, const DlssNr
         if (r == nullptr)
             r = CreateTexture(_device, DXGI_FORMAT_R16G16B16A16_FLOAT, w, h, true, kUav);
 
-    if (_seek == nullptr)
-        _seek = CreateTexture(_device, DXGI_FORMAT_R16G16_FLOAT, (_width + 1) / 2, (_height + 1) / 2, true, kUav);
+    for (ID3D12Resource*& r : _seek)
+        if (r == nullptr)
+            r = CreateTexture(_device, DXGI_FORMAT_R16G16_FLOAT, (_width + 1) / 2, (_height + 1) / 2, true, kUav);
 
-    if (_drift[0] == nullptr || _drift[1] == nullptr || _seek == nullptr)
+    if (_drift[0] == nullptr || _drift[1] == nullptr || _seek[0] == nullptr || _seek[1] == nullptr)
         return;
 
     const DlssNrEffects::Timed timed(cmd, DlssNrEffects::Cost_Light);
@@ -1520,17 +1521,21 @@ void DlssNrEditCache_Dx12::SeekPass(ID3D12GraphicsCommandList* cmd, const DlssNr
 
     c.Mode = DlssNrCacheMode_Seek;
     c.HistoryValid = 1u;
+    ID3D12Resource* found = _seek[1 - _driftCur];
+    Barrier(cmd, _seek[_driftCur], kUav, kSrv);
     {
         ID3D12Resource* srv[kSrvCount] = { nullptr, _histGuide[prev], target, in.depth, in.motion };
         srv[9] = _histPrint[prev];
         srv[14] = now;
-        ID3D12Resource* uav[kUavCount] = { _seek };
+        srv[15] = _seek[_driftCur];
+        ID3D12Resource* uav[kUavCount] = { found };
         _seekReady = Pass(cmd, c, srv, uav, Groups((_width + 1) / 2), Groups((_height + 1) / 2));
     }
     Barrier(cmd, now, kSrv, kUav);
+    Barrier(cmd, _seek[_driftCur], kSrv, kUav);
 
     if (_seekReady)
-        Barrier(cmd, _seek, kUav, kSrv);
+        Barrier(cmd, found, kUav, kSrv);
 
     _driftCur = 1 - _driftCur;
     _driftAt = _frame;
@@ -2123,7 +2128,7 @@ bool DlssNrEditCache_Dx12::RunCached(ID3D12GraphicsCommandList* cmd, ID3D12Devic
         srv[12] = _histMeta[prev];
         srv[13] = context ? _context : nullptr;
         srv[15] = _hueKnown; // what the model does to each colour: for where the light has changed a lot
-        srv[16] = _seekReady ? _seek : nullptr;
+        srv[16] = _seekReady ? _seek[_driftCur] : nullptr;
         Barrier(cmd, _hueKnown, kUav, kSrv);
         ID3D12Resource* uav[kUavCount] = { _histEdit[next], _histGuide[next], keep,
                                            _level[0],       _levelGuide,      _stats,
@@ -2133,7 +2138,7 @@ bool DlssNrEditCache_Dx12::RunCached(ID3D12GraphicsCommandList* cmd, ID3D12Devic
         Barrier(cmd, _hueKnown, kSrv, kUav);
 
         if (_seekReady)
-            Barrier(cmd, _seek, kSrv, kUav);
+            Barrier(cmd, _seek[_driftCur], kSrv, kUav);
 
         _seekReady = false;
         Stamp(cmd, 1);

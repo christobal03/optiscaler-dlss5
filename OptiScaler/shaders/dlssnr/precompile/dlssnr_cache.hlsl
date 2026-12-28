@@ -1090,6 +1090,7 @@ void LoadLend(uint3 gid, uint3 gtid)
 // xy: from here to where this light was when the model answered, zw: last frame alone; both parts of the screen.
 #define gDriftBefore gHistEdit // in mode 22
 #define gDrift gGuide0        // in mode 24
+#define gSeekBefore gGuide1   // in mode 24
 
 float2 DriftSize() { return float2((gWidth + 7) / 8, (gHeight + 7) / 8); }
 
@@ -1103,17 +1104,17 @@ float4 DriftAt(uint2 id)
         return 0.0;
 
     const float2 grid = DriftSize() * 8.0 / size; // the last cells may reach over the edge
-    const float2 step = 2.0 * size.y / 1080.0 / size;
+    const float2 step = 3.0 * size.y / 1080.0 / size;
     const float here = LinDepth(gDepth.Load(int3(DepthTexel(uv), 0)).r);
     const float4 before = gSince > 1.5 ? gDriftBefore.SampleLevel(gLinear, was / grid, 0) : float4(0.0, 0.0, gDriftBefore.SampleLevel(gLinear, was / grid, 0).zw);
-    float now[49];
-    float weight[49];
+    float now[25];
+    float weight[25];
     float still = 0.0, total = 0.0;
     int k;
 
-    [loop] for (k = 0; k < 49; ++k)
+    [loop] for (k = 0; k < 25; ++k)
     {
-        const float2 o = float2(k % 7 - 3, k / 7 - 3) * step;
+        const float2 o = float2(k % 5 - 2, k / 5 - 2) * step;
         const float2 a = uv + o, b = was + o;
         weight[k] = 0.0;
         now[k] = 0.0;
@@ -1136,7 +1137,7 @@ float4 DriftAt(uint2 id)
     still /= max(total, 1.0);
 
     // Nothing moves, or too little is known: it is where it was.
-    if (total < 12.0 || still < 0.0006)
+    if (total < 8.0 || still < 0.0006)
         return float4(before.xy, 0.0, 0.0);
 
     // First guesses: nowhere, as on the frame before, here and beside, and a few places around.
@@ -1158,13 +1159,13 @@ float4 DriftAt(uint2 id)
 
         float apart = 0.0;
 
-        [loop] for (k = 0; k < 49; k += 2)
+        [loop] for (k = 0; k < 25; k += 1)
         {
-            const float d = clamp(now[k] - gContextPrev.SampleLevel(gLinear, was + guess + float2(k % 7 - 3, k / 7 - 3) * step, 0).r, -1.5, 1.5);
+            const float d = clamp(now[k] - gContextPrev.SampleLevel(gLinear, was + guess + float2(k % 5 - 2, k / 5 - 2) * step, 0).r, -1.5, 1.5);
             apart += d * d * weight[k];
         }
 
-        apart = apart / max(total * 0.5, 1.0) * 1.05;
+        apart = apart / max(total, 1.0) * 1.05;
 
         if (apart < nearest)
         {
@@ -1175,11 +1176,11 @@ float4 DriftAt(uint2 id)
 
     // From there, down the slope.
     float3 slope = float3(0.002, 0.002, 0.0);
-    float2 grad[49];
+    float2 grad[25];
 
-    [loop] for (k = 0; k < 49; ++k)
+    [loop] for (k = 0; k < 25; ++k)
     {
-        const float2 a = uv + float2(k % 7 - 3, k / 7 - 3) * step;
+        const float2 a = uv + float2(k % 5 - 2, k / 5 - 2) * step;
         grad[k] = 0.5 * float2(gContext.SampleLevel(gLinear, a + float2(step.x, 0.0), 0).r - gContext.SampleLevel(gLinear, a - float2(step.x, 0.0), 0).r,
                                gContext.SampleLevel(gLinear, a + float2(0.0, step.y), 0).r - gContext.SampleLevel(gLinear, a - float2(0.0, step.y), 0).r);
         slope += float3(grad[k] * grad[k], grad[k].x * grad[k].y) * weight[k];
@@ -1189,14 +1190,14 @@ float4 DriftAt(uint2 id)
     float2 at = best;
     nearest = 1e9;
 
-    [loop] for (int turn = 0; turn < 5; ++turn)
+    [loop] for (int turn = 0; turn < 3; ++turn)
     {
         float2 pull = 0.0;
         float apart = 0.0;
 
-        [loop] for (k = 0; k < 49; ++k)
+        [loop] for (k = 0; k < 25; ++k)
         {
-            const float d = clamp(now[k] - gContextPrev.SampleLevel(gLinear, was + at + float2(k % 7 - 3, k / 7 - 3) * step, 0).r, -1.5, 1.5) * weight[k];
+            const float d = clamp(now[k] - gContextPrev.SampleLevel(gLinear, was + at + float2(k % 5 - 2, k / 5 - 2) * step, 0).r, -1.5, 1.5) * weight[k];
             apart += d * d;
             pull += grad[k] * d;
         }
@@ -1221,8 +1222,7 @@ float4 DriftAt(uint2 id)
     return float4(best + (gSince > 1.5 ? gDriftBefore.SampleLevel(gLinear, on / grid, 0).xy : 0.0), best);
 }
 
-// Mode 24, every other pixel: where around it was lit, when the model answered, as it is lit here now. First where mode 22 says
-// the light has gone, then all around, thinly. xy: from here to there, 0 where nothing changed.
+// Mode 24, every other pixel: where around it was lit, when the model answered, as it is lit here now. xy: from here to there, 0 where nothing changed.
 float2 SeekAt(uint2 id)
 {
     const float2 size = float2(gWidth, gHeight);
@@ -1255,22 +1255,27 @@ float2 SeekAt(uint2 id)
     float nearest = stays;
     float2 best = q;
 
-    [loop] for (uint n = 0; n < 40; ++n)
+    // On the frame before, the same was found for where this light was then: from there it has only gone on by a frame. That
+    // is nearly always it. Else what mode 22 says, around the best so far, and all around, thinly, other places every frame.
+    [loop] for (uint n = 0; n < 17 && nearest > 0.0015; ++n)
     {
         float2 at;
         float apart = 0.0;
 
-        if (n < 4)
-            at = q + gDrift.Load(int3(clamp(int2(floor(cells - 0.5)) + int2(n & 1, n >> 1), int2(0, 0), int2(DriftSize()) - 1), 0)).xy;
-        else if (n < 16)
+        if (n == 0)
         {
-            const float r = sqrt((n - 3.5) / 12.0);
-            at = q + gDrift.SampleLevel(gLinear, cells / DriftSize(), 0).xy + float2(cos(n * 2.39996323), sin(n * 2.39996323)) * r * 7.0 * unit / size;
+            const float2 before = q + gDrift.SampleLevel(gLinear, cells / DriftSize(), 0).zw;
+            at = before + (gSince > 1.5 ? gSeekBefore.Load(int3(clamp(int2(before * size * 0.5), int2(0, 0), int2((gWidth + 1) / 2, (gHeight + 1) / 2) - 1), 0)).xy : 0.0);
         }
+        else if (n < 5)
+            at = q + gDrift.Load(int3(clamp(int2(floor(cells - 0.5)) + int2(n & 1, (n >> 1) & 1), int2(0, 0), int2(DriftSize()) - 1), 0)).xy;
+        else if (n < 11)
+            at = best + float2(cos(n * 2.39996323), sin(n * 2.39996323)) * ((n & 1) != 0 ? 4.0 : 1.8) * unit / size;
         else
         {
-            const float r = sqrt((n - 15.5) / 24.0);
-            at = q + float2(cos(n * 2.39996323), sin(n * 2.39996323)) * r * 26.0 * unit / size;
+            const float m = (n - 11) * 4 + (gFrameIndex & 3u);
+            const float r = sqrt((m + 0.5) / 24.0);
+            at = q + float2(cos(m * 2.39996323), sin(m * 2.39996323)) * r * 26.0 * unit / size;
             apart = 0.05 * r * r;
         }
 
@@ -1663,13 +1668,23 @@ void CSMain(uint3 id : SV_DispatchThreadID, uint3 gtid : SV_GroupThreadID, uint3
                     const int2 corner = int2(floor(float2(id.xy) * 0.5 - 0.25));
                     nearest = stays;
                     found = float4(h.target, 1.0) * exp(-stays / 0.05);
+                    float2 told = 0.0;
 
                     [loop] for (uint n = 0; n < 8; ++n)
                     {
                         float2 at;
 
                         if (n < 4)
-                            at = q + gAux4.Load(int3(clamp(corner + int2(n & 1, n >> 1), int2(0, 0), int2(half_) - 1), 0)).xy;
+                        {
+                            const float2 go = gAux4.Load(int3(clamp(corner + int2(n & 1, n >> 1), int2(0, 0), int2(half_) - 1), 0)).xy;
+
+                            // The same place as another of them said: once is enough.
+                            if (all(abs(go - told) * size < 0.4 * unit))
+                                continue;
+
+                            told = go;
+                            at = q + go;
+                        }
                         else
                             at = best + float2(n == 4 ? 1.0 : n == 5 ? -1.0 : 0.0, n == 6 ? 1.0 : n == 7 ? -1.0 : 0.0) * 1.5 * unit / size;
 
