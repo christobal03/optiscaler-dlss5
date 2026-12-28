@@ -337,13 +337,6 @@ void DlssNrPeriphery_Dx12::Run(ID3D12GraphicsCommandList* list, ID3D12PipelineSt
 void DlssNrPeriphery_Dx12::Pack(ID3D12GraphicsCommandList* list, ID3D12Resource* colour, ID3D12Resource* depth,
                                 ID3D12Resource* motion, float mvScaleX, float mvScaleY)
 {
-    // Kept for a later frame that did not come.
-    if (_open)
-        for (auto* r : { _colour, _depth, _motion })
-            PeripheryBarrier(list, r, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE,
-                             D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
-
-    _open = false;
     Constants c = Base();
     c.mvScale[0] = mvScaleX, c.mvScale[1] = mvScaleY;
     Run(list, _pso[0], c, colour, nullptr, nullptr, _colour);
@@ -360,18 +353,8 @@ void DlssNrPeriphery_Dx12::PackColour(ID3D12GraphicsCommandList* list, ID3D12Res
     Run(list, _pso[0], Base(), colour, nullptr, nullptr, target);
 }
 
-void DlssNrPeriphery_Dx12::Reopen(ID3D12GraphicsCommandList* list)
-{
-    for (auto* r : { _colour, _depth, _motion })
-        PeripheryBarrier(list, r, D3D12_RESOURCE_STATE_UNORDERED_ACCESS,
-                         D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
-
-    _open = true;
-}
-
 void DlssNrPeriphery_Dx12::Unpack(ID3D12GraphicsCommandList* list, ID3D12Resource* proxy, ID3D12Resource* target)
 {
-    _open = false;
     PeripheryBarrier(list, _output, D3D12_RESOURCE_STATE_UNORDERED_ACCESS,
                      D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
     Run(list, _pso[3], Base(), proxy, _output, _colour, target);

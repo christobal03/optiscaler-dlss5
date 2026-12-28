@@ -1321,19 +1321,6 @@ Outcome EndEvaluation()
     return Outcome::Native;
 }
 
-bool Continue(ID3D12GraphicsCommandList* list)
-{
-    tArmed = false;
-    auto& s = GetState();
-    std::lock_guard lock(s.mutex);
-
-    if (!s.active || s.latched || s.inEvaluation || !list)
-        return false;
-
-    s.list = list;
-    return true;
-}
-
 void EndFrame()
 {
     FlushOnExit flush;

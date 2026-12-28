@@ -614,26 +614,8 @@ int EffShare(const Config& cfg)
     return EffPasses(cfg) > 1 && !g_shareRefused ? std::clamp(cfg.DlssNrSharePasses.value_or_default(), 0, 3) : 0;
 }
 
-// The passes on frames of their own. Those that share their work take two frames whatever their number: the first pass on
-// one, the others on the next, on the very picture the first one saw, or what they share would not fit it.
-bool EffSpread(const Config& cfg) { return cfg.DlssNrSpreadPasses.value_or_default(); }
-
-// What the first pass leaves for the others, one frame later. Shader-readable between frames.
-struct ShareHeld
-{
-    ID3D12Resource* shown = nullptr;  // the picture, unpacked, as the model is shown it
-    ID3D12Resource* nearness = nullptr;   // the distances the relay goes by
-    ID3D12Resource* depth = nullptr;  // and, without Periphery, what the model is given
-    ID3D12Resource* motion = nullptr;
-    const void* packed = nullptr;     // the Periphery that holds its own
-    DlssNrSpread_Dx12::Guides guides {};
-    float mvX = 1.0f, mvY = 1.0f;
-    unsigned int width = 0, height = 0;
-    bool reset = false;
-    unsigned long long at = 0; // the frame of the first pass, 0: nothing is held
-};
-
-ShareHeld g_shareHeld;
+// The passes on frames of their own. What is shared is one frame's: not both.
+bool EffSpread(const Config& cfg) { return cfg.DlssNrSpreadPasses.value_or_default() && EffShare(cfg) == 0; }
 
 // The style of pass `pass` (1-based): pass 1 is the main style; later passes take theirs from PassStyles, or
 // inherit. A benchmark phase that sets a style sets it for every pass.
@@ -1486,21 +1468,6 @@ void ParkNrResource(ID3D12Resource*& res)
     r.resource = res;
     res = nullptr;
     g_nrRetired.push_back(r);
-}
-
-// The first of the passes that share is about to run on this list.
-void ShareBegin(ID3D12GraphicsCommandList* cmdList, int level, unsigned int passes)
-{
-    using NrPassBorrow::Cut;
-    const Cut cut = level == 1 ? Cut::Below16 : level == 2 ? Cut::Below8 : Cut::Below4;
-    Cut cuts[kMaxPasses] = {};
-    passes = std::min(passes, (unsigned int) kMaxPasses);
-
-    for (unsigned int p = 1; p < passes; ++p)
-        cuts[p] = cut;
-
-    NrPassBorrow::BeginFrame(cmdList, cuts, passes);
-    NrPassBorrow::BeginEvaluation(0);
 }
 
 // After a frame whose passes shared their work: what it did not need any more is let go, and what stands in its way is said.
@@ -4057,11 +4024,11 @@ void AutoTick()
     // What the model adds to the frames it runs in, passes and Periphery included.
     const double modelMs = SpreadLive()
                                ? std::max(0.0, g_costFirst - g_costCached) + std::max(0.0, g_costSecond - g_costCached) +
-                                     (EffPasses(cfg) == 3 && EffShare(cfg) == 0 ? std::max(0.0, g_costMiddle - g_costCached) : 0.0)
+                                     (EffPasses(cfg) == 3 ? std::max(0.0, g_costMiddle - g_costCached) : 0.0)
                                : std::max(0.0, g_costRefresh - g_costCached);
 
     // The lowest Speed above 1 that leaves each pass a frame of its own.
-    const int apart = !EffSpread(cfg) ? 1 : EffShare(cfg) > 0 ? 2 : std::min((int) EffPasses(cfg), 3);
+    const int apart = EffSpread(cfg) ? std::min((int) EffPasses(cfg), 3) : 1;
 
     if (g_auto.controller.Sample(span, g_loadRead, maxLoad, maxPace, modelMs, g_meterRead.fps, apart))
     {
@@ -5748,14 +5715,14 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
     // model, pre-SR (every frame is another sample of the scene), supersampling, a pass not built yet or of another
     // style, Speed under the number of passes -- runs the passes together, as without it.
     ++g_spreadClock;
-    const unsigned int allPasses = EffPasses(cfg);
+    const unsigned int spreadPasses = EffPasses(cfg);
 
     // Another choice, or a model made again: it is tried anew.
     {
         static int choice = -1;
         static bool wasBuilt = false;
         const bool built = g_ownBuild > 0;
-        const int now = cfg.DlssNrSharePasses.value_or_default() * 8 + (int) allPasses;
+        const int now = cfg.DlssNrSharePasses.value_or_default() * 8 + (int) spreadPasses;
 
         if (now != choice || (built && !wasBuilt))
         {
@@ -5767,40 +5734,25 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
         wasBuilt = built;
     }
 
-    // How many frames they take.
-    const bool shareTwo = EffShare(cfg) > 0;
-    const unsigned int spreadPasses = shareTwo ? 2 : allPasses;
-    const bool spreadable = allPasses == 2 || allPasses == 3;
+    const bool spreadable = spreadPasses == 2 || spreadPasses == 3;
     auto passBuilt = [&](unsigned int p)
     { return g_nr.passFeature[p] != nullptr && g_nr.passStyle[p] == EffPassStyle(cfg, p + 1); };
     const bool spreadOn = EffSpread(cfg) && !g_spreadBroken && spreadable &&
                           cacheActive && !asyncWanted && !g_preSrDispatch && workScale <= 1.0f &&
                           !g_cache->RecordsReference() && // every pass on every frame
-                          g_cache->SpreadPace(spreadPasses) && passBuilt(1) && (allPasses < 3 || passBuilt(2));
+                          g_cache->SpreadPace(spreadPasses) && passBuilt(1) && (spreadPasses < 3 || passBuilt(2));
     // The first of them on a smaller picture: of the packed one with Periphery on, made larger again before it is unpacked.
     // With a working size of its own the model is reduced already.
-    const bool firstSmallWanted = cfg.DlssNrFirstPassSmall.value_or_default() && spreadOn && !shareTwo && !reduced;
+    const bool firstSmallWanted = cfg.DlssNrFirstPassSmall.value_or_default() && spreadOn && !reduced;
 
     if (g_nr.firstSmall != nullptr &&
-        (!cfg.DlssNrFirstPassSmall.value_or_default() || !EffSpread(cfg) || shareTwo || reduced))
+        (!cfg.DlssNrFirstPassSmall.value_or_default() || !EffSpread(cfg) || reduced))
         ParkFirstSmall();
-
-    if (!shareTwo || !spreadOn)
-    {
-        g_shareHeld.at = 0;
-
-        if (g_shareHeld.shown != nullptr && !shareTwo)
-            for (ID3D12Resource** r : { &g_shareHeld.shown, &g_shareHeld.nearness, &g_shareHeld.depth, &g_shareHeld.motion })
-                ParkNrResource(*r);
-    }
 
     const bool lastOnly = spreadOn && cacheRefresh && g_spread != nullptr && g_spreadKeptAt != 0 &&
                           g_spreadKeptPasses + 1 == spreadPasses && g_spreadChainAt + 1 == g_spreadClock &&
                           g_spread->Holds((int) spreadPasses - 2) &&
-                          !frame.Reset && !g_nr.reset && !g_nr.passReset[spreadPasses - 1] && g_nr.passIn != nullptr &&
-                          (!shareTwo || (g_shareHeld.at == g_spreadKeptAt && g_shareHeld.width == modelWidth &&
-                                         g_shareHeld.height == modelHeight &&
-                                         g_shareHeld.packed == (periphery ? (const void*) peri.get() : nullptr)));
+                          !frame.Reset && !g_nr.reset && !g_nr.passReset[spreadPasses - 1] && g_nr.passIn != nullptr;
 
     if (g_spread != nullptr && (!EffSpread(cfg) || !spreadable))
         g_spread->Free([](ID3D12Resource*& r) { ParkNrResource(r); });
@@ -5956,8 +5908,7 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
         {
             // The mean over the picture, and it counts 32 pixels at most: from 20 on it is a fast turn.
             const float apart = std::min(g_cache->Pace() / (float) spreadPasses, g_cache->Speed() >= 20.0f ? 2.0f : 8.0f);
-            // Passes that share go on right on the next frame: the picture they work on is then hardly older.
-            const int due = shareTwo ? 1 : std::max((int) ((float) after * apart + 0.001f), after);
+            const int due = std::max((int) ((float) after * apart + 0.001f), after);
 
             if (!g_cache->RunsWithin(due) || (after > 1 && g_cache->RunsWithin(after - 1)))
                 pass = -1;
@@ -5967,7 +5918,7 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
 
         // Nothing on a frame between two of them. What they had so far was carried on for the new scenery, but a face that
         // comes out from behind hair was given the wall's: as far away, to the few percent the distances tell.
-        if (pass < 0 || ((pass > 0 || shareTwo) && g_nr.passIn == nullptr))
+        if (pass < 0 || (pass > 0 && g_nr.passIn == nullptr))
             return;
 
         // The packed surfaces are made on a full run.
@@ -6087,29 +6038,12 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
 
         SetExtras(cfg, nullptr, nullptr, 0, 0, 0, 0);
         DlssNr::GpuTrace::Mark(cmdList, L"model, pass ahead");
-
-        // The others take from this one on the next frame.
-        const bool leaves = shareTwo && pass == 0;
-
-        if (leaves)
-            ShareBegin(cmdList, EffShare(cfg), allPasses);
-
         int result = g_nr.evaluate(
             cmdList, smallFirst ? g_nr.firstSmall : pass > 0 ? g_nr.passFeature[pass] : g_nr.feature, g_nr.capabilityParams, inColour, inDepth, inMotion,
             out, passWidth, passHeight, guideW, guideH, g_nr.guideDepthInverted ? 1 : 0, resetPass ? 1 : 0,
             cfg.DlssNrIntensity.value_or_default(), (int) (pass > 0 ? g_nr.passStyle[pass] : EffStyle(cfg)), cfg.DlssNrLocalStructure.value_or_default(),
             cfg.DlssNrLocalTone.value_or_default(), cfg.DlssNrSkinStructure.value_or_default(),
             cfg.DlssNrAutoMask.value_or_default() ? 1 : 0, mvX, mvY);
-
-        if (leaves)
-        {
-            NrPassBorrow::EndEvaluation();
-            g_shareHeld.at = 0;
-
-            // The rim comes off before the others see it, on the packed picture where there is one.
-            if (periphery && result == NVSDK_NGX_Result_Success)
-                keepOutlines(out, inColour, nullptr, inDepth, nullptr, guideW, guideH, 0, false);
-        }
 
         if (pass == 0)
             g_nr.firstWasSmall = smallFirst;
@@ -6144,26 +6078,15 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
         if (periphery)
             peri->Unpack(cmdList, shown, g_nr.output);
 
-        if (periphery && leaves)
-            peri->Reopen(cmdList);
-
         if (periphery && laid != nullptr)
             Barrier(cmdList, g_nr.passIn, read, rest);
 
-        if (result == NVSDK_NGX_Result_Success && !(periphery && leaves))
+        if (result == NVSDK_NGX_Result_Success)
             keepOutlines(g_nr.output, shown, laid, depthReadable, motionReadable, guideWidth, guideHeight,
                          (unsigned int) pass, false);
 
         if (laid != nullptr)
             g_spread->EndLay(cmdList);
-
-        // All the others need of this frame, before the next one is written over it.
-        bool held = leaves && result == NVSDK_NGX_Result_Success && AsyncSnapshot(cmdList, device, shown, g_shareHeld.shown) &&
-                    AsyncSnapshot(cmdList, device, g.depth, g_shareHeld.nearness);
-
-        if (held && !periphery)
-            held = AsyncSnapshot(cmdList, device, depthReadable, g_shareHeld.depth) &&
-                   AsyncSnapshot(cmdList, device, moved, g_shareHeld.motion);
 
         if (since != nullptr)
             g_spread->EndMotion(cmdList, pass);
@@ -6178,17 +6101,6 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
             g_spread->Restart(pass);
             g_spreadKeptAt = g_spreadClock;
             g_spreadKeptPasses = (unsigned int) pass + 1;
-
-            if (held)
-            {
-                g_shareHeld.guides = g;
-                g_shareHeld.guides.depth = g_shareHeld.nearness;
-                g_shareHeld.packed = periphery ? (const void*) peri.get() : nullptr;
-                g_shareHeld.mvX = mvX, g_shareHeld.mvY = mvY;
-                g_shareHeld.width = modelWidth, g_shareHeld.height = modelHeight;
-                g_shareHeld.reset = resetPass;
-                g_shareHeld.at = g_spreadClock;
-            }
             g_frameKind = pass > 0 ? 6 : 4;
 
             if (pass > 0)
@@ -6203,79 +6115,6 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
 
         g_spreadAhead = true;
         putBack();
-    };
-
-    // The passes that share, on the frame after the first one's and on its picture. Then what all of them changed is kept in
-    // place of what the first one did. False: they have to run together on this frame.
-    auto shareFinish = [&](ID3D12Resource* motionReadable)
-    {
-        ShareHeld& h = g_shareHeld;
-        constexpr auto read = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
-        constexpr auto rest = D3D12_RESOURCE_STATE_UNORDERED_ACCESS;
-        h.at = 0;
-        // Only the distances are read of them; the rest has to be there and readable.
-        h.guides.motion = motionReadable;
-        h.guides.turn = nullptr;
-        NrPassBorrow::Continue(cmdList);
-
-        ID3D12Resource* const answer = periphery ? peri->Output() : g_nr.output;
-        ID3D12Resource* const inDepth = periphery ? peri->Depth() : h.depth;
-        ID3D12Resource* const inMotion = periphery ? peri->Motion() : h.motion;
-        const unsigned int guideW = periphery ? peri->PackedGuideWidth() : guideWidth;
-        const unsigned int guideH = periphery ? peri->PackedGuideHeight() : guideHeight;
-        bool good = true, worked = false, dropped = false;
-        SetExtras(cfg, nullptr, nullptr, 0, 0, 0, 0);
-
-        for (unsigned int p = 1; p < allPasses && good; ++p)
-        {
-            Barrier(cmdList, answer, rest, D3D12_RESOURCE_STATE_COPY_SOURCE);
-            Barrier(cmdList, g_nr.passIn, rest, D3D12_RESOURCE_STATE_COPY_DEST);
-            cmdList->CopyResource(g_nr.passIn, answer);
-            Barrier(cmdList, g_nr.passIn, D3D12_RESOURCE_STATE_COPY_DEST, read);
-            Barrier(cmdList, answer, D3D12_RESOURCE_STATE_COPY_SOURCE, rest);
-
-            DlssNr::GpuTrace::Mark(cmdList, L"model, later pass");
-            NrPassBorrow::BeginEvaluation(p);
-            good = g_nr.evaluate(cmdList, g_nr.passFeature[p], g_nr.capabilityParams, g_nr.passIn, inDepth, inMotion, answer,
-                                 modelWidth, modelHeight, guideW, guideH, g_nr.guideDepthInverted ? 1 : 0,
-                                 h.reset || g_nr.passReset[p] ? 1 : 0, cfg.DlssNrIntensity.value_or_default(),
-                                 (int) g_nr.passStyle[p], cfg.DlssNrLocalStructure.value_or_default(),
-                                 cfg.DlssNrLocalTone.value_or_default(), cfg.DlssNrSkinStructure.value_or_default(),
-                                 cfg.DlssNrAutoMask.value_or_default() ? 1 : 0, h.mvX, h.mvY) == NVSDK_NGX_Result_Success;
-            const auto outcome = NrPassBorrow::EndEvaluation();
-            worked = worked || outcome == NrPassBorrow::Outcome::Borrowed;
-            g_nr.passReset[p] = false;
-
-            if (outcome == NrPassBorrow::Outcome::Dropped)
-            {
-                dropped = true;
-                Barrier(cmdList, g_nr.passIn, read, D3D12_RESOURCE_STATE_COPY_SOURCE);
-                Barrier(cmdList, answer, rest, D3D12_RESOURCE_STATE_COPY_DEST);
-                cmdList->CopyResource(answer, g_nr.passIn);
-                Barrier(cmdList, answer, D3D12_RESOURCE_STATE_COPY_DEST, rest);
-                Barrier(cmdList, g_nr.passIn, D3D12_RESOURCE_STATE_COPY_SOURCE, read);
-            }
-
-            Barrier(cmdList, g_nr.passIn, read, rest);
-        }
-
-        NrPassBorrow::EndFrame();
-        ShareAfter(worked);
-
-        if (periphery)
-            peri->Unpack(cmdList, h.shown, g_nr.output);
-
-        if (dropped)
-            for (unsigned int p = 1; p < kMaxPasses; ++p)
-                g_nr.passReset[p] = true;
-
-        if (!good)
-            return false;
-
-        Barrier(cmdList, g_nr.output, rest, read);
-        g_spread->Keep(cmdList, g_nr.output, h.shown, h.guides);
-        Barrier(cmdList, g_nr.output, read, rest);
-        return true;
     };
 
     if (cacheActive && !cacheRefresh)
@@ -6508,12 +6347,9 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
     {
         const DlssNrSpread_Dx12::Guides g = spreadGuides(depthIn, motionIn);
 
-        if (spreadPrepare(g) && g_spread->Holds((int) spreadPasses - 2) && (!shareTwo || shareFinish(motionIn)))
+        if (spreadPrepare(g) && g_spread->Holds((int) spreadPasses - 2))
             firstLaid = spreadLay(modelInput, g);
     }
-
-    // Every pass has run already: what is laid on this frame is the whole answer.
-    const bool answered = firstLaid != nullptr && shareTwo;
 
     // The passes together after some ran ahead: their histories no longer agree on what they last saw.
     if (firstLaid == nullptr && g_spreadAhead)
@@ -6785,7 +6621,7 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
     unsigned int evalGuideW = guideWidth, evalGuideH = guideHeight;
     float evalMvX = g_nr.guideMvScaleX * mvToWork, evalMvY = g_nr.guideMvScaleY * mvToWork;
 
-    if (periphery && !answered)
+    if (periphery)
     {
         if (peri == nullptr ||
             !peri->Matches(desc.Format, workWidth, workHeight, guideWidth, guideHeight, periSetup))
@@ -6819,7 +6655,7 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
         evalGuideH = peri->PackedGuideHeight();
         evalMvX = evalMvY = 1.0f; // already in packed pixels
     }
-    else if (!answered)
+    else
     {
         TileProbeTick(cmdList, device, cfg, modelInput, depthIn, motionIn, desc.Format, workWidth, workHeight,
                       guideWidth, guideHeight, evalMvX, evalMvY);
@@ -6836,7 +6672,17 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
     const bool sharing = shareLevel > 0;
 
     if (sharing)
-        ShareBegin(cmdList, shareLevel, passesReady);
+    {
+        using NrPassBorrow::Cut;
+        const Cut cut = shareLevel == 1 ? Cut::Below16 : shareLevel == 2 ? Cut::Below8 : Cut::Below4;
+        Cut cuts[kMaxPasses] = {};
+
+        for (unsigned int p = 1; p < passesReady; ++p)
+            cuts[p] = cut;
+
+        NrPassBorrow::BeginFrame(cmdList, cuts, passesReady);
+        NrPassBorrow::BeginEvaluation(0);
+    }
 
     int result = firstLaid != nullptr ? (int) NVSDK_NGX_Result_Success : g_nr.evaluate(
         cmdList, g_nr.feature, g_nr.capabilityParams, evalColour, evalDepth, evalMotion, evalOutput,
@@ -6851,17 +6697,6 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
         NrPassBorrow::EndEvaluation();
 
     bool shareDropped = false, shareWorked = false;
-
-    if (answered)
-    {
-        Barrier(cmdList, firstLaid, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_COPY_SOURCE);
-        Barrier(cmdList, g_nr.output, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_COPY_DEST);
-        cmdList->CopyResource(g_nr.output, firstLaid);
-        Barrier(cmdList, g_nr.output, D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
-        Barrier(cmdList, firstLaid, D3D12_RESOURCE_STATE_COPY_SOURCE, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
-        // The rim of the later passes, against this frame's own picture.
-        keepOutlines(g_nr.output, modelInput, nullptr, depthIn, frameMotion, guideWidth, guideHeight, allPasses - 1, true);
-    }
 
     if (firstLaid == nullptr)
         g_nr.firstWasSmall = false;
@@ -6883,7 +6718,7 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
     if (firstLaid == nullptr && result == NVSDK_NGX_Result_Success)
         recordPass(0);
 
-    for (unsigned int p = answered ? passesReady : firstLaid != nullptr ? spreadPasses - 1 : 1; p < passesReady && result == NVSDK_NGX_Result_Success; ++p)
+    for (unsigned int p = firstLaid != nullptr ? spreadPasses - 1 : 1; p < passesReady && result == NVSDK_NGX_Result_Success; ++p)
     {
         // The previous pass's answer becomes this pass's input; the proxy the resolve compares
         // against is left untouched.
@@ -6963,7 +6798,7 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
         ShareAfter(shareWorked);
     }
 
-    if (periphery && !answered)
+    if (periphery)
         peri->Unpack(cmdList, modelInput, g_nr.output);
 
     g_nr.passesRun = passesReady;
@@ -8414,7 +8249,7 @@ AutoStatus GetAutoStatus()
     s.spread = SpreadLive();
     s.firstPassMs = g_costFirst;
     s.secondPassMs = g_costSecond;
-    s.middlePassMs = EffPasses(*Config::Instance()) == 3 && EffShare(*Config::Instance()) == 0 ? g_costMiddle : 0.0;
+    s.middlePassMs = EffPasses(*Config::Instance()) == 3 ? g_costMiddle : 0.0;
     s.firstSmall[0] = g_nr.firstWasSmall ? g_nr.firstSmallSize[0] : 0;
     s.firstSmall[1] = g_nr.firstWasSmall ? g_nr.firstSmallSize[1] : 0;
     s.guide[0] = g_guideSizes[0], s.guide[1] = g_guideSizes[1];
