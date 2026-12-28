@@ -298,6 +298,212 @@ static int TrailStepNow(Config* config)
     return 0;
 }
 
+// ---- What it costs -------------------------------------------------------------------------------------------------------
+
+static const ImVec4 kSaves(0.45f, 0.9f, 0.5f, 1.0f), kCosts(1.0f, 0.68f, 0.5f, 1.0f), kPlain(0.7f, 0.7f, 0.7f, 1.0f);
+
+// Read once a frame of the menu: it is asked for beside every setting.
+static const CostStatus& Costs()
+{
+    static CostStatus costs;
+    static int at = -1;
+
+    if (const int frame = ImGui::GetFrameCount(); frame != at)
+    {
+        costs = DlssNr::GetCosts();
+        at = frame;
+        // The effects are timed as long as somebody looks.
+        DlssNrEffects::gpuClock.wanted = true;
+    }
+
+    return costs;
+}
+
+// Beside a setting: what its effect takes right now.
+static void CostTag(double ms)
+{
+    if (!Costs().valid || ms < 0.05)
+        return;
+
+    ImGui::SameLine();
+    ImGui::TextColored(kCosts, "+%.1f ms", ms);
+}
+
+// Beside a setting: what the last measure found, with it against without it.
+static void MeasuredTag(DlssNrCosts::What what)
+{
+    for (const auto& r : Costs().rows)
+    {
+        if (r.what != what)
+            continue;
+
+        const double d = r.with - r.without;
+        ImGui::SameLine();
+
+        if (std::fabs(d) < 0.1)
+            ImGui::TextColored(kPlain, "no difference");
+        else if (r.on)
+            ImGui::TextColored(d < 0.0 ? kSaves : kCosts, d < 0.0 ? "saves %.1f ms" : "+%.1f ms", std::fabs(d));
+        else
+            ImGui::TextColored(kPlain, d < 0.0 ? "would save %.1f ms" : "would cost %.1f ms", std::fabs(d));
+
+        return;
+    }
+}
+
+// Whether the longest frames fit in the time the frame rate leaves them.
+static void FrameGauge()
+{
+    const auto& c = Costs();
+
+    if (!c.valid || c.game < 0.0)
+        return;
+
+    const double longest = c.game + c.longest;
+    char text[64];
+
+    if (c.budget <= 0.0)
+    {
+        ImGui::TextDisabled("Longest frame: about %.0f ms (game %.0f + DLSS 5 %.0f). No limit holds the frame rate.", longest, c.game, c.longest);
+        return;
+    }
+
+    snprintf(text, sizeof(text), "%.0f of %.1f ms", longest, c.budget);
+    ImGui::PushStyleColor(ImGuiCol_PlotHistogram, c.TooLong() ? ImVec4(0.8f, 0.4f, 0.2f, 1.0f) : ImVec4(0.25f, 0.6f, 0.35f, 1.0f));
+    ImGui::ProgressBar((float) std::min(longest / c.budget, 1.0), ImVec2(ImGui::GetFontSize() * 13.0f, 0.0f), text);
+    ImGui::PopStyleColor();
+    ImGui::SameLine();
+    ImGui::TextColored(c.TooLong() ? kCosts : kSaves, c.TooLong() ? "Longest frame: too long" : "Longest frame: fits");
+    HelpMarker("What the GPU has to do on the heaviest frames, the game's part (from the GPU's load, so roughly) and DLSS 5's, against"
+               "\nthe time each frame has at your frame rate. When it is too long, those frames come late even though the average is"
+               "\nfine, and the picture is less smooth. A higher Speed does not shorten them, it only makes them rarer: Periphery,"
+               "\nthe first pass at two thirds or one pass less do.");
+}
+
+static void ChangeLine()
+{
+    const auto& c = Costs();
+
+    if (c.measuring)
+        return;
+
+    if (c.looking)
+        ImGui::TextDisabled("Measuring what that changed...");
+    else if (!c.change.empty())
+        ImGui::TextColored(c.changeNew ? kSaves : kPlain, "%s", c.change.c_str());
+}
+
+static void MeasureButton()
+{
+    const auto& c = Costs();
+
+    if (c.measuring)
+    {
+        char text[96];
+        snprintf(text, sizeof(text), "%d of %d: %s", c.step, c.steps, c.doing.c_str());
+        ImGui::ProgressBar((float) c.step / (float) std::max(c.steps, 1), ImVec2(ImGui::GetFontSize() * 20.0f, 0.0f), text);
+        ImGui::SameLine();
+
+        if (ImGui::SmallButton("Stop##measure"))
+            DlssNr::CancelMeasure();
+
+        return;
+    }
+
+    ImGui::BeginDisabled(!c.valid);
+
+    if (ImGui::Button("Measure my settings"))
+        DlssNr::StartMeasure();
+
+    ImGui::EndDisabled();
+    HelpMarker("Stand still where the game is heavy. For about a minute the settings are tried one after the other, each against"
+               "\nyours: Periphery, the first pass at two thirds, one pass less, Clean outlines and every Speed. The picture changes"
+               "\nand may stop for a moment meanwhile. Then everything is as it was, and nothing is saved."
+               "\nThe menu may be closed. The results also go to dlssnr-recordings, costs.txt."
+               "\nWith a frame limit the GPU slows itself down when it has less to do: the real gain can be a little larger.");
+
+    if (c.saidNew)
+        ImGui::TextDisabled("%s", c.said.c_str());
+}
+
+static void SectionCosts()
+{
+    if (!ImGui::TreeNodeEx("What it costs", ImGuiTreeNodeFlags_DefaultOpen))
+        return;
+
+    const auto& c = Costs();
+
+    if (!c.valid)
+        ImGui::TextDisabled("Nothing measured yet.");
+    else
+        ImGui::Text("DLSS 5: %.1f ms a frame on average, %.1f on the longest", c.mean, c.longest);
+
+    FrameGauge();
+    ChangeLine();
+    MeasureButton();
+
+    if (!c.rows.empty() && ImGui::BeginTable("##costs", 5, ImGuiTableFlags_BordersInnerH | ImGuiTableFlags_SizingFixedFit))
+    {
+        ImGui::TableSetupColumn("ms a frame");
+        ImGui::TableSetupColumn("without");
+        ImGui::TableSetupColumn("with");
+        ImGui::TableSetupColumn("difference");
+        ImGui::TableSetupColumn("longest frame");
+        ImGui::TableHeadersRow();
+
+        for (const auto& r : c.rows)
+        {
+            const bool speed = r.what == DlssNrCosts::What::Speed;
+            const double d = r.with - r.without, l = r.longWith - r.longWithout;
+            ImGui::TableNextRow();
+            ImGui::TableNextColumn();
+            ImGui::Text(speed || r.on ? "%s" : "%s (off)", r.name.c_str());
+            ImGui::TableNextColumn();
+            ImGui::Text(speed ? "yours %.1f" : "%.1f", r.without);
+            ImGui::TableNextColumn();
+            ImGui::Text("%.1f", r.with);
+            ImGui::TableNextColumn();
+            ImGui::TextColored(std::fabs(d) < 0.1 ? kPlain : d < 0.0 ? kSaves : kCosts, "%+.1f", d);
+            ImGui::TableNextColumn();
+            ImGui::TextColored(std::fabs(l) < 0.2 ? kPlain : l < 0.0 ? kSaves : kCosts, "%+.1f", l);
+
+            if (std::fabs(r.memory) >= 0.05)
+            {
+                ImGui::SameLine();
+                ImGui::TextDisabled("%+.1f GB", r.memory);
+            }
+        }
+
+        ImGui::EndTable();
+    }
+
+    if (!c.advice.empty())
+        ImGui::TextWrapped("%s", c.advice.c_str());
+
+    if (ImGui::TreeNode("The corrections, now"))
+    {
+        using namespace DlssNrEffects;
+        static constexpr struct { const char* name; Cost what; } kLines[] = {
+            { "Clean outlines", Cost_Outline }, { "Smoothing (Trails <> Stability)", Cost_Smooth },
+            { "New scenery filled", Cost_Fill }, { "People who turn", Cost_Turn },
+            { "Passes on frames of their own", Cost_Spread }, { "First pass followed", Cost_Listen },
+            { "Moving lights and shadows", Cost_Light }, { "The answer carried", Cost_Carry }, { "The answer laid on", Cost_Apply } };
+        double all = 0.0;
+
+        for (const auto& l : kLines)
+        {
+            const double ms = gpuClock.ms[l.what].load();
+            all += ms;
+            ImGui::Text("%5.2f ms  %s", ms, l.name);
+        }
+
+        ImGui::Text("%5.2f ms  together, on average a frame", all);
+        ImGui::TreePop();
+    }
+
+    ImGui::TreePop();
+}
+
 std::string CyclePace(Config* config)
 {
     const int next = (PaceIndex(config) + 1) % kPaceCount;
@@ -464,6 +670,7 @@ static void SectionAdvanced(Config* config)
     HelpMarker("Left: fewer trails, more flicker. Right: steadier, more trails. 3 suits most games."
                "\nNothing to do at x1.");
     ImGui::EndDisabled();
+    CostTag(DlssNrEffects::gpuClock.ms[DlssNrEffects::Cost_Smooth].load());
 
     int detect = (int) lroundf(config->DlssNrOutlineDetection.value_or_default() * 100.0f);
 
@@ -531,6 +738,8 @@ static void SectionSimple(Config* config)
                    "\nfar. People then leave a trail on the ground behind them. Undo leaves it as the game says, for good.");
     }
 
+    const bool measuring = Costs().measuring;
+    ImGui::BeginDisabled(measuring);
     SectionAuto(config);
     ImGui::SeparatorText("Manual");
 
@@ -576,6 +785,7 @@ static void SectionSimple(Config* config)
                "\nvideo memory (about 0.3 GB at 1080p). 1 or 2 for most games; 3 is for fast cards."
                "\n2 passes from x2 and 3 passes from x3 run on a frame each, so that none is much longer than the others.");
 
+    MeasuredTag(DlssNrCosts::What::Passes);
     const bool several = passes == 2 || passes == 3;
     ImGui::BeginDisabled(!several);
     bool firstSmall = config->DlssNrFirstPassSmall.value_or_default();
@@ -588,6 +798,7 @@ static void SectionSimple(Config* config)
                "\nwhole. Compare the picture with and without: it can be a little softer. Takes some more video memory. From x2 with"
                "\n2 passes, x3 with 3, and with a model resolution of 100%. It adds to Periphery: the sides of the screen are then"
                "\nreduced twice in the first pass. The model is built again when it is switched.");
+    MeasuredTag(DlssNrCosts::What::FirstSmall);
 
     if (several && config->DlssNrEnabled.value_or_default() && config->DlssNrSpreadPasses.value_or_default())
     {
@@ -611,7 +822,12 @@ static void SectionSimple(Config* config)
     HelpMarker("Against the light rim DLSS 5 draws around characters and close objects."
                "\nThe light it adds to the scenery beside them is taken off, the detail stays. The character is not touched.");
 
+    if (clean > 0)
+        CostTag(DlssNrEffects::gpuClock.ms[DlssNrEffects::Cost_Outline].load());
+
     SectionAdvanced(config);
+    ImGui::EndDisabled();
+    SectionCosts();
 }
 
 // ---- Profiles: the look and the cost of DLSS 5, shared between games ---------------------------------------------
@@ -996,6 +1212,17 @@ static std::string ReportText(Config* config)
              DlssNrEffects::gpuClock.ms[DlssNrEffects::Cost_Listen].load(),
              DlssNrEffects::gpuClock.ms[DlssNrEffects::Cost_Light].load(), DlssNrEffects::gpuClock.ms[DlssNrEffects::Cost_Carry].load(),
              DlssNrEffects::gpuClock.ms[DlssNrEffects::Cost_Apply].load());
+
+    if (const auto costs = DlssNr::GetCosts(); costs.valid)
+    {
+        line("Longest frame: about %.1f ms (game %.1f, DLSS 5 %.1f), it may take %.1f", costs.game + costs.longest, costs.game, costs.longest,
+             costs.budget);
+
+        if (!costs.change.empty())
+            line("Last change: %s", costs.change.c_str());
+
+        text += DlssNrCosts::Table(costs.rows, costs.yours, costs.advice);
+    }
 
     if (!DlssNrEffects::followLight)
         line("Moving light corrections: off");
@@ -4323,6 +4550,7 @@ void RenderPeripheryMenu(Config* config, float menuResScale)
     if (config->DlssNrUseProxy.value_or_default())
         ImGui::TextDisabled("Inactive while the proxy path is in use.");
 
+    ImGui::BeginDisabled(Costs().measuring);
     int mode = PeripheryMode(config);
 
     if (ImGui::Combo("Mode", &mode, "Off\0Quality\0Balanced\0Performance\0Custom\0"))
@@ -4334,6 +4562,13 @@ void RenderPeripheryMenu(Config* config, float menuResScale)
     }
 
     HelpMarker("Pick one and you are done. Moving a slider under Advanced switches to Custom.");
+    MeasuredTag(DlssNrCosts::What::Periphery);
+    ImGui::EndDisabled();
+    ChangeLine();
+    ImGui::PushID("periphery");
+    MeasureButton();
+    ImGui::PopID();
+    ImGui::BeginDisabled(Costs().measuring);
 
     DrawZoneDiagram(config, menuResScale);
 
@@ -4399,6 +4634,7 @@ void RenderPeripheryMenu(Config* config, float menuResScale)
     }
 
     HelpMarker("Back to the Balanced settings.");
+    ImGui::EndDisabled();
     ImGui::PopItemWidth();
 }
 
@@ -4580,6 +4816,12 @@ static void DrawAutoLine(float alpha, bool belowStats)
                                     ImVec4(1.0f, 0.65f, 0.3f, 1.0f) };
         ImGui::TextColored(colours[std::clamp(std::max(now.frames.uneven, now.load >= 98.0 ? 1 : 0), 0, 2)], " |  %s", EvennessText(now.frames, now.load).c_str());
 
+        if (const auto costs = DlssNr::GetCosts(); costs.valid && costs.TooLong())
+        {
+            ImGui::SameLine();
+            ImGui::TextColored(colours[2], " |  longest %.0f of %.1f ms", costs.game + costs.longest, costs.budget);
+        }
+
         if (now.memory.Full())
         {
             ImGui::SameLine();
@@ -4596,6 +4838,11 @@ static bool CountdownWanted()
     const auto now = DlssNr::GetRecordingStatus();
     const auto smooth = DlssNr::GetSmoothStatus();
     const auto film = DlssNr::GetFilmStatus();
+    const auto costs = DlssNr::GetCosts();
+
+    if (costs.measuring || costs.changeNew || costs.saidNew)
+        return true;
+
     return now.wait > 0.0 || now.running || now.justSaid || smooth.waiting || smooth.justStarted || smooth.justSaid ||
            film.waiting || film.filming || film.saving || film.justSaid;
 }
@@ -4629,8 +4876,11 @@ static void DrawCountdown()
         const auto smooth = DlssNr::GetSmoothStatus();
 
         const auto film = DlssNr::GetFilmStatus();
+        const auto costs = DlssNr::GetCosts();
 
-        if (film.filming)
+        if (costs.measuring)
+            ImGui::Text("Measuring %d of %d: %s. Stand still.", costs.step, costs.steps, costs.doing.c_str());
+        else if (film.filming)
             ImGui::Text("Filming %.1f s", film.seconds);
         else if (film.waiting)
             ImGui::TextUnformatted("About to film...");
@@ -4650,8 +4900,12 @@ static void DrawCountdown()
             ImGui::Text("Turn the view");
         else if (now.wait > 0.0)
             ImGui::Text("Recording in %.0f", ceil(now.wait));
-        else
+        else if (now.justSaid)
             ImGui::TextUnformatted(now.said.c_str());
+        else if (costs.saidNew)
+            ImGui::TextUnformatted(costs.said.c_str());
+        else
+            ImGui::TextUnformatted(costs.change.c_str());
     }
 
     ImGui::End();

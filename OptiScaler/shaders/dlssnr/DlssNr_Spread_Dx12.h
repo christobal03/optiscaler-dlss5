@@ -50,7 +50,7 @@ class DlssNrSpread_Dx12
 
     template <typename Park> void Free(Park park)
     {
-        for (ID3D12Resource** r : { &_kept, &_shown, &_seen[0], &_seen[1], &_soft[0], &_soft[1] })
+        for (ID3D12Resource** r : { &_kept, &_shown, &_seen[0], &_seen[1], &_soft[0], &_soft[1], &_lit })
             park(*r);
 
         for (Track& t : _track)
@@ -96,7 +96,7 @@ class DlssNrSpread_Dx12
         float grid[2];
     };
     static constexpr UINT kSlots = 128;
-    static constexpr UINT kInputs = 7;
+    static constexpr UINT kInputs = 8;
     static constexpr UINT kOutputs = 2;
     static constexpr UINT kViews = kInputs + kOutputs;
 
@@ -105,13 +105,14 @@ class DlssNrSpread_Dx12
     void Run(ID3D12GraphicsCommandList* list, int shader, const Guides& guides, ID3D12Resource* a,
              ID3D12Resource* b, ID3D12Resource* out, unsigned int width, unsigned int height, bool restart,
              float lastWidth = 1.0f, float lastHeight = 1.0f, ID3D12Resource* const* tiles = nullptr,
-             ID3D12Resource* out1 = nullptr);
+             ID3D12Resource* out1 = nullptr, bool perTile = false, ID3D12Resource* lit = nullptr);
 
     ID3D12Device* _device = nullptr;
     ID3D12RootSignature* _root = nullptr;
     ID3D12PipelineState* _pso[5] {}; // keep, lay, chain, seen, soften
     ID3D12DescriptorHeap* _heap = nullptr;
     ID3D12Resource* _kept = nullptr;     // what the passes ahead have changed, and the nearness it was at
+    ID3D12Resource* _lit = nullptr;      // and the light it was made for: a shadow or an arm may have moved since
     ID3D12Resource* _shown = nullptr;    // the frame with that change carried to it
     ID3D12Resource* _seen[2] {};         // per tile: the change there, and what has none
     ID3D12Resource* _soft[2] {};         // per tile: what goes on over it

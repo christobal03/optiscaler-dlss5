@@ -261,8 +261,11 @@ float PrintMatch(float4 src, float3 lo, float3 hi, float contextNow)
     return m;
 }
 
+// How far, in stops, an edit may take a colour from its light. It was one, and every vivid colour lost some of its answer.
+static const float kMaxTint = 3.0;
+
 // An edit bounded to what the composition can actually produce: its luminance within the highlight
-// guard (plus a little for the soft knee), its colour within a stop of its luminance. Anything beyond
+// guard (plus a little for the soft knee), its colour within a few stops of its luminance. Anything beyond
 // is not a model verdict but a ratio against a near-black pixel, and carrying it is what flickers.
 float3 ClampEdit(float3 e, float scale)
 {
@@ -270,7 +273,7 @@ float3 ClampEdit(float3 e, float scale)
     const float l = dot(e, kLuma);
     const float lc = clamp(l, -limit, limit);
     e += lc - l;
-    return clamp(e, lc - 1.0, lc + 1.0);
+    return clamp(e, lc - kMaxTint, lc + kMaxTint);
 }
 
 // Anti-flicker. Where the carried edit still belongs to this surface, a refresh may move its luminance
@@ -318,7 +321,13 @@ float3 FreshEdit(float3 nr, float3 orig, out float ok)
     const float ln = dot(nr, kLuma);
     ok = (lo > 8.0 * eps && ln < 0.05 * lo) ? 0.0 : 1.0;
 
-    return ClampEdit(log2((nr + eps) / (orig + eps)), 1.0);
+    float3 e = log2((nr + eps) / (orig + eps));
+    // One stop for a channel that is next to black before and after: there the ratio is noise. The more it has to show, the
+    // more of the answer it keeps.
+    const float l = dot(e, kLuma);
+    const float3 most = lerp(1.0, kMaxTint, smoothstep(4.0 * eps, 24.0 * eps, max(nr, orig)));
+    e = clamp(e, l - most, l + most);
+    return ClampEdit(e, 1.0);
 }
 
 // The model's fresh edit at a pixel, with its eight neighbours' edits bounding its luminance.

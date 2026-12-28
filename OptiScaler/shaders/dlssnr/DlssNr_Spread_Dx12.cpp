@@ -19,6 +19,7 @@ Texture2D<float4> Motion : register(t3);
 Texture2D<float4> Turn : register(t4);
 Texture2D<float4> Tile0 : register(t5);
 Texture2D<float4> Tile1 : register(t6);
+Texture2D<float4> Lit : register(t7); // how light it was for that change, and how unalike around
 RWTexture2D<float4> Out : register(u0);
 RWTexture2D<float4> Out1 : register(u1);
 
@@ -36,6 +37,19 @@ float2 Moved(float2 uv)
     return Motion.Load(int3(clamp(int2(uv * MotionSize), 0, int2(MotionSize) - 1), 0)).xy * MvToUv;
 }
 
+// The light is the same up to the first of these, in stops, and another from the second on.
+static const float kSame = 0.2;
+static const float kOther = 0.5;
+
+// How light a picture is around a spot, in stops: over a few pixels, for its grain and its fine drawing not to count.
+float Stops(Texture2D<float4> t, int2 p)
+{
+    float3 sum = t.Load(int3(p, 0)).rgb * 2.0;
+    for (int k = 0; k < 4; ++k)
+        sum += t.Load(int3(clamp(p + int2(k & 1 ? 2 : -2, k & 2 ? 2 : -2), 0, int2(Target) - 1), 0)).rgb;
+    return log2(max(dot(sum, float3(0.0354, 0.1192, 0.0121)), 0.0) + 0.004);
+}
+
 // What the first pass changed (A its answer, B what it was shown), and how near each spot was.
 [numthreads(8, 8, 1)]
 void Keep(uint3 id : SV_DispatchThreadID)
@@ -43,6 +57,16 @@ void Keep(uint3 id : SV_DispatchThreadID)
     if (any(id.xy >= Target)) return;
     float2 uv = (id.xy + 0.5) / Target;
     Out[id.xy] = float4(A.Load(int3(id.xy, 0)).rgb - B.Load(int3(id.xy, 0)).rgb, Near(uv));
+    // How light it was, and how unalike within a few pixels: the rim of somebody is neither him nor what is behind him.
+    float low = 1e9, high = -1e9;
+    for (int k = 0; k < 8; ++k)
+    {
+        int2 o = int2(k < 3 ? -1 : k < 5 ? 0 : 1, k == 0 || k == 3 || k == 5 ? -1 : k == 1 || k == 6 ? 0 : 1) * 3;
+        float l = log2(max(dot(B.Load(int3(clamp(int2(id.xy) + o, 0, int2(Target) - 1), 0)).rgb, float3(0.2126, 0.7152, 0.0722)), 0.0) + 0.004);
+        low = min(low, l);
+        high = max(high, l);
+    }
+    Out1[id.xy] = float4(Stops(B, int2(id.xy)), high - low, 0.0, 0.0);
 }
 
 // One spot of the kept change, if it is there and on the same surface.
@@ -108,7 +132,11 @@ void Seen(uint3 id : SV_DispatchThreadID)
                 q = int2(was + way * 0.02);
                 if (all(q >= 0) && all(q < int2(Target)) && B.Load(int3(q, 0)).a > here * 1.6 + 0.00001) alone = min(alone, 0.02);
             }
-            spot[k] = float4(sum / total, alone);
+            // Nor was a spot in another light then, in a shadow that moved on or under an arm that did.
+            int2 from = int2(was);
+            if (all(from >= 0) && all(from < int2(Target)))
+                alone = min(alone, lerp(1.0, 0.002, smoothstep(kSame, kOther, abs(Stops(A, int2(uv * Target)) - Lit.Load(int3(from, 0)).x))));
+            spot[k] = float4(sum / total * exp2(-Lit.Load(int3(clamp(from, 0, int2(Target) - 1), 0)).x), alone);
             farthest = min(farthest, here);
         }
         else
@@ -143,7 +171,8 @@ float Light(int2 t)
     return log2(max(dot(sum, float3(0.0532, 0.1788, 0.0181)), 0.0) + 0.004);
 }
 
-// From those tiles: the light and colour of the change around (x y z), what is left of its detail (w), and, in the second
+)"
+                                R"(// From those tiles: the light and colour of the change around (x y z), what is left of its detail (w), and, in the second
 // texture, the nearness of the surface that goes for.
 [numthreads(8, 8, 1)]
 void Soften(uint3 id : SV_DispatchThreadID)
@@ -169,6 +198,7 @@ void Soften(uint3 id : SV_DispatchThreadID)
         }
     float3 sum = 0.0;
     float total = 0.0;
+    float light = left < 0.999 ? Light(here) : 0.0;
     for (y = -5; y <= 5; ++y)
         for (x = -5; x <= 5; ++x)
         {
@@ -178,6 +208,11 @@ void Soften(uint3 id : SV_DispatchThreadID)
             if (n < surface * 0.4 || n > surface * 1.6) continue;
             float4 c = Tile0.Load(int3(t, 0));
             float w = c.w * exp(-(x * x + y * y) / 18.0);
+            if (left < 0.999 && w > 0.0)
+            {
+                float apart = (Light(t) - light) / 0.7;
+                w *= 0.02 + exp(-apart * apart);
+            }
             sum += c.rgb * w;
             total += w;
         }
@@ -187,7 +222,6 @@ void Soften(uint3 id : SV_DispatchThreadID)
     // as this place, and never from somebody who stands in front.
     if (own.x > 0.1)
     {
-        float light = Light(here);
         float r = 6.0;
         for (int ring = 0; ring < 7; ++ring)
         {
@@ -288,9 +322,48 @@ void Lay(uint3 id : SV_DispatchThreadID)
             }
     }
 
+    // The shadow of somebody who walks slides over a ground that does not move. What the first pass gave the ground in the
+    // shade stayed where the shadow was: a pale copy of it beside the shadow, a dark one before it, and the second pass took
+    // them for drawing. So where the light is no longer the one the change was made for, it comes from the nearest places
+    // of the same surface that had the light this one has now.
+    if (!hidden)
+    {
+        float now = Stops(A, int2(id.xy));
+        int2 was = int2(own * Target);
+        float then = all(was >= 0) && all(was < int2(Target)) ? Lit.Load(int3(was, 0)).x : now;
+        carried *= exp2(clamp(now - then, -1.0, 0.0));
+        sum *= exp2(clamp(now - then, -1.0, 0.0));
+        float other = smoothstep(kSame, kOther, abs(now - then));
+        if (other > 0.0)
+        {
+            float3 lent = 0.0;
+            float weight = 0.0;
+            for (int i = 0; i < 40; ++i)
+            {
+                float angle = i * 2.3999632;
+                float reach = pow((i + 0.5) / 40.0, 1.5) * 0.1 * Target.y;
+                int2 q = was + int2(round(float2(cos(angle), sin(angle)) * reach));
+                if (any(q < 0) || any(q >= int2(Target))) continue;
+                float4 k = B.Load(int3(q, 0));
+                if (abs(k.a - here) > 0.4 * max(k.a, here) + 0.00001) continue;
+                float2 lit = Lit.Load(int3(q, 0)).xy;
+                float apart = (lit.x - now) / 0.3;
+                float w = exp(-apart * apart - 1.0 * lit.y * lit.y) / (reach + 0.004 * Target.y);
+                lent += k.rgb * exp2(clamp(now - lit.x, -1.0, 1.0)) * w;
+                weight += w;
+            }
+            float sure = saturate(weight * Target.y * 0.02);
+            // None had this light: at least not more of a change than the light that is left.
+            float3 less = carried * min(exp2(now - then), 1.0);
+            carried = lerp(carried, lerp(less, lent / max(weight, 0.0000001), sure), other);
+            carried = lerp(carried, max(carried, -0.6 * frame.rgb), other);
+            sum = lerp(sum, carried * total, other);
+        }
+    }
+
     float3 change = total > 0.0 ? sum / total : 0.0;
     if (ofThis > 0.5)
-        change = lerp(around / ofThis, carried, hidden ? 0.0 : min(left, right));
+        change = lerp(max(around / ofThis * exp2(Stops(A, int2(id.xy))), -0.6 * frame.rgb), carried, hidden ? 0.0 : min(left, right));
     else if (!hidden)
         change = total > 0.0 ? lerp(change, carried, right) : carried * right;
     Out[id.xy] = float4(max(frame.rgb + change, 0.0), frame.a);
@@ -364,7 +437,7 @@ DlssNrSpread_Dx12::~DlssNrSpread_Dx12()
 {
     IUnknown* all[] = { _root,  _pso[0], _pso[1],          _pso[2],          _heap,
                          _kept,  _shown,  _track[0].sum[0], _track[0].sum[1], _track[1].sum[0],
-                         _track[1].sum[1], _pso[3], _pso[4], _seen[0], _seen[1], _soft[0], _soft[1] };
+                         _track[1].sum[1], _pso[3], _pso[4], _seen[0], _seen[1], _soft[0], _soft[1], _lit };
 
     for (IUnknown* u : all)
         if (u != nullptr)
@@ -465,14 +538,14 @@ bool DlssNrSpread_Dx12::Create(DXGI_FORMAT format, unsigned int width, unsigned 
             return false;
 
     // _kept last: it is what Ensure looks at.
-    return create(format, width, height, &_shown) &&
+    return create(format, width, height, &_shown) && create(DXGI_FORMAT_R16G16_FLOAT, width, height, &_lit) &&
            create(DXGI_FORMAT_R16G16B16A16_FLOAT, width, height, &_kept);
 }
 
 void DlssNrSpread_Dx12::Run(ID3D12GraphicsCommandList* list, int shader, const Guides& g, ID3D12Resource* a,
                             ID3D12Resource* b, ID3D12Resource* out, unsigned int width, unsigned int height,
                             bool restart, float lastWidth, float lastHeight, ID3D12Resource* const* tiles,
-                            ID3D12Resource* out1)
+                            ID3D12Resource* out1, bool perTile, ID3D12Resource* lit)
 {
     const UINT step = _device->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
     const UINT base = (_slot++ % kSlots) * kViews;
@@ -484,7 +557,7 @@ void DlssNrSpread_Dx12::Run(ID3D12GraphicsCommandList* list, int shader, const G
     // A shader that does not read an input is given one that is readable anyway.
     ID3D12Resource* in[kInputs] = { a != nullptr ? a : g.motion, b != nullptr ? b : g.motion, g.depth, g.motion,
                                     g.turn != nullptr ? g.turn : g.motion, tiles != nullptr ? tiles[0] : g.motion,
-                                    tiles != nullptr ? tiles[1] : g.motion };
+                                    tiles != nullptr ? tiles[1] : g.motion, lit != nullptr ? lit : g.motion };
 
     for (ID3D12Resource* r : in)
     {
@@ -518,8 +591,8 @@ void DlssNrSpread_Dx12::Run(ID3D12GraphicsCommandList* list, int shader, const G
     c.tile = (float) _tile;
     c.grid[0] = (float) _gridW, c.grid[1] = (float) _gridH;
 
-    // Two outputs: written per tile, of the picture's size all the same.
-    if (out1 != nullptr)
+    // Written per tile, of the picture's size all the same.
+    if (perTile)
         width = _gridW, height = _gridH;
 
     DlssNr::GpuTrace::Mark(list, L"spread");
@@ -569,27 +642,29 @@ void DlssNrSpread_Dx12::EndMotion(ID3D12GraphicsCommandList* list, int track)
 void DlssNrSpread_Dx12::Keep(ID3D12GraphicsCommandList* list, ID3D12Resource* answer, ID3D12Resource* proxy,
                              const Guides& g)
 {
-    Run(list, 0, g, answer, proxy, _kept, _w, _h, false);
+    Run(list, 0, g, answer, proxy, _kept, _w, _h, false, 1.0f, 1.0f, nullptr, _lit);
     _hasKept = true;
 }
 
 ID3D12Resource* DlssNrSpread_Dx12::Lay(ID3D12GraphicsCommandList* list, ID3D12Resource* proxy, const Guides& g)
 {
     SpreadBarrier(list, _kept, kSpreadRest, kSpreadRead);
+    SpreadBarrier(list, _lit, kSpreadRest, kSpreadRead);
     auto tiles = [list](ID3D12Resource* const (&t)[2], D3D12_RESOURCE_STATES from, D3D12_RESOURCE_STATES to)
     {
         SpreadBarrier(list, t[0], from, to);
         SpreadBarrier(list, t[1], from, to);
     };
 
-    Run(list, 3, g, nullptr, _kept, _seen[0], _w, _h, false, 1.0f, 1.0f, nullptr, _seen[1]);
+    Run(list, 3, g, proxy, _kept, _seen[0], _w, _h, false, 1.0f, 1.0f, nullptr, _seen[1], true, _lit);
     tiles(_seen, kSpreadRest, kSpreadRead);
-    Run(list, 4, g, proxy, nullptr, _soft[0], _w, _h, false, 1.0f, 1.0f, _seen, _soft[1]);
+    Run(list, 4, g, proxy, nullptr, _soft[0], _w, _h, false, 1.0f, 1.0f, _seen, _soft[1], true);
     tiles(_seen, kSpreadRead, kSpreadRest);
     tiles(_soft, kSpreadRest, kSpreadRead);
-    Run(list, 1, g, proxy, _kept, _shown, _w, _h, false, 1.0f, 1.0f, _soft);
+    Run(list, 1, g, proxy, _kept, _shown, _w, _h, false, 1.0f, 1.0f, _soft, nullptr, false, _lit);
     tiles(_soft, kSpreadRead, kSpreadRest);
     SpreadBarrier(list, _kept, kSpreadRead, kSpreadRest);
+    SpreadBarrier(list, _lit, kSpreadRead, kSpreadRest);
     SpreadBarrier(list, _shown, kSpreadRest, kSpreadRead);
     return _shown;
 }

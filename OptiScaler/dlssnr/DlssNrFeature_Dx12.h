@@ -2,6 +2,7 @@
 
 #include <d3d12.h>
 #include <dlssnr/DlssNr_Auto.h>
+#include <dlssnr/DlssNr_Costs.h>
 #include <dlssnr/DlssNr_GpuLoad.h>
 #include <string>
 
@@ -136,6 +137,35 @@ struct AutoStatus
 };
 
 AutoStatus GetAutoStatus();
+
+// What DLSS 5 and its settings cost, for the menu and the line on screen (DlssNr_Costs.h).
+struct CostStatus
+{
+    bool valid = false;
+    double mean = 0.0;    // ms a frame on the GPU, DLSS 5 alone
+    double longest = 0.0; // and on the frames that take longest
+    double game = 0.0;    // what the game itself takes, from the GPU's load; negative when unknown
+    double budget = 0.0;  // how long a frame may take; 0 when nothing holds the frame rate
+    bool TooLong() const { return budget > 0.0 && game >= 0.0 && game + longest > budget * 1.02; }
+
+    std::string change;   // the last setting that was changed, before and after
+    bool changeNew = false;
+    bool looking = false; // that is being measured
+
+    bool measuring = false;
+    int step = 0, steps = 0;
+    std::string doing;
+    std::vector<DlssNrCosts::Row> rows;
+    DlssNrCosts::Window yours;
+    std::string advice;
+    std::string said; // how the last measure ended
+    bool saidNew = false;
+};
+
+CostStatus GetCosts();
+// Tries the settings one after the other, about a minute, and puts yours back. False: DLSS 5 is not running.
+bool StartMeasure();
+void CancelMeasure();
 // The game made or let go one of its own DLSS features (super resolution, frame generation): it is loading or has
 // changed its settings. Safe start begins again.
 void NoteGameFeature(bool made, unsigned int feature);

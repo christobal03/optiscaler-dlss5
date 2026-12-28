@@ -23,6 +23,7 @@ class SideReader
         double load = -1.0; // percent, negative when unknown
         GpuLoad::Memory memory;
         std::string name;
+        double refresh = 0.0; // of the screen the game is on, a second
     };
 
     // The last answer. The first call starts the thread, and gets nothing yet.
@@ -74,6 +75,8 @@ class SideReader
     {
         SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
         GpuLoad gpu;
+        double refresh = 0.0;
+        unsigned int count = 0;
         static const wchar_t* const kFiles[] = { L"dlssnr-capture.trigger", L"dlssnr-tileprobe.trigger",
                                                  L"dlssnr-asyncprobe.trigger", L"dlssnr-cachedump.trigger",
                                                  L"dlssnr-cacheobserve.trigger", L"dlssnr-set.txt",
@@ -85,6 +88,20 @@ class SideReader
             now.load = gpu.Read();
             now.memory = gpu.ReadMemory();
             now.name = gpu.Name();
+            now.refresh = refresh;
+
+            if (count++ % 8 == 0)
+            {
+                MONITORINFOEXW info {};
+                info.cbSize = sizeof(info);
+                DEVMODEW mode {};
+                mode.dmSize = sizeof(mode);
+
+                if (GetMonitorInfoW(MonitorFromWindow(GetForegroundWindow(), MONITOR_DEFAULTTOPRIMARY), &info) &&
+                    EnumDisplaySettingsW(info.szDevice, ENUM_CURRENT_SETTINGS, &mode) && mode.dmDisplayFrequency > 1)
+                    now.refresh = refresh = (double) mode.dmDisplayFrequency;
+            }
+
             std::filesystem::path folder;
             {
                 std::lock_guard<std::mutex> lock(State().mutex);

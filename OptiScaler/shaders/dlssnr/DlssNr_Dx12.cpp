@@ -3651,6 +3651,8 @@ double g_sinceRead = 0.0;
 unsigned long long g_modelRuns = 0; // model runs so far
 unsigned long long g_modelRunsSeen = 0;
 
+std::atomic<bool> g_measuring = false; // MeasureTick has the settings
+
 void AutoApply(Config& cfg)
 {
     const float pace = (float) g_auto.controller.Pace();
@@ -3907,6 +3909,10 @@ void AutoTick()
             g_meterRead = read;
     }
 
+    // The settings are being tried one after the other, Speed among them.
+    if (g_measuring)
+        return;
+
     if (!cfg.DlssNrAuto.value_or_default())
     {
         AutoRestore(cfg);
@@ -3971,6 +3977,210 @@ void AutoTick()
         AutoApply(cfg);
         LOG_INFO("DLSS-NR Auto: GPU {:.0f}% (limit {:.0f}%), {:.1f} fps, model {:.2f} ms -> Speed x{}", g_loadRead,
                  maxLoad, g_meterRead.fps, modelMs, g_auto.controller.Pace());
+    }
+}
+
+
+// ---- What each setting costs (dlssnr/DlssNr_Costs.h has the logic) -------------------------------------------------------
+
+std::mutex g_costMutex;
+DlssNrCosts::Stream g_costStream; // of its own for each of the two: they start again at different times
+DlssNrCosts::Stream g_costLately;
+DlssNrCosts::Watcher g_costWatch;
+DlssNrCosts::Measurer g_measure;
+DlssNrCosts::Window g_costNow;
+double g_costGame = -1.0;
+double g_costFrame = 0.0; // the game's frames, ms
+double g_costReadAt = 0.0;
+int g_costTurn = 1;
+std::string g_costChange, g_measureSaid, g_measureAdvice;
+double g_costChangeAt = -100.0, g_measureSaidAt = -100.0;
+
+// The settings that are tried, whole: with what the file says and what Auto has put over it.
+struct MeasureKept
+{
+    decltype(Config::DlssNrPeriphery) periphery;
+    decltype(Config::DlssNrFirstPassSmall) firstSmall;
+    decltype(Config::DlssNrPasses) passes;
+    decltype(Config::DlssNrCleanOutlines) outlines;
+    decltype(Config::DlssNrPace) pace;
+    decltype(Config::DlssNrCacheEnabled) cache;
+    decltype(Config::DlssNrCacheInterval) interval;
+    decltype(Config::DlssNrCacheAdaptive) adaptive;
+    decltype(Config::DlssNrCacheBudgetMs) budget;
+    decltype(Config::DlssNrCacheAsync) async;
+};
+
+std::optional<MeasureKept> g_measureKept;
+
+int CostTurn(const Config& cfg)
+{
+    if (!EffCache(cfg))
+        return 1;
+
+    const float pace = cfg.DlssNrPace.value_or_default();
+    return std::clamp((int) std::lround(pace > 1.0f ? pace : (float) cfg.DlssNrCacheInterval.value_or_default()), 1, 16);
+}
+
+// Under g_costMutex.
+void MeasureRestore(Config& cfg)
+{
+    if (!g_measureKept.has_value())
+        return;
+
+    const MeasureKept& k = *g_measureKept;
+    const bool wasCached = cfg.DlssNrCacheEnabled.value_or_default();
+    cfg.DlssNrPeriphery = k.periphery;
+    cfg.DlssNrFirstPassSmall = k.firstSmall;
+    cfg.DlssNrPasses = k.passes;
+    cfg.DlssNrCleanOutlines = k.outlines;
+    cfg.DlssNrPace = k.pace;
+    cfg.DlssNrCacheEnabled = k.cache;
+    cfg.DlssNrCacheInterval = k.interval;
+    cfg.DlssNrCacheAdaptive = k.adaptive;
+    cfg.DlssNrCacheBudgetMs = k.budget;
+    cfg.DlssNrCacheAsync = k.async;
+
+    // What the cache held from before it was switched off belongs to another moment.
+    if (!wasCached && cfg.DlssNrCacheEnabled.value_or_default() && g_cache != nullptr)
+        g_cache->Invalidate();
+}
+
+// Under g_costMutex. None of it goes to the file.
+void MeasureApply(Config& cfg, const DlssNrCosts::Step& step)
+{
+    using DlssNrCosts::What;
+    MeasureRestore(cfg);
+
+    switch (step.what)
+    {
+    case What::Periphery: cfg.DlssNrPeriphery.set_volatile_value(step.value != 0); break;
+    case What::FirstSmall: cfg.DlssNrFirstPassSmall.set_volatile_value(step.value != 0); break;
+    case What::Passes: cfg.DlssNrPasses.set_volatile_value((uint32_t) step.value); break;
+    case What::Outlines: cfg.DlssNrCleanOutlines.set_volatile_value(0.0f); break;
+    case What::Speed:
+    {
+        const bool wasCached = cfg.DlssNrCacheEnabled.value_or_default();
+        cfg.DlssNrPace.set_volatile_value((float) step.value);
+        cfg.DlssNrCacheEnabled.set_volatile_value(step.value > 1);
+        cfg.DlssNrCacheInterval.set_volatile_value((uint32_t) std::max(step.value, 1));
+        cfg.DlssNrCacheAdaptive.set_volatile_value(false);
+        cfg.DlssNrCacheBudgetMs.set_volatile_value(0.0f);
+        cfg.DlssNrCacheAsync.set_volatile_value(false);
+
+        if (!wasCached && step.value > 1 && g_cache != nullptr)
+            g_cache->Invalidate();
+
+        break;
+    }
+    default: break;
+    }
+}
+
+// Under g_costMutex.
+void MeasureEnd(Config& cfg, const std::string& said)
+{
+    MeasureRestore(cfg);
+    g_measureKept.reset();
+    g_measure.Cancel();
+    g_measuring = false;
+    g_costWatch.Forget();
+    g_measureSaid = said;
+    g_measureSaidAt = SmoothClock();
+}
+
+void CostTick()
+{
+    Config& cfg = *Config::Instance();
+    std::lock_guard<std::mutex> lock(g_costMutex);
+    const double now = SmoothClock();
+    const int turn = CostTurn(cfg);
+    const bool building = g_ownBuild > 0 || g_cacheHeld;
+
+    if (turn != g_costTurn)
+        g_costLately.Clear();
+
+    if (g_measure.active)
+    {
+        if (g_measure.Tick(now, turn, building, g_memoryRead.usedGb, g_costStream))
+            MeasureApply(cfg, g_measure.Now());
+
+        if (!g_measure.active)
+        {
+            const double budget = DlssNrCosts::Budget(g_costFrame, DlssNr::SideReader::Get().refresh);
+            MeasureEnd(cfg, "Measured: the results are in the menu");
+            g_measureAdvice = DlssNrCosts::Advice(g_measure.rows, g_measure.yours, std::max(g_costGame, 0.0),
+                                                  g_costGame >= 0.0 ? budget : 0.0, CostTurn(cfg));
+
+            // Beside the recordings, to be sent or compared later.
+            const std::string table = DlssNrCosts::Table(g_measure.rows, g_measure.yours, g_measureAdvice);
+            LOG_INFO("DLSS-NR costs:\n{}", table);
+
+            try
+            {
+                const auto folder = Util::DllPath().remove_filename() / "dlssnr-recordings";
+                std::error_code error;
+                std::filesystem::create_directories(folder, error);
+                SYSTEMTIME t {};
+                GetLocalTime(&t);
+                std::ofstream(folder / "costs.txt", std::ios::app)
+                    << std::format("{:04}-{:02}-{:02} {:02}:{:02}  Speed x{}, game {:.1f} ms, a frame may take {:.1f} ms\n{}\n", t.wYear,
+                                   t.wMonth, t.wDay, t.wHour, t.wMinute, CostTurn(cfg), g_costGame, budget, table);
+            }
+            catch (...)
+            {
+            }
+        }
+    }
+    else if (g_benchCompare < 0 && ActiveCompare() == 0)
+    {
+        const bool automatic = cfg.DlssNrAuto.value_or_default();
+
+        // Auto went to another Speed: nothing to compare with any more.
+        if (automatic && turn != g_costTurn)
+            g_costWatch.Forget();
+
+        const std::vector<DlssNrCosts::Watched> watched = {
+            { "Periphery", cfg.DlssNrPeriphery.value_or_default() ? 1.0f : 0.0f },
+            { "Periphery, full quality area", cfg.DlssNrPeripheryCenter.value_or_default() + 3.0f * cfg.DlssNrPeripheryCenterY.value_or_default() },
+            { "Periphery, coverage", cfg.DlssNrCoverage.value_or_default() + 3.0f * cfg.DlssNrCoverageY.value_or_default() },
+            { "Periphery, edge quality", cfg.DlssNrEdgeQuality.value_or_default() + 3.0f * cfg.DlssNrEdgeQualityY.value_or_default() },
+            { "First pass at two thirds", cfg.DlssNrFirstPassSmall.value_or_default() ? 1.0f : 0.0f },
+            { "Passes", (float) EffPasses(cfg) },
+            { "Clean outlines", cfg.DlssNrCleanOutlines.value_or_default() > 0.0f ? 1.0f : 0.0f },
+            { "Model resolution", cfg.DlssNrWorkingScale.value_or_default() },
+            { "Speed", automatic ? 0.0f : (float) turn },
+            { "Auto", automatic ? 1.0f : 0.0f },
+        };
+
+        if (g_costWatch.Tick(now, watched, turn, building, g_costStream))
+        {
+            g_costChange = g_costWatch.said;
+            g_costChangeAt = now;
+            LOG_INFO("DLSS-NR costs: {}", g_costChange);
+        }
+    }
+
+    g_costTurn = turn;
+
+    if (now - g_costReadAt < 0.5)
+        return;
+
+    g_costReadAt = now;
+
+    if (const auto read = g_costLately.Read(turn, 300); read.valid)
+        g_costNow = read;
+
+    if (g_meterRead.valid && g_meterRead.fps > 1.0)
+    {
+        g_costFrame = 1000.0 / g_meterRead.fps;
+
+        if (g_loadRead >= 0.0 && g_costNow.valid)
+        {
+            // The driver's load is over the last second or so: taken slowly.
+            const double game = std::max(g_loadRead * 0.01 * g_costFrame - g_costNow.mean, 0.0);
+            g_costGame = g_costGame < 0.0 ? game : g_costGame * 0.8 + game * 0.2;
+        }
     }
 }
 
@@ -4155,6 +4365,7 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
 
     // Before anything reads the settings it drives.
     AutoTick();
+    CostTick();
 
     if (ID3D12Device* own = nullptr; output->GetDevice(IID_PPV_ARGS(&own)) == S_OK && own != nullptr)
     {
@@ -6773,6 +6984,12 @@ void FinishPassTiming(ID3D12GraphicsCommandList* cmdList, ID3D12CommandQueue* ti
 
                 // The reading is the frame two starts ago: its kind is in the slot after this one.
                 const int kind = g_timeKind[(g_timeStarts + 1) % 3];
+
+                {
+                    std::lock_guard<std::mutex> lock(g_costMutex);
+                    g_costStream.Add(ms.value(), kind);
+                    g_costLately.Add(ms.value(), kind);
+                }
                 double& cost = kind == 1   ? g_costRefresh
                                : kind == 3 ? g_costLand
                                : kind == 4 ? g_costFirst
@@ -7779,6 +7996,65 @@ void SmoothFrame()
 
 CompareMode GetCompareMode() { return (CompareMode) g_userCompare; }
 
+CostStatus GetCosts()
+{
+    std::lock_guard<std::mutex> lock(g_costMutex);
+    CostStatus s;
+    const double now = SmoothClock();
+    s.valid = g_costNow.valid && now - g_costReadAt < 3.0;
+    s.mean = g_costNow.mean;
+    s.longest = g_costNow.longest;
+    s.game = g_costGame;
+    s.budget = DlssNrCosts::Budget(g_costFrame, DlssNr::SideReader::Get().refresh);
+    s.change = g_costChange;
+    s.changeNew = now < g_costChangeAt + 8.0;
+    s.looking = g_costWatch.Busy() && !g_measure.active;
+    s.measuring = g_measure.active;
+
+    if (s.measuring)
+        s.step = g_measure.At(), s.steps = g_measure.Steps(), s.doing = g_measure.Doing();
+    else
+        s.rows = g_measure.rows, s.yours = g_measure.yours, s.advice = g_measureAdvice;
+
+    s.said = g_measureSaid;
+    s.saidNew = now < g_measureSaidAt + 6.0;
+    return s;
+}
+
+bool StartMeasure()
+{
+    Config& cfg = *Config::Instance();
+    std::lock_guard<std::mutex> lock(g_costMutex);
+
+    if (g_measure.active || g_benchCompare >= 0 || ActiveCompare() != 0 || !EffEnabled(cfg) || !g_costNow.valid ||
+        SmoothClock() - g_costReadAt > 3.0 || g_cacheHeld)
+        return false;
+
+    g_measureKept.emplace(MeasureKept { cfg.DlssNrPeriphery, cfg.DlssNrFirstPassSmall, cfg.DlssNrPasses, cfg.DlssNrCleanOutlines,
+                                        cfg.DlssNrPace, cfg.DlssNrCacheEnabled, cfg.DlssNrCacheInterval, cfg.DlssNrCacheAdaptive,
+                                        cfg.DlssNrCacheBudgetMs, cfg.DlssNrCacheAsync });
+    DlssNrCosts::Measurer::Yours y;
+    y.periphery = cfg.DlssNrPeriphery.value_or_default();
+    y.firstSmall = cfg.DlssNrFirstPassSmall.value_or_default();
+    y.passes = (int) EffPasses(cfg);
+    y.pace = CostTurn(cfg);
+    // As the pass itself wants it: each pass on a frame of its own, and a model of full size.
+    y.firstSmallPossible = SpreadLive() && cfg.DlssNrWorkingScale.value_or_default() >= 0.999f;
+    y.outlines = cfg.DlssNrCleanOutlines.value_or_default();
+    g_measuring = true;
+    g_costWatch.Forget();
+    g_measure.Start(y, SmoothClock());
+    return true;
+}
+
+void CancelMeasure()
+{
+    std::lock_guard<std::mutex> lock(g_costMutex);
+
+    if (g_measure.active)
+        MeasureEnd(*Config::Instance(), "Stopped: your settings are back");
+}
+
 AutoStatus GetAutoStatus()
 {
     std::lock_guard<std::mutex> lock(g_autoMutex);
@@ -8425,6 +8701,10 @@ void EvaluateAfterUpscale(ID3D12GraphicsCommandList* cmdList, NVSDK_NGX_Paramete
     // time the off phase the same way as the others -- and what the line on screen counts.
     BenchTick();
     LiveTick();
+
+    if (g_measuring && (!EffEnabled(*Config::Instance()) || ActiveCompare() != 0))
+        CancelMeasure();
+
     CheckCaptureTrigger();
     RecordTick();
 

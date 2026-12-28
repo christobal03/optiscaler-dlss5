@@ -1,0 +1,576 @@
+#pragma once
+
+// What each setting costs or saves, measured and not guessed.
+//
+//   Stream     the GPU time of DLSS 5 on every frame, and what kind of frame it was
+//   Watcher    a setting was changed: before and after, a few seconds later
+//   Measurer   all of them in turn, each against the same settings without it, then everything as it was
+//
+// Nothing here knows about the game or the settings themselves: DlssNr_Dx12.cpp feeds it, DlssNr_Menu.cpp shows it.
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <map>
+#include <string>
+#include <vector>
+
+namespace DlssNrCosts
+{
+struct Window
+{
+    bool valid = false;
+    double mean = 0.0;    // ms a frame, over whole turns of the model
+    double longest = 0.0; // the kind of frame that takes longest, on average
+    int frames = 0;
+};
+
+class Stream
+{
+  public:
+    static constexpr int kMost = 960;
+
+    void Add(double ms, int kind)
+    {
+        // A model that was being built, or the clock of the GPU set back.
+        if (!(ms >= 0.0) || ms > 80.0)
+            return;
+
+        _ms[_at] = (float) ms;
+        _kind[_at] = kind;
+        _at = (_at + 1) % kMost;
+        _count = std::min(_count + 1, kMost);
+    }
+
+    void Clear() { _count = 0; }
+    int Count() const { return _count; }
+
+    // The last frames, cut to whole turns: one frame with a pass too many would weigh on the average.
+    Window Read(int turn, int most = kMost) const
+    {
+        Window w;
+        turn = std::max(turn, 1);
+        int n = std::min(_count, most);
+        n -= n % turn;
+
+        if (n < std::max(turn * 4, 24))
+            return w;
+
+        std::map<int, std::vector<float>> kinds;
+
+        for (int i = 1; i <= n; ++i)
+        {
+            const int k = (_at - i + kMost) % kMost;
+            kinds[_kind[k]].push_back(_ms[k]);
+        }
+
+        for (auto& [kind, ms] : kinds)
+        {
+            // Without the tenth at either end: a hitch is not a cost.
+            std::sort(ms.begin(), ms.end());
+            const size_t cut = ms.size() / 10;
+            double sum = 0.0;
+
+            for (size_t i = cut; i < ms.size() - cut; ++i)
+                sum += ms[i];
+
+            const double mean = sum / (double) (ms.size() - 2 * cut);
+            w.mean += mean * (double) ms.size() / n;
+
+            if ((int) ms.size() >= 3)
+                w.longest = std::max(w.longest, mean);
+        }
+
+        w.frames = n;
+        w.valid = true;
+        return w;
+    }
+
+  private:
+    float _ms[kMost] = {};
+    int _kind[kMost] = {};
+    int _at = 0;
+    int _count = 0;
+};
+
+// "7.7 -> 6.1 ms a frame, saves 1.6". Under a tenth it is noise.
+inline std::string Change(double before, double after)
+{
+    char text[96];
+    const double d = after - before;
+
+    if (std::fabs(d) < 0.1)
+        snprintf(text, sizeof(text), "%.1f ms a frame, no difference", after);
+    else
+        snprintf(text, sizeof(text), "%.1f -> %.1f ms a frame, %s %.1f", before, after, d < 0.0 ? "saves" : "costs", std::fabs(d));
+
+    return text;
+}
+
+struct Watched
+{
+    const char* name;
+    float value;
+};
+
+class Watcher
+{
+  public:
+    static constexpr double kSettle = 2.5;
+    static constexpr double kLook = 2.5;
+
+    // Every frame. now: seconds. building: a model is being made. Returns true when there is something new to say.
+    bool Tick(double now, const std::vector<Watched>& values, int turn, bool building, Stream& stream)
+    {
+        if (now - _last > 0.5 || _values.size() != values.size())
+        {
+            // A pause, or the first time.
+            _values = values;
+            _changed = 0.0;
+            stream.Clear();
+        }
+
+        _last = now;
+        const char* name = nullptr;
+
+        for (size_t i = 0; i < values.size(); ++i)
+            if (std::fabs(values[i].value - _values[i].value) > 0.0005f)
+                name = values[i].name;
+
+        if (name != nullptr)
+        {
+            if (_changed <= 0.0)
+            {
+                _before = stream.Read(_turn);
+                _name = name;
+            }
+            else if (_name != name)
+                _name = "Your settings";
+
+            _values = values;
+            _changed = now;
+            _looking = false;
+        }
+
+        _turn = turn;
+
+        if (_changed <= 0.0)
+            return false;
+
+        if (building && !_looking)
+            _changed = now;
+
+        if (!_looking)
+        {
+            if (now - _changed >= kSettle)
+            {
+                stream.Clear();
+                _looking = true;
+                _changed = now;
+            }
+
+            return false;
+        }
+
+        if (now - _changed < kLook)
+            return false;
+
+        const Window after = stream.Read(turn);
+
+        if (!after.valid && now - _changed < 12.0)
+            return false;
+
+        _changed = 0.0;
+        _looking = false;
+
+        if (!after.valid || !_before.valid)
+            return false;
+
+        said = _name + ": " + Change(_before.mean, after.mean);
+        char text[64];
+
+        if (std::fabs(after.longest - _before.longest) >= 0.3)
+        {
+            snprintf(text, sizeof(text), " (longest %.1f -> %.1f)", _before.longest, after.longest);
+            said += text;
+        }
+
+        return true;
+    }
+
+    // What was measured before counts for nothing now: something else has set the settings.
+    void Forget()
+    {
+        _values.clear();
+        _changed = 0.0;
+        _looking = false;
+    }
+
+    bool Busy() const { return _changed > 0.0; }
+    std::string said;
+
+  private:
+    std::vector<Watched> _values;
+    std::string _name;
+    Window _before;
+    double _last = -10.0;
+    double _changed = 0.0;
+    int _turn = 1;
+    bool _looking = false;
+};
+
+enum class What
+{
+    Yours,
+    Periphery,
+    FirstSmall,
+    Passes,
+    Outlines,
+    Speed
+};
+
+struct Step
+{
+    What what = What::Yours;
+    int value = 0;
+    bool builds = false; // the model is made again: it takes longer to settle
+};
+
+struct Row
+{
+    std::string name;
+    bool on = false;      // it is one of your settings, as they are
+    double without = 0.0; // ms a frame
+    double with = 0.0;
+    double longWithout = 0.0;
+    double longWith = 0.0;
+    double memory = 0.0; // GB it takes, or gives back when negative; 0 not known
+    What what = What::Yours;
+    int value = 0;
+};
+
+class Measurer
+{
+  public:
+    static constexpr double kSettle = 1.2, kSettleBuilt = 3.0, kLook = 2.4;
+
+    struct Yours
+    {
+        bool periphery = false, firstSmall = false, firstSmallPossible = false;
+        int passes = 1, pace = 1;
+        float outlines = 0.0f;
+    };
+
+    void Start(const Yours& y, double now)
+    {
+        _yours = y;
+        _steps.clear();
+        rows.clear();
+        // Yours stands between two that differ from it: a GPU that warms up, or a scene that changes, weighs on both alike.
+        auto add = [this](What what, int value, bool builds)
+        {
+            _steps.push_back({ What::Yours, 0, !_steps.empty() && _steps.back().builds });
+            _steps.push_back({ what, value, builds });
+        };
+        add(What::Periphery, y.periphery ? 0 : 1, true);
+
+        if (y.passes >= 2 && y.firstSmallPossible)
+            add(What::FirstSmall, y.firstSmall ? 0 : 1, true);
+
+        add(What::Passes, y.passes >= 2 ? y.passes - 1 : 2, true);
+
+        if (y.outlines > 0.0f)
+            add(What::Outlines, 0, false);
+
+        _steps.push_back({ What::Yours, 0, _steps.back().builds });
+
+        for (int pace : { 1, 2, 3, 4, 6, 8 })
+            if (pace != y.pace)
+                _steps.push_back({ What::Speed, pace, false });
+
+        _steps.push_back({ What::Yours, 0, false });
+        _found.assign(_steps.size(), {});
+        _at = 0;
+        _entered = now;
+        _last = now;
+        _applied = false;
+        _looking = false;
+        active = true;
+    }
+
+    // Every frame. True: Now() has to be applied. When active goes false, the settings have to be put back.
+    bool Tick(double now, int turn, bool building, double memory, Stream& stream)
+    {
+        if (!active)
+            return false;
+
+        // The game was away: this step again.
+        if (now - _last > 0.5)
+            _applied = false;
+
+        _last = now;
+
+        if (!_applied)
+        {
+            _applied = true;
+            _looking = false;
+            _entered = now;
+            return true;
+        }
+
+        const Step& s = _steps[_at];
+
+        if (!_looking)
+        {
+            if (building)
+                _entered = now;
+
+            if (now - _entered >= (s.builds ? kSettleBuilt : kSettle))
+            {
+                stream.Clear();
+                _looking = true;
+                _entered = now;
+            }
+
+            return false;
+        }
+
+        if (now - _entered < kLook)
+            return false;
+
+        _found[_at].window = stream.Read(turn);
+
+        if (!_found[_at].window.valid && now - _entered < 8.0)
+            return false;
+
+        _found[_at].memory = memory;
+
+        if (++_at >= _steps.size())
+        {
+            active = false;
+            Finish();
+            return false;
+        }
+
+        _applied = true;
+        _looking = false;
+        _entered = now;
+        return true;
+    }
+
+    void Cancel() { active = false; }
+    const Step& Now() const { return _steps[std::min(_at, _steps.size() - 1)]; }
+    int At() const { return (int) _at + 1; }
+    int Steps() const { return (int) _steps.size(); }
+
+    std::string Doing() const
+    {
+        const Step& s = Now();
+        char text[64];
+
+        switch (s.what)
+        {
+        case What::Periphery: return s.value != 0 ? "with Periphery" : "without Periphery";
+        case What::FirstSmall: return s.value != 0 ? "first pass at two thirds" : "first pass whole";
+        case What::Passes: snprintf(text, sizeof(text), "%d pass%s", s.value, s.value > 1 ? "es" : ""); return text;
+        case What::Outlines: return "without Clean outlines";
+        case What::Speed: snprintf(text, sizeof(text), "Speed x%d", s.value); return text;
+        default: return "your settings";
+        }
+    }
+
+    bool active = false;
+    std::vector<Row> rows; // of the last one that was finished
+    Window yours;
+
+  private:
+    struct Found
+    {
+        Window window;
+        double memory = 0.0;
+    };
+
+    // Yours at that moment: between the one before and the one after.
+    Found Reference(size_t at) const
+    {
+        Found before, after;
+        size_t from = 0, to = 0;
+
+        for (size_t i = at; i-- > 0;)
+            if (_steps[i].what == What::Yours && _found[i].window.valid)
+            {
+                before = _found[i], from = i;
+                break;
+            }
+
+        for (size_t i = at + 1; i < _steps.size(); ++i)
+            if (_steps[i].what == What::Yours && _found[i].window.valid)
+            {
+                after = _found[i], to = i;
+                break;
+            }
+
+        if (!before.window.valid)
+            return after;
+
+        if (!after.window.valid)
+            return before;
+
+        const double t = (double) (at - from) / (double) (to - from);
+        before.window.mean += (after.window.mean - before.window.mean) * t;
+        before.window.longest += (after.window.longest - before.window.longest) * t;
+        before.memory += (after.memory - before.memory) * t;
+        return before;
+    }
+
+    void Finish()
+    {
+        rows.clear();
+        yours = _found.back().window;
+
+        for (size_t i = 0; i < _steps.size(); ++i)
+        {
+            const Step& s = _steps[i];
+
+            if (s.what == What::Yours || !_found[i].window.valid)
+                continue;
+
+            const Found mine = Reference(i), other = _found[i];
+
+            if (!mine.window.valid)
+                continue;
+
+            Row r;
+            r.what = s.what;
+            r.value = s.value;
+            // The step took it away when it is one of your settings, and added it when it is not.
+            r.on = s.what == What::Periphery    ? _yours.periphery
+                   : s.what == What::FirstSmall ? _yours.firstSmall
+                   : s.what == What::Passes     ? _yours.passes >= 2
+                   : s.what == What::Outlines;
+            const Found &with = r.on ? mine : other, &without = r.on ? other : mine;
+            r.with = with.window.mean, r.without = without.window.mean;
+            r.longWith = with.window.longest, r.longWithout = without.window.longest;
+
+            if (s.builds && with.memory > 0.0 && without.memory > 0.0)
+                r.memory = with.memory - without.memory;
+
+            char text[64];
+
+            switch (s.what)
+            {
+            case What::Periphery: r.name = "Periphery"; break;
+            case What::FirstSmall: r.name = "First pass at two thirds"; break;
+            case What::Passes:
+                snprintf(text, sizeof(text), "%s pass", std::max(_yours.passes, 2) == 3 ? "Third" : "Second");
+                r.name = text;
+                break;
+            case What::Outlines: r.name = "Clean outlines"; break;
+            default:
+                snprintf(text, sizeof(text), "Speed x%d", s.value);
+                r.name = text;
+                break;
+            }
+
+            rows.push_back(r);
+        }
+    }
+
+    Yours _yours;
+    std::vector<Step> _steps;
+    std::vector<Found> _found;
+    size_t _at = 0;
+    double _entered = 0.0;
+    double _last = 0.0;
+    bool _applied = false;
+    bool _looking = false;
+};
+
+// How long a frame may take, when something holds the frame rate: the screen's 60 a second, or 30 of them. 0: nothing does.
+inline double Budget(double frameMs, double refresh)
+{
+    if (refresh < 20.0 || frameMs <= 0.0)
+        return 0.0;
+
+    const double one = 1000.0 / refresh;
+    const double n = std::max(1.0, std::round(frameMs / one));
+    return n <= 4.0 && std::fabs(frameMs - n * one) <= 0.05 * n * one ? n * one : 0.0;
+}
+
+// One sentence on what helps most here. game: what the game itself takes on the GPU, ms a frame.
+inline std::string Advice(const std::vector<Row>& rows, const Window& yours, double game, double budget, int pace)
+{
+    if (rows.empty() || !yours.valid)
+        return "";
+
+    char text[256];
+    const double longest = game + yours.longest;
+    const bool tooLong = budget > 0.0 && longest > budget * 1.02;
+    const Row* best = nullptr;
+    double most = 0.3;
+
+    for (const Row& r : rows)
+    {
+        // What could still be changed: something to tick, a pass to take away, a higher Speed.
+        const bool more = r.what == What::Speed ? r.value > pace : r.what == What::Passes ? r.on : !r.on;
+
+        if (!more)
+            continue;
+
+        const bool takes = r.what == What::Passes; // taken away
+        const double gain = tooLong ? (takes ? r.longWith - r.longWithout : r.longWithout - r.longWith)
+                                    : (takes ? r.with - r.without : r.without - r.with);
+
+        // Speed first where they are close: it costs the least to try.
+        if (gain > most * (best != nullptr ? 1.1 : 1.0))
+            most = gain, best = &r;
+    }
+
+    if (budget > 0.0 && !tooLong)
+    {
+        snprintf(text, sizeof(text), "Every frame fits in its %.1f ms: nothing has to change.", budget);
+        return text;
+    }
+
+    if (best == nullptr)
+        return tooLong ? "The longest frames do not fit, and nothing left here shortens them: try a lighter Periphery mode, or lower the game's own settings."
+                       : "Nothing left here saves much.";
+
+    const std::string what = best->what == What::Passes ? "one pass less" : best->name;
+
+    if (tooLong)
+        snprintf(text, sizeof(text), "The longest frames take about %.0f ms and have %.1f. What shortens them most: %s (%.1f ms).", longest,
+                 budget, what.c_str(), most);
+    else
+        snprintf(text, sizeof(text), "What would save the most: %s (%.1f ms a frame).", what.c_str(), most);
+
+    return text;
+}
+// The results as text, for the report and the file beside the recordings.
+inline std::string Table(const std::vector<Row>& rows, const Window& yours, const std::string& advice)
+{
+    if (rows.empty())
+        return "";
+
+    char text[192];
+    snprintf(text, sizeof(text), "Measured, ms a frame on the GPU: your settings %.2f, longest %.2f\n", yours.mean, yours.longest);
+    std::string all = text;
+
+    for (const Row& r : rows)
+    {
+        snprintf(text, sizeof(text), "  %-26s %s  without %6.2f  with %6.2f  (%+.2f)  longest %6.2f / %6.2f", r.name.c_str(),
+                 r.what == What::Speed ? "   " : r.on ? "on " : "off", r.without, r.with, r.with - r.without, r.longWithout, r.longWith);
+        all += text;
+
+        if (std::fabs(r.memory) >= 0.05)
+        {
+            snprintf(text, sizeof(text), "  video memory %+.1f GB", r.memory);
+            all += text;
+        }
+
+        all += "\n";
+    }
+
+    return all + (advice.empty() ? "" : "  " + advice + "\n");
+}
+} // namespace DlssNrCosts
