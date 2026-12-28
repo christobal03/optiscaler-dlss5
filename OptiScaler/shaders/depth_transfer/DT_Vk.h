@@ -10,6 +10,8 @@ class DepthTransfer_Vk : public Shader_Vk
 {
     bool _isInteger = false;
 
+    VkPipeline _flipPipeline = VK_NULL_HANDLE;
+
     VkImageView _currentInResourceView = VK_NULL_HANDLE;
     VkImageView _currentOutResourceView = VK_NULL_HANDLE;
 
@@ -21,10 +23,10 @@ class DepthTransfer_Vk : public Shader_Vk
   public:
     DepthTransfer_Vk(std::string InName, VkDevice InDevice, VkPhysicalDevice InPhysicalDevice,
                      VkFormat InFormat = VK_FORMAT_UNDEFINED);
-    ~DepthTransfer_Vk() = default;
+    ~DepthTransfer_Vk();
 
     bool Dispatch(VkDevice InDevice, VkCommandBuffer InCmdList, VkImageView InResourceView, VkImageView OutResourceView,
-                  VkExtent2D OutExtent);
+                  VkExtent2D OutExtent, bool InFlip = false); // InFlip: turned over from top to bottom
 
     // Wrappers to maintain the original public API while using the generalized base methods
     bool CreateImageResource(VkDevice device, VkPhysicalDevice physicalDevice, uint32_t width, uint32_t height,

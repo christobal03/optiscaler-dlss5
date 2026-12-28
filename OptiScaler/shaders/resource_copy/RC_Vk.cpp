@@ -2,6 +2,7 @@
 #include "RC_Vk.h"
 #include <Config.h>
 #include "precompile/rc_Shader_Vk.h"
+#include "precompile/rc_flip_Shader_Vk.h"
 
 ResourceCopy_Vk::ResourceCopy_Vk(std::string InName, VkDevice InDevice, VkPhysicalDevice InPhysicalDevice)
     : Shader_Vk(InName, InDevice, InPhysicalDevice)
@@ -34,7 +35,21 @@ ResourceCopy_Vk::ResourceCopy_Vk(std::string InName, VkDevice InDevice, VkPhysic
         return;
     }
 
+    std::vector<char> flipCode(rc_flip_spv, rc_flip_spv + sizeof(rc_flip_spv));
+
+    if (!CreateComputePipeline(_device, _pipelineLayout, &_flipPipeline, flipCode))
+    {
+        LOG_WARN("[{0}] No pipeline to turn the picture over", _name);
+        _flipPipeline = VK_NULL_HANDLE;
+    }
+
     _init = true;
+}
+
+ResourceCopy_Vk::~ResourceCopy_Vk()
+{
+    if (_flipPipeline != VK_NULL_HANDLE)
+        vkDestroyPipeline(_device, _flipPipeline, nullptr);
 }
 
 bool ResourceCopy_Vk::InitializeViews(VkImageView InResourceView, VkImageView OutResourceView)
@@ -53,10 +68,13 @@ bool ResourceCopy_Vk::InitializeViews(VkImageView InResourceView, VkImageView Ou
 }
 
 bool ResourceCopy_Vk::Dispatch(VkDevice InDevice, VkCommandBuffer InCmdList, VkImageView InResourceView,
-                               VkImageView OutResourceView, VkExtent2D OutExtent)
+                               VkImageView OutResourceView, VkExtent2D OutExtent, bool InFlip)
 {
     if (!_init || InDevice == VK_NULL_HANDLE || InCmdList == VK_NULL_HANDLE || InResourceView == VK_NULL_HANDLE ||
         OutResourceView == VK_NULL_HANDLE)
+        return false;
+
+    if (InFlip && _flipPipeline == VK_NULL_HANDLE)
         return false;
 
     LOG_DEBUG("[{0}] Start!", _name);
@@ -80,7 +98,7 @@ bool ResourceCopy_Vk::Dispatch(VkDevice InDevice, VkCommandBuffer InCmdList, VkI
     vkUpdateDescriptorSets(_device, static_cast<uint32_t>(descriptorWritesBuffer.size()), descriptorWritesBuffer.data(),
                            0, nullptr);
 
-    vkCmdBindPipeline(InCmdList, VK_PIPELINE_BIND_POINT_COMPUTE, _pipeline);
+    vkCmdBindPipeline(InCmdList, VK_PIPELINE_BIND_POINT_COMPUTE, InFlip ? _flipPipeline : _pipeline);
     vkCmdBindDescriptorSets(InCmdList, VK_PIPELINE_BIND_POINT_COMPUTE, _pipelineLayout, 0, 1,
                             &_descriptorSets[_currentSetIndex], 0, nullptr);
 

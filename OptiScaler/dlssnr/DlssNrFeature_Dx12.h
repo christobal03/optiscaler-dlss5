@@ -139,6 +139,13 @@ AutoStatus GetAutoStatus();
 // The game made or let go one of its own DLSS features (super resolution, frame generation): it is loading or has
 // changed its settings. Safe start begins again.
 void NoteGameFeature(bool made, unsigned int feature);
+// The game's depth direction, looked at instead of believed (DlssNr_DepthSense_Dx12.h). ApplyKnownDepth comes before an
+// upscaler reads its flags; DepthFix is 0, 1 (put right to reversed) or 2 (to normal); UndoDepthFix leaves this game alone.
+void ApplyKnownDepth();
+bool DepthSenseWanted();
+void DepthSeen(bool reversed, bool told);
+int DepthFix();
+void UndoDepthFix();
 // What DLSS 5 did in the run before this one, up to its last frame (DlssNr_Journal.h).
 std::string LastRun();
 // Switches Auto off and puts the user's settings back at once.

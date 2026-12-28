@@ -2,6 +2,8 @@
 #include "DT_Vk.h"
 #include "precompile/dt_Shader_Vk.h"
 #include "precompile/dt_int_Shader_Vk.h"
+#include "precompile/dt_flip_Shader_Vk.h"
+#include "precompile/dt_int_flip_Shader_Vk.h"
 #include <Config.h>
 
 // Helper function to determine if format is integer or float
@@ -104,7 +106,22 @@ DepthTransfer_Vk::DepthTransfer_Vk(std::string InName, VkDevice InDevice, VkPhys
         return;
     }
 
+    std::vector<char> flipCode = _isInteger ? std::vector<char>(dt_int_flip_spv, dt_int_flip_spv + sizeof(dt_int_flip_spv))
+                                            : std::vector<char>(dt_flip_spv, dt_flip_spv + sizeof(dt_flip_spv));
+
+    if (!CreateComputePipeline(_device, _pipelineLayout, &_flipPipeline, flipCode))
+    {
+        LOG_WARN("[{0}] No pipeline to turn the picture over", _name);
+        _flipPipeline = VK_NULL_HANDLE;
+    }
+
     _init = true;
+}
+
+DepthTransfer_Vk::~DepthTransfer_Vk()
+{
+    if (_flipPipeline != VK_NULL_HANDLE)
+        vkDestroyPipeline(_device, _flipPipeline, nullptr);
 }
 
 bool DepthTransfer_Vk::InitializeViews(VkImageView InResourceView, VkImageView OutResourceView)
@@ -123,10 +140,13 @@ bool DepthTransfer_Vk::InitializeViews(VkImageView InResourceView, VkImageView O
 }
 
 bool DepthTransfer_Vk::Dispatch(VkDevice InDevice, VkCommandBuffer InCmdList, VkImageView InResourceView,
-                                VkImageView OutResourceView, VkExtent2D OutExtent)
+                                VkImageView OutResourceView, VkExtent2D OutExtent, bool InFlip)
 {
     if (!_init || InDevice == VK_NULL_HANDLE || InCmdList == VK_NULL_HANDLE || InResourceView == VK_NULL_HANDLE ||
         OutResourceView == VK_NULL_HANDLE)
+        return false;
+
+    if (InFlip && _flipPipeline == VK_NULL_HANDLE)
         return false;
 
     LOG_DEBUG("[{0}] Start!", _name);
@@ -149,7 +169,7 @@ bool DepthTransfer_Vk::Dispatch(VkDevice InDevice, VkCommandBuffer InCmdList, Vk
 
     vkUpdateDescriptorSets(_device, static_cast<uint32_t>(writes.size()), writes.data(), 0, nullptr);
 
-    vkCmdBindPipeline(InCmdList, VK_PIPELINE_BIND_POINT_COMPUTE, _pipeline);
+    vkCmdBindPipeline(InCmdList, VK_PIPELINE_BIND_POINT_COMPUTE, InFlip ? _flipPipeline : _pipeline);
     vkCmdBindDescriptorSets(InCmdList, VK_PIPELINE_BIND_POINT_COMPUTE, _pipelineLayout, 0, 1, &currentSet, 0, nullptr);
 
     // Dispatch

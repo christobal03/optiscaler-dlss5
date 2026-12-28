@@ -2,6 +2,7 @@
 #include "DlssNrFeature_Vk.h"
 #include "DlssNr_ModelFile.h"
 #include "DlssNr_SmoothHook.h"
+#include "DlssNr_Upright.h"
 #include <dlssnr/DlssNr_GpuTrace.h>
 
 #include "DlssNr.h"
@@ -478,6 +479,22 @@ static void SectionAdvanced(Config* config)
     if (ImGui::Checkbox("Show affected areas", &show))
         config->DlssNrCleanOutlinesShow = show;
 
+    // Vulkan games on the bridge only.
+    if (const auto upright = DlssNr::uprightStatus.load(); upright != DlssNr::UprightStatus::None)
+    {
+        bool on = DlssNr::UprightAsked();
+
+        if (ImGui::Checkbox("Turn the picture the right way up", &on))
+            config->DlssNrUpright = on;
+
+        HelpMarker("Some Vulkan games draw upside down and turn the picture over at the very end, so DLSS 5 sees people"
+                   "\nstanding on their heads. On in Detroit: Become Human. Compare the faces with and without; in a game that"
+                   "\ndraws the right way up it does the opposite.");
+
+        if (upright == DlssNr::UprightStatus::Impossible)
+            ImGui::TextDisabled("Not possible here.");
+    }
+
     ImGui::TreePop();
 }
 
@@ -499,6 +516,19 @@ static void SectionSimple(Config* config)
             for (auto& [handle, change] : State::Instance().changeBackend)
                 change = true;
         }
+    }
+
+    if (const int fix = DlssNr::DepthFix(); fix != 0)
+    {
+        ImGui::TextColored(ImVec4(0.45f, 0.8f, 0.45f, 1.0f), "Wrong depth direction found and put right (%s).",
+                           fix == 1 ? "it is reversed" : "it is not reversed");
+        ImGui::SameLine();
+
+        if (ImGui::SmallButton("Undo"))
+            DlssNr::UndoDepthFix();
+
+        HelpMarker("The game, or the mod that adds DLSS to it, tells the upscaler the wrong way round what is near and what is"
+                   "\nfar. People then leave a trail on the ground behind them. Undo leaves it as the game says, for good.");
     }
 
     SectionAuto(config);
@@ -906,6 +936,13 @@ static std::string ReportText(Config* config)
     const auto presetSet = config->DlssNrPreset.value_or_default();
     line("Model file: %s, preset %s", DlssNr::ModelFile::Describe().c_str(), presetSet < 3 ? kPresets[presetSet] : "?");
     line("From the game: depth %ux%u, motion %ux%u", now.guide[0], now.guide[1], now.motion[0], now.motion[1]);
+
+    if (const int fix = DlssNr::DepthFix(); fix != 0)
+        line("Depth direction: put right, it is %s", fix == 1 ? "reversed" : "not reversed");
+
+    if (const auto up = DlssNr::uprightStatus.load(); up != DlssNr::UprightStatus::None)
+        line("Vulkan bridge, picture turned the right way up: %s",
+             up == DlssNr::UprightStatus::On ? "yes" : up == DlssNr::UprightStatus::Off ? "no" : "not possible");
     line("Cost on the GPU: %.2f ms average, %.2f ms with the model, %.2f ms without%s", live.nrMs, now.modelFrameMs,
          now.otherFrameMs, now.otherFrameOld ? " (from earlier: every frame has a pass now)" : "");
     if (now.spread && now.middlePassMs > 0.0)

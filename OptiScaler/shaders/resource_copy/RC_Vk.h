@@ -4,6 +4,8 @@
 
 class ResourceCopy_Vk : public Shader_Vk
 {
+    VkPipeline _flipPipeline = VK_NULL_HANDLE;
+
     VkImageView _currentInResourceView = VK_NULL_HANDLE;
     VkImageView _currentOutResourceView = VK_NULL_HANDLE;
 
@@ -14,10 +16,10 @@ class ResourceCopy_Vk : public Shader_Vk
 
   public:
     ResourceCopy_Vk(std::string InName, VkDevice InDevice, VkPhysicalDevice InPhysicalDevice);
-    ~ResourceCopy_Vk() = default;
+    ~ResourceCopy_Vk();
 
     bool Dispatch(VkDevice InDevice, VkCommandBuffer InCmdList, VkImageView InResourceView, VkImageView OutResourceView,
-                  VkExtent2D OutExtent);
+                  VkExtent2D OutExtent, bool InFlip = false); // InFlip: turned over from top to bottom
 
     // Wrappers to maintain the public API while leveraging base class implementation
     bool CreateImageResource(VkDevice device, VkPhysicalDevice physicalDevice, uint32_t width, uint32_t height,

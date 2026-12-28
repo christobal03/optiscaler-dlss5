@@ -717,6 +717,8 @@ class Config
     // The edit cache (Speed, Auto) starts a few seconds after the model, once the game has settled, instead of on
     // the first frame. Off is from the first frame, as before.
     CustomOptional<bool> DlssNrSafeStart { true };
+    CustomOptional<bool, NoDefault> DlssNrUpright; // Vulkan bridge: turn the picture the right way up (DlssNr_Upright.h)
+    CustomOptional<bool> DlssNrDepthCheck { true }; // notice a wrong depth direction and put it right
     // Has Windows record what the GPU does, to be read when it is lost (DlssNr_GpuTrace.h). A few percent of the GPU, so
     // it is off until a game has lost it once; that game is then recorded by itself.
     CustomOptional<bool> DlssNrCrashTrace { false };

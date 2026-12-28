@@ -36,6 +36,7 @@
 #include "DlssNr_Effects.h"
 #include "DlssNr_Spread_Dx12.h"
 #include "DlssNr_FarDepth_Dx12.h"
+#include "DlssNr_DepthSense_Dx12.h"
 #include "DlssNr_Turn_Dx12.h"
 #include "DlssNr_Fill_Dx12.h"
 #include <atomic>
@@ -437,6 +438,8 @@ std::unique_ptr<DlssNr_Dx12> g_compose;
 std::unique_ptr<DlssNrEditCache_Dx12> g_cache;
 std::unique_ptr<DlssNrOutline_Dx12> g_outline;
 std::unique_ptr<DlssNrFarDepth_Dx12> g_farDepth;
+std::unique_ptr<DlssNrDepthSense_Dx12> g_depthSense; // which way the depth really runs
+DlssNrDepth::Judge g_depthJudge;
 std::unique_ptr<DlssNrTurn_Dx12> g_turn;
 std::unique_ptr<DlssNrFill_Dx12> g_fill;
 std::atomic<unsigned int> g_guideSizes[4]; // depth and motion, width and height, for the report
@@ -3741,8 +3744,20 @@ bool LevelLoaded(double seconds)
     return loaded;
 }
 
+// A build of our own stops the game for a moment, when it is made and when it first runs: not a loading.
+int g_ownBuild = 0;
+
 void SafeStartTick(const Config& cfg, unsigned int width, unsigned int height)
 {
+    // The games that have lost the GPU keep the whole wait, every time.
+    static const bool careful = DlssNr::GpuTrace::GameLostGpu();
+    static double wait = 5.0;
+    static unsigned long long runs = 120;
+    const bool ours = g_ownBuild > 0;
+
+    if (ours)
+        --g_ownBuild;
+
     static LARGE_INTEGER since {}, last {};
     static unsigned long long runsAt = 0;
     static unsigned int seenWidth = 0, seenHeight = 0;
@@ -3758,13 +3773,15 @@ void SafeStartTick(const Config& cfg, unsigned int width, unsigned int height)
     const bool changed = g_gameChanged.exchange(false);
     last = now;
 
-    if (resized || gap || changed)
+    if (resized || changed || (gap && careful))
     {
         g_journal.Event("safe start: waiting (%ux%u, %.1f s without a frame%s%s)", width, height, away,
                         resized ? ", new size" : "", changed ? ", the game changed DLSS" : "");
         ready = false;
         since = now;
         runsAt = g_modelRuns;
+        wait = 5.0;
+        runs = careful ? 120 : 60;
 
         if (!g_preSrDispatch)
         {
@@ -3772,11 +3789,22 @@ void SafeStartTick(const Config& cfg, unsigned int width, unsigned int height)
             seenHeight = height;
         }
     }
+    else if (gap && !ours && ready)
+    {
+        // Only a pause, or another window: the scene is the one that ran before.
+        g_journal.Event("safe start: a short wait (%.1f s without a frame)", away);
+        ready = false;
+        since = now;
+        runsAt = g_modelRuns;
+        wait = 1.0;
+        runs = 10;
+    }
 
     const bool loaded = LevelLoaded(away);
     g_heldForLoad = !loaded;
 
-    if (!ready && loaded && now.QuadPart - since.QuadPart >= 5 * frequency.QuadPart && g_modelRuns - runsAt >= 120)
+    if (!ready && loaded && (double) (now.QuadPart - since.QuadPart) >= wait * (double) frequency.QuadPart &&
+        g_modelRuns - runsAt >= runs)
     {
         ready = true;
         LOG_INFO("DLSS-NR safe start: the model runs steadily, the edit cache may start");
@@ -4526,6 +4554,7 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
         LOG_INFO("DLSS-NR running at {}x{}, guides {}x{} (preset {}, intensity {}, style {})", width,
                  height, guideWidth, guideHeight, g_nr.builtPreset, g_nr.builtIntensity, g_nr.builtStyle);
         g_smoothBuilt = true;
+        g_ownBuild = 3;
         g_journal.Event("model built at %ux%u, frame %ux%u, game %ux%u, on %s", modelWidth, modelHeight, width, height,
                         guideWidth, guideHeight, privateCreate ? "our queue" : "the game's frame");
 
@@ -4894,8 +4923,43 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
     ID3D12Resource* farDepth = nullptr;
     bool farTried = false;
 
+    // Which way the depth really runs (DlssNr_DepthSense_Dx12.h): four times a second until it is certain.
+    auto senseDepth = [&](ID3D12Resource* depthReadable)
+    {
+        static unsigned int count = 0;
+        static unsigned long long at = 0;
+        static bool dead = false;
+
+        if (dead || depthReadable == nullptr || at == g_frames || !DlssNr::DepthSenseWanted())
+            return;
+
+        at = g_frames;
+
+        if (++count % 15 != 0)
+            return;
+
+        if (g_depthSense == nullptr)
+        {
+            g_depthSense = std::make_unique<DlssNrDepthSense_Dx12>();
+
+            if (!g_depthSense->Init(device))
+            {
+                LOG_WARN("DLSS-NR: the depth direction could not be looked at");
+                dead = true;
+                return;
+            }
+        }
+
+        DlssNrDepth::Reading r {};
+
+        if (g_depthSense->Ready() && g_depthSense->Run(cmdList, depthReadable, guideWidth, guideHeight, r))
+            if (const auto v = g_depthJudge.Add(r); v != DlssNrDepth::Judge::Verdict::Unknown)
+                DlssNr::DepthSeen(v == DlssNrDepth::Judge::Verdict::Reversed, g_nr.guideDepthInverted);
+    };
+
     auto farMerged = [&](ID3D12Resource* depthReadable)
     {
+        senseDepth(depthReadable);
         const float merge = std::clamp(cfg.DlssNrCacheFarMerge.value_or_default(), 0.0f, 1.0f);
 
         if (farTried || merge <= 0.0f || asyncOn || depthReadable == nullptr)
@@ -5266,6 +5330,8 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
     // rim the model leaves on the scenery just behind a close object is taken out of it.
     auto cleanOutlines = [&](ID3D12Resource* original, ID3D12Resource* depthReadable, ID3D12Resource* motionReadable)
     {
+        senseDepth(depthReadable);
+
         // Done already, after each pass.
         if (outlinesKept)
             return;
@@ -6149,6 +6215,7 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
             g_nr.passReset[p] = true;
             g_nr.passStyle[p] = style;
             g_smoothBuilt = true;
+            g_ownBuild = 3;
             g_journal.Event("pass %u %s at %ux%u, on %s", p + 1, g_nr.passFeature[p] != nullptr ? "built" : "NOT built",
                             modelWidth, modelHeight, privateCreate ? "our queue" : "the game's frame");
 
@@ -6195,6 +6262,7 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
         g_nr.firstSmallSize[1] = h;
         g_nr.firstWasSmall = false;
         g_smoothBuilt = true;
+        g_ownBuild = 3;
         g_journal.Event("small first pass %s at %ux%u", g_nr.firstSmall != nullptr ? "built" : "NOT built", w, h);
 
         if (g_nr.firstSmall == nullptr)
@@ -7812,6 +7880,108 @@ void NoteGameFeature(bool made, unsigned int feature)
     LevelHoldTick();
 }
 
+// ---- The depth direction, when what the game says is wrong ---------------------------------------------------------
+
+namespace
+{
+std::atomic<int> g_depthFix = 0; // 0 nothing to put right, 1 to reversed, 2 to normal
+std::atomic<bool> g_depthDone = false;
+
+std::filesystem::path DepthPath()
+{
+    const auto beside = RemadePath();
+    return beside.empty() ? beside : beside.parent_path() / (L"depth" + beside.filename().wstring().substr(5));
+}
+
+void KeepDepth(const char* what)
+{
+    if (const auto path = DepthPath(); !path.empty())
+    {
+        std::error_code error;
+        std::filesystem::create_directories(path.parent_path(), error);
+        std::ofstream(path) << what << "\n";
+    }
+}
+
+void RemakeUpscaler()
+{
+    auto& state = State::Instance();
+    state.newBackend = Upscaler::Reset;
+
+    for (auto& [handle, change] : state.changeBackend)
+        change = true;
+
+    g_nr.reset = true;
+}
+} // namespace
+
+void ApplyKnownDepth()
+{
+    static std::once_flag once;
+    std::call_once(once,
+                   []
+                   {
+                       auto& cfg = *Config::Instance();
+
+                       if (cfg.DepthInverted.has_value() || !cfg.DlssNrDepthCheck.value_or_default())
+                       {
+                           g_depthDone = true;
+                           return;
+                       }
+
+                       std::string word;
+
+                       if (const auto path = DepthPath(); !path.empty())
+                           std::ifstream(path) >> word;
+
+                       if (word == "leave")
+                           g_depthDone = true;
+                       else if (word == "reversed" || word == "normal")
+                       {
+                           cfg.DepthInverted.set_volatile_value(word == "reversed");
+                           g_depthFix = word == "reversed" ? 1 : 2;
+                           LOG_WARN("The depth of this game was found to be {}: told so to the upscaler", word);
+                       }
+                   });
+}
+
+bool DepthSenseWanted() { return !g_depthDone && Config::Instance()->DlssNrDepthCheck.value_or_default(); }
+
+void DepthSeen(bool reversed, bool told)
+{
+    g_depthDone = true;
+
+    if (reversed == told)
+    {
+        LOG_INFO("DLSS-NR: the depth is {}, as told", reversed ? "reversed" : "normal");
+        return;
+    }
+
+    auto& cfg = *Config::Instance();
+    LOG_WARN("DLSS-NR: the depth is {} and not {}: put right", reversed ? "reversed" : "normal",
+             told ? "reversed" : "normal");
+    g_journal.Event("the depth is %s, not %s as told: put right", reversed ? "reversed" : "normal",
+                    told ? "reversed" : "normal");
+    cfg.DepthInverted.set_volatile_value(reversed);
+    g_depthFix = reversed ? 1 : 2;
+    KeepDepth(reversed ? "reversed" : "normal");
+    RemakeUpscaler();
+}
+
+int DepthFix() { return g_depthFix; }
+
+void UndoDepthFix()
+{
+    if (g_depthFix == 0)
+        return;
+
+    g_depthFix = 0;
+    g_depthDone = true;
+    KeepDepth("leave");
+    Config::Instance()->DepthInverted = std::optional<bool>();
+    RemakeUpscaler();
+}
+
 std::string LastRun() { return g_journal.Previous(); }
 
 WhiteReading GameWhite()
@@ -7926,6 +8096,11 @@ static void ReadFrameInfo(NVSDK_NGX_Parameter* params, DlssNrFrameInfo& frame)
     params->Get(NVSDK_NGX_Parameter_DLSS_Feature_Create_Flags, &createFlags);
 
     frame.DepthInverted = (createFlags & NVSDK_NGX_DLSS_Feature_Flags_DepthInverted) != 0;
+
+    // Set by hand (InitFlags), or found to be otherwise (DepthSeen).
+    if (Config::Instance()->DepthInverted.has_value())
+        frame.DepthInverted = Config::Instance()->DepthInverted.value();
+
     frame.ColourIsLinearHdr = (createFlags & NVSDK_NGX_DLSS_Feature_Flags_IsHDR) != 0;
 
     // The game telling the upscaler to forget everything it has accumulated: a cut, a teleport, a
@@ -8860,6 +9035,7 @@ void Shutdown()
     g_effectsRetired.clear();
     DlssNrEffects::gpuClock.Release();
     g_farDepth.reset();
+    g_depthSense.reset();
     g_turn.reset();
     g_fill.reset();
     g_listen.reset();

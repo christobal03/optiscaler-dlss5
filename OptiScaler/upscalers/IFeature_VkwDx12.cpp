@@ -4,6 +4,7 @@
 
 #include <Config.h>
 #include <dlssnr/DlssNr.h>
+#include <dlssnr/DlssNr_Upright.h>
 #include <SysUtils.h>
 
 #include <proxies/DXGI_Proxy.h>
@@ -781,7 +782,7 @@ bool IFeature_VkwDx12::CopyTextureFromVkToDx12(VkCommandBuffer InCmdBuffer, NVSD
             // Dispatch depth transfer compute shader
             VkExtent2D extent = { InParam->Resource.ImageViewInfo.Width, InParam->Resource.ImageViewInfo.Height };
             if (!DT->Dispatch(VulkanDevice, InCmdBuffer, InParam->Resource.ImageViewInfo.ImageView,
-                              OutResource->VkSharedImageView, extent))
+                              OutResource->VkSharedImageView, extent, _turned))
             {
                 LOG_ERROR("Failed to dispatch depth transfer!");
                 return false;
@@ -851,7 +852,7 @@ bool IFeature_VkwDx12::CopyTextureFromVkToDx12(VkCommandBuffer InCmdBuffer, NVSD
                     VkExtent2D extent = { InParam->Resource.ImageViewInfo.Width,
                                           InParam->Resource.ImageViewInfo.Height };
                     if (!InCopyShader->Dispatch(VulkanDevice, InCmdBuffer, InParam->Resource.ImageViewInfo.ImageView,
-                                                OutResource->VkSharedImageView, extent))
+                                                OutResource->VkSharedImageView, extent, _turned))
                     {
                         LOG_ERROR("Failed to dispatch resource copy!");
                         return false;
@@ -1005,11 +1006,11 @@ bool IFeature_VkwDx12::ProcessVulkanTextures(VkCommandBuffer InCmdList, const NV
 
     LOG_DEBUG("Upscaling command buffer: {:X}, frame: {}", (size_t) InCmdList, frame);
 
-    // Only wait if we're more than 1 frame behind (triple buffering protection)
-    uint64_t lastFrameToWaitFor = (_frameCount > 1) ? (_frameCount - 1) : 0;
+    // The frame that last used this slot has to be over, and the one after it is only over when that one is.
+    constexpr uint64_t behind = VKDX12_BUFFER_COUNT - 1;
+    uint64_t lastFrameToWaitFor = (uint64_t) _frameCount > behind ? _frameCount - behind : 0;
     if (Dx12Fence->GetCompletedValue() < lastFrameToWaitFor)
     {
-        // Only wait for N-1 frame, not current frame
         Dx12Fence->SetEventOnCompletion(lastFrameToWaitFor, Dx12FenceEvent);
         WaitForSingleObject(Dx12FenceEvent, INFINITE);
     }
@@ -1551,7 +1552,7 @@ bool IFeature_VkwDx12::CopyBackOutput(VkCommandBuffer InCmdBuffer)
 
         VkExtent2D extent = { vkOut.Width, vkOut.Height };
         if (!OutCopy->Dispatch(VulkanDevice, b.VulkanCopyCommandBuffer[frame], vkOut.VkSharedImageView,
-                               vkOut.VkSourceImageView, extent))
+                               vkOut.VkSourceImageView, extent, _turned))
         {
             LOG_ERROR("Failed to dispatch resource copy!");
             return false;
@@ -2112,6 +2113,30 @@ bool IFeature_VkwDx12::Init(VkInstance InInstance, VkPhysicalDevice InPD, VkDevi
     return IsInited();
 }
 
+bool IFeature_VkwDx12::TurnWanted(const NVSDK_NGX_Parameter* InParameters) const
+{
+    auto& status = DlssNr::uprightStatus;
+    const auto& cfg = *Config::Instance();
+
+    if (!cfg.DlssNrEnabled.value_or_default() || !DlssNr::UprightAsked())
+    {
+        status = DlssNr::UprightStatus::Off;
+        return false;
+    }
+
+    // Only the copies by shader can do it, and only of a picture that fills its texture.
+    unsigned int used = 0;
+    NVSDK_NGX_Resource_VK* color = nullptr;
+    InParameters->Get(NVSDK_NGX_Parameter_DLSS_Render_Subrect_Dimensions_Height, &used);
+    const bool known = InParameters->Get(NVSDK_NGX_Parameter_Color, (void**) &color) == NVSDK_NGX_Result_Success &&
+                       color != nullptr;
+    const bool possible = known && (used == 0 || used == color->Resource.ImageViewInfo.Height) &&
+                          !cfg.VulkanUseCopyForInputs.value_or_default() &&
+                          !cfg.VulkanUseCopyForOutput.value_or_default();
+    status = possible ? DlssNr::UprightStatus::On : DlssNr::UprightStatus::Impossible;
+    return possible;
+}
+
 bool IFeature_VkwDx12::Evaluate(VkCommandBuffer InCmdBuffer, NVSDK_NGX_Parameter* InParameters)
 {
     LOG_FUNC();
@@ -2136,8 +2161,42 @@ bool IFeature_VkwDx12::Evaluate(VkCommandBuffer InCmdBuffer, NVSDK_NGX_Parameter
     InParameters->Get(NVSDK_NGX_Parameter_ExposureTexture, &originalExposure);
     InParameters->Get(NVSDK_NGX_Parameter_DLSS_Input_Bias_Current_Color_Mask, &originalReactiveMask);
 
+    // Turned over, what moves up moves down: the same for the motion vectors and the jitter. A change of mind is a cut.
+    const bool turnedBefore = std::exchange(_turned, TurnWanted(InParameters));
+    float mvScaleY = 1.0f, jitterY = 0.0f;
+    unsigned int resetWas = 0;
+    InParameters->Get(NVSDK_NGX_Parameter_Reset, &resetWas);
+
+    if (_turned)
+    {
+        if (InParameters->Get(NVSDK_NGX_Parameter_MV_Scale_Y, &mvScaleY) != NVSDK_NGX_Result_Success)
+            mvScaleY = 1.0f;
+
+        if (InParameters->Get(NVSDK_NGX_Parameter_Jitter_Offset_Y, &jitterY) != NVSDK_NGX_Result_Success)
+            jitterY = 0.0f;
+
+        InParameters->Set(NVSDK_NGX_Parameter_MV_Scale_Y, -mvScaleY);
+        InParameters->Set(NVSDK_NGX_Parameter_Jitter_Offset_Y, -jitterY);
+    }
+
+    if (_turned != turnedBefore)
+        InParameters->Set(NVSDK_NGX_Parameter_Reset, 1u);
+
+    auto TurnBack = [&]()
+    {
+        if (_turned)
+        {
+            InParameters->Set(NVSDK_NGX_Parameter_MV_Scale_Y, mvScaleY);
+            InParameters->Set(NVSDK_NGX_Parameter_Jitter_Offset_Y, jitterY);
+        }
+
+        if (_turned != turnedBefore)
+            InParameters->Set(NVSDK_NGX_Parameter_Reset, resetWas);
+    };
+
     auto RestoreVulkanParameters = [&]()
     {
+        TurnBack();
         InParameters->Set(NVSDK_NGX_Parameter_Color, originalColor);
         InParameters->Set(NVSDK_NGX_Parameter_MotionVectors, originalMotionVectors);
         InParameters->Set(NVSDK_NGX_Parameter_Output, originalOutput);
@@ -2206,6 +2265,8 @@ bool IFeature_VkwDx12::Evaluate(VkCommandBuffer InCmdBuffer, NVSDK_NGX_Parameter
         RestoreVulkanParameters();
         return false;
     }
+
+    TurnBack();
 
     // Not restoring the original values of NVSDK_NGX_Parameter_Color etc.
     // Unsure if that's a potential problem but in theory the game should only be setting those

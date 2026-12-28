@@ -457,6 +457,7 @@ copy NUL "$(SolutionDir)x64\Release\a\!! EXTRACT ALL FILES TO GAME FOLDER !!" /Y
     <ClInclude Include="shaders\dlssnr\DlssNr_Fill_Dx12.h" />
     <ClInclude Include="shaders\dlssnr\DlssNr_Listen_Dx12.h" />
     <ClInclude Include="shaders\dlssnr\DlssNr_FarDepth_Dx12.h" />
+    <ClInclude Include="shaders\dlssnr\DlssNr_DepthSense_Dx12.h" />
     <ClInclude Include="shaders\dlssnr\DlssNr_Periphery_Dx12.h" />
     <ClInclude Include="shaders\dlssnr\DlssNr_Shot_Dx12.h" />
     <ClInclude Include="shaders\dlssnr\DlssNr_CacheCommon.h" />
@@ -893,6 +894,7 @@ copy NUL "$(SolutionDir)x64\Release\a\!! EXTRACT ALL FILES TO GAME FOLDER !!" /Y
     <ClCompile Include="shaders\dlssnr\DlssNr_Fill_Dx12.cpp" />
     <ClCompile Include="shaders\dlssnr\DlssNr_Listen_Dx12.cpp" />
     <ClCompile Include="shaders\dlssnr\DlssNr_FarDepth_Dx12.cpp" />
+    <ClCompile Include="shaders\dlssnr\DlssNr_DepthSense_Dx12.cpp" />
     <ClCompile Include="shaders\dlssnr\DlssNr_Periphery_Dx12.cpp" />
     <ClCompile Include="shaders\dlssnr\DlssNr_EditCache_Dx12.cpp" />
     <ClCompile Include="shaders\dlssnr\DlssNr_Shot_Dx12.cpp" />

@@ -1,6 +1,7 @@
 #include <pch.h>
 #include <Config.h>
 #include "IFeature.h"
+#include <dlssnr/DlssNr.h>
 
 void IFeature::SetHandle(unsigned int InHandleId)
 {
@@ -10,6 +11,9 @@ void IFeature::SetHandle(unsigned int InHandleId)
 
 bool IFeature::SetInitParameters(NVSDK_NGX_Parameter* InParameters)
 {
+    if (Config::Instance()->DlssNrEnabled.value_or_default())
+        DlssNr::ApplyKnownDepth();
+
     unsigned int width = 0;
     unsigned int outWidth = 0;
     unsigned int height = 0;

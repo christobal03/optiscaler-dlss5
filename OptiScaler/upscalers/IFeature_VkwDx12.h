@@ -20,7 +20,9 @@
 #include <nvsdk_ngx_vk.h>
 #include "IFeature_Dx12.h"
 
-#define VKDX12_BUFFER_COUNT 2
+// Three: the CPU records a frame while the GPU is at most two behind. With two it waited for the frame before every
+// time, and each frame with a DLSS 5 pass in it held up the next.
+#define VKDX12_BUFFER_COUNT 3
 
 class IFeature_VkwDx12 : public virtual IFeature_Vk
 {
@@ -86,6 +88,11 @@ class IFeature_VkwDx12 : public virtual IFeature_Vk
     ULONG _fenceValue = 0;
     uint64_t pendingResourceCopyValue = 0;
     std::mutex EvaluateMutex;
+
+    // Some engines draw upside down and turn the picture over at the very end: DLSS 5 then sees people standing on their
+    // heads. The copies to D3D12 turn everything the right way up, and the copy back turns the result over again.
+    bool _turned = false;
+    bool TurnWanted(const NVSDK_NGX_Parameter* InParameters) const;
 
     // Copy shaders
     std::unique_ptr<ResourceCopy_Vk> ColorCopy = nullptr;
