@@ -471,7 +471,7 @@ void DlssNrEditCache_Dx12::ReleaseAll(bool immediately)
                                &_level[1],     &_level[2],     &_levelGuide,   &_stats,         &_modelUp,
                                &_accMv[0],     &_accMv[1],     &_histPrint[0], &_histPrint[1],  &_histMeta[0],
                                &_histMeta[1],  &_context,      &_contextPrev,  &_guideSum[0],   &_guideSum[1],
-                               &_guideCoef[0], &_dilatedMv,    &_stir,         &_learnNow,     &_lawSum[0],
+                               &_guideCoef[0], &_dilatedMv,    &_stir,         &_drift[0],     &_drift[1],     &_seek,         &_learnNow,     &_lawSum[0],
                                &_lawSum[1],    &_law,          &_regNow,       &_regPrev,
                                &_guideCoef[1], &_guidedOut,    &_levelGuideCoarse[0], &_levelGuideCoarse[1],
                                &_asyncWarp,    &_pulse[0],     &_pulse[1],     &_pulseStats,
@@ -741,6 +741,7 @@ bool DlssNrEditCache_Dx12::BeginFrame(const Config& cfg, ID3D12Device* device, u
     _contextPrevValid = false; // set again by this frame's ContextPass, if it runs
     _dilatedReady = false;     // set again by this frame's DilatePass
     _stirReady = false;
+    _turnSince = 0;
     _dilatedLast = _dilatedKept && _frame == _keptAt + 1;
     _stirLast = _stirKept && _frame == _keptAt + 1;
 
@@ -1198,7 +1199,8 @@ DlssNrCacheConstants DlssNrEditCache_Dx12::BaseConstants(const DlssNrCacheInputs
     c.DilatedReady = _dilatedReady ? 1u : 0u;
     c.StirReady = _stirReady ? 1u : 0u;
     c.LawReady = _lawValid && _law != nullptr && DlssNrEffects::followLight ? 1u : 0u;
-    c.Since = (float) std::min(_frame - _lastRefresh, 64ull);
+    // On the model's turn, with its answer still to come, the one before is what is carried.
+    c.Since = (float) (_turnSince != 0 && !_before ? _turnSince : (unsigned int) std::min(_frame - _lastRefresh, 64ull));
 
     for (int i = 0; i < 4; ++i)
         c.Test[i] = i == 1 && !DlssNrEffects::followLight ? 1.0f : DlssNrEffects::test[i].load();
@@ -1464,6 +1466,74 @@ void DlssNrEditCache_Dx12::StirPass(ID3D12GraphicsCommandList* cmd, const DlssNr
     Barrier(cmd, _stir, kUav, kSrv);
     _stirIsSrv = true;
     _stirReady = true;
+}
+
+// Where the shadows have gone since the answer: from the frame before to this one first, then, for every other pixel, the exact
+// place. The history before this frame and the frame itself are readable here, and _context.
+void DlssNrEditCache_Dx12::SeekPass(ID3D12GraphicsCommandList* cmd, const DlssNrCacheInputs& in, ID3D12Resource* target,
+                                    unsigned int prev)
+{
+    _seekReady = false;
+
+    if (!DlssNrEffects::followLight || (_ghostFlags & DlssNrCacheGhost_Fingerprint) == 0 || !_historyValid || _context == nullptr ||
+        _contextPrev == nullptr || _histPrint[prev] == nullptr)
+        return;
+
+    const unsigned int w = Groups(_width), h = Groups(_height);
+
+    for (ID3D12Resource*& r : _drift)
+        if (r == nullptr)
+            r = CreateTexture(_device, DXGI_FORMAT_R16G16B16A16_FLOAT, w, h, true, kUav);
+
+    if (_seek == nullptr)
+        _seek = CreateTexture(_device, DXGI_FORMAT_R16G16_FLOAT, (_width + 1) / 2, (_height + 1) / 2, true, kUav);
+
+    if (_drift[0] == nullptr || _drift[1] == nullptr || _seek == nullptr)
+        return;
+
+    const DlssNrEffects::Timed timed(cmd, DlssNrEffects::Cost_Light);
+    ID3D12Resource* before = _drift[_driftCur];
+    ID3D12Resource* now = _drift[1 - _driftCur];
+    DlssNrCacheConstants c = BaseConstants(in);
+
+    // Frames were missed: what has added up says nothing any more.
+    if (_driftAt + 1 != _frame)
+        c.Since = 1.0f;
+
+    // Without last frame's surroundings there is nothing to hold these against: it goes nowhere.
+    if (!_contextPrevValid)
+        c.HistoryValid = 0u;
+
+    c.Mode = DlssNrCacheMode_Drift;
+    Barrier(cmd, before, kUav, kSrv);
+    Barrier(cmd, _contextPrev, kUav, kSrv);
+    {
+        ID3D12Resource* srv[kSrvCount] = { before, _histGuide[prev], nullptr, in.depth, in.motion };
+        srv[13] = _context;
+        srv[18] = _contextPrev;
+        ID3D12Resource* uav[kUavCount] = { now };
+        Pass(cmd, c, srv, uav, Groups(w), Groups(h));
+    }
+    Barrier(cmd, _contextPrev, kSrv, kUav);
+    Barrier(cmd, before, kSrv, kUav);
+    Barrier(cmd, now, kUav, kSrv);
+
+    c.Mode = DlssNrCacheMode_Seek;
+    c.HistoryValid = 1u;
+    {
+        ID3D12Resource* srv[kSrvCount] = { nullptr, _histGuide[prev], target, in.depth, in.motion };
+        srv[9] = _histPrint[prev];
+        srv[14] = now;
+        ID3D12Resource* uav[kUavCount] = { _seek };
+        _seekReady = Pass(cmd, c, srv, uav, Groups((_width + 1) / 2), Groups((_height + 1) / 2));
+    }
+    Barrier(cmd, now, kSrv, kUav);
+
+    if (_seekReady)
+        Barrier(cmd, _seek, kUav, kSrv);
+
+    _driftCur = 1 - _driftCur;
+    _driftAt = _frame;
 }
 
 bool DlssNrEditCache_Dx12::LawResources()
@@ -2037,6 +2107,7 @@ bool DlssNrEditCache_Dx12::RunCached(ID3D12GraphicsCommandList* cmd, ID3D12Devic
     {
         ContextPass(cmd, target, in);
         StirPass(cmd, in);
+        SeekPass(cmd, in, target, prev);
     }
 
     // Both were built since c was filled in: without this the reprojection searched the nearest surface again itself, nine
@@ -2052,6 +2123,7 @@ bool DlssNrEditCache_Dx12::RunCached(ID3D12GraphicsCommandList* cmd, ID3D12Devic
         srv[12] = _histMeta[prev];
         srv[13] = context ? _context : nullptr;
         srv[15] = _hueKnown; // what the model does to each colour: for where the light has changed a lot
+        srv[16] = _seekReady ? _seek : nullptr;
         Barrier(cmd, _hueKnown, kUav, kSrv);
         ID3D12Resource* uav[kUavCount] = { _histEdit[next], _histGuide[next], keep,
                                            _level[0],       _levelGuide,      _stats,
@@ -2059,6 +2131,11 @@ bool DlssNrEditCache_Dx12::RunCached(ID3D12GraphicsCommandList* cmd, ID3D12Devic
         const DlssNrEffects::Timed timed(cmd, DlssNrEffects::Cost_Carry);
         Pass(cmd, c, srv, uav, Groups(_width), Groups(_height));
         Barrier(cmd, _hueKnown, kSrv, kUav);
+
+        if (_seekReady)
+            Barrier(cmd, _seek, kSrv, kUav);
+
+        _seekReady = false;
         Stamp(cmd, 1);
     }
 
@@ -2288,6 +2365,7 @@ bool DlssNrEditCache_Dx12::CaptureRefresh(ID3D12GraphicsCommandList* cmd, ID3D12
 void DlssNrEditCache_Dx12::CarryOn()
 {
     _crossfade = 1.0f;
+    _turnSince = std::max(_answerGap, 1u);
     _guidedNow = (_ghostFlags & DlssNrCacheGhost_Guided) != 0 && _debugView == 0;
 }
 

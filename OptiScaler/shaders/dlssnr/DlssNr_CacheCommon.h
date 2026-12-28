@@ -39,7 +39,9 @@ enum DlssNrCacheMode : uint32_t
     DlssNrCacheMode_AsyncWarp = 18,   // CacheAsync: the background answer carried to this frame
     DlssNrCacheMode_PulseProbe = 19,  // ShowStats: the regional step and the detail of the edit on screen
     DlssNrCacheMode_Stir = 20,        // where the light moves, per corner of the 8x8 groups
-    DlssNrCacheMode_Learn = 21        // how the model answers a change of light, gathered from what the capture saw
+    DlssNrCacheMode_Learn = 21,       // how the model answers a change of light, gathered from what the capture saw
+    DlssNrCacheMode_Drift = 22,       // where the light went, a frame to the next and since the answer; per 8x8 group
+    DlssNrCacheMode_Seek = 24         // for every other pixel, where it was lit then as it is here now
 };
 
 // Anti-ghosting switches (GhostFlags). Each one off is the cache exactly as it was before it.

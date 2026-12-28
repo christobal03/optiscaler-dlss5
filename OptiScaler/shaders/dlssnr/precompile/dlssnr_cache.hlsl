@@ -1081,6 +1081,224 @@ void LoadLend(uint3 gid, uint3 gtid)
     sLendGuide[me] = guide;
 }
 
+// ---- Where the light goes (mode 22) -------------------------------------------------------------------------------------
+//
+// The game says how the ground moves, not how a shadow on it does. So this frame's surroundings are held against the last
+// frame's, once the game's own motion is taken out: what still moves is the light. One place per 8x8 pixels; a shadow goes a
+// few pixels from a frame to the next, which is easily followed, and what it has gone since the model answered adds up.
+//
+// xy: from here to where this light was when the model answered, zw: last frame alone; both parts of the screen.
+#define gDriftBefore gHistEdit // in mode 22
+#define gDrift gGuide0        // in mode 24
+
+float2 DriftSize() { return float2((gWidth + 7) / 8, (gHeight + 7) / 8); }
+
+float4 DriftAt(uint2 id)
+{
+    const float2 size = float2(gWidth, gHeight);
+    const float2 uv = (float2(id) * 8.0 + 4.0) / size;
+    const float2 was = uv + MotionUvOffset(min(uv, 1.0 - 0.5 / size));
+
+    if (gHistValid == 0 || any(uv >= 1.0) || any(was <= 0.0) || any(was >= 1.0))
+        return 0.0;
+
+    const float2 grid = DriftSize() * 8.0 / size; // the last cells may reach over the edge
+    const float2 step = 2.0 * size.y / 1080.0 / size;
+    const float here = LinDepth(gDepth.Load(int3(DepthTexel(uv), 0)).r);
+    const float4 before = gSince > 1.5 ? gDriftBefore.SampleLevel(gLinear, was / grid, 0) : float4(0.0, 0.0, gDriftBefore.SampleLevel(gLinear, was / grid, 0).zw);
+    float now[49];
+    float weight[49];
+    float still = 0.0, total = 0.0;
+    int k;
+
+    [loop] for (k = 0; k < 49; ++k)
+    {
+        const float2 o = float2(k % 7 - 3, k / 7 - 3) * step;
+        const float2 a = uv + o, b = was + o;
+        weight[k] = 0.0;
+        now[k] = 0.0;
+
+        if (any(a <= 0.0) || any(a >= 1.0) || any(b <= 0.0) || any(b >= 1.0))
+            continue;
+
+        // Of the same surface, on both.
+        if (RelDepthDiff(LinDepth(gDepth.Load(int3(DepthTexel(a), 0)).r), here) > 0.2 ||
+            RelDepthDiff(gHistGuide.Load(int3(b * size, 0)).x, here) > 0.2)
+            continue;
+
+        now[k] = gContext.SampleLevel(gLinear, a, 0).r;
+        weight[k] = 1.0;
+        const float d = clamp(now[k] - gContextPrev.SampleLevel(gLinear, b, 0).r, -1.5, 1.5);
+        still += d * d;
+        total += 1.0;
+    }
+
+    still /= max(total, 1.0);
+
+    // Nothing moves, or too little is known: it is where it was.
+    if (total < 12.0 || still < 0.0006)
+        return float4(before.xy, 0.0, 0.0);
+
+    // First guesses: nowhere, as on the frame before, here and beside, and a few places around.
+    float2 best = 0.0;
+    float nearest = still;
+    int c;
+
+    [loop] for (c = 0; c < 13; ++c)
+    {
+        float2 guess;
+
+        if (c < 5)
+        {
+            const float2 beside = c == 0 ? 0.0 : float2(c == 1 ? 2.0 : c == 2 ? -2.0 : 0.0, c == 3 ? 2.0 : c == 4 ? -2.0 : 0.0);
+            guess = gDriftBefore.SampleLevel(gLinear, was / grid + beside / DriftSize(), 0).zw;
+        }
+        else
+            guess = float2(cos((c - 5) * 0.78539816), sin((c - 5) * 0.78539816)) * step * 5.0;
+
+        float apart = 0.0;
+
+        [loop] for (k = 0; k < 49; k += 2)
+        {
+            const float d = clamp(now[k] - gContextPrev.SampleLevel(gLinear, was + guess + float2(k % 7 - 3, k / 7 - 3) * step, 0).r, -1.5, 1.5);
+            apart += d * d * weight[k];
+        }
+
+        apart = apart / max(total * 0.5, 1.0) * 1.05;
+
+        if (apart < nearest)
+        {
+            nearest = apart;
+            best = guess;
+        }
+    }
+
+    // From there, down the slope.
+    float3 slope = float3(0.002, 0.002, 0.0);
+    float2 grad[49];
+
+    [loop] for (k = 0; k < 49; ++k)
+    {
+        const float2 a = uv + float2(k % 7 - 3, k / 7 - 3) * step;
+        grad[k] = 0.5 * float2(gContext.SampleLevel(gLinear, a + float2(step.x, 0.0), 0).r - gContext.SampleLevel(gLinear, a - float2(step.x, 0.0), 0).r,
+                               gContext.SampleLevel(gLinear, a + float2(0.0, step.y), 0).r - gContext.SampleLevel(gLinear, a - float2(0.0, step.y), 0).r);
+        slope += float3(grad[k] * grad[k], grad[k].x * grad[k].y) * weight[k];
+    }
+
+    const float det = slope.x * slope.y - slope.z * slope.z;
+    float2 at = best;
+    nearest = 1e9;
+
+    [loop] for (int turn = 0; turn < 5; ++turn)
+    {
+        float2 pull = 0.0;
+        float apart = 0.0;
+
+        [loop] for (k = 0; k < 49; ++k)
+        {
+            const float d = clamp(now[k] - gContextPrev.SampleLevel(gLinear, was + at + float2(k % 7 - 3, k / 7 - 3) * step, 0).r, -1.5, 1.5) * weight[k];
+            apart += d * d;
+            pull += grad[k] * d;
+        }
+
+        apart /= total;
+
+        if (apart < nearest)
+        {
+            nearest = apart;
+            best = at;
+        }
+
+        const float2 go = clamp(float2(slope.y * pull.x - slope.z * pull.y, slope.x * pull.y - slope.z * pull.x) / max(det, 1e-8), -2.0, 2.0);
+        at = at + go * step;
+    }
+
+    // It has to explain most of what changed. Leaves and flickering lamps go nowhere.
+    if (nearest > 0.8 * still || length(best / step) > 24.0)
+        return float4(before.xy, 0.0, 0.0);
+
+    const float2 on = was + best;
+    return float4(best + (gSince > 1.5 ? gDriftBefore.SampleLevel(gLinear, on / grid, 0).xy : 0.0), best);
+}
+
+// Mode 24, every other pixel: where around it was lit, when the model answered, as it is lit here now. First where mode 22 says
+// the light has gone, then all around, thinly. xy: from here to there, 0 where nothing changed.
+float2 SeekAt(uint2 id)
+{
+    const float2 size = float2(gWidth, gHeight);
+    const float unit = size.y / 1080.0;
+    const float2 uv = min((float2(id) * 2.0 + 1.0) / size, 1.0 - 0.5 / size);
+    const float2 q = uv + MotionUvOffset(uv);
+
+    if (gHistValid == 0 || any(q <= 0.0) || any(q >= 1.0))
+        return 0.0;
+
+    const float white = log2(WhitePoint());
+    const float linC = LinDepth(gDepth.Load(int3(DepthTexel(uv), 0)).r);
+    float around[5];
+    float2 spot[5];
+    float stays = 0.0;
+    uint k;
+
+    [unroll] for (k = 0; k < 5; ++k)
+    {
+        spot[k] = k == 0 ? float2(0.0, 0.0) : float2(cos(k * 1.57079633), sin(k * 1.57079633)) * ((k & 1) != 0 ? 1.0 : 1.6) * 3.0 * unit / size;
+        around[k] = LogLuma(gColour.SampleLevel(gLinear, clamp(uv + spot[k], 0.5 / size, 1.0 - 0.5 / size), 0).rgb) - white;
+        const float d = clamp(around[k] - gHistPrint.SampleLevel(gLinear, q + spot[k], 0).x, -2.0, 2.0);
+        stays += d * d / 5;
+    }
+
+    if (stays < 0.003 || RelDepthDiff(gHistGuide.Load(int3(int2(q * size), 0)).x, linC) > 0.1)
+        return 0.0;
+
+    const float2 cells = uv * size / 8.0;
+    float nearest = stays;
+    float2 best = q;
+
+    [loop] for (uint n = 0; n < 40; ++n)
+    {
+        float2 at;
+        float apart = 0.0;
+
+        if (n < 4)
+            at = q + gDrift.Load(int3(clamp(int2(floor(cells - 0.5)) + int2(n & 1, n >> 1), int2(0, 0), int2(DriftSize()) - 1), 0)).xy;
+        else if (n < 16)
+        {
+            const float r = sqrt((n - 3.5) / 12.0);
+            at = q + gDrift.SampleLevel(gLinear, cells / DriftSize(), 0).xy + float2(cos(n * 2.39996323), sin(n * 2.39996323)) * r * 7.0 * unit / size;
+        }
+        else
+        {
+            const float r = sqrt((n - 15.5) / 24.0);
+            at = q + float2(cos(n * 2.39996323), sin(n * 2.39996323)) * r * 26.0 * unit / size;
+            apart = 0.05 * r * r;
+        }
+
+        if (any(at < 0.0) || any(at >= 1.0) || RelDepthDiff(gHistGuide.Load(int3(int2(at * size), 0)).x, linC) > 0.1)
+            continue;
+
+        const float first = min(abs(gHistPrint.SampleLevel(gLinear, at, 0).x - around[0]), 2.0);
+        apart += first * first / 5;
+
+        if (apart > nearest)
+            continue;
+
+        [unroll] for (k = 1; k < 5; ++k)
+        {
+            const float d = min(abs(gHistPrint.SampleLevel(gLinear, at + spot[k], 0).x - around[k]), 2.0);
+            apart += d * d / 5;
+        }
+
+        if (apart < nearest)
+        {
+            nearest = apart;
+            best = at;
+        }
+    }
+
+    return best - q;
+}
+
 [numthreads(8, 8, 1)]
 void CSMain(uint3 id : SV_DispatchThreadID, uint3 gtid : SV_GroupThreadID, uint3 gid : SV_GroupID)
 {
@@ -1408,10 +1626,10 @@ void CSMain(uint3 id : SV_DispatchThreadID, uint3 gtid : SV_GroupThreadID, uint3
             // A shadow that moves takes its answer along. The game says how the ground moves and not how the shadow on it does: that is
             // looked for. The light around here, as it is now, is compared with the light as it was when the model answered, in
             // many places around; where it looked the same, lit side, dark side and the soft edge between, is what the model
-            // makes of this spot.
+            // makes of this spot. Modes 22 and 24 have looked for them.
             [branch] if (gMode == 1 && h.valid > 0.0 && gTestB < 0.5 && Ghost(kGhostPrint))
             {
-                float moved = smoothstep(0.08, 0.22, abs(LightChange(gtid, q).x));
+                float moved = smoothstep(0.06, 0.14, abs(LightChange(gtid, q).x));
                 
                 [branch] if (moved > 0.0)
                 {
@@ -1440,40 +1658,26 @@ void CSMain(uint3 id : SV_DispatchThreadID, uint3 gtid : SV_GroupThreadID, uint3
                         signs += float2(max(d, 0.0), max(-d, 0.0));
                     }
 
-                    [loop] for (uint n = 0; n < 64; ++n)
+                    // Where it was is told on a grid of every other pixel (mode 24): what the four around say, then beside the best.
+                    const float2 half_ = float2((gWidth + 1) / 2, (gHeight + 1) / 2);
+                    const int2 corner = int2(floor(float2(id.xy) * 0.5 - 0.25));
+                    nearest = stays;
+                    found = float4(h.target, 1.0) * exp(-stays / 0.05);
+
+                    [loop] for (uint n = 0; n < 8; ++n)
                     {
-                        const float r = sqrt((float) n / 64);
-                        const float2 at = q + float2(cos(n * 2.39996323), sin(n * 2.39996323)) * r * 28.0 * unit / size;
+                        float2 at;
+
+                        if (n < 4)
+                            at = q + gAux4.Load(int3(clamp(corner + int2(n & 1, n >> 1), int2(0, 0), int2(half_) - 1), 0)).xy;
+                        else
+                            at = best + float2(n == 4 ? 1.0 : n == 5 ? -1.0 : 0.0, n == 6 ? 1.0 : n == 7 ? -1.0 : 0.0) * 1.5 * unit / size;
 
                         if (any(at < 0.0) || any(at >= 1.0) || RelDepthDiff(gHistGuide.Load(int3(int2(at * size), 0)).x, linC) > 0.1)
                             continue;
 
-                        // Told by the middle alone when it is hopeless: most places are.
-                        const float first = min(abs(gHistPrint.SampleLevel(gLinear, at, 0).x - around[0]), 2.0);
-                        float apart = 0.05 * r * r + first * first / 5;
-
-                        if (apart > min(nearest, 0.3) + 0.2)
-                            continue;
-
-                        [unroll] for (uint k = 1; k < 5; ++k)
-                        {
-                            const float d = min(abs(gHistPrint.SampleLevel(gLinear, at + spot[k] / size, 0).x - around[k]), 2.0);
-                            apart += d * d / 5;
-                        }
-
-                        best = apart < nearest ? at : best;
-                        nearest = min(nearest, apart);
-                        found += float4(gHistTarget.SampleLevel(gLinear, at, 0).rgb, 1.0) * exp(-apart / 0.05);
-                    }
-
-                    [loop] for (uint f = 0; f < 8; ++f)
-                    {
-                        const float2 at = best + float2(cos(f * 0.78539816), sin(f * 0.78539816)) * ((f & 1) != 0 ? 1.5 : 3.0) * unit / size;
-
-                        if (any(at < 0.0) || any(at >= 1.0) || RelDepthDiff(gHistGuide.Load(int3(int2(at * size), 0)).x, linC) > 0.1)
-                            continue;
-
-                        float apart = dot((at - q) * size, (at - q) * size) * 0.000064 / (unit * unit);
+                        const float2 off = (at - q) * size / unit;
+                        float apart = 0.000016 * dot(off, off);
 
                         [unroll] for (uint k = 0; k < 5; ++k)
                         {
@@ -1481,11 +1685,14 @@ void CSMain(uint3 id : SV_DispatchThreadID, uint3 gtid : SV_GroupThreadID, uint3
                             apart += d * d / 5;
                         }
 
+                        if (n < 4 && apart < nearest)
+                            best = at;
+
                         nearest = min(nearest, apart);
                         found += float4(gHistTarget.SampleLevel(gLinear, at, 0).rgb, 1.0) * exp(-apart / 0.05);
                     }
 
-                    moved *= smoothstep(0.06, 0.2, stays - nearest); // it has to explain what changed
+                    moved *= smoothstep(0.01, 0.04, stays - nearest); // it has to explain what changed
                     moved *= 1.0 - smoothstep(0.15, 0.4, min(signs.x, signs.y) / max(max(signs.x, signs.y), 0.01)); // leaves: some up, some down
                     moved *= 1.0 - smoothstep(0.1, 0.3, nearest);
                     const float3 put = found.rgb / max(found.a, 1e-12);
@@ -2301,6 +2508,20 @@ void CSMain(uint3 id : SV_DispatchThreadID, uint3 gtid : SV_GroupThreadID, uint3
         gOut0[uint2(id.x, id.y + gHeight)] = float4(pace, 1.0);
         gOut0[uint2(id.x, id.y + gHeight * 2)] = float4(told, 0.0, 0.0);
         gOut1[uint2(id.x, id.y + gHeight)] = float4(pace * trust, trust);
+        return;
+    }
+
+    if (gMode == 22)
+    {
+        // Dispatched over the 8x8 groups: gWidth and gHeight are still the frame's.
+        gOut0[id.xy] = DriftAt(id.xy);
+        return;
+    }
+
+    if (gMode == 24)
+    {
+        // Dispatched over every other pixel: gWidth and gHeight are still the frame's.
+        gOut0[id.xy] = float4(SeekAt(id.xy), 0.0, 0.0);
         return;
     }
 
