@@ -178,6 +178,7 @@ static bool inputPace = false;
 static bool inputTrail = false;
 static bool inputRecord = false;
 static bool inputSmooth = false;
+static bool inputFilm = false;
 static bool capturingKey = false;
 static int selectedMenuTab = 0;
 
@@ -442,6 +443,7 @@ void MenuCommon::UpdateManualInput(HWND targetHwnd)
         {
             CheckShortcut(config->DlssNrRecordKey.value_or_default(), inputRecord, "Record a reference key pressed");
             CheckShortcut(config->DlssNrSmoothKey.value_or_default(), inputSmooth, "Measure smoothness key pressed");
+            CheckShortcut(config->DlssNrFilmKey.value_or_default(), inputFilm, "Film what I see key pressed");
         }
     }
     else if (capturingKey)
@@ -1671,6 +1673,12 @@ void MenuCommon::HandleMenuShortcuts(RenderMenuContext& ctx)
             toast.setTitle(speed ? "DLSS 5 speed" : "Trails <> Stability");
             toast.setContent(what.c_str());
             ImGui::InsertNotification(toast);
+        }
+
+        if (inputFilm)
+        {
+            inputFilm = false;
+            DlssNr::FilmNow(config);
         }
 
         if (inputSmooth)
@@ -6406,6 +6414,8 @@ void MenuCommon::RenderDlssNrSettings(RenderMenuContext& ctx)
     recordKey.Render(ctx.config->DlssNrRecordKey);
     static auto smoothKey = Keybind("Measure smoothness", 21);
     smoothKey.Render(ctx.config->DlssNrSmoothKey);
+    static auto filmKey = Keybind("Film what I see", 22);
+    filmKey.Render(ctx.config->DlssNrFilmKey);
 }
 
 void MenuCommon::RenderPeripherySettings(RenderMenuContext& ctx)

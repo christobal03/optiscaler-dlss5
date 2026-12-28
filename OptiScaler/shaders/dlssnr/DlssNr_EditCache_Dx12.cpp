@@ -104,6 +104,22 @@ void Reference(uint3 id : SV_DispatchThreadID)
     OutPlace[id.xy] = float4(move, log2(Far(Depth.Load(int3(d, 0)).r, gDepthInverted)), log2(Far(GameDepth.Load(int3(d, 0)).r, gSrcH)));
 }
 
+// The periphery's curve, as in DlssNr_Periphery_Dx12.cpp (from Optimizer FPS for DLSS5, Copyright (c) 2026 Yuri Grib, MIT).
+float PackR(float r, float c, float w)
+{
+    if (r <= c) return r;
+    float k = (w - c) / (1.0 - c);
+    if (r > 1.0) return w + (r - 1.0) * k * k;
+    float t = (r - c) / (1.0 - c);
+    return c + (w - c) * t / (k + (1.0 - k) * t);
+}
+float2 ToPacked(float2 uv)
+{
+    float2 centre = float2(gMvScaleX, gMvScaleY), work = float2(gDepthTol, gColourTol), zone = float2(gHighDecay, gRefreshBlend);
+    float2 d = (uv - 0.5) * 2.0 / zone;
+    return 0.5 + 0.5 * sign(d) * float2(PackR(abs(d.x), centre.x, work.x), PackR(abs(d.y), centre.y, work.y)) / work;
+}
+
 // A pass before the last: what it added to the picture the model is shown (Colour), which is what the next one starts from.
 // The square root, with its sign: small changes keep their steps.
 [numthreads(8, 8, 1)]
@@ -116,6 +132,14 @@ void ReferencePass(uint3 id : SV_DispatchThreadID)
     for (uint k = 0; k < 4; ++k)
     {
         float2 at = (float2(id.xy) + 0.25 + 0.5 * float2(k & 1, k >> 1)) / float2(gWidth, gHeight);
+        if (gHistValid != 0)
+        {
+            // Nothing beyond the zone: the model has not seen it.
+            at = ToPacked(at);
+            if (all(at >= 0.0) && all(at <= 1.0))
+                added += (Model.SampleLevel(Smooth, at, 0).rgb - Colour.SampleLevel(Smooth, at, 0).rgb) * 0.25;
+            continue;
+        }
         int3 t = int3(min(uint2(at * float2(full)), full - 1), 0);
         added += (Model.Load(t).rgb - Colour.Load(t).rgb) * 0.25;
     }
@@ -2499,7 +2523,7 @@ bool DlssNrEditCache_Dx12::RequestReference(unsigned int frames, unsigned int pa
 // The answer of a pass that another one follows, on the frame DumpRecord is about to take. game and answer: the picture the
 // model is shown (NON_PIXEL_SHADER_RESOURCE) and what this pass made of it (UNORDERED_ACCESS); both are left so.
 void DlssNrEditCache_Dx12::RecordReferencePass(ID3D12GraphicsCommandList* cmd, ID3D12Resource* game,
-                                               ID3D12Resource* answer, unsigned int pass)
+                                               ID3D12Resource* answer, unsigned int pass, const float* packed)
 {
     if (!RecordsReference() || _dumpCaptured >= _dumpWanted || _dumpWarmUp > 0 || _dumpPassTex == nullptr ||
         _referencePassPipeline == nullptr || game == nullptr || answer == nullptr || pass + 1 >= _dumpPasses)
@@ -2514,6 +2538,15 @@ void DlssNrEditCache_Dx12::RecordReferencePass(ID3D12GraphicsCommandList* cmd, I
     c.Mode = DlssNrCacheMode_DumpPack;
     c.Width = _dumpWidth;
     c.Height = _dumpHeight;
+
+    // Numbers this shader has no other use for.
+    if (packed != nullptr)
+    {
+        c.HistoryValid = 1u;
+        c.MvScaleX = packed[0], c.MvScaleY = packed[1];
+        c.DepthTolerance = packed[2], c.ColourTolerance = packed[3];
+        c.HighDecay = packed[4], c.RefreshBlend = packed[5];
+    }
 
     Barrier(cmd, answer, kUav, kSrv);
     ID3D12Resource* srv[kSrvCount] = { nullptr, nullptr, game, nullptr, nullptr, answer };

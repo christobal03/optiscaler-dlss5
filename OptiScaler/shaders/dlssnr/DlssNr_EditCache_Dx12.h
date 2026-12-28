@@ -225,8 +225,9 @@ class DlssNrEditCache_Dx12 : public Shader_Dx12
     // every frame, after each of its passes. False: it could not be set up.
     bool RequestReference(unsigned int frames, unsigned int passes, const std::filesystem::path& folder,
                           const std::string& notes);
+    // packed: with the periphery compressed, its centre, size and zone, each across and down (DlssNr_Periphery_Dx12.h).
     void RecordReferencePass(ID3D12GraphicsCommandList* cmd, ID3D12Resource* game, ID3D12Resource* answer,
-                             unsigned int pass);
+                             unsigned int pass, const float* packed = nullptr);
     bool RecordsReference() const { return _dumpWanted > 0 && _dumpReference; }
     bool DumpActive() const { return _dumpWanted > 0; }
     // Mean motion of the view, in pixels a frame, over the last few; below 0 until it is known.

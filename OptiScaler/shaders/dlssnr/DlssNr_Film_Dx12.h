@@ -1,0 +1,102 @@
+#pragma once
+// Films a part of the screen for a few seconds, at its full size and at the speed of the game: the picture DLSS 5 leaves, the
+// one it was given on the same frame, and where everything is. What a reference cannot show, since that one runs the model
+// on every frame.
+//
+// Nothing here changes what is drawn. Each frame is copied to memory and packed into a .nrclip afterwards, on other threads.
+#include <d3d12.h>
+
+#include <atomic>
+#include <filesystem>
+#include <string>
+#include <vector>
+
+class DlssNrFilm_Dx12
+{
+  public:
+    struct Area
+    {
+        float x = 0.25f, y = 0.0f, width = 0.5f, height = 1.0f; // parts of the screen
+    };
+
+    struct Note
+    {
+        int kind = 0; // what DLSS 5 did on it (g_frameKind)
+        float speed = 1.0f, ms = 0.0f, white = 1.0f;
+    };
+
+    struct Places
+    {
+        ID3D12Resource* depth = nullptr; // both shader-readable
+        ID3D12Resource* motion = nullptr;
+        unsigned int depthSize[2] {}, motionSize[2] {};
+        float mvToUv[2] {};
+        bool depthReversed = true;
+    };
+
+    static constexpr unsigned long long kMemory = 1'500'000'000;
+
+    ~DlssNrFilm_Dx12();
+
+    // Bytes a frame of such an area takes, so that the menu can say how long a film can be.
+    static unsigned long long FrameBytes(unsigned int width, unsigned int height, const Area& area);
+
+    // False: no memory for it, or one is on already. frames: at most.
+    bool Start(ID3D12Device* device, unsigned int width, unsigned int height, const Area& area, unsigned int frames,
+               const std::filesystem::path& path, const std::string& notes);
+    // No more frames: what there is gets saved.
+    void Stop() { _last = _taken; }
+
+    bool Filming() const { return _on; }
+    unsigned int Taken() const { return _taken; }
+    unsigned int Most() const { return _last; }
+    static bool Saving() { return s_saving > 0; }
+
+    // In the order of the frame. picture is in state, and left so.
+    void Before(ID3D12GraphicsCommandList* list, ID3D12Resource* picture, D3D12_RESOURCE_STATES state);
+    void Place(ID3D12GraphicsCommandList* list, const Places& places);
+    void After(ID3D12GraphicsCommandList* list, ID3D12Resource* picture, D3D12_RESOURCE_STATES state, const Note& note);
+
+  private:
+    enum
+    {
+        kSeen,
+        kGame,
+        kPlace,
+        kWhole,
+        kParts
+    };
+
+    struct Constants
+    {
+        unsigned int origin[2], size[2], full[2], depthSize[2], motionSize[2];
+        float mvToUv[2];
+        float reversed, pad[3];
+    };
+
+    static constexpr UINT kSlots = 32;
+    static constexpr UINT kViews = 3; // 2 SRV + 1 UAV
+    static std::atomic<int> s_saving;
+
+    bool Init(ID3D12Device* device);
+    void Take(ID3D12GraphicsCommandList* list, int part, ID3D12Resource* a, ID3D12Resource* b, Constants c);
+    void Save();
+    void LetGo();
+
+    ID3D12Device* _device = nullptr;
+    ID3D12RootSignature* _root = nullptr;
+    ID3D12PipelineState* _pso[3] {}; // picture, whole, place
+    ID3D12DescriptorHeap* _heap = nullptr;
+    UINT _slot = 0;
+
+    ID3D12Resource* _tex[kParts] {};
+    D3D12_PLACED_SUBRESOURCE_FOOTPRINT _layout[kParts] {};
+    std::vector<ID3D12Resource*> _frames;
+    std::vector<Note> _notes;
+    std::vector<unsigned char> _has; // a bit for each part
+    unsigned int _full[2] {}, _origin[2] {}, _size[kParts][2] {};
+    bool _on = false, _open = false;
+    unsigned int _taken = 0, _last = 0, _wait = 0, _over = 0;
+    std::filesystem::path _path;
+    std::string _text;
+};

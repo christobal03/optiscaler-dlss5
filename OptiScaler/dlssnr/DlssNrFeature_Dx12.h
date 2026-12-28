@@ -298,6 +298,23 @@ struct RecordingStatus
     bool justSaid = false; // and that was a moment ago
 };
 
+// Film what I see: the area of the menu, for some seconds, as it is shown and as the game gave it. Starts one, or ends it.
+struct FilmStatus
+{
+    bool waiting = false; // asked for, not begun
+    bool filming = false;
+    bool saving = false;
+    double seconds = 0.0; // so far
+    double fps = 60.0;
+    std::string said;
+    bool justSaid = false;
+};
+
+void ToggleFilm(const std::string& notes);
+FilmStatus GetFilmStatus();
+double FilmLongest(unsigned int width, unsigned int height, double fps); // seconds, for the area as it is set
+void FilmNow(::Config* config);                                          // the key (DlssNr_Menu.cpp)
+
 // The white point in use, and what the game's own exposure gives before it is kept above 0.01. 0: the game gives none.
 struct WhiteReading
 {

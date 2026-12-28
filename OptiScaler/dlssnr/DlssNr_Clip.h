@@ -370,7 +370,8 @@ class ClipWriter
 
     bool Good() const { return _good && _file.good(); }
 
-    void Texture(const char* name, uint32_t frame, Kind kind, uint32_t width, uint32_t height, const uint8_t* data, size_t pitch)
+    // A texture as it goes into the file. The slow part, for as many threads as one likes.
+    static std::vector<uint8_t> Packed(Kind kind, uint32_t width, uint32_t height, const uint8_t* data, size_t pitch)
     {
         const int channels = kind == Kind::Four16 ? 4 : 3;
         const size_t texels = (size_t) width * height;
@@ -413,12 +414,38 @@ class ClipWriter
             }
         }
 
-        Write(name, frame, kind, width, height, bytes);
+        return bytes.empty() ? std::vector<uint8_t>() : Deflate::Pack(bytes);
+    }
+
+    void Texture(const char* name, uint32_t frame, Kind kind, uint32_t width, uint32_t height, const uint8_t* data, size_t pitch)
+    {
+        Append(name, frame, kind, width, height, Packed(kind, width, height, data, pitch));
     }
 
     void Text(const char* name, const std::string& text)
     {
-        Write(name, 0, Kind::Text, (uint32_t) text.size(), 1, std::vector<uint8_t>(text.begin(), text.end()));
+        const std::vector<uint8_t> bytes(text.begin(), text.end());
+        Append(name, 0, Kind::Text, (uint32_t) text.size(), 1, bytes.empty() ? bytes : Deflate::Pack(bytes));
+    }
+
+    // What Packed made of a texture.
+    void Append(const char* name, uint32_t frame, Kind kind, uint32_t width, uint32_t height, const std::vector<uint8_t>& packed)
+    {
+        if (_written + 36 + packed.size() > kMost)
+        {
+            std::filesystem::path next = _path;
+            next.replace_extension();
+            next += std::string("-") + (char) ('a' + _parts.size()) + ".nrclip";
+            Open(next);
+        }
+
+        _written += 36 + packed.size();
+        char label[16] {};
+        snprintf(label, sizeof(label), "%s", name);
+        const uint32_t head[5] = { frame, (uint32_t) kind, width, height, (uint32_t) packed.size() };
+        _file.write(label, sizeof(label));
+        _file.write((const char*) head, sizeof(head));
+        _file.write((const char*) packed.data(), (std::streamsize) packed.size());
     }
 
     // Under their own names only once all is written, the first last: it stands for the whole.
@@ -467,27 +494,6 @@ class ClipWriter
         _file.open(Unfinished(path), std::ios::binary);
         _file.write("NRCLIP1\n", 8);
         _written = 8;
-    }
-
-    void Write(const char* name, uint32_t frame, Kind kind, uint32_t width, uint32_t height, const std::vector<uint8_t>& bytes)
-    {
-        const std::vector<uint8_t> packed = bytes.empty() ? std::vector<uint8_t>() : Deflate::Pack(bytes);
-
-        if (_written + 36 + packed.size() > kMost)
-        {
-            std::filesystem::path next = _path;
-            next.replace_extension();
-            next += std::string("-") + (char) ('a' + _parts.size()) + ".nrclip";
-            Open(next);
-        }
-
-        _written += 36 + packed.size();
-        char label[16] {};
-        snprintf(label, sizeof(label), "%s", name);
-        const uint32_t head[5] = { frame, (uint32_t) kind, width, height, (uint32_t) packed.size() };
-        _file.write(label, sizeof(label));
-        _file.write((const char*) head, sizeof(head));
-        _file.write((const char*) packed.data(), (std::streamsize) packed.size());
     }
 
     std::filesystem::path _path;

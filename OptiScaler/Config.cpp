@@ -370,6 +370,12 @@ bool Config::Reload(std::filesystem::path iniPath)
             DlssNrRecordKey.set_from_config(readInt("DlssNr", "RecordKey"));
             DlssNrSmoothKey.set_from_config(readInt("DlssNr", "SmoothKey"));
             DlssNrSmoothMinutes.set_from_config(readInt("DlssNr", "SmoothMinutes"));
+            DlssNrFilmKey.set_from_config(readInt("DlssNr", "FilmKey"));
+            DlssNrFilmSeconds.set_from_config(readInt("DlssNr", "FilmSeconds"));
+            DlssNrFilmX.set_from_config(readFloat("DlssNr", "FilmX"));
+            DlssNrFilmY.set_from_config(readFloat("DlssNr", "FilmY"));
+            DlssNrFilmWidth.set_from_config(readFloat("DlssNr", "FilmWidth"));
+            DlssNrFilmHeight.set_from_config(readFloat("DlssNr", "FilmHeight"));
             DlssNrAuto.set_from_config(readBool("DlssNr", "Auto"));
             DlssNrAutoMaxPace.set_from_config(readFloat("DlssNr", "AutoMaxPace"));
             DlssNrAutoMaxLoad.set_from_config(readFloat("DlssNr", "AutoMaxLoad"));
@@ -1380,6 +1386,12 @@ bool Config::SaveIni()
     ini.SetValue("DlssNr", "RecordKey", GetIntValue(Instance()->DlssNrRecordKey.value_for_config()).c_str());
     ini.SetValue("DlssNr", "SmoothKey", GetIntValue(Instance()->DlssNrSmoothKey.value_for_config()).c_str());
     ini.SetValue("DlssNr", "SmoothMinutes", GetIntValue(Instance()->DlssNrSmoothMinutes.value_for_config()).c_str());
+    ini.SetValue("DlssNr", "FilmKey", GetIntValue(Instance()->DlssNrFilmKey.value_for_config()).c_str());
+    ini.SetValue("DlssNr", "FilmSeconds", GetIntValue(Instance()->DlssNrFilmSeconds.value_for_config()).c_str());
+    ini.SetValue("DlssNr", "FilmX", GetFloatValue(Instance()->DlssNrFilmX.value_for_config()).c_str());
+    ini.SetValue("DlssNr", "FilmY", GetFloatValue(Instance()->DlssNrFilmY.value_for_config()).c_str());
+    ini.SetValue("DlssNr", "FilmWidth", GetFloatValue(Instance()->DlssNrFilmWidth.value_for_config()).c_str());
+    ini.SetValue("DlssNr", "FilmHeight", GetFloatValue(Instance()->DlssNrFilmHeight.value_for_config()).c_str());
     ini.SetValue("DlssNr", "Auto", GetBoolValue(Instance()->DlssNrAuto.value_for_config()).c_str());
     ini.SetValue("DlssNr", "AutoMaxPace", GetFloatValue(Instance()->DlssNrAutoMaxPace.value_for_config()).c_str());
     ini.SetValue("DlssNr", "AutoMaxLoad", GetFloatValue(Instance()->DlssNrAutoMaxLoad.value_for_config()).c_str());

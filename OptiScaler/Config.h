@@ -435,6 +435,12 @@ class Config
     CustomOptional<int> DlssNrRecordKey { VK_F7 };
     CustomOptional<int> DlssNrSmoothKey { VK_F8 }; // Test tools: Measure smoothness
     CustomOptional<int> DlssNrSmoothMinutes { 5 };
+    CustomOptional<int> DlssNrFilmKey { VK_F9 }; // Test tools: Film what I see
+    CustomOptional<int> DlssNrFilmSeconds { 5 };
+    CustomOptional<float> DlssNrFilmX { 0.25f }; // the area, in parts of the screen
+    CustomOptional<float> DlssNrFilmY { 0.0f };
+    CustomOptional<float> DlssNrFilmWidth { 0.5f };
+    CustomOptional<float> DlssNrFilmHeight { 1.0f };
     CustomOptional<int> DlssNrPeripheryKey { UnboundKey };
 
     // Filter used for NR supersampling (working scale > 1): the model runs above native, and this is

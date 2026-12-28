@@ -1040,6 +1040,136 @@ static void SectionReport(Config* config)
     }
 }
 
+// ---- The area of a film, drawn over the game with the mouse while the menu is open ---------------------------------------
+
+static bool g_filmPicking = false;
+
+static void DrawFilmPicker(Config* config)
+{
+    if (!g_filmPicking)
+        return;
+
+    const ImGuiViewport* vp = ImGui::GetMainViewport();
+    static ImVec2 from;
+    static bool dragging = false;
+    ImGui::SetNextWindowPos(vp->Pos);
+    ImGui::SetNextWindowSize(vp->Size);
+    ImGui::SetNextWindowFocus();
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
+
+    if (ImGui::Begin("DlssNrFilmPicker", nullptr,
+                     ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
+                         ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoNav))
+    {
+        ImGui::InvisibleButton("##area", vp->Size);
+        const ImVec2 mouse = ImGui::GetIO().MousePos;
+        ImDrawList* draw = ImGui::GetWindowDrawList();
+        const ImVec2 last(vp->Pos.x + vp->Size.x, vp->Pos.y + vp->Size.y);
+
+        if (ImGui::IsItemActivated())
+        {
+            from = mouse;
+            dragging = true;
+        }
+
+        if (dragging)
+        {
+            const ImVec2 a(std::clamp(std::min(from.x, mouse.x), vp->Pos.x, last.x),
+                           std::clamp(std::min(from.y, mouse.y), vp->Pos.y, last.y));
+            const ImVec2 b(std::clamp(std::max(from.x, mouse.x), vp->Pos.x, last.x),
+                           std::clamp(std::max(from.y, mouse.y), vp->Pos.y, last.y));
+            const ImU32 dark = IM_COL32(0, 0, 0, 130);
+            draw->AddRectFilled(vp->Pos, ImVec2(last.x, a.y), dark);
+            draw->AddRectFilled(ImVec2(vp->Pos.x, b.y), last, dark);
+            draw->AddRectFilled(ImVec2(vp->Pos.x, a.y), ImVec2(a.x, b.y), dark);
+            draw->AddRectFilled(ImVec2(b.x, a.y), ImVec2(last.x, b.y), dark);
+            draw->AddRect(a, b, IM_COL32(80, 220, 120, 255), 0.0f, 0, 2.0f);
+
+            if (!ImGui::IsMouseDown(ImGuiMouseButton_Left))
+            {
+                dragging = false;
+                const float w = (b.x - a.x) / vp->Size.x, h = (b.y - a.y) / vp->Size.y;
+
+                // A click by mistake is not an area.
+                if (w >= 0.03f && h >= 0.03f)
+                {
+                    config->DlssNrFilmX = (a.x - vp->Pos.x) / vp->Size.x;
+                    config->DlssNrFilmY = (a.y - vp->Pos.y) / vp->Size.y;
+                    config->DlssNrFilmWidth = w;
+                    config->DlssNrFilmHeight = h;
+                    g_filmPicking = false;
+                }
+            }
+        }
+        else
+            draw->AddRectFilled(vp->Pos, last, IM_COL32(0, 0, 0, 130));
+
+        const char* text = "Drag a rectangle around what is to be filmed. Right click: leave it as it was.";
+        const ImVec2 size = ImGui::CalcTextSize(text);
+        const ImVec2 at(vp->Pos.x + (vp->Size.x - size.x) * 0.5f, vp->Pos.y + vp->Size.y * 0.04f);
+        draw->AddRectFilled(ImVec2(at.x - 12.0f, at.y - 8.0f), ImVec2(at.x + size.x + 12.0f, at.y + size.y + 8.0f),
+                            IM_COL32(0, 0, 0, 200), 6.0f);
+        draw->AddText(at, IM_COL32(255, 255, 255, 255), text);
+
+        if (ImGui::IsMouseClicked(ImGuiMouseButton_Right))
+        {
+            dragging = false;
+            g_filmPicking = false;
+        }
+    }
+
+    ImGui::End();
+    ImGui::PopStyleVar();
+}
+
+void FilmNow(Config* config) { ToggleFilm(ReportText(config)); }
+
+static void SectionFilm(Config* config)
+{
+    const auto film = DlssNr::GetFilmStatus();
+    char keyName[16];
+    const int key = config->DlssNrFilmKey.value_or_default();
+    snprintf(keyName, sizeof(keyName), key >= VK_F1 && key <= VK_F24 ? "F%d" : "its key", key - VK_F1 + 1);
+
+    ImGui::TextUnformatted("Film what I see:");
+    ImGui::SameLine();
+
+    if (ImGui::SmallButton("Choose the area"))
+        g_filmPicking = true;
+
+    ImGui::SameLine();
+
+    if (ImGui::SmallButton("Whole screen"))
+    {
+        config->DlssNrFilmX = 0.0f, config->DlssNrFilmY = 0.0f;
+        config->DlssNrFilmWidth = 1.0f, config->DlssNrFilmHeight = 1.0f;
+    }
+
+    HelpMarker("For a defect that shows at Speed 2 and above: films the area at its full size, at the speed of the game and with"
+               "\nyour settings, beside the picture DLSS 5 was given on the same frame. Close the menu and press the key: a"
+               "\nsound when it begins. The key again ends it sooner. Another sound when it is saved, in dlssnr-recordings."
+               "\nA smaller area makes a longer film, of up to 1.5 GB of memory and some hundreds of MB on the disk.");
+
+    int seconds = std::clamp(config->DlssNrFilmSeconds.value_or_default(), 1, 15);
+    ImGui::SetNextItemWidth(160.0f);
+
+    if (ImGui::SliderInt("##filmseconds", &seconds, 1, 15, "%d s at most"))
+        config->DlssNrFilmSeconds = seconds;
+
+    ImGui::SameLine();
+    const ImVec2 screen = ImGui::GetMainViewport()->Size;
+    const double longest = DlssNr::FilmLongest((unsigned int) screen.x, (unsigned int) screen.y, film.fps);
+
+    if (film.filming || film.waiting)
+        ImGui::TextDisabled("Filming...");
+    else if (film.saving)
+        ImGui::TextDisabled("Saving the last one...");
+    else if (longest < seconds)
+        ImGui::TextDisabled("%s starts it. This area: %.1f s.", keyName, longest);
+    else
+        ImGui::TextDisabled("%s starts it.", keyName);
+}
+
 // While DLSS 5 is being tuned: recordings to send, effects read again from a file, and what they are tuned with.
 static void SectionTest(Config* config)
 {
@@ -1055,7 +1185,7 @@ static void SectionTest(Config* config)
 
     ImGui::BeginDisabled(!can || now.running || now.wait > 0.0);
 
-    if (ImGui::Button("Record what I see"))
+    if (ImGui::Button("Record a few frames"))
         DlssNr::StartRecording(delay, ReportText(config), frames < 4 ? 0u : (unsigned int) frames,
                                onMotion);
 
@@ -1112,6 +1242,8 @@ static void SectionTest(Config* config)
     ImGui::SliderInt("##frames", &frames, 3, 12, frames < 4 ? "whole cycle" : "%d frames");
     HelpMarker("How many frames it keeps. Whole cycle: from one run of the model to the next, whatever the Speed (4 frames at"
                "\nx3, 5 at x4, 9 at x8). Each one is about 100 MB on the disk at 1080p, before it is zipped.");
+
+    SectionFilm(config);
 
     if (!can)
         ImGui::TextDisabled("Needs DLSS 5 on and Speed above 1.");
@@ -4272,6 +4404,8 @@ void RenderPeripheryMenu(Config* config, float menuResScale)
 
 void RenderMenu(Config* config, float menuResScale)
 {
+    DrawFilmPicker(config);
+
     // DLSS Neural Rendering -----------------------------
     // The essentials first -- on or off, a preset, the look -- then everything else folded away.
     ImGui::Spacing();
@@ -4461,7 +4595,9 @@ static bool CountdownWanted()
 {
     const auto now = DlssNr::GetRecordingStatus();
     const auto smooth = DlssNr::GetSmoothStatus();
-    return now.wait > 0.0 || now.running || now.justSaid || smooth.waiting || smooth.justStarted || smooth.justSaid;
+    const auto film = DlssNr::GetFilmStatus();
+    return now.wait > 0.0 || now.running || now.justSaid || smooth.waiting || smooth.justStarted || smooth.justSaid ||
+           film.waiting || film.filming || film.saving || film.justSaid;
 }
 
 std::string ReportNow() { return ReportText(Config::Instance()); }
@@ -4492,7 +4628,17 @@ static void DrawCountdown()
 
         const auto smooth = DlssNr::GetSmoothStatus();
 
-        if (smooth.waiting)
+        const auto film = DlssNr::GetFilmStatus();
+
+        if (film.filming)
+            ImGui::Text("Filming %.1f s", film.seconds);
+        else if (film.waiting)
+            ImGui::TextUnformatted("About to film...");
+        else if (film.saving)
+            ImGui::TextUnformatted("Saving the film...");
+        else if (film.justSaid)
+            ImGui::TextUnformatted(film.said.c_str());
+        else if (smooth.waiting)
             ImGui::Text("Measuring in %.0f", ceil(smooth.seconds));
         else if (smooth.justStarted)
             ImGui::TextUnformatted("Measuring: play as usual");

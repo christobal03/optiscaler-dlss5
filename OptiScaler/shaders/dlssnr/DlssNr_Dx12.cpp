@@ -37,6 +37,8 @@
 #include "DlssNr_Spread_Dx12.h"
 #include "DlssNr_FarDepth_Dx12.h"
 #include "DlssNr_DepthSense_Dx12.h"
+#include "DlssNr_Film_Dx12.h"
+#include <dlssnr/DlssNr_Upright.h>
 #include "DlssNr_Turn_Dx12.h"
 #include "DlssNr_Fill_Dx12.h"
 #include <atomic>
@@ -755,6 +757,17 @@ bool g_recordReference = false; // the model on every frame, with every pass, to
 double g_recordSaidAt = 0.0;    // when g_recordSaid was first asked for
 constexpr unsigned int kReferenceFrames = 60;
 double g_recordBegan = 0.0;
+
+// Film what I see (DlssNr_Film_Dx12.h). The menu or the key asks, the render thread does it. Under g_recordMutex.
+std::unique_ptr<DlssNrFilm_Dx12> g_film;
+bool g_filmAsked = false;
+bool g_filmStop = false;
+bool g_filmSaving = false;
+double g_filmBegan = 0.0; // when its first frame was taken
+std::string g_filmNotes;
+std::string g_filmSaid;
+double g_filmSaidAt = 0.0;
+std::filesystem::path g_filmPath;
 
 // Hunt for defects: while one plays, a few seconds of reference by itself, at the moments that are hard to get right. The
 // render thread's, but for the asking.
@@ -5107,6 +5120,20 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
             in.depthInverted = true; // as it is written, whatever the game's is
         }
 
+        // The film takes the game's own distances, once a frame.
+        if (g_film != nullptr && g_film->Filming())
+        {
+            DlssNrFilm_Dx12::Places at;
+            at.depth = in.gameDepth != nullptr ? in.gameDepth : in.depth;
+            at.depthReversed = in.gameDepth != nullptr ? in.gameDepthInverted : in.depthInverted;
+            at.motion = in.motion;
+            at.depthSize[0] = in.depthWidth, at.depthSize[1] = in.depthHeight;
+            at.motionSize[0] = in.motionWidth, at.motionSize[1] = in.motionHeight;
+            at.mvToUv[0] = in.mvScaleX / (float) std::max(in.motionWidth, 1u);
+            at.mvToUv[1] = in.mvScaleY / (float) std::max(in.motionHeight, 1u);
+            g_film->Place(cmdList, at);
+        }
+
         return in;
     };
 
@@ -6348,11 +6375,14 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
         keepOutlines(evalOutput, evalColour, nullptr, evalDepth, periphery ? nullptr : frameMotion, evalGuideW, evalGuideH, 0,
                      passesReady <= 1);
 
-    // A reference recording keeps what every pass made of the frame. With the periphery packed they are in another shape.
+    // A reference recording keeps what every pass made of the frame. With the periphery packed they are in another shape,
+    // which it is told.
+    const float packed[6] = { periX.center, periY.center, periX.work, periY.work, periX.zone, periY.zone };
+
     auto recordPass = [&](unsigned int p)
     {
-        if (g_cache != nullptr && cacheActive && !periphery && p + 1 < passesReady)
-            g_cache->RecordReferencePass(cmdList, evalColour, evalOutput, p);
+        if (g_cache != nullptr && cacheActive && p + 1 < passesReady)
+            g_cache->RecordReferencePass(cmdList, evalColour, evalOutput, p, periphery ? packed : nullptr);
     };
 
     if (firstLaid == nullptr && result == NVSDK_NGX_Result_Success)
@@ -8250,6 +8280,141 @@ struct ScopedHudfixSkip
     ~ScopedHudfixSkip() { Hudfix_Dx12::SetSkipStatus(previous); }
 };
 
+// The area as the user chose it, in the picture as it is here.
+static DlssNrFilm_Dx12::Area FilmArea()
+{
+    const Config& cfg = *Config::Instance();
+    DlssNrFilm_Dx12::Area a;
+    a.width = std::clamp(cfg.DlssNrFilmWidth.value_or_default(), 0.03f, 1.0f);
+    a.height = std::clamp(cfg.DlssNrFilmHeight.value_or_default(), 0.03f, 1.0f);
+    a.x = std::clamp(cfg.DlssNrFilmX.value_or_default(), 0.0f, 1.0f - a.width);
+    a.y = std::clamp(cfg.DlssNrFilmY.value_or_default(), 0.0f, 1.0f - a.height);
+
+    // Upside down here, the right way up on the screen.
+    if (UprightByGame() && uprightStatus != UprightStatus::On)
+        a.y = 1.0f - a.y - a.height;
+
+    return a;
+}
+
+static void FilmTick(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* target)
+{
+    std::lock_guard<std::mutex> lock(g_recordMutex);
+    const double now = RecordClock();
+
+    if (g_filmSaving && !DlssNrFilm_Dx12::Saving())
+    {
+        g_filmSaving = false;
+        std::error_code error;
+        g_filmSaid = std::filesystem::exists(g_filmPath, error) ? "Saved: dlssnr-recordings\\" + g_filmPath.filename().string()
+                                                                : std::string("The film could not be written.");
+        g_filmSaidAt = now;
+        MessageBeep(MB_ICONASTERISK);
+    }
+
+    if (target == nullptr)
+        return;
+
+    if (g_filmAsked)
+    {
+        g_filmAsked = false;
+        g_filmStop = false;
+        const D3D12_RESOURCE_DESC d = target->GetDesc();
+        const auto area = FilmArea();
+        const double fps = g_meterRead.valid && g_meterRead.fps > 1.0 ? g_meterRead.fps * 1.1 : 60.0;
+        const int seconds = std::clamp(Config::Instance()->DlssNrFilmSeconds.value_or_default(), 1, 15);
+        const auto each = DlssNrFilm_Dx12::FrameBytes((unsigned int) d.Width, d.Height, area);
+        const auto room = std::max<unsigned long long>(DlssNrFilm_Dx12::kMemory / std::max(each, 1ull), 2);
+        const auto frames = (unsigned int) std::min<unsigned long long>((unsigned long long) (seconds * fps) + 1, room);
+
+        const auto beside = Util::DllPath().remove_filename() / "dlssnr-recordings";
+        std::error_code error;
+        int n = 1;
+
+        while (n < 999 && (std::filesystem::exists(beside / std::format("film-{:02}.nrclip", n), error) ||
+                           std::filesystem::exists(beside / std::format("film-{:02}.nrclip.part", n), error)))
+            ++n;
+
+        g_filmPath = beside / std::format("film-{:02}.nrclip", n);
+        ID3D12Device* device = nullptr;
+        bool started = false;
+
+        if (SUCCEEDED(target->GetDevice(IID_PPV_ARGS(&device))) && device != nullptr)
+        {
+            if (g_film == nullptr)
+                g_film = std::make_unique<DlssNrFilm_Dx12>();
+
+            started = g_film->Start(device, (unsigned int) d.Width, d.Height, area, frames, g_filmPath, g_filmNotes);
+            device->Release();
+        }
+
+        g_filmBegan = 0.0;
+        g_filmSaid = started ? "" : "Nothing filmed: not enough memory, or the last one is still being saved.";
+        g_filmSaidAt = now;
+
+        if (!started)
+            MessageBeep(MB_ICONERROR);
+    }
+
+    if (g_film == nullptr || !g_film->Filming())
+        return;
+
+    if (g_film->Taken() > 0 && g_filmBegan <= 0.0)
+    {
+        g_filmBegan = now;
+        MessageBeep(MB_OK);
+    }
+
+    const int seconds = std::clamp(Config::Instance()->DlssNrFilmSeconds.value_or_default(), 1, 15);
+
+    if (g_filmStop || (g_filmBegan > 0.0 && now - g_filmBegan > seconds))
+    {
+        g_filmStop = false;
+        g_film->Stop();
+    }
+
+    g_film->Before(cmdList, target, OutputRestState());
+
+    if (!g_film->Filming())
+        g_filmSaving = true;
+}
+
+void ToggleFilm(const std::string& notes)
+{
+    std::lock_guard<std::mutex> lock(g_recordMutex);
+
+    if (g_film != nullptr && g_film->Filming())
+    {
+        g_filmStop = true;
+        return;
+    }
+
+    g_filmNotes = notes;
+    g_filmAsked = true;
+    g_filmSaid.clear();
+}
+
+FilmStatus GetFilmStatus()
+{
+    std::lock_guard<std::mutex> lock(g_recordMutex);
+    FilmStatus s;
+    const double now = RecordClock();
+    s.waiting = g_filmAsked || (g_film != nullptr && g_film->Filming() && g_filmBegan <= 0.0);
+    s.filming = g_film != nullptr && g_film->Filming() && g_filmBegan > 0.0;
+    s.saving = g_filmSaving;
+    s.seconds = s.filming ? now - g_filmBegan : 0.0;
+    s.said = g_filmSaid;
+    s.justSaid = !g_filmSaid.empty() && now < g_filmSaidAt + 6.0;
+    s.fps = g_meterRead.valid && g_meterRead.fps > 1.0 ? g_meterRead.fps : 60.0;
+    return s;
+}
+
+double FilmLongest(unsigned int width, unsigned int height, double fps)
+{
+    const auto each = DlssNrFilm_Dx12::FrameBytes(width, height, FilmArea());
+    return (double) DlssNrFilm_Dx12::kMemory / (double) std::max(each, 1ull) / std::max(fps, 1.0);
+}
+
 void EvaluateAfterUpscale(ID3D12GraphicsCommandList* cmdList, NVSDK_NGX_Parameter* params,
                           ID3D12CommandQueue* timingQueue)
 {
@@ -8271,11 +8436,27 @@ void EvaluateAfterUpscale(ID3D12GraphicsCommandList* cmdList, NVSDK_NGX_Paramete
 
     ID3D12Resource* target = GetResource(params, NVSDK_NGX_Parameter_Output, "DLSSD.Output");
 
-    // The benchmark's capture looks at the finished frame, whatever made it.
+    FilmTick(cmdList, target);
+
+    // The benchmark's capture and the film look at the finished frame, whatever made it.
     auto lookAtResult = [&]()
     {
-        if (target != nullptr)
-            DlssNrShot::Tick(cmdList, target, OutputRestState());
+        if (target == nullptr)
+            return;
+
+        DlssNrShot::Tick(cmdList, target, OutputRestState());
+
+        if (g_film != nullptr && g_film->Filming())
+        {
+            static double last = 0.0;
+            const double now = RecordClock();
+            DlssNrFilm_Dx12::Note note;
+            note.kind = EffEnabled(*Config::Instance()) ? g_frameKind : -1;
+            note.speed = g_cache != nullptr ? (float) g_cache->GetStatus().intervalNow : 1.0f;
+            note.ms = (float) ((now - last) * 1000.0);
+            last = now;
+            g_film->After(cmdList, target, OutputRestState(), note);
+        }
     };
 
     // Pre-SR already ran on this frame, before the upscaler, which then upscaled its result.
@@ -9036,6 +9217,7 @@ void Shutdown()
     DlssNrEffects::gpuClock.Release();
     g_farDepth.reset();
     g_depthSense.reset();
+    g_film.reset();
     g_turn.reset();
     g_fill.reset();
     g_listen.reset();
