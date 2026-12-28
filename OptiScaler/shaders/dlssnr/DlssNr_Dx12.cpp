@@ -4432,6 +4432,19 @@ bool DlssNr_Dx12::DispatchPass(ID3D12GraphicsCommandList* InCmdList, const DlssN
     return true;
 }
 
+void DlssNr_Dx12::LeaveAsUsual(ID3D12GraphicsCommandList* InCmdList)
+{
+    if (!_init || InCmdList == nullptr)
+        return;
+
+    FrameDescriptorHeap& last = _frameHeaps[(_heapIndex + DLSSNR_NUM_OF_HEAPS - 1) % DLSSNR_NUM_OF_HEAPS];
+    ID3D12DescriptorHeap* heaps[] = { last.GetHeapCSU() };
+    InCmdList->SetDescriptorHeaps(_countof(heaps), heaps);
+    InCmdList->SetComputeRootSignature(_rootSignature);
+    InCmdList->SetPipelineState(_pipelineState);
+    InCmdList->SetComputeRootDescriptorTable(0, last.GetTableGPUStart());
+}
+
 DlssNr_Dx12::~DlssNr_Dx12()
 {
     for (auto& buffer : _constantBuffers)
@@ -8896,59 +8909,6 @@ static DlssNrFilm_Dx12::Area FilmArea()
     return a;
 }
 
-// What the game finds on its list after us. It should set a root signature of its own before anything else; Resident Evil
-// Requiem first sets a constant buffer at the third place, on whatever signature is there. Most of ours have fewer places:
-// the driver put up with it after some, and fell over after the film's. So ours are followed by one that has room.
-static void LeaveRoom(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* target)
-{
-    static ID3D12RootSignature* roomy = nullptr;
-    static ID3D12Device* madeOn = nullptr;
-    ID3D12Device* device = nullptr;
-
-    if (cmdList == nullptr || target == nullptr || FAILED(target->GetDevice(IID_PPV_ARGS(&device))) || device == nullptr)
-        return;
-
-    if (madeOn != device)
-    {
-        // One for a device that is gone stays: the GPU may still be at it.
-        madeOn = device;
-        roomy = nullptr;
-        constexpr UINT kPlaces = 24;
-        D3D12_DESCRIPTOR_RANGE range { D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 1, 0, 0, 0 };
-        D3D12_ROOT_PARAMETER params[kPlaces] {};
-        params[0].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
-        params[0].DescriptorTable = { 1, &range };
-
-        for (UINT i = 1; i < kPlaces; ++i)
-        {
-            params[i].ParameterType = D3D12_ROOT_PARAMETER_TYPE_CBV;
-            params[i].Descriptor = { i, 0 };
-        }
-
-        D3D12_ROOT_SIGNATURE_DESC rs { kPlaces, params, 0, nullptr, D3D12_ROOT_SIGNATURE_FLAG_NONE };
-        ID3DBlob* blob = nullptr;
-        ID3DBlob* error = nullptr;
-
-        if (SUCCEEDED(D3D12SerializeRootSignature(&rs, D3D_ROOT_SIGNATURE_VERSION_1, &blob, &error)) && blob != nullptr &&
-            FAILED(device->CreateRootSignature(0, blob->GetBufferPointer(), blob->GetBufferSize(), IID_PPV_ARGS(&roomy))))
-            roomy = nullptr;
-
-        if (blob != nullptr)
-            blob->Release();
-
-        if (error != nullptr)
-            error->Release();
-
-        if (roomy == nullptr)
-            LOG_WARN("DLSS-NR: no root signature to leave behind");
-    }
-
-    device->Release();
-
-    if (roomy != nullptr)
-        cmdList->SetComputeRootSignature(roomy);
-}
-
 static void FilmTick(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* target)
 {
     std::lock_guard<std::mutex> lock(g_recordMutex);
@@ -9112,7 +9072,12 @@ void EvaluateAfterUpscale(ID3D12GraphicsCommandList* cmdList, NVSDK_NGX_Paramete
             note.ms = (float) ((now - last) * 1000.0);
             last = now;
             g_film->After(cmdList, target, OutputRestState(), note);
-            LeaveRoom(cmdList, target);
+
+            // What a game does first after its upscaler can depend on what it finds on its list: Resident Evil Requiem sets
+            // a constant buffer on whatever root signature is there, and the driver fell over after the film's. So the
+            // list is left as the passes leave it on any other frame.
+            if (g_compose != nullptr)
+                g_compose->LeaveAsUsual(cmdList);
         }
     };
 
@@ -9227,7 +9192,6 @@ void EvaluateAfterUpscale(ID3D12GraphicsCommandList* cmdList, NVSDK_NGX_Paramete
     ++g_passAfter;
     g_compose->Dispatch(cmdList, target, depth, motion, target, frame, timingQueue);
     lookAtResult();
-    LeaveRoom(cmdList, target);
 }
 
 // Pre-SR. The game's render-resolution colour is copied into a texture of ours, the whole pass runs on

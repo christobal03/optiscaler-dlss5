@@ -87,6 +87,9 @@ class DlssNr_Dx12 : public Shader_Dx12, public DlssNr_Common
 
     // Records one pass. Resources that a given mode does not read may be null; a stand-in is bound in
     // their place so every descriptor in the table is valid.
+    // The list as after one of our compute passes, without running any.
+    void LeaveAsUsual(ID3D12GraphicsCommandList* InCmdList);
+
     // One compute pass. The public entry below drives three of these plus the model.
     bool DispatchPass(ID3D12GraphicsCommandList* InCmdList, const DlssNrConstants& InConstants,
                   ID3D12Resource* InSource, ID3D12Resource* InModel, ID3D12Resource* InOriginal,
