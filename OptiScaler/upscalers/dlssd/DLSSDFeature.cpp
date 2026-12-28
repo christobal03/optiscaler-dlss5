@@ -55,6 +55,10 @@ void DLSSDFeature::ProcessInitParams(NVSDK_NGX_Parameter* InParameters)
 
     InParameters->Set(NVSDK_NGX_Parameter_DLSS_Feature_Create_Flags, featureFlags);
 
+    // Otherwise NGX keeps the memory of a released feature, and every change of preset or resolution adds to it
+    // (OptiScaler 5d1b3f4).
+    InParameters->Set(NVSDK_NGX_Parameter_FreeMemOnReleaseFeature, 1);
+
     // Resolution -----------------------------
     if (Config::Instance()->OutputScalingEnabled.value_or_default() && (LowResMV() || RenderWidth() == DisplayWidth()))
     {

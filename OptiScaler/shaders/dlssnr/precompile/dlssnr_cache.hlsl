@@ -146,7 +146,7 @@ float LinDepth(float d)
 // near-black pixels become black or bright, and with bands refreshing in turn they pop on and off.
 // Reading the live exposure here, exactly as dlssnr.hlsl does, keeps the floor where the composition's
 // own guard put it.
-float WhitePoint()
+float ReadWhitePoint()
 {
     float white = max(gEpsilon * 512.0, 1e-4);
 
@@ -160,6 +160,10 @@ float WhitePoint()
 
     return white;
 }
+
+// Read once by each thread, at the start of CSMain: every light that is worked out asks for it, and it is a texture.
+static float sWhite = 0.0;
+float WhitePoint() { return sWhite; }
 
 float Eps() { return WhitePoint() / 512.0; }
 
@@ -423,9 +427,14 @@ float2 NearestSurfaceMotion(int2 c)
 float2 MotionUvOffset(float2 uv)
 {
     // Read from this frame's precomputed field when it is there (mode 16), searched here otherwise -- the
-    // same answer either way.
-    const float2 motion = gDilatedReady != 0 ? gDilated.Load(int3(DepthTexel(uv), 0)).xy
-                                             : NearestSurfaceMotion(DepthTexel(uv));
+    // same answer either way. A real branch: chosen with ?:, both were done for every motion wanted, nine reads of the
+    // depth that nobody looked at.
+    float2 motion;
+
+    [branch] if (gDilatedReady != 0)
+        motion = gDilated.Load(int3(DepthTexel(uv), 0)).xy;
+    else
+        motion = NearestSurfaceMotion(DepthTexel(uv));
 
     // Pre-SR works on the game's jittered render: each frame samples the scene a fraction of a pixel
     // elsewhere and the motion vectors leave that out, so the change of jitter is added here (0 after
@@ -1077,6 +1086,7 @@ void CSMain(uint3 id : SV_DispatchThreadID, uint3 gtid : SV_GroupThreadID, uint3
 {
     const bool inside = id.x < gWidth && id.y < gHeight;
     const float2 uv = (float2(id.xy) + 0.5) / float2(max(gWidth, 1u), max(gHeight, 1u));
+    sWhite = ReadWhitePoint();
 
     if (gMode == 11)
     {

@@ -224,6 +224,7 @@ enum class What
     Yours,
     Periphery,
     FirstSmall,
+    Share,
     Passes,
     Outlines,
     Speed
@@ -256,7 +257,8 @@ class Measurer
 
     struct Yours
     {
-        bool periphery = false, firstSmall = false, firstSmallPossible = false;
+        bool periphery = false, firstSmall = false, firstSmallPossible = false, sharePossible = false;
+        int share = 0;
         int passes = 1, pace = 1;
         float outlines = 0.0f;
     };
@@ -276,6 +278,9 @@ class Measurer
 
         if (y.passes >= 2 && y.firstSmallPossible)
             add(What::FirstSmall, y.firstSmall ? 0 : 1, true);
+
+        if (y.passes >= 2 && y.sharePossible)
+            add(What::Share, y.share > 0 ? 0 : 3, true);
 
         add(What::Passes, y.passes >= 2 ? y.passes - 1 : 2, true);
 
@@ -372,6 +377,7 @@ class Measurer
         {
         case What::Periphery: return s.value != 0 ? "with Periphery" : "without Periphery";
         case What::FirstSmall: return s.value != 0 ? "first pass at two thirds" : "first pass whole";
+        case What::Share: return s.value != 0 ? "passes that share their work" : "passes that share nothing";
         case What::Passes: snprintf(text, sizeof(text), "%d pass%s", s.value, s.value > 1 ? "es" : ""); return text;
         case What::Outlines: return "without Clean outlines";
         case What::Speed: snprintf(text, sizeof(text), "Speed x%d", s.value); return text;
@@ -446,6 +452,7 @@ class Measurer
             // The step took it away when it is one of your settings, and added it when it is not.
             r.on = s.what == What::Periphery    ? _yours.periphery
                    : s.what == What::FirstSmall ? _yours.firstSmall
+                   : s.what == What::Share      ? _yours.share > 0
                    : s.what == What::Passes     ? _yours.passes >= 2
                    : s.what == What::Outlines;
             const Found &with = r.on ? mine : other, &without = r.on ? other : mine;
@@ -461,6 +468,7 @@ class Measurer
             {
             case What::Periphery: r.name = "Periphery"; break;
             case What::FirstSmall: r.name = "First pass at two thirds"; break;
+            case What::Share: r.name = "Shared between passes"; break;
             case What::Passes:
                 snprintf(text, sizeof(text), "%s pass", std::max(_yours.passes, 2) == 3 ? "Third" : "Second");
                 r.name = text;
@@ -538,8 +546,11 @@ inline std::string Advice(const std::vector<Row>& rows, const Window& yours, dou
 
     const std::string what = best->what == What::Passes ? "one pass less" : best->name;
 
-    if (tooLong)
-        snprintf(text, sizeof(text), "The longest frames take about %.0f ms and have %.1f. What shortens them most: %s (%.1f ms).", longest,
+    if (tooLong && longest - most > budget * 1.02)
+        snprintf(text, sizeof(text), "The longest frames take about %.0f ms and have %.1f. What shortens them most is %s (%.1f ms), and that "
+                 "alone is not enough: about %.0f ms.", longest, budget, what.c_str(), most, longest - most);
+    else if (tooLong)
+        snprintf(text, sizeof(text), "The longest frames take about %.0f ms and have %.1f. This would make them fit: %s (%.1f ms).", longest,
                  budget, what.c_str(), most);
     else
         snprintf(text, sizeof(text), "What would save the most: %s (%.1f ms a frame).", what.c_str(), most);

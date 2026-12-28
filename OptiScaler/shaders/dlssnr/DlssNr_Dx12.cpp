@@ -49,6 +49,7 @@
 #include <menu/menu_overlay_base.h>
 #include <dlssnr/DlssNr_Journal.h>
 #include <dlssnr/DlssNr_GpuTrace.h>
+#include <dlssnr/NrPassBorrow.h>
 
 namespace
 {
@@ -602,6 +603,19 @@ unsigned int EffPasses(const Config& cfg)
     const unsigned int p = g_benchPasses > 0 ? (unsigned int) g_benchPasses : cfg.DlssNrPasses.value_or_default();
     return std::clamp(p, 1u, (unsigned int) kMaxPasses);
 }
+
+// Passes that share their work: how much of it, 0 to 3. 0 as well when it turned out not to be possible: they are then
+// spread again, as without it.
+bool g_shareRefused = false;
+bool g_shareWorking = false;
+
+int EffShare(const Config& cfg)
+{
+    return EffPasses(cfg) > 1 && !g_shareRefused ? std::clamp(cfg.DlssNrSharePasses.value_or_default(), 0, 3) : 0;
+}
+
+// The passes on frames of their own. What is shared is one frame's: not both.
+bool EffSpread(const Config& cfg) { return cfg.DlssNrSpreadPasses.value_or_default() && EffShare(cfg) == 0; }
 
 // The style of pass `pass` (1-based): pass 1 is the main style; later passes take theirs from PassStyles, or
 // inherit. A benchmark phase that sets a style sets it for every pass.
@@ -1454,6 +1468,50 @@ void ParkNrResource(ID3D12Resource*& res)
     r.resource = res;
     res = nullptr;
     g_nrRetired.push_back(r);
+}
+
+// After a frame whose passes shared their work: what it did not need any more is let go, and what stands in its way is said.
+void ShareAfter(bool worked)
+{
+    ID3D12Object* old[8];
+
+    for (unsigned int n = 8; n == 8;)
+    {
+        n = NrPassBorrow::TakeRetired(old, 8);
+
+        for (unsigned int i = 0; i < n; ++i)
+        {
+            NrRetired r;
+            r.resource = static_cast<ID3D12Resource*>(old[i]); // only ever released
+            g_nrRetired.push_back(r);
+        }
+    }
+
+    if (worked != g_shareWorking)
+    {
+        char text[160] = {};
+        NrPassBorrow::Status(text, sizeof(text));
+        LOG_INFO("DLSS-NR shared passes: {}", text);
+        g_journal.Event("shared passes: %s", text);
+    }
+
+    g_shareWorking = worked;
+    g_shareRefused = !worked && NrPassBorrow::Refused();
+
+    // Another build of the model launches other kernels: written down, they can be taught.
+    if (const std::string kernels = NrPassBorrow::TakeUnknownSequence(); !kernels.empty())
+    {
+        try
+        {
+            const auto folder = Util::DllPath().remove_filename() / "dlssnr-recordings";
+            std::error_code error;
+            std::filesystem::create_directories(folder, error);
+            std::ofstream(folder / "share-kernels.txt", std::ios::trunc) << kernels;
+        }
+        catch (...)
+        {
+        }
+    }
 }
 
 void TickNrRetired()
@@ -3970,7 +4028,7 @@ void AutoTick()
                                : std::max(0.0, g_costRefresh - g_costCached);
 
     // The lowest Speed above 1 that leaves each pass a frame of its own.
-    const int apart = cfg.DlssNrSpreadPasses.value_or_default() ? std::min((int) EffPasses(cfg), 3) : 1;
+    const int apart = EffSpread(cfg) ? std::min((int) EffPasses(cfg), 3) : 1;
 
     if (g_auto.controller.Sample(span, g_loadRead, maxLoad, maxPace, modelMs, g_meterRead.fps, apart))
     {
@@ -4001,6 +4059,7 @@ struct MeasureKept
 {
     decltype(Config::DlssNrPeriphery) periphery;
     decltype(Config::DlssNrFirstPassSmall) firstSmall;
+    decltype(Config::DlssNrSharePasses) share;
     decltype(Config::DlssNrPasses) passes;
     decltype(Config::DlssNrCleanOutlines) outlines;
     decltype(Config::DlssNrPace) pace;
@@ -4032,6 +4091,7 @@ void MeasureRestore(Config& cfg)
     const bool wasCached = cfg.DlssNrCacheEnabled.value_or_default();
     cfg.DlssNrPeriphery = k.periphery;
     cfg.DlssNrFirstPassSmall = k.firstSmall;
+    cfg.DlssNrSharePasses = k.share;
     cfg.DlssNrPasses = k.passes;
     cfg.DlssNrCleanOutlines = k.outlines;
     cfg.DlssNrPace = k.pace;
@@ -4056,6 +4116,7 @@ void MeasureApply(Config& cfg, const DlssNrCosts::Step& step)
     {
     case What::Periphery: cfg.DlssNrPeriphery.set_volatile_value(step.value != 0); break;
     case What::FirstSmall: cfg.DlssNrFirstPassSmall.set_volatile_value(step.value != 0); break;
+    case What::Share: cfg.DlssNrSharePasses.set_volatile_value(step.value); break;
     case What::Passes: cfg.DlssNrPasses.set_volatile_value((uint32_t) step.value); break;
     case What::Outlines: cfg.DlssNrCleanOutlines.set_volatile_value(0.0f); break;
     case What::Speed:
@@ -4146,6 +4207,7 @@ void CostTick()
             { "Periphery, coverage", cfg.DlssNrCoverage.value_or_default() + 3.0f * cfg.DlssNrCoverageY.value_or_default() },
             { "Periphery, edge quality", cfg.DlssNrEdgeQuality.value_or_default() + 3.0f * cfg.DlssNrEdgeQualityY.value_or_default() },
             { "First pass at two thirds", cfg.DlssNrFirstPassSmall.value_or_default() ? 1.0f : 0.0f },
+            { "Shared between passes", (float) std::clamp(cfg.DlssNrSharePasses.value_or_default(), 0, 3) },
             { "Passes", (float) EffPasses(cfg) },
             { "Clean outlines", cfg.DlssNrCleanOutlines.value_or_default() > 0.0f ? 1.0f : 0.0f },
             { "Model resolution", cfg.DlssNrWorkingScale.value_or_default() },
@@ -5310,7 +5372,7 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
 
         // Follow the first pass (DlssNr_Listen_Dx12.h).
         if (cacheActive && in.fill != nullptr && in.fillAll && cfg.DlssNrFollowFirstPass.value_or_default() &&
-            cfg.DlssNrSpreadPasses.value_or_default() && EffPasses(cfg) > 1)
+            EffSpread(cfg) && EffPasses(cfg) > 1)
         {
             if (g_listen == nullptr)
             {
@@ -5641,10 +5703,28 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
     // style, Speed under the number of passes -- runs the passes together, as without it.
     ++g_spreadClock;
     const unsigned int spreadPasses = EffPasses(cfg);
+
+    // Another choice, or a model made again: it is tried anew.
+    {
+        static int choice = -1;
+        static bool wasBuilt = false;
+        const bool built = g_ownBuild > 0;
+        const int now = cfg.DlssNrSharePasses.value_or_default() * 8 + (int) spreadPasses;
+
+        if (now != choice || (built && !wasBuilt))
+        {
+            NrPassBorrow::Reset();
+            g_shareRefused = g_shareWorking = false;
+        }
+
+        choice = now;
+        wasBuilt = built;
+    }
+
     const bool spreadable = spreadPasses == 2 || spreadPasses == 3;
     auto passBuilt = [&](unsigned int p)
     { return g_nr.passFeature[p] != nullptr && g_nr.passStyle[p] == EffPassStyle(cfg, p + 1); };
-    const bool spreadOn = cfg.DlssNrSpreadPasses.value_or_default() && !g_spreadBroken && spreadable &&
+    const bool spreadOn = EffSpread(cfg) && !g_spreadBroken && spreadable &&
                           cacheActive && !asyncWanted && !g_preSrDispatch && workScale <= 1.0f &&
                           !g_cache->RecordsReference() && // every pass on every frame
                           g_cache->SpreadPace(spreadPasses) && passBuilt(1) && (spreadPasses < 3 || passBuilt(2));
@@ -5653,7 +5733,7 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
     const bool firstSmallWanted = cfg.DlssNrFirstPassSmall.value_or_default() && spreadOn && !reduced;
 
     if (g_nr.firstSmall != nullptr &&
-        (!cfg.DlssNrFirstPassSmall.value_or_default() || !cfg.DlssNrSpreadPasses.value_or_default() || reduced))
+        (!cfg.DlssNrFirstPassSmall.value_or_default() || !EffSpread(cfg) || reduced))
         ParkFirstSmall();
 
     const bool lastOnly = spreadOn && cacheRefresh && g_spread != nullptr && g_spreadKeptAt != 0 &&
@@ -5661,7 +5741,7 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
                           g_spread->Holds((int) spreadPasses - 2) &&
                           !frame.Reset && !g_nr.reset && !g_nr.passReset[spreadPasses - 1] && g_nr.passIn != nullptr;
 
-    if (g_spread != nullptr && (!cfg.DlssNrSpreadPasses.value_or_default() || !spreadable))
+    if (g_spread != nullptr && (!EffSpread(cfg) || !spreadable))
         g_spread->Free([](ID3D12Resource*& r) { ParkNrResource(r); });
 
     // The game's own guides of this frame, before the cache swaps the motion for the accumulated one.
@@ -6570,6 +6650,27 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
 
     DlssNr::GpuTrace::Mark(cmdList, L"model");
 
+    // Passes that share their work: the first one runs whole, the others leave out its inner levels and take what it had
+    // there. A reference has every pass whole.
+    const int shareLevel = firstLaid == nullptr && passesReady > 1 && !asyncWanted &&
+                                   !(g_cache != nullptr && g_cache->RecordsReference())
+                               ? EffShare(cfg)
+                               : 0;
+    const bool sharing = shareLevel > 0;
+
+    if (sharing)
+    {
+        using NrPassBorrow::Cut;
+        const Cut cut = shareLevel == 1 ? Cut::Below16 : shareLevel == 2 ? Cut::Below8 : Cut::Below4;
+        Cut cuts[kMaxPasses] = {};
+
+        for (unsigned int p = 1; p < passesReady; ++p)
+            cuts[p] = cut;
+
+        NrPassBorrow::BeginFrame(cmdList, cuts, passesReady);
+        NrPassBorrow::BeginEvaluation(0);
+    }
+
     int result = firstLaid != nullptr ? (int) NVSDK_NGX_Result_Success : g_nr.evaluate(
         cmdList, g_nr.feature, g_nr.capabilityParams, evalColour, evalDepth, evalMotion, evalOutput,
         modelWidth, modelHeight, evalGuideW, evalGuideH, g_nr.guideDepthInverted ? 1 : 0,
@@ -6578,6 +6679,11 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
         cfg.DlssNrLocalTone.value_or_default(), cfg.DlssNrSkinStructure.value_or_default(),
         cfg.DlssNrAutoMask.value_or_default() ? 1 : 0, evalMvX,
         evalMvY);
+
+    if (sharing)
+        NrPassBorrow::EndEvaluation();
+
+    bool shareDropped = false, shareWorked = false;
 
     if (firstLaid == nullptr)
         g_nr.firstWasSmall = false;
@@ -6629,6 +6735,10 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
         }
 
         DlssNr::GpuTrace::Mark(cmdList, L"model, later pass");
+
+        if (sharing)
+            NrPassBorrow::BeginEvaluation(p);
+
         result = g_nr.evaluate(
             cmdList, g_nr.passFeature[p], g_nr.capabilityParams, passColour, evalDepth, evalMotion, evalOutput,
             modelWidth, modelHeight, evalGuideW, evalGuideH, g_nr.guideDepthInverted ? 1 : 0,
@@ -6640,6 +6750,23 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
 
         g_nr.passReset[p] = false;
 
+        if (sharing)
+        {
+            const auto outcome = NrPassBorrow::EndEvaluation();
+            shareWorked = shareWorked || outcome == NrPassBorrow::Outcome::Borrowed;
+
+            // It broke off half way: what this pass was given stands for its answer. From here on they run whole.
+            if (outcome == NrPassBorrow::Outcome::Dropped)
+            {
+                shareDropped = true;
+                Barrier(cmdList, g_nr.passIn, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_COPY_SOURCE);
+                Barrier(cmdList, evalOutput, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_COPY_DEST);
+                cmdList->CopyResource(evalOutput, g_nr.passIn);
+                Barrier(cmdList, evalOutput, D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+                Barrier(cmdList, g_nr.passIn, D3D12_RESOURCE_STATE_COPY_SOURCE, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+            }
+        }
+
         // Packed motion vectors are in other units: with the periphery packed, distance alone tells the outline.
         if (result == NVSDK_NGX_Result_Success)
         {
@@ -6650,6 +6777,12 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
 
         Barrier(cmdList, g_nr.passIn, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE,
                 D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+    }
+
+    if (sharing)
+    {
+        NrPassBorrow::EndFrame();
+        ShareAfter(shareWorked);
     }
 
     if (periphery)
@@ -6683,6 +6816,11 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
         g_ngxTime->End(cmdList);
 
     g_nr.reset = false;
+
+    // A pass that broke off half way remembers half of it.
+    if (shareDropped)
+        for (unsigned int p = 1; p < kMaxPasses; ++p)
+            g_nr.passReset[p] = true;
 
     if (g_asyncProbeWanted)
         RunAsyncProbe(device, cfg, desc.Format, workWidth, workHeight, guideWidth, guideHeight);
@@ -8030,12 +8168,14 @@ bool StartMeasure()
         SmoothClock() - g_costReadAt > 3.0 || g_cacheHeld)
         return false;
 
-    g_measureKept.emplace(MeasureKept { cfg.DlssNrPeriphery, cfg.DlssNrFirstPassSmall, cfg.DlssNrPasses, cfg.DlssNrCleanOutlines,
+    g_measureKept.emplace(MeasureKept { cfg.DlssNrPeriphery, cfg.DlssNrFirstPassSmall, cfg.DlssNrSharePasses, cfg.DlssNrPasses, cfg.DlssNrCleanOutlines,
                                         cfg.DlssNrPace, cfg.DlssNrCacheEnabled, cfg.DlssNrCacheInterval, cfg.DlssNrCacheAdaptive,
                                         cfg.DlssNrCacheBudgetMs, cfg.DlssNrCacheAsync });
     DlssNrCosts::Measurer::Yours y;
     y.periphery = cfg.DlssNrPeriphery.value_or_default();
     y.firstSmall = cfg.DlssNrFirstPassSmall.value_or_default();
+    y.share = EffShare(cfg);
+    y.sharePossible = !g_shareRefused;
     y.passes = (int) EffPasses(cfg);
     y.pace = CostTurn(cfg);
     // As the pass itself wants it: each pass on a frame of its own, and a model of full size.
@@ -8045,6 +8185,24 @@ bool StartMeasure()
     g_costWatch.Forget();
     g_measure.Start(y, SmoothClock());
     return true;
+}
+
+ShareStatus GetShareStatus()
+{
+    const Config& cfg = *Config::Instance();
+    ShareStatus s;
+    s.wanted = EffPasses(cfg) > 1 && cfg.DlssNrSharePasses.value_or_default() > 0;
+    s.refused = s.wanted && g_shareRefused;
+    s.working = s.wanted && !s.refused && g_shareWorking;
+
+    if (s.wanted)
+    {
+        char text[160] = {};
+        NrPassBorrow::Status(text, sizeof(text));
+        s.text = text;
+    }
+
+    return s;
 }
 
 void CancelMeasure()

@@ -892,6 +892,9 @@ copy NUL "$(SolutionDir)x64\Release\a\!! EXTRACT ALL FILES TO GAME FOLDER !!" /Y
     <ClCompile Include="shaders\dlssnr\DlssNr_Dx12.cpp" />
     <ClCompile Include="shaders\dlssnr\DlssNr_Outline_Dx12.cpp" />
     <ClCompile Include="shaders\dlssnr\DlssNr_Spread_Dx12.cpp" />
+    <ClCompile Include="dlssnr\NrPassBorrow.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
     <ClCompile Include="shaders\dlssnr\DlssNr_Turn_Dx12.cpp" />
     <ClCompile Include="shaders\dlssnr\DlssNr_Fill_Dx12.cpp" />
     <ClCompile Include="shaders\dlssnr\DlssNr_Listen_Dx12.cpp" />

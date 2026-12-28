@@ -224,6 +224,8 @@ GPL-3.0, like OptiScaler. The original OptiScaler README is in
 - DLSS 5 Neural Rendering integration: Dagherbou.
 - Colour composition taken from the RenoDX DLSS 5 add-on (clshortfuse, MIT license): see
   [Licenses/RenoDX_ATTRIBUTION.txt](Licenses/RenoDX_ATTRIBUTION.txt).
+- Sharing between passes (`OptiScaler/dlssnr/NrPassBorrow*`): wilsjo2, from OptiScaler-DLSSNR-PreSR-Multipass (GPL-3.0), as
+  carried by ShyVortex in OptiScaler-NR-PreSR-MFG.
 
 Unofficial project, not affiliated with NVIDIA. It uses an undocumented driver feature;
 `nvngx_dlssnr.dll` belongs to NVIDIA and is not redistributed here.

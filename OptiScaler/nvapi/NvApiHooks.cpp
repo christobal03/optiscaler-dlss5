@@ -10,6 +10,7 @@
 #include <detours/detours.h>
 #include <misc/IdentifyGpu.h>
 #include <low_latency/input/input_reflex.h>
+#include <dlssnr/NrPassBorrow.h>
 
 // #define LOG_ALL_DRS_GET_CALLS
 
@@ -265,7 +266,9 @@ void* __stdcall NvApiHooks::hkNvAPI_QueryInterface(unsigned int InterfaceId)
 
     // LOG_DEBUG("counter: {} functionPointer: {:X}", qiCounter, (size_t)functionPointer);
 
-    return functionPointer;
+    // DLSS 5, passes that share their work: the kernels it launches are seen here (dlssnr/NrPassBorrow.h). Anything else
+    // comes back as it is.
+    return NrPassBorrow::WrapInterface(InterfaceId, functionPointer);
 }
 
 // Requires HMODULE to make sure nvapi is loaded before calling this function
@@ -281,6 +284,17 @@ void NvApiHooks::Hook(HMODULE nvapiModule)
     }
 
     LOG_DEBUG("Trying to hook NvApi");
+
+    NrPassBorrow::SetLog(
+        [](int level, const char* message)
+        {
+            if (level <= 0)
+                LOG_INFO("{}", message);
+            else if (level == 1)
+                LOG_WARN("{}", message);
+            else
+                LOG_ERROR("{}", message);
+        });
 
     o_NvAPI_QueryInterface =
         (PFN_NvApi_QueryInterface) KernelBaseProxy::GetProcAddress_()(nvapiModule, "nvapi_QueryInterface");

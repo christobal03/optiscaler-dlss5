@@ -179,6 +179,7 @@ static bool inputTrail = false;
 static bool inputRecord = false;
 static bool inputSmooth = false;
 static bool inputFilm = false;
+static bool inputFlip = false;
 static bool capturingKey = false;
 static int selectedMenuTab = 0;
 
@@ -439,6 +440,7 @@ void MenuCommon::UpdateManualInput(HWND targetHwnd)
                       "Periphery key pressed, will be toggling the active mode");
         CheckShortcut(config->DlssNrPaceKey.value_or_default(), inputPace, "Speed key pressed");
         CheckShortcut(config->DlssNrTrailKey.value_or_default(), inputTrail, "Trails/Stability key pressed");
+        CheckShortcut(config->DlssNrFlipKey.value_or_default(), inputFlip, "Before / after key pressed");
         if (config->DlssNrTestTools.value_or_default())
         {
             CheckShortcut(config->DlssNrRecordKey.value_or_default(), inputRecord, "Record a reference key pressed");
@@ -1671,6 +1673,19 @@ void MenuCommon::HandleMenuShortcuts(RenderMenuContext& ctx)
 
             ImGuiToast toast { ImGuiToastType::Info, 2000 };
             toast.setTitle(speed ? "DLSS 5 speed" : "Trails <> Stability");
+            toast.setContent(what.c_str());
+            ImGui::InsertNotification(toast);
+        }
+
+        DlssNr::WatchFlip(config);
+
+        if (inputFlip)
+        {
+            inputFlip = false;
+            const std::string what = DlssNr::FlipLast(config);
+
+            ImGuiToast toast { ImGuiToastType::Info, 2500 };
+            toast.setTitle("Before / after");
             toast.setContent(what.c_str());
             ImGui::InsertNotification(toast);
         }
@@ -6410,6 +6425,8 @@ void MenuCommon::RenderDlssNrSettings(RenderMenuContext& ctx)
     paceKey.Render(ctx.config->DlssNrPaceKey);
     static auto trailKey = Keybind("Next Trails/Stability step", 18);
     trailKey.Render(ctx.config->DlssNrTrailKey);
+    static auto flipKey = Keybind("Last changed setting, before / after", 23);
+    flipKey.Render(ctx.config->DlssNrFlipKey);
     static auto recordKey = Keybind("Record a reference", 19);
     recordKey.Render(ctx.config->DlssNrRecordKey);
     static auto smoothKey = Keybind("Measure smoothness", 21);

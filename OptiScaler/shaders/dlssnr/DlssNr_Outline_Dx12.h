@@ -52,15 +52,15 @@ class DlssNrOutline_Dx12
     static constexpr UINT kViews = kInputs + kOutputs;
     static constexpr UINT kGridWidth = 512;
     static constexpr UINT kGridHeight = 144;
-    static constexpr int kStages = 5;
-    static constexpr int kGrids = 9;
+    static constexpr int kStages = 6;
+    static constexpr int kGrids = 10;
 
     void Stage(ID3D12GraphicsCommandList* list, int stage, ID3D12Resource* const (&in)[kInputs],
                ID3D12Resource* const (&out)[kOutputs], const Constants& constants, UINT groupsX, UINT groupsY);
 
     ID3D12Device* _device = nullptr;
     ID3D12RootSignature* _root = nullptr;
-    ID3D12PipelineState* _pso[kStages] {}; // clean; the grid's cells, what they teach, the rim, keep
+    ID3D12PipelineState* _pso[kStages] {}; // clean; the grid's cells, what they teach, the rim, keep, open
     ID3D12Resource* _grid[kGrids] {};      // UNORDERED_ACCESS between runs
     ID3D12DescriptorHeap* _heap = nullptr;
     UINT _slot = 0;

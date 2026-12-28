@@ -53,6 +53,7 @@ float2 Moved(float2 p)
 // The slope of the surface here. 1 / distance is a plane on the screen for anything flat, so the ground is told from
 // what stands on it however steeply it is seen: legs are hardly nearer than the ground right behind them.
 static float2 g_slope = 0.0;
+static float2 g_own = 0.0; // how the surface itself moved: Beside fills it in
 
 float Expected(float here, float2 offset) { return max(here + dot(g_slope, offset), here * 0.4); }
 
@@ -60,31 +61,40 @@ float Expected(float here, float2 offset) { return max(here + dot(g_slope, offse
 // and the surface does not follow, more than their distances explain: that is somebody walking, down to the feet.
 bool InFront(float2 p, float here, float2 offset, float there)
 {
-    if (there > here * 1.6 + 0.00001) return true;
-    if (Detect <= 0.0) return false;
+    // One branch around the reading: written with returns, the compiler read the motion every time.
+    bool front = there > here * 1.6 + 0.00001;
     float nearer = there / max(Expected(here, offset), 0.0000001) - 1.0;
-    if (nearer > 0.8 * exp2(-3.1 * Detect)) return true;
-    if (MotionSize.x < 1.0 || nearer < 0.15 * exp2(-2.6 * Detect)) return false;
-    float2 v = Moved(p);
-    return length(Moved(p + offset) - v) > 0.7 + 1.5 * nearer * length(v);
+    bool asks = !front && Detect > 0.0;
+    if (asks && nearer > 0.8 * exp2(-3.1 * Detect)) front = true;
+    asks = asks && !front && MotionSize.x >= 1.0 && nearer >= 0.15 * exp2(-2.6 * Detect);
+    [branch] if (asks)
+        front = length(Moved(p + offset) - g_own) > 0.7 + 1.5 * nearer * length(g_own);
+    return front;
 }
 
 // Down at the feet there is no step in distance left. Whether the motion breaks off on the way to a spot no farther than
 // this surface: on one that only turns or bends it is halfway there at half the way.
 bool BreaksOff(float2 p, float here, float2 offset, float there)
 {
-    if (Detect <= 0.0 || MotionSize.x < 1.0 || there < Expected(here, offset) * 0.97) return false;
-    float2 v = Moved(p);
-    float2 apart = Moved(p + offset) - v;
-    float gap = length(apart);
-    return gap > 0.7 && length(Moved(p + offset * 0.5) - v - apart * 0.5) > 0.35 * gap;
+    bool breaks = false;
+    [branch] if (Detect > 0.0 && MotionSize.x >= 1.0 && !(there < Expected(here, offset) * 0.97))
+    {
+        float2 apart = Moved(p + offset) - g_own;
+        float gap = length(apart);
+        [branch] if (gap > 0.7)
+            breaks = length(Moved(p + offset * 0.5) - g_own - apart * 0.5) > 0.35 * gap;
+    }
+    return breaks;
 }
 
 // Whether what is seen at an offset is somebody in front, told by its distance or only by its motion.
 bool Before(float2 p, float here, float2 offset)
 {
     float there = Near(p + offset);
-    return InFront(p, here, offset, there) || BreaksOff(p, here, offset, there);
+    bool before = InFront(p, here, offset, there);
+    [branch] if (!before)
+        before = BreaksOff(p, here, offset, there);
+    return before;
 }
 
 // How close things are in this picture: the mean of 1 / distance over an 8 x 8 grid of it. Every thread of a group
@@ -116,6 +126,9 @@ float Beside(float2 p, float here, float R, out float2 away, out float closest, 
     closest = 0.0;
     far = 1.0;
     float typical = g_typical;
+    g_own = 0.0;
+    [branch] if (Detect > 0.0 && MotionSize.x >= 1.0)
+        g_own = Moved(p);
 
     // What part of a ring around this spot is covered by something much nearer. Beside a large object it is up
     // to half; beside a branch, only the few directions that cross it.
@@ -160,8 +173,13 @@ float Beside(float2 p, float here, float R, out float2 away, out float closest, 
             covered += 1.0 / 16.0;
             toward += dir;
         }
-        else if (there > 0.0 && BreaksOff(p, here, dir * R, there))
-            broken += float4(dir, max(there - broken.z, 0.0), 1.0 / 16.0);
+        else
+        {
+            bool breaks = false;
+            [branch] if (there > 0.0)
+                breaks = BreaksOff(p, here, dir * R, there);
+            if (breaks) broken += float4(dir, max(there - broken.z, 0.0), 1.0 / 16.0);
+        }
     }
     // Seen from the ground a foot covers less than half of the ring; seen from the foot, the ground covers most of it.
     if (broken.w + covered < 0.6)
@@ -175,7 +193,7 @@ float Beside(float2 p, float here, float R, out float2 away, out float closest, 
 
     // A thin thing crosses the ring in one or two places only, like a branch: a bow, a barrel, a strand of hair. Its
     // rim counts when it is as close as a character is, and a second ring inside the first finds it all along.
-    if (mask < 1.0)
+    [branch] if (mask < 1.0)
     {
         float thin = covered * 16.0;
         for (int k = 0; k < 16; ++k)
@@ -200,7 +218,10 @@ float Beside(float2 p, float here, float R, out float2 away, out float closest, 
     for (int m = 1; m <= 8 && far == 1.0; ++m)
     {
         float2 q = -away * (R * 0.125 * m);
-        if (Inside(p + q) && Before(p, here, q)) far = 0.125 * m;
+        bool before = false;
+        [branch] if (Inside(p + q))
+            before = Before(p, here, q);
+        if (before) far = 0.125 * m;
     }
     if (far < 1.0)
     {
@@ -577,6 +598,29 @@ void Smooth(uint3 id : SV_DispatchThreadID)
     Rim0[id.xy] = float4(max(total.x - 0.02, 0.0), clamp(total.yzw, -0.4, 0.4) * saturate(total.x * 10.0));
 }
 #endif
+#ifdef OPEN
+Texture2D<float4> Cell0 : register(t4);
+Texture2D<float4> Rim0 : register(t5);
+Texture2D<float4> Rim1 : register(t6);
+Texture2D<float4> Cell3 : register(t7);
+RWTexture2D<float4> Gate : register(u0); // of the four cells around a corner: the farthest, the most light; the closest thing; typical
+
+// What every pixel asks of the grid before anything else.
+[numthreads(8, 8, 1)]
+void Open(uint3 id : SV_DispatchThreadID)
+{
+    int2 grid = int2(ceil(Target / CellSize));
+    if (any((int2) id.xy > grid)) return;
+    float farthest = 1e30, light = 0.0;
+    for (int i = 0; i < 4; ++i)
+    {
+        int3 q = int3(clamp((int2) id.xy - 1 + int2(i & 1, i >> 1), 0, grid - 1), 0);
+        farthest = min(farthest, Cell0.Load(q).w);
+        light = max(light, Rim0.Load(q).x);
+    }
+    Gate[id.xy] = float4(farthest, light, Rim1.Load(int3(min((int2) id.xy, grid - 1), 0)).w, Cell3.Load(int3(0, 0, 0)).w);
+}
+#endif
 )";
 
 static const char* kKeepHlsl = R"(
@@ -584,7 +628,7 @@ Texture2D<float4> Cell0 : register(t4);
 Texture2D<float4> Cell2 : register(t5);
 Texture2D<float4> Rim0 : register(t6);
 Texture2D<float4> Rim1 : register(t7);
-Texture2D<float4> Cell3 : register(t8);
+Texture2D<float4> Gate : register(t8);
 
 // The scenery at a spot, between the cells that belong to it.
 struct Look
@@ -727,8 +771,6 @@ float3 Mended(float2 p, float3 shown, float level, float unit, Look l)
 [numthreads(8, 8, 1)]
 void Keep(uint3 id : SV_DispatchThreadID)
 {
-    g_typical = Cell3.Load(int3(0, 0, 0)).w;
-
     if (any(id.xy >= Target)) return;
 
     float2 p = id.xy + 0.5;
@@ -736,16 +778,12 @@ void Keep(uint3 id : SV_DispatchThreadID)
 
     // Most of the picture has nobody beside it and no light to take off, and the grid knows: there the answer stays as it is.
     int2 grid = int2(ceil(Target / CellSize)), corner = (int2) floor(p / CellSize - 0.5);
-    float top = Rim1.Load(int3(clamp((int2) floor(p / CellSize), 0, grid - 1), 0)).w;
-    bool beside = top > here * 1.3 && top > g_typical * 0.7 * kClose, mixed = false, lit = false;
+    // What it says of the four cells around has been put together beforehand (Open): two readings here and not ten.
+    float4 around = Gate.Load(int3(corner + 1, 0));
+    float top = Gate.Load(int3(clamp((int2) floor(p / CellSize), 0, grid - 1), 0)).z;
+    g_typical = around.w;
+    bool beside = top > here * 1.3 && top > g_typical * 0.7 * kClose, mixed = here > around.x * 1.6 + 0.00001, lit = around.y > 0.004;
     int i;
-    for (i = 0; i < 4; ++i)
-    {
-        int3 q = int3(clamp(corner + int2(i & 1, i >> 1), 0, grid - 1), 0);
-        float away_ = Cell0.Load(q).w;
-        if (here > away_ * 1.6 + 0.00001) mixed = true;
-        if (Rim0.Load(q).x > 0.004) lit = true;
-    }
     if (!beside && !mixed && !lit && Show < 0.5) return;
 
     float unit = Target.y / 1080.0, R = Target.y * 0.025;
@@ -785,11 +823,15 @@ void Keep(uint3 id : SV_DispatchThreadID)
 
         Look l;
         float part = 1.0 - smoothstep(1.5, 4.5, inward);
-        if (part > 0.0 && LookAt(p + behind * ((inward + 1.0) * unit), depthBehind, l))
+        bool known = false;
+        l = (Look) 0;
+        [branch] if (part > 0.0)
+            known = LookAt(p + behind * ((inward + 1.0) * unit), depthBehind, l);
+        [branch] if (known)
         {
             colour = lerp(colour, Mixed(p, shown, edited.rgb, behind, inward - 0.5, depthBehind, unit, Stops(shown, l)), part);
             float torn = Ragged(p, here, unit);
-            if (torn > 0.0) colour = lerp(colour, Mended(p, shown, depthBehind, unit, l), torn);
+            [branch] if (torn > 0.0) colour = lerp(colour, Mended(p, shown, depthBehind, unit, l), torn);
             changed = part;
         }
     }
@@ -800,7 +842,7 @@ void Keep(uint3 id : SV_DispatchThreadID)
         {
             float2 away = 0.0;
             float closest = 0.0, far = 1.0, mask = 0.0;
-            if (beside || l.rim < 1.0) mask = Beside(p, here, R, away, closest, far);
+            [branch] if (beside || l.rim < 1.0) mask = Beside(p, here, R, away, closest, far);
             // Something thin can be missed on the way: then the fade goes by a middle distance.
             if (far >= 1.0) far = 0.75;
 
@@ -812,14 +854,15 @@ void Keep(uint3 id : SV_DispatchThreadID)
             if (light > 0.0) colour = Lit(colour, -(l.answered - l.light) * light);
             // Right against it the rim and the scenery are one, and the pass has smeared what it did not know. There the game's own
             // picture, made to look like the rest.
-            if (edge > 0.0)
+            [branch] if (edge > 0.0)
             {
                 float3 stops = Stops(shown, l);
                 float out_ = far * 27.0;
                 float3 redone = Lit(shown, stops);
-                if (out_ < 5.0) redone = lerp(Mixed(p, shown, edited.rgb, away, -out_, here, unit, stops), redone, smoothstep(2.5, 5.0, out_));
-                float torn = out_ < 6.0 ? Ragged(p, here, unit) : 0.0;
-                if (torn > 0.0) redone = lerp(redone, Mended(p, shown, here, unit, l), torn);
+                [branch] if (out_ < 5.0) redone = lerp(Mixed(p, shown, edited.rgb, away, -out_, here, unit, stops), redone, smoothstep(2.5, 5.0, out_));
+                float torn = 0.0;
+                [branch] if (out_ < 6.0) torn = Ragged(p, here, unit);
+                [branch] if (torn > 0.0) redone = lerp(redone, Mended(p, shown, here, unit, l), torn);
                 colour = lerp(colour, redone, edge);
             }
             changed = max(light * 0.5, edge);
@@ -913,9 +956,9 @@ bool DlssNrOutline_Dx12::Init(ID3D12Device* device)
     // One source, told apart by a define, so that one file can stand in for it.
     const std::string code = std::string(kOutlineHlsl) + "#ifdef CLEAN\n" + kCleanHlsl + "#endif\n" + kLearnHlsl +
                              "#ifdef KEEP\n" + kKeepHlsl + "#endif\n";
-    const char* entries[kStages] = { "Main", "Cells", "Learn", "Smooth", "Keep" };
+    const char* entries[kStages] = { "Main", "Cells", "Learn", "Smooth", "Keep", "Open" };
     const char* defines[kStages] = { "#define CLEAN\n", "#define CELLS\n", "#define LEARN\n", "#define SMOOTH\n",
-                                     "#define KEEP\n" };
+                                     "#define KEEP\n", "#define OPEN\n" };
 
     for (int i = 0; i < kStages; ++i)
     {
@@ -939,8 +982,8 @@ bool DlssNrOutline_Dx12::Init(ID3D12Device* device)
         D3D12_HEAP_PROPERTIES hp { D3D12_HEAP_TYPE_DEFAULT };
         D3D12_RESOURCE_DESC rd {};
         rd.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
-        rd.Width = kGridWidth;
-        rd.Height = kGridHeight;
+        rd.Width = kGridWidth + 8; // the corners are one more than the cells
+        rd.Height = kGridHeight + 8;
         rd.DepthOrArraySize = 1;
         rd.MipLevels = 1;
         rd.Format = DXGI_FORMAT_R32G32B32A32_FLOAT;
@@ -1037,7 +1080,7 @@ void DlssNrOutline_Dx12::Run(ID3D12GraphicsCommandList* list, ID3D12Resource* ed
         const UINT gridX = (cellsX + 7) / 8, gridY = (cellsY + 7) / 8;
         constants.given = given != nullptr ? 1.0f : 0.0f;
 
-        // The cells (0 to 3), what they teach (4 to 6), the rim (7 and 8).
+        // The cells (0 to 3), what they teach (4 to 6), the rim (7 and 8), and what a pixel asks first (9).
         ID3D12Resource* const* g = _grid;
         Stage(list, 1, { edited, original, depth, moved, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, given },
               { g[0], g[1], g[2], g[3] }, constants, cellsX, cellsY);
@@ -1048,7 +1091,10 @@ void DlssNrOutline_Dx12::Run(ID3D12GraphicsCommandList* list, ID3D12Resource* ed
         Stage(list, 3, { edited, original, depth, moved, g[0], g[2], g[4], g[5], g[6], nullptr, nullptr, given },
               { g[7], g[8] }, constants, gridX, gridY);
         turn(7, 2, write, read);
-        Stage(list, 4, { edited, original, depth, moved, g[0], g[2], g[7], g[8], g[3], nullptr, nullptr, given },
+        Stage(list, 5, { edited, original, depth, moved, g[0], g[7], g[8], g[3], nullptr, nullptr, nullptr, given }, { g[9] },
+              constants, cellsX / 8 + 1, cellsY / 8 + 1);
+        turn(9, 1, write, read);
+        Stage(list, 4, { edited, original, depth, moved, g[0], g[2], g[7], g[8], g[9], nullptr, nullptr, given },
               { target }, constants, groupsX, groupsY);
         turn(0, kGrids, read, write);
     }

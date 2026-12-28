@@ -184,6 +184,23 @@ void StopAuto(::Config* config);
 std::string CyclePace(::Config* config);
 std::string CycleTrail(::Config* config);
 
+// The last setting that was changed, between what it was and what it is now. Watch: every frame. Flip: the key, returns
+// what to show on screen.
+void WatchFlip(::Config* config);
+std::string FlipLast(::Config* config);
+std::string FlipName(); // empty when nothing was changed
+
+// Passes that share their work (SharePasses).
+struct ShareStatus
+{
+    bool wanted = false;  // asked for, with two passes or three
+    bool working = false; // the later passes took it from the first, on the last frame that had them
+    bool refused = false; // it cannot be: they run as without it
+    std::string text;
+};
+
+ShareStatus GetShareStatus();
+
 // Clears the session failure latch, so a failure caused by transient thrash does not cost a restart.
 void RetryAfterFailure();
 

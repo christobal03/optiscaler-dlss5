@@ -29,6 +29,7 @@
 #include <filesystem>
 #include <fstream>
 #include <optional>
+#include <mutex>
 #include <BuildInfo.h>
 
 namespace DlssNr
@@ -393,6 +394,24 @@ static void ChangeLine()
         ImGui::TextColored(c.changeNew ? kSaves : kPlain, "%s", c.change.c_str());
 }
 
+// The last setting that was changed, there and back.
+static void FlipLine(Config* config)
+{
+    const std::string name = DlssNr::FlipName();
+
+    if (name.empty())
+        return;
+
+    ImGui::TextDisabled("Last changed: %s", name.c_str());
+    ImGui::SameLine();
+
+    if (ImGui::SmallButton("Before / after"))
+        DlssNr::FlipLast(config);
+
+    HelpMarker("Goes back and forth between the last setting you changed and what it was before. The key at the bottom of this"
+               "\npage does the same without the menu, so that you can look at the same place in the game with one and the other.");
+}
+
 static void MeasureButton()
 {
     const auto& c = Costs();
@@ -417,7 +436,7 @@ static void MeasureButton()
 
     ImGui::EndDisabled();
     HelpMarker("Stand still where the game is heavy. For about a minute the settings are tried one after the other, each against"
-               "\nyours: Periphery, the first pass at two thirds, one pass less, Clean outlines and every Speed. The picture changes"
+               "\nyours: Periphery, the first pass at two thirds, sharing between passes, one pass less, Clean outlines and every Speed. The picture changes"
                "\nand may stop for a moment meanwhile. Then everything is as it was, and nothing is saved."
                "\nThe menu may be closed. The results also go to dlssnr-recordings, costs.txt."
                "\nWith a frame limit the GPU slows itself down when it has less to do: the real gain can be a little larger.");
@@ -440,6 +459,7 @@ static void SectionCosts()
 
     FrameGauge();
     ChangeLine();
+    FlipLine(Config::Instance());
     MeasureButton();
 
     if (!c.rows.empty() && ImGui::BeginTable("##costs", 5, ImGuiTableFlags_BordersInnerH | ImGuiTableFlags_SizingFixedFit))
@@ -788,6 +808,29 @@ static void SectionSimple(Config* config)
     MeasuredTag(DlssNrCosts::What::Passes);
     const bool several = passes == 2 || passes == 3;
     ImGui::BeginDisabled(!several);
+    static const char* const kShares[] = { "Off", "Light", "Medium", "Strong" };
+    int share = std::clamp(config->DlssNrSharePasses.value_or_default(), 0, 3);
+
+    if (ImGui::SliderInt("Share between passes", &share, 0, 3, kShares[share], ImGuiSliderFlags_NoInput))
+        config->DlssNrSharePasses = share;
+
+    ImGui::EndDisabled();
+    HelpMarker("With 2 or 3 passes: the later passes take the heavy inner part of the work from the first one, on the same frame, and"
+               "\nonly redo the finer detail. Strong is the cheapest, up to three quarters off a later pass where it was measured."
+               "\nLight keeps closest to whole passes. The picture is close, not the same: compare."
+               "\nAll passes then run on one frame, from the same moment: nothing is handed from one frame to the next. It gains"
+               "\nmost at low Speeds. At higher ones the average falls, but the longest frame may stay about as long."
+               "\nIt stands in for the passes on frames of their own and for the first pass at two thirds."
+               "\nMethod by wilsjo2.");
+    MeasuredTag(DlssNrCosts::What::Share);
+    const auto shared = DlssNr::GetShareStatus();
+
+    if (several && shared.refused)
+        ImGui::TextColored(ImVec4(1.0f, 0.75f, 0.3f, 1.0f), "Not possible with this nvngx_dlssnr.dll: the passes run as without it.");
+    else if (several && shared.wanted && config->DlssNrEnabled.value_or_default())
+        ImGui::TextDisabled(shared.working ? "At work: the later passes share the first one's." : "Starting...");
+
+    ImGui::BeginDisabled(!several || (shared.wanted && !shared.refused));
     bool firstSmall = config->DlssNrFirstPassSmall.value_or_default();
 
     if (ImGui::Checkbox("First pass at two thirds of the size", &firstSmall))
@@ -800,7 +843,8 @@ static void SectionSimple(Config* config)
                "\nreduced twice in the first pass. The model is built again when it is switched.");
     MeasuredTag(DlssNrCosts::What::FirstSmall);
 
-    if (several && config->DlssNrEnabled.value_or_default() && config->DlssNrSpreadPasses.value_or_default())
+    if (several && config->DlssNrEnabled.value_or_default() && config->DlssNrSpreadPasses.value_or_default() &&
+        (!shared.wanted || shared.refused))
     {
         const auto status = DlssNr::GetAutoStatus();
 
@@ -859,6 +903,7 @@ template <typename Visit> static void VisitProfile(Config& c, Visit&& visit)
     visit("OutlineDetection", c.DlssNrOutlineDetection);
     visit("Passes", c.DlssNrPasses);
     visit("FirstPassSmall", c.DlssNrFirstPassSmall);
+    visit("SharePasses", c.DlssNrSharePasses);
     visit("PassStyles", c.DlssNrPassStyles);
     visit("Preset", c.DlssNrPreset);
     visit("Intensity", c.DlssNrIntensity);
@@ -980,6 +1025,176 @@ template <typename T> static bool ProfileValue(const std::string& text, std::opt
         value = parsed;
         return true;
     }
+}
+
+// ---- The last setting that was changed, before and after ---------------------------------------------------------------
+
+using FlipState = std::vector<std::pair<const char*, std::string>>;
+
+struct Flip
+{
+    FlipState seen, before, after; // before and after: whole, so that Speed, which is several settings, goes together
+    double lookedAt = -10.0, changedAt = -100.0;
+};
+
+static std::mutex g_flipMutex;
+static Flip g_flip;
+
+// The user's own values, not what Auto or a measure is running at the moment.
+static FlipState FlipRead(Config& config)
+{
+    FlipState all;
+    VisitProfile(config, [&](const char* key, auto& setting) { all.emplace_back(key, ProfileText(setting.value_for_config())); });
+    return all;
+}
+
+static std::string FlipSaid(Config* config, const std::string& key, const std::string& value)
+{
+    static constexpr struct { const char *key, *name, *off; } kNames[] = {
+        { "Pace", "Speed", nullptr }, { "SharePasses", "Share between passes", nullptr }, { "Passes", "Passes", nullptr },
+        { "Periphery", "Periphery", nullptr }, { "FirstPassSmall", "First pass at two thirds", nullptr },
+        { "CleanOutlines", "Clean outlines", nullptr }, { "WorkingScale", "Model resolution", nullptr },
+        { "TransferStrength", "Strength", nullptr }, { "ColourStrength", "Colour", nullptr }, { "Intensity", "Intensity", nullptr },
+        { "LocalStructure", "Local structure", nullptr }, { "LocalTone", "Local tone", nullptr },
+        { "SkinStructure", "Skin structure", nullptr }, { "CacheModelHistory", "Trails <> Stability", nullptr } };
+    std::string name = key;
+
+    for (const auto& n : kNames)
+        if (key == n.key)
+            name = n.name;
+
+    if (key == "Pace" || key == "CacheEnabled" || key == "CacheInterval")
+        return std::string("Speed ") + (PaceIndex(config) < 0 ? "custom" : kPaceNames[PaceIndex(config)]);
+
+    if (key == "SharePasses")
+    {
+        static const char* const kShares[] = { "Off", "Light", "Medium", "Strong" };
+        return name + ": " + kShares[std::clamp(config->DlssNrSharePasses.value_or_default(), 0, 3)];
+    }
+
+    if (key == "Passes")
+        return name + ": " + std::to_string(config->DlssNrPasses.value_or_default());
+
+    if (key == "CleanOutlines")
+        return name + ": " + std::to_string((int) lroundf(config->DlssNrCleanOutlines.value_or_default() * 100.0f)) + "%";
+
+    if (key == "Style")
+    {
+        static const char* const kStyles[] = { "Default", "Natural", "Cinematic" };
+        return name + ": " + kStyles[std::min(config->DlssNrStyle.value_or_default(), 2u)];
+    }
+
+    return name + ": " + (value == "auto" ? "as it comes" : value == "true" ? "on" : value == "false" ? "off" : value);
+}
+
+// What tells the change best: the first that differs, Speed by its own name.
+static size_t FlipFirst(const FlipState& a, const FlipState& b)
+{
+    size_t first = a.size();
+
+    for (size_t i = 0; i < a.size() && i < b.size(); ++i)
+        if (a[i].second != b[i].second)
+        {
+            if (first == a.size())
+                first = i;
+
+            if (strcmp(a[i].first, "Pace") == 0)
+                return i;
+        }
+
+    return first;
+}
+
+void WatchFlip(Config* config)
+{
+    static LARGE_INTEGER frequency = [] { LARGE_INTEGER f; QueryPerformanceFrequency(&f); return f; }();
+    LARGE_INTEGER t;
+    QueryPerformanceCounter(&t);
+    const double now = (double) t.QuadPart / (double) frequency.QuadPart;
+    std::lock_guard<std::mutex> lock(g_flipMutex);
+
+    if (now - g_flip.lookedAt < 0.2 && now >= g_flip.lookedAt)
+        return;
+
+    g_flip.lookedAt = now;
+    FlipState all = FlipRead(*config);
+
+    if (g_flip.seen.empty())
+        g_flip.seen = all;
+
+    if (all == g_flip.seen)
+        return;
+
+    // A slider that is still moving is one change, from where it stood at first. Back where it started: from where it was
+    // just before.
+    const bool same = !g_flip.before.empty() && now - g_flip.changedAt < 1.5 && all != g_flip.before;
+
+    if (!same)
+        g_flip.before = g_flip.seen;
+
+    g_flip.after = all;
+    g_flip.seen = std::move(all);
+    g_flip.changedAt = now;
+}
+
+std::string FlipName()
+{
+    std::lock_guard<std::mutex> lock(g_flipMutex);
+
+    if (g_flip.before.empty())
+        return "";
+
+    const size_t at = FlipFirst(g_flip.before, g_flip.after);
+    return at < g_flip.after.size() ? FlipSaid(Config::Instance(), g_flip.after[at].first, g_flip.after[at].second) : "";
+}
+
+std::string FlipLast(Config* config)
+{
+    if (DlssNr::GetCosts().measuring)
+        return "Not while the settings are being measured.";
+
+    std::lock_guard<std::mutex> lock(g_flipMutex);
+
+    if (g_flip.before.empty())
+        return "Change a setting first: this key then goes back and forth.";
+
+    // Only what the change touched: anything else stays as it is now.
+    const FlipState &from = g_flip.after, &to = g_flip.before;
+    auto touched = [&](const char* key) -> const std::string*
+    {
+        for (size_t i = 0; i < to.size(); ++i)
+            if (strcmp(to[i].first, key) == 0)
+                return to[i].second != from[i].second ? &to[i].second : nullptr;
+
+        return nullptr;
+    };
+
+    if (const std::string* automatic = touched("Auto"); automatic != nullptr && *automatic != "true")
+        DlssNr::StopAuto(config);
+
+    const size_t at = FlipFirst(from, to);
+    VisitProfile(*config,
+                 [&](const char* key, auto& setting)
+                 {
+                     const std::string* text = touched(key);
+
+                     if (text == nullptr)
+                         return;
+
+                     auto value = setting.value_for_config();
+
+                     if (ProfileValue(*text, value))
+                         setting = value;
+                 });
+
+    // As the Speed slider does.
+    if (touched("Pace") != nullptr || touched("CacheEnabled") != nullptr)
+        DlssNr::RequestSettleReset();
+
+    std::swap(g_flip.before, g_flip.after);
+    g_flip.seen = FlipRead(*config);
+    g_flip.changedAt = -100.0;
+    return FlipSaid(config, g_flip.after[at].first, g_flip.after[at].second);
 }
 
 static bool SaveProfile(Config* config, int slot)
@@ -1172,6 +1387,10 @@ static std::string ReportText(Config* config)
         line("First pass: %ux%u", now.firstSmall[0], now.firstSmall[1]);
     else if (config->DlssNrFirstPassSmall.value_or_default())
         line("First pass at two thirds: ticked, not at work");
+
+    if (const auto shared = DlssNr::GetShareStatus(); shared.wanted)
+        line("Shared between passes: level %d, %s (%s)", config->DlssNrSharePasses.value_or_default(),
+             shared.refused ? "not possible" : shared.working ? "at work" : "not at work", shared.text.c_str());
 
     line("Speed: set %g, real %.2f, Auto %s (max load %.0f%%, max x%.0f)",
          config->DlssNrCacheEnabled.value_or_default() ? std::max(config->DlssNrPace.value_or_default(), 1.0f) : 1.0f,
