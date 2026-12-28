@@ -2993,7 +2993,7 @@ struct CutHeld
 {
     unsigned long long at = 0; // the frame of the first half; 0: nothing is waiting
     int pass = 0;
-    bool last = false, reset = false, small = false, laid = false;
+    bool last = false, reset = false, lesser = false, laid = false;
     unsigned int to = 0, steps = 0; // where it was cut, of how many
     const void* packed = nullptr;   // the Periphery that holds what the model is shown
     ID3D12Resource* depth = nullptr;  // the game's
@@ -5937,7 +5937,7 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
         CutPark();
 
     // Half of a pass, [from, to) of its steps. The other passes have nothing to do with it.
-    auto evaluateHalf = [&](int pass, bool small, bool second, unsigned int cutAt, ID3D12Resource* colour, ID3D12Resource* depthTo,
+    auto evaluateHalf = [&](int pass, bool lesser, bool second, unsigned int cutAt, ID3D12Resource* colour, ID3D12Resource* depthTo,
                             ID3D12Resource* motionTo, ID3D12Resource* out, unsigned int w, unsigned int h, unsigned int guideW,
                             unsigned int guideH, bool resetTo, float mvX, float mvY, unsigned int& steps)
     {
@@ -5946,9 +5946,9 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
         cmdList->ResourceBarrier(1, &written);
         SetExtras(cfg, nullptr, nullptr, 0, 0, 0, 0);
         DlssNr::GpuTrace::Mark(cmdList, second ? L"model, second half" : L"model, first half");
-        NrPassBorrow::BeginHalf(small ? 3u : (unsigned int) pass, second ? cutAt : 0u, second ? UINT_MAX : cutAt);
+        NrPassBorrow::BeginHalf(lesser ? 3u : (unsigned int) pass, second ? cutAt : 0u, second ? UINT_MAX : cutAt);
         const int result = g_nr.evaluate(
-            cmdList, small ? g_nr.firstSmall : pass > 0 ? g_nr.passFeature[pass] : g_nr.feature, g_nr.capabilityParams, colour, depthTo,
+            cmdList, lesser ? g_nr.firstSmall : pass > 0 ? g_nr.passFeature[pass] : g_nr.feature, g_nr.capabilityParams, colour, depthTo,
             motionTo, out, w, h, guideW, guideH, g_nr.guideDepthInverted ? 1 : 0, resetTo ? 1 : 0,
             cfg.DlssNrIntensity.value_or_default(), (int) (pass > 0 ? g_nr.passStyle[pass] : EffStyle(cfg)),
             cfg.DlssNrLocalStructure.value_or_default(), cfg.DlssNrLocalTone.value_or_default(),
@@ -6138,7 +6138,7 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
         if (reduced)
             Barrier(cmdList, g_nr.colorSmall, rest, read);
 
-        if (h.small)
+        if (h.lesser)
             Barrier(cmdList, g_nr.firstSmallIn, rest, read);
 
         ID3D12Resource* const laid = h.laid ? g_spread->BeginLaid(cmdList) : nullptr;
@@ -6148,18 +6148,18 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
 
         ID3D12Resource* const whole = periphery ? peri->Colour() : shown;
         ID3D12Resource* const wholeAnswer = periphery ? peri->Output() : g_nr.output;
-        ID3D12Resource* const inColour = h.small ? g_nr.firstSmallIn : !h.laid ? whole : periphery ? g_nr.passIn : laid;
+        ID3D12Resource* const inColour = h.lesser ? g_nr.firstSmallIn : !h.laid ? whole : periphery ? g_nr.passIn : laid;
         unsigned int steps = 0;
-        int result = evaluateHalf(pass, h.small, true, h.to, inColour, periphery ? peri->Depth() : h.depth,
-                                  periphery ? peri->Motion() : h.ownGiven ? h.given : h.motion, h.small ? g_nr.firstSmallOut : wholeAnswer,
-                                  h.small ? g_nr.firstSmallSize[0] : modelWidth, h.small ? g_nr.firstSmallSize[1] : modelHeight, h.guide[0],
+        int result = evaluateHalf(pass, h.lesser, true, h.to, inColour, periphery ? peri->Depth() : h.depth,
+                                  periphery ? peri->Motion() : h.ownGiven ? h.given : h.motion, h.lesser ? g_nr.firstSmallOut : wholeAnswer,
+                                  h.lesser ? g_nr.firstSmallSize[0] : modelWidth, h.lesser ? g_nr.firstSmallSize[1] : modelHeight, h.guide[0],
                                   h.guide[1], h.reset, h.mv[0], h.mv[1], steps);
         bool good = result == NVSDK_NGX_Result_Success && steps == h.steps;
 
         if (pass == 0)
-            g_nr.firstWasSmall = h.small;
+            g_nr.firstWasSmall = h.lesser;
 
-        if (h.small)
+        if (h.lesser)
         {
             Barrier(cmdList, g_nr.firstSmallOut, rest, read);
             ID3D12Resource* up = good ? g_cache->UpsampleModel(cmdList, device, whole, g_nr.firstSmallIn, g_nr.firstSmallOut, !isHdrBuffer,
@@ -6562,7 +6562,7 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
                 g_cut.pass = pass;
                 g_cut.last = false;
                 g_cut.reset = resetPass;
-                g_cut.small = smallFirst;
+                g_cut.lesser = smallFirst;
                 g_cut.laid = laid != nullptr;
                 g_cut.to = cutAt, g_cut.steps = steps;
                 g_cut.guides = g;
@@ -7262,7 +7262,7 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
             g_cut.pass = p;
             g_cut.last = true;
             g_cut.reset = resetPass;
-            g_cut.small = false;
+            g_cut.lesser = false;
             g_cut.laid = true;
             g_cut.to = cutAt, g_cut.steps = steps;
             g_cut.guide[0] = evalGuideW, g_cut.guide[1] = evalGuideH;
