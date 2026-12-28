@@ -250,13 +250,21 @@ bool DlssNrFilm_Dx12::Init(ID3D12Device* device)
     ranges[0] = { D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 2, 0, 0, 0 };
     ranges[1] = { D3D12_DESCRIPTOR_RANGE_TYPE_UAV, 1, 0, 0, 2 };
 
-    D3D12_ROOT_PARAMETER params[2] {};
+    // Two are used; the others are room for what the game sets next (LeaveRoom in DlssNr_Dx12.cpp).
+    constexpr UINT kPlaces = 16;
+    D3D12_ROOT_PARAMETER params[kPlaces] {};
     params[0].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
     params[0].DescriptorTable = { 2, ranges };
     params[1].ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS;
     params[1].Constants = { 0, 0, sizeof(Constants) / 4 };
 
-    D3D12_ROOT_SIGNATURE_DESC rs { 2, params, 0, nullptr, D3D12_ROOT_SIGNATURE_FLAG_NONE };
+    for (UINT i = 2; i < kPlaces; ++i)
+    {
+        params[i].ParameterType = D3D12_ROOT_PARAMETER_TYPE_CBV;
+        params[i].Descriptor = { i, 0 };
+    }
+
+    D3D12_ROOT_SIGNATURE_DESC rs { kPlaces, params, 0, nullptr, D3D12_ROOT_SIGNATURE_FLAG_NONE };
     ID3DBlob* blob = nullptr;
     ID3DBlob* error = nullptr;
     HRESULT hr = D3D12SerializeRootSignature(&rs, D3D_ROOT_SIGNATURE_VERSION_1, &blob, &error);

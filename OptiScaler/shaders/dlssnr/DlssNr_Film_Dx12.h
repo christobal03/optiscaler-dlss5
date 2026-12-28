@@ -5,8 +5,7 @@
 //
 // Nothing here changes what is drawn. Each frame is copied to memory and packed into a .nrclip afterwards, on other threads.
 //
-// The GPU writes to a few buffers in turn, and a thread empties them into plain memory. Asked for all at once, one buffer a
-// frame, the driver fell over in a game that had left it little room (Resident Evil Requiem, 7.4 of 8 GB).
+// The GPU writes to a few buffers in turn, and a thread empties them into plain memory: a game may leave little room.
 #include <d3d12.h>
 
 #include <atomic>
