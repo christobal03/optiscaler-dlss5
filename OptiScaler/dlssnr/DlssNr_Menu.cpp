@@ -863,7 +863,41 @@ static void SectionSimple(Config* config)
                "\nreduced twice in the first pass. The model is built again when it is switched.");
     MeasuredTag(DlssNrCosts::What::FirstSmall);
 
-    if (several && config->DlssNrEnabled.value_or_default() && config->DlssNrSpreadPasses.value_or_default() &&
+    ImGui::BeginDisabled(!several || (shared.wanted && !shared.refused));
+    bool cutPasses = config->DlssNrCutPasses.value_or_default();
+
+    if (ImGui::Checkbox("Cut passes in two", &cutPasses))
+        config->DlssNrCutPasses = cutPasses;
+
+    ImGui::EndDisabled();
+    HelpMarker("With 2 passes from x4, or 3 from x6: each pass does one half on a frame and the other half on the next, so that"
+               "\nno frame is much longer than the others. The average stays about the same: it is for smoothness, not for more"
+               "\nframes. Where to cut is found by itself, in the first seconds."
+               "\nThe answer comes one frame later: a little more ghosting, on shadows that move above all. Compare with F4."
+               "\nNot together with Share between passes.");
+
+    for (const auto& r : Costs().rows)
+        if (r.what == DlssNrCosts::What::Cut)
+        {
+            const double d = r.longWith - r.longWithout;
+            ImGui::SameLine();
+            ImGui::TextColored(!r.on || std::fabs(d) < 0.2 ? kPlain : d < 0.0 ? kSaves : kCosts, "longest frame %.1f -> %.1f ms",
+                               r.longWithout, r.longWith);
+        }
+
+    const auto cut = DlssNr::GetCutStatus();
+
+    if (several && cut.refused)
+        ImGui::TextColored(ImVec4(1.0f, 0.75f, 0.3f, 1.0f), "Not possible with this nvngx_dlssnr.dll: the passes run whole.");
+    else if (several && cut.wanted && config->DlssNrEnabled.value_or_default())
+    {
+        if (cut.working)
+            ImGui::TextDisabled("At work, half a pass a frame: %s.", cut.text.c_str());
+        else
+            ImGui::TextDisabled("Not at work: it needs Speed x%d or more.", passes * 2);
+    }
+
+    if (several && !cut.working && config->DlssNrEnabled.value_or_default() && config->DlssNrSpreadPasses.value_or_default() &&
         (!shared.wanted || shared.refused))
     {
         const auto status = DlssNr::GetAutoStatus();
@@ -924,6 +958,7 @@ template <typename Visit> static void VisitProfile(Config& c, Visit&& visit)
     visit("Passes", c.DlssNrPasses);
     visit("FirstPassSmall", c.DlssNrFirstPassSmall);
     visit("SharePasses", c.DlssNrSharePasses);
+    visit("CutPasses", c.DlssNrCutPasses);
     visit("PassStyles", c.DlssNrPassStyles);
     visit("Preset", c.DlssNrPreset);
     visit("Intensity", c.DlssNrIntensity);
@@ -1073,6 +1108,7 @@ static std::string FlipSaid(Config* config, const std::string& key, const std::s
     static constexpr struct { const char *key, *name, *off; } kNames[] = {
         { "Pace", "Speed", nullptr }, { "SharePasses", "Share between passes", nullptr }, { "Passes", "Passes", nullptr },
         { "Periphery", "Periphery", nullptr }, { "FirstPassSmall", "First pass at two thirds", nullptr },
+        { "CutPasses", "Cut passes in two", nullptr },
         { "CleanOutlines", "Clean outlines", nullptr }, { "WorkingScale", "Model resolution", nullptr },
         { "TransferStrength", "Strength", nullptr }, { "ColourStrength", "Colour", nullptr }, { "Intensity", "Intensity", nullptr },
         { "LocalStructure", "Local structure", nullptr }, { "LocalTone", "Local tone", nullptr },
@@ -1411,6 +1447,9 @@ static std::string ReportText(Config* config)
     if (const auto shared = DlssNr::GetShareStatus(); shared.wanted)
         line("Shared between passes: level %d, %s (%s)", config->DlssNrSharePasses.value_or_default(),
              shared.refused ? "not possible" : shared.working ? "at work" : "not at work", shared.text.c_str());
+
+    if (const auto cut = DlssNr::GetCutStatus(); cut.wanted)
+        line("Passes cut in two: %s%s", cut.refused ? "not possible" : cut.working ? "at work, " : "not at work", cut.text.c_str());
 
     line("Speed: set %g, real %.2f, Auto %s (max load %.0f%%, max x%.0f)",
          config->DlssNrCacheEnabled.value_or_default() ? std::max(config->DlssNrPace.value_or_default(), 1.0f) : 1.0f,

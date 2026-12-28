@@ -59,6 +59,8 @@ class DlssNrPeriphery_Dx12
     void PackColour(ID3D12GraphicsCommandList* list, ID3D12Resource* colour, ID3D12Resource* target);
     // target (UAV) = proxy + the model's edit, brought back to the unpacked positions.
     void Unpack(ID3D12GraphicsCommandList* list, ID3D12Resource* proxy, ID3D12Resource* target);
+    // Instead of Unpack, when nothing came of what was packed.
+    void Abandon(ID3D12GraphicsCommandList* list);
 
     ID3D12Resource* Colour() const { return _colour; }
     ID3D12Resource* Depth() const { return _depth; }

@@ -419,6 +419,7 @@ class Config
     // The later passes take the heavy part of the model's work from the first one, on the same frame, and only redo the
     // finest levels (NrPassBorrow.h). 0 = off, 1 = light, 2 = medium, 3 = strong. Stands in for SpreadPasses.
     CustomOptional<int> DlssNrSharePasses { 0 };
+    CustomOptional<bool> DlssNrCutPasses { false };
     // Between two answers of the last pass, the light and colour of the edit go by what the pass before it says.
     CustomOptional<bool> DlssNrFollowFirstPass { true };
     // The Test tools section of the menu, and its recording key.

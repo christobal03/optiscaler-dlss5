@@ -536,6 +536,8 @@ unsigned long long g_costCachedAt = 0; // the frame it was last measured on
 double g_costFirst = 0.0;  // Spread passes: a frame with the first pass
 double g_costSecond = 0.0; // one with the last
 double g_costMiddle = 0.0; // and, of three, one with the middle one
+// Passes cut in two: the frames with the other half, of the first, the last and the middle pass (g_frameKind 7, 8, 9).
+double g_costHalf[3] {};
 int g_frameKind = 0;
 int g_timeKind[3] = {};
 unsigned int g_timeStarts = 0;
@@ -617,6 +619,14 @@ int EffShare(const Config& cfg)
 
 // The passes on frames of their own. What is shared is one frame's: not both.
 bool EffSpread(const Config& cfg) { return cfg.DlssNrSpreadPasses.value_or_default() && EffShare(cfg) == 0; }
+
+// Each pass cut in two halves, on two frames. Not with passes that share their work, which have to be on one.
+bool g_cutBroken = false;
+
+bool EffCut(const Config& cfg)
+{
+    return cfg.DlssNrCutPasses.value_or_default() && !g_cutBroken && EffPasses(cfg) >= 2 && EffPasses(cfg) <= 3 && EffSpread(cfg);
+}
 
 // The style of pass `pass` (1-based): pass 1 is the main style; later passes take theirs from PassStyles, or
 // inherit. A benchmark phase that sets a style sets it for every pass.
@@ -2971,6 +2981,155 @@ bool AsyncSnapshot(ID3D12GraphicsCommandList* cmdList, ID3D12Device* device, ID3
     return true;
 }
 
+// ---- Passes cut in two ----------------------------------------------------------------------------------------------
+//
+//   frame A   the first half of a pass, on the picture of A; the carried edit on screen
+//   frame B   its second half, still on the picture of A, whose guides were kept. A pass that is not the last: what it
+//             changed is kept, as of A. The last one: its answer is stored as of A, then carried to B like any other.
+//
+// What the first half works out stays in the model's own memory on the GPU, which nobody else writes to.
+
+struct CutHeld
+{
+    unsigned long long at = 0; // the frame of the first half; 0: nothing is waiting
+    int pass = 0;
+    bool last = false, reset = false, small = false, laid = false;
+    unsigned int to = 0, steps = 0; // where it was cut, of how many
+    const void* packed = nullptr;   // the Periphery that holds what the model is shown
+    ID3D12Resource* depth = nullptr;  // the game's
+    ID3D12Resource* motion = nullptr;
+    ID3D12Resource* merged = nullptr; // the far scenery's put together
+    ID3D12Resource* given = nullptr;  // the motion since the model last ran
+    ID3D12Resource* composed = nullptr; // that frame with the answer
+    bool ownMerged = false, ownGiven = false;
+    DlssNrSpread_Dx12::Guides guides {};
+    DlssNrCacheInputs in {};
+    unsigned int size[2] {}, guide[2] {};
+    float mv[2] {};
+    float whitePoint = 1.0f;
+};
+
+CutHeld g_cut;
+unsigned long long g_cutWorked = 0; // the last frame an answer came of two halves
+bool CutLive() { return g_cutWorked != 0 && g_spreadClock - g_cutWorked <= 12; }
+
+// Where each pass is cut. Its two frames have other work to do as well, not the same: the cut moves until they take the same
+// time. How long the steps take, of a pass of 7.9 ms (RTX 3070, 1920x1080 with Periphery), says how far.
+constexpr int kCutSteps = 82;
+constexpr unsigned short kCutUs[kCutSteps] = {
+    50, 2, 868, 212, 221, 187, 192, 172, 162, 172, 177, 50, 16, 61, 24, 42, 25, 63, 16, 14,
+    6, 85, 69, 54, 29, 21, 84, 66, 57, 30, 22, 83, 67, 57, 29, 23, 83, 66, 58, 29,
+    21, 83, 65, 59, 29, 21, 84, 65, 58, 29, 22, 82, 66, 57, 29, 21, 83, 65, 59, 29,
+    20, 5, 26, 52, 19, 67, 16, 44, 29, 73, 21, 203, 163, 189, 145, 213, 176, 232, 210, 1022,
+    46, 124
+};
+
+struct CutPlace
+{
+    unsigned int at = 0;   // 0: not known yet
+    double sum[2] {};
+    int count[2] {};
+    int skip = 0;
+};
+
+CutPlace g_cutPlace[3]; // the first pass, the middle one, the last
+
+unsigned int CutAt(int place, unsigned int steps)
+{
+    CutPlace& c = g_cutPlace[place];
+
+    if (steps != kCutSteps)
+        return steps != 0 ? steps / 2 : kCutSteps / 2;
+
+    if (c.at == 0)
+        c.at = 48;
+
+    return c.at;
+}
+
+// The time of one frame, and which half was on it.
+void CutTune(int kind, double ms)
+{
+    const int place = kind == 4 || kind == 7 ? 0 : kind == 6 || kind == 9 ? 1 : 2;
+    const int half = kind == 4 || kind == 6 || kind == 8 ? 0 : 1;
+    CutPlace& c = g_cutPlace[place];
+
+    if (c.at == 0 || ms <= 0.0 || ms > 60.0)
+        return;
+
+    if (c.skip > 0)
+    {
+        --c.skip;
+        return;
+    }
+
+    c.sum[half] += ms;
+    ++c.count[half];
+
+    if (c.count[0] < 16 || c.count[1] < 16)
+        return;
+
+    double off = 0.7 * 0.5 * (c.sum[0] / c.count[0] - c.sum[1] / c.count[1]);
+    c.sum[0] = c.sum[1] = 0.0;
+    c.count[0] = c.count[1] = 0;
+
+    if (std::fabs(off) < 0.12)
+        return;
+
+    int at = (int) c.at;
+
+    while (off > 0.0 && at > 10)
+    {
+        const double step = kCutUs[at - 1] * 0.001;
+
+        if (off < step * 0.5)
+            break;
+
+        off -= step, --at;
+    }
+
+    while (off < 0.0 && at < kCutSteps - 5)
+    {
+        const double step = kCutUs[at] * 0.001;
+
+        if (-off < step * 0.5)
+            break;
+
+        off += step, ++at;
+    }
+
+    if (at != (int) c.at)
+    {
+        LOG_DEBUG("DLSS-NR: pass cut at step {} instead of {}", at, c.at);
+        c.at = (unsigned int) at;
+        c.skip = 8;
+    }
+}
+
+// Nothing came of the first half: that pass starts anew, and what it left open is closed.
+void CutDrop(ID3D12GraphicsCommandList* cmdList, DlssNrPeriphery_Dx12* periphery)
+{
+    if (g_cut.at == 0)
+        return;
+
+    g_cut.at = 0;
+
+    if (periphery != nullptr && g_cut.packed == periphery)
+        periphery->Abandon(cmdList);
+
+    if (g_cut.pass > 0)
+        g_nr.passReset[g_cut.pass] = true;
+
+    if (!g_cut.last && g_spread != nullptr)
+        g_spread->Break(g_cut.pass);
+}
+
+void CutPark()
+{
+    for (ID3D12Resource** r : { &g_cut.depth, &g_cut.motion, &g_cut.merged, &g_cut.given, &g_cut.composed })
+        ParkNrResource(*r);
+}
+
 // The launch: the model's run recorded on our list against copies of this frame's guides, and the proxy and the
 // frame held readable for the landing. False holds nothing: the frame is then shown from the cache.
 bool AsyncLaunch(ID3D12GraphicsCommandList* cmdList, ID3D12Device* device, const Config& cfg,
@@ -4025,7 +4184,10 @@ void AutoTick()
     // What the model adds to the frames it runs in, passes and Periphery included.
     const double modelMs = SpreadLive()
                                ? std::max(0.0, g_costFirst - g_costCached) + std::max(0.0, g_costSecond - g_costCached) +
-                                     (EffPasses(cfg) == 3 ? std::max(0.0, g_costMiddle - g_costCached) : 0.0)
+                                     (EffPasses(cfg) == 3 ? std::max(0.0, g_costMiddle - g_costCached) : 0.0) +
+                                     (CutLive() ? std::max(0.0, g_costHalf[0] - g_costCached) + std::max(0.0, g_costHalf[1] - g_costCached) +
+                                                      (EffPasses(cfg) == 3 ? std::max(0.0, g_costHalf[2] - g_costCached) : 0.0)
+                                                : 0.0)
                                : std::max(0.0, g_costRefresh - g_costCached);
 
     // The lowest Speed above 1 that leaves each pass a frame of its own.
@@ -4063,6 +4225,7 @@ struct MeasureKept
     decltype(Config::DlssNrPeriphery) periphery;
     decltype(Config::DlssNrFirstPassSmall) firstSmall;
     decltype(Config::DlssNrSharePasses) share;
+    decltype(Config::DlssNrCutPasses) cut;
     decltype(Config::DlssNrPasses) passes;
     decltype(Config::DlssNrCleanOutlines) outlines;
     decltype(Config::DlssNrPace) pace;
@@ -4095,6 +4258,7 @@ void MeasureRestore(Config& cfg)
     cfg.DlssNrPeriphery = k.periphery;
     cfg.DlssNrFirstPassSmall = k.firstSmall;
     cfg.DlssNrSharePasses = k.share;
+    cfg.DlssNrCutPasses = k.cut;
     cfg.DlssNrPasses = k.passes;
     cfg.DlssNrCleanOutlines = k.outlines;
     cfg.DlssNrPace = k.pace;
@@ -4120,6 +4284,7 @@ void MeasureApply(Config& cfg, const DlssNrCosts::Step& step)
     case What::Periphery: cfg.DlssNrPeriphery.set_volatile_value(step.value != 0); break;
     case What::FirstSmall: cfg.DlssNrFirstPassSmall.set_volatile_value(step.value != 0); break;
     case What::Share: cfg.DlssNrSharePasses.set_volatile_value(step.value); break;
+    case What::Cut: cfg.DlssNrCutPasses.set_volatile_value(step.value != 0); break;
     case What::Passes: cfg.DlssNrPasses.set_volatile_value((uint32_t) step.value); break;
     case What::Outlines: cfg.DlssNrCleanOutlines.set_volatile_value(0.0f); break;
     case What::Speed:
@@ -4215,6 +4380,7 @@ void CostTick()
             { "Periphery, edge quality", cfg.DlssNrEdgeQuality.value_or_default() + 3.0f * cfg.DlssNrEdgeQualityY.value_or_default() },
             { "First pass at two thirds", cfg.DlssNrFirstPassSmall.value_or_default() ? 1.0f : 0.0f },
             { "Shared between passes", (float) std::clamp(cfg.DlssNrSharePasses.value_or_default(), 0, 3) },
+            { "Passes cut in two", cfg.DlssNrCutPasses.value_or_default() ? 1.0f : 0.0f },
             { "Passes", (float) EffPasses(cfg) },
             { "Clean outlines", cfg.DlssNrCleanOutlines.value_or_default() > 0.0f ? 1.0f : 0.0f },
             { "Model resolution", cfg.DlssNrWorkingScale.value_or_default() },
@@ -5729,12 +5895,13 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
         static int choice = -1;
         static bool wasBuilt = false;
         const bool built = g_ownBuild > 0;
-        const int now = cfg.DlssNrSharePasses.value_or_default() * 8 + (int) spreadPasses;
+        const int now = cfg.DlssNrSharePasses.value_or_default() * 8 + (int) spreadPasses + (cfg.DlssNrCutPasses.value_or_default() ? 64 : 0);
 
         if (now != choice || (built && !wasBuilt))
         {
             NrPassBorrow::Reset();
             g_shareRefused = g_shareWorking = false;
+            g_cutBroken = false;
         }
 
         choice = now;
@@ -5755,6 +5922,72 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
     if (g_nr.firstSmall != nullptr &&
         (!cfg.DlssNrFirstPassSmall.value_or_default() || !EffSpread(cfg) || reduced))
         ParkFirstSmall();
+
+    // Cut in two: where Speed leaves two frames for every pass. A first half waits for the frame right after it.
+    const bool cutOn = spreadOn && EffCut(cfg) && g_cache->Pace() >= 2.0f * (float) spreadPasses - 0.001f;
+    const bool cutDue = g_cut.at != 0 && g_cut.at + 1 == g_spreadClock && spreadOn && !cacheRefresh && !frame.Reset && !g_nr.reset &&
+                        g_spread != nullptr && g_cut.size[0] == modelWidth && g_cut.size[1] == modelHeight &&
+                        g_cut.packed == (periphery ? (const void*) peri.get() : nullptr) && g_cut.pass < (int) spreadPasses &&
+                        g_cut.last == (g_cut.pass + 1 == (int) spreadPasses) && g_nr.output != nullptr && g_nr.passIn != nullptr;
+
+    if (!cutDue)
+        CutDrop(cmdList, peri.get());
+
+    if (!cutOn && !cutDue && !EffCut(cfg))
+        CutPark();
+
+    // Half of a pass, [from, to) of its steps. The other passes have nothing to do with it.
+    auto evaluateHalf = [&](int pass, bool small, bool second, unsigned int cutAt, ID3D12Resource* colour, ID3D12Resource* depthTo,
+                            ID3D12Resource* motionTo, ID3D12Resource* out, unsigned int w, unsigned int h, unsigned int guideW,
+                            unsigned int guideH, bool resetTo, float mvX, float mvY, unsigned int& steps)
+    {
+        D3D12_RESOURCE_BARRIER written {};
+        written.Type = D3D12_RESOURCE_BARRIER_TYPE_UAV;
+        cmdList->ResourceBarrier(1, &written);
+        SetExtras(cfg, nullptr, nullptr, 0, 0, 0, 0);
+        DlssNr::GpuTrace::Mark(cmdList, second ? L"model, second half" : L"model, first half");
+        NrPassBorrow::BeginHalf(small ? 3u : (unsigned int) pass, second ? cutAt : 0u, second ? UINT_MAX : cutAt);
+        const int result = g_nr.evaluate(
+            cmdList, small ? g_nr.firstSmall : pass > 0 ? g_nr.passFeature[pass] : g_nr.feature, g_nr.capabilityParams, colour, depthTo,
+            motionTo, out, w, h, guideW, guideH, g_nr.guideDepthInverted ? 1 : 0, resetTo ? 1 : 0,
+            cfg.DlssNrIntensity.value_or_default(), (int) (pass > 0 ? g_nr.passStyle[pass] : EffStyle(cfg)),
+            cfg.DlssNrLocalStructure.value_or_default(), cfg.DlssNrLocalTone.value_or_default(),
+            cfg.DlssNrSkinStructure.value_or_default(), cfg.DlssNrAutoMask.value_or_default() ? 1 : 0, mvX, mvY);
+        steps = NrPassBorrow::EndHalf();
+        cmdList->ResourceBarrier(1, &written);
+        return result;
+    };
+
+    // It cannot be done here: the passes run whole from now on.
+    auto cutFailed = [&](const char* why, int result, unsigned int steps)
+    {
+        g_cutBroken = true;
+        LOG_WARN("DLSS-NR: passes cannot be cut in two here ({}, 0x{:X}, {} steps)", why, (uint32_t) result, steps);
+        CutDrop(cmdList, peri.get());
+        g_nr.reset = true;
+    };
+
+    // What the second half needs of this frame, before the next one is written over it. All shader-readable.
+    auto cutHold = [&](const DlssNrCacheInputs& in, ID3D12Resource* depthReadable, ID3D12Resource* motionReadable, ID3D12Resource* given)
+    {
+        g_cut.ownMerged = in.depth != depthReadable;
+        g_cut.ownGiven = !periphery && given != motionReadable;
+
+        if (!AsyncSnapshot(cmdList, device, depthReadable, g_cut.depth) || !AsyncSnapshot(cmdList, device, motionReadable, g_cut.motion) ||
+            (g_cut.ownMerged && !AsyncSnapshot(cmdList, device, in.depth, g_cut.merged)) ||
+            (g_cut.ownGiven && !AsyncSnapshot(cmdList, device, given, g_cut.given)))
+            return false;
+
+        g_cut.in = in;
+        g_cut.in.depth = g_cut.ownMerged ? g_cut.merged : g_cut.depth;
+        g_cut.in.motion = g_cut.motion;
+        g_cut.in.ahead = nullptr;
+        g_cut.packed = periphery ? (const void*) peri.get() : nullptr;
+        g_cut.size[0] = modelWidth, g_cut.size[1] = modelHeight;
+        g_cut.whitePoint = whitePoint;
+        g_cut.at = g_spreadClock;
+        return true;
+    };
 
     const bool lastOnly = spreadOn && cacheRefresh && g_spread != nullptr && g_spreadKeptAt != 0 &&
                           g_spreadKeptPasses + 1 == spreadPasses && g_spreadChainAt + 1 == g_spreadClock &&
@@ -5888,6 +6121,253 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
         aheadComposed = g_nr.maskEdited;
     };
 
+    bool cutLanded = false; // this frame had the second half of the last pass
+
+    // The second half of a pass that is not the last, on the picture of the frame before, then as after a whole one: what it
+    // changed is kept, as of that frame. And laid on this one, for Fill new scenery and Follow the first pass.
+    auto cutAhead = [&](const DlssNrSpread_Dx12::Guides& g, ID3D12Resource* motionReadable)
+    {
+        constexpr auto read = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
+        constexpr auto rest = D3D12_RESOURCE_STATE_UNORDERED_ACCESS;
+        const CutHeld h = g_cut;
+        const int pass = h.pass;
+        ID3D12Resource* const shown = reduced ? g_nr.colorSmall : g_nr.colorCopy;
+
+        Barrier(cmdList, g_nr.colorCopy, rest, read);
+
+        if (reduced)
+            Barrier(cmdList, g_nr.colorSmall, rest, read);
+
+        if (h.small)
+            Barrier(cmdList, g_nr.firstSmallIn, rest, read);
+
+        ID3D12Resource* const laid = h.laid ? g_spread->BeginLaid(cmdList) : nullptr;
+
+        if (periphery && h.laid)
+            Barrier(cmdList, g_nr.passIn, rest, read);
+
+        ID3D12Resource* const whole = periphery ? peri->Colour() : shown;
+        ID3D12Resource* const wholeAnswer = periphery ? peri->Output() : g_nr.output;
+        ID3D12Resource* const inColour = h.small ? g_nr.firstSmallIn : !h.laid ? whole : periphery ? g_nr.passIn : laid;
+        unsigned int steps = 0;
+        int result = evaluateHalf(pass, h.small, true, h.to, inColour, periphery ? peri->Depth() : h.depth,
+                                  periphery ? peri->Motion() : h.ownGiven ? h.given : h.motion, h.small ? g_nr.firstSmallOut : wholeAnswer,
+                                  h.small ? g_nr.firstSmallSize[0] : modelWidth, h.small ? g_nr.firstSmallSize[1] : modelHeight, h.guide[0],
+                                  h.guide[1], h.reset, h.mv[0], h.mv[1], steps);
+        bool good = result == NVSDK_NGX_Result_Success && steps == h.steps;
+
+        if (pass == 0)
+            g_nr.firstWasSmall = h.small;
+
+        if (h.small)
+        {
+            Barrier(cmdList, g_nr.firstSmallOut, rest, read);
+            ID3D12Resource* up = good ? g_cache->UpsampleModel(cmdList, device, whole, g_nr.firstSmallIn, g_nr.firstSmallOut, !isHdrBuffer,
+                                                               cfg.DlssNrJbuSigma.value_or_default())
+                                      : nullptr;
+
+            if (up != nullptr)
+            {
+                Barrier(cmdList, up, read, D3D12_RESOURCE_STATE_COPY_SOURCE);
+                Barrier(cmdList, wholeAnswer, rest, D3D12_RESOURCE_STATE_COPY_DEST);
+                cmdList->CopyResource(wholeAnswer, up);
+                Barrier(cmdList, wholeAnswer, D3D12_RESOURCE_STATE_COPY_DEST, rest);
+                Barrier(cmdList, up, D3D12_RESOURCE_STATE_COPY_SOURCE, read);
+                g_cache->FinishUpsample(cmdList);
+            }
+
+            good = good && up != nullptr;
+            Barrier(cmdList, g_nr.firstSmallOut, read, rest);
+            Barrier(cmdList, g_nr.firstSmallIn, read, rest);
+        }
+
+        if (periphery)
+            peri->Unpack(cmdList, shown, g_nr.output);
+
+        if (periphery && h.laid)
+            Barrier(cmdList, g_nr.passIn, read, rest);
+
+        if (good)
+            keepOutlines(g_nr.output, shown, laid, h.depth, h.motion, guideWidth, guideHeight, (unsigned int) pass, false);
+
+        if (laid != nullptr)
+            g_spread->EndLay(cmdList);
+
+        if (good)
+        {
+            Barrier(cmdList, g_nr.output, rest, read);
+            g_spread->Keep(cmdList, g_nr.output, shown, h.guides);
+            Barrier(cmdList, g_nr.output, read, rest);
+        }
+
+        if (reduced)
+            Barrier(cmdList, g_nr.colorSmall, read, rest);
+
+        Barrier(cmdList, g_nr.colorCopy, read, rest);
+        g_cut.at = 0;
+
+        if (!good)
+        {
+            g_spread->Break(pass);
+            cutFailed("second half", result, steps);
+            return;
+        }
+
+        g_spreadKeptAt = h.at;
+        g_spreadKeptPasses = (unsigned int) pass + 1;
+        g_frameKind = pass > 0 ? 9 : 7;
+
+        if (!cfg.DlssNrFillNewScenery.value_or_default())
+            return;
+
+        // This frame's own picture with it.
+        DlssNrConstants encode {};
+        encode.Mode = DlssNrMode_Encode;
+        encode.Passthrough = isHdrBuffer ? 0u : 1u;
+        encode.WhitePoint = whitePoint;
+        encode.UseGameExposure = useGameExposure;
+        encode.ExposurePreMul = exposurePreMul;
+        encode.ReversibleMode = cfg.DlssNrReversibleMode.value_or_default();
+        encode.Width = width;
+        encode.Height = height;
+        Barrier(cmdList, target, rest, read);
+        DispatchPass(cmdList, encode, target, nullptr, nullptr, nullptr, exposureTex, g_nr.colorCopy, g_nr.hdrCopy);
+        Barrier(cmdList, target, read, rest);
+        Barrier(cmdList, g_nr.colorCopy, rest, read);
+
+        if (reduced)
+        {
+            DlssNrConstants down {};
+            down.Mode = DlssNrMode_Downsample;
+            down.Width = workWidth;
+            down.Height = workHeight;
+            DispatchPass(cmdList, down, g_nr.colorCopy, nullptr, nullptr, nullptr, nullptr, g_nr.colorSmall, nullptr);
+            Barrier(cmdList, g_nr.colorSmall, rest, read);
+        }
+
+        composeAhead(shown, spreadLay(shown, g), motionReadable);
+        g_spread->EndLay(cmdList);
+
+        if (reduced)
+            Barrier(cmdList, g_nr.colorSmall, read, rest);
+
+        Barrier(cmdList, g_nr.colorCopy, read, rest);
+        D3D12_RESOURCE_BARRIER written {};
+        written.Type = D3D12_RESOURCE_BARRIER_TYPE_UAV;
+        written.UAV.pResource = g_nr.hdrCopy;
+        cmdList->ResourceBarrier(1, &written);
+    };
+
+    // The second half of the last pass, on the picture of the model's turn, the frame before. Its answer is stored as of that
+    // frame, and this one is then shown like any other between two answers. Before anything of this frame is looked at: Clean
+    // turns' map, too, is still that frame's.
+    auto cutLast = [&]
+    {
+        constexpr auto read = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
+        constexpr auto rest = D3D12_RESOURCE_STATE_UNORDERED_ACCESS;
+        const CutHeld h = g_cut;
+        ID3D12Resource* const shown = reduced ? g_nr.colorSmall : g_nr.colorCopy;
+
+        for (ID3D12Resource* r : { g_nr.colorCopy, g_nr.hdrCopy, reduced ? g_nr.colorSmall : nullptr })
+            if (r != nullptr)
+                Barrier(cmdList, r, rest, read);
+
+        ID3D12Resource* const laid = g_spread->BeginLaid(cmdList);
+
+        if (periphery)
+            Barrier(cmdList, g_nr.passIn, rest, read);
+
+        ID3D12Resource* const answer = periphery ? peri->Output() : g_nr.output;
+        ID3D12Resource* const colour = periphery ? peri->Colour() : shown;
+        ID3D12Resource* const given = periphery ? g_nr.passIn : laid;
+        ID3D12Resource* const depthTo = periphery ? peri->Depth() : h.depth;
+        unsigned int steps = 0;
+        const int result = evaluateHalf(h.pass, false, true, h.to, given, depthTo, periphery ? peri->Motion() : h.ownGiven ? h.given : h.motion,
+                                        answer, modelWidth, modelHeight, h.guide[0], h.guide[1], h.reset, h.mv[0], h.mv[1], steps);
+        const bool good = result == NVSDK_NGX_Result_Success && steps == h.steps;
+
+        if (good)
+            keepOutlines(answer, colour, given, depthTo, periphery ? nullptr : h.motion, h.guide[0], h.guide[1], (unsigned int) h.pass, true);
+
+        if (periphery)
+        {
+            Barrier(cmdList, g_nr.passIn, read, rest);
+            peri->Unpack(cmdList, shown, g_nr.output);
+        }
+
+        g_spread->EndLay(cmdList);
+        const D3D12_RESOURCE_DESC td = target->GetDesc();
+
+        if (g_cut.composed != nullptr)
+        {
+            const D3D12_RESOURCE_DESC have = g_cut.composed->GetDesc();
+
+            if (have.Width != td.Width || have.Height != td.Height || have.Format != td.Format)
+                ParkNrResource(g_cut.composed);
+        }
+
+        if (g_cut.composed == nullptr)
+            g_cut.composed = CreateScratch(device, td.Format, (unsigned int) td.Width, td.Height);
+
+        bool stored = false;
+
+        if (good && g_cut.composed != nullptr)
+        {
+            Barrier(cmdList, g_nr.output, rest, read);
+            ID3D12Resource* proxy = shown;
+            ID3D12Resource* made = g_nr.output;
+            bool jbuOk = false;
+
+            if (reduced && EffJbu(cfg))
+            {
+                if (ID3D12Resource* up = g_cache->UpsampleModel(cmdList, device, g_nr.colorCopy, shown, g_nr.output, !isHdrBuffer,
+                                                                cfg.DlssNrJbuSigma.value_or_default()))
+                {
+                    proxy = g_nr.colorCopy;
+                    made = up;
+                    jbuOk = true;
+                }
+            }
+
+            DispatchPass(cmdList, composeParams(h.whitePoint), proxy, made, g_nr.hdrCopy, h.motion, exposureTex, g_cut.composed, nullptr);
+            Barrier(cmdList, g_nr.output, read, rest);
+
+            if (jbuOk)
+                g_cache->FinishUpsample(cmdList);
+
+            DlssNrCacheInputs in = h.in;
+            // The game's exposure may be in another texture now; from one frame to the next it hardly moves.
+            in.exposure = exposureTex;
+            in.useGameExposure = useGameExposure != 0;
+            in.exposurePreMul = exposurePreMul;
+            stored = g_cache->CaptureBefore(cmdList, device, g_cut.composed, g_nr.hdrCopy, in);
+        }
+
+        for (ID3D12Resource* r : { g_nr.colorCopy, g_nr.hdrCopy, reduced ? g_nr.colorSmall : nullptr })
+            if (r != nullptr)
+                Barrier(cmdList, r, read, rest);
+
+        g_cut.at = 0;
+        outlinesKept = false;
+
+        if (!good)
+        {
+            g_nr.passReset[h.pass] = true;
+            cutFailed("last pass, second half", result, steps);
+            return;
+        }
+
+        cutLanded = true;
+        g_frameKind = 5;
+        g_spreadSecondAt = g_spreadClock;
+
+        if (stored)
+        {
+            g_cutWorked = g_spreadClock;
+            ++g_modelRuns;
+        }
+    };
+
     // The passes before the last, on the frames before the model's turn, each on the answer of the one before. As far apart
     // as Speed allows -- two passes at Speed 4 are two frames apart, three at Speed 8 two or three -- and closer in a fast
     // turn, where what they changed would have to cross too much new scenery. Nothing of them is shown: these frames get
@@ -5898,6 +6378,16 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
 
         if (!spreadPrepare(g))
             return;
+
+        // One half a frame: this one had the second half of the last pass, or has that of another.
+        if (cutLanded)
+            return;
+
+        if (cutDue)
+        {
+            cutAhead(g, motionReadable);
+            return;
+        }
 
         // The passes done since the model's turn, unless what they changed was lost on the way.
         if (g_spreadKeptAt == 0 || g_spreadKeptPasses == 0 || !g_spread->Holds((int) g_spreadKeptPasses - 1))
@@ -5915,9 +6405,10 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
         {
             // The mean over the picture, and it counts 32 pixels at most: from 20 on it is a fast turn.
             const float apart = std::min(g_cache->Pace() / (float) spreadPasses, g_cache->Speed() >= 20.0f ? 2.0f : 8.0f);
-            const int due = std::max((int) ((float) after * apart + 0.001f), after);
+            const int room = cutOn ? 2 : 1; // frames a pass takes
+            const int due = std::max((int) ((float) after * apart + 0.001f), after * room);
 
-            if (!g_cache->RunsWithin(due) || (after > 1 && g_cache->RunsWithin(after - 1)))
+            if (!g_cache->RunsWithin(due) || (after * room > 1 && g_cache->RunsWithin(after * room - 1)))
                 pass = -1;
         }
         else
@@ -6043,6 +6534,63 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
             mvY *= (float) passHeight / (float) modelHeight;
         }
 
+        if (cutOn)
+        {
+            // Its first half. The second one comes on the next frame, and is what makes an answer of it.
+            const int place = pass == 0 ? 0 : 1;
+            const unsigned int cutAt = CutAt(place, g_cut.steps);
+            unsigned int steps = 0;
+            const int first = evaluateHalf(pass, smallFirst, false, cutAt, inColour, inDepth, inMotion, out, passWidth, passHeight, guideW,
+                                           guideH, resetPass, mvX, mvY, steps);
+            const bool ran = first == NVSDK_NGX_Result_Success && steps > cutAt;
+            const bool held = ran && cutHold(cacheInputs(depthReadable, motionReadable), depthReadable, motionReadable, moved);
+
+            if (smallFirst)
+                Barrier(cmdList, g_nr.firstSmallIn, read, rest);
+
+            if (periphery && laid != nullptr)
+                Barrier(cmdList, g_nr.passIn, read, rest);
+
+            if (laid != nullptr)
+                g_spread->EndLay(cmdList);
+
+            if (since != nullptr)
+                g_spread->EndMotion(cmdList, pass);
+
+            if (held)
+            {
+                g_cut.pass = pass;
+                g_cut.last = false;
+                g_cut.reset = resetPass;
+                g_cut.small = smallFirst;
+                g_cut.laid = laid != nullptr;
+                g_cut.to = cutAt, g_cut.steps = steps;
+                g_cut.guides = g;
+                g_cut.guides.depth = g_cut.in.depth;
+                g_cut.guides.motion = g_cut.motion;
+                g_cut.guides.turn = nullptr;
+                g_cut.guide[0] = guideW, g_cut.guide[1] = guideH;
+                g_cut.mv[0] = mvX, g_cut.mv[1] = mvY;
+                g_spread->Restart(pass);
+                g_frameKind = pass > 0 ? 6 : 4;
+
+                if (pass > 0)
+                    g_nr.passReset[pass] = false;
+            }
+            else
+            {
+                if (periphery)
+                    peri->Abandon(cmdList);
+
+                g_spread->Break(pass);
+                cutFailed("first half", first, steps);
+            }
+
+            g_spreadAhead = true;
+            putBack();
+            return;
+        }
+
         SetExtras(cfg, nullptr, nullptr, 0, 0, 0, 0);
         DlssNr::GpuTrace::Mark(cmdList, L"model, pass ahead");
         g_steps.Begin(cmdList, pass);
@@ -6132,6 +6680,9 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
         // upscaler just wrote, which stays the game's own.
         DlssNr::ExposureScan::Tick(device, cmdList);
 
+        if (cutDue && g_cut.last)
+            cutLast();
+
         ID3D12Resource* depthIn = ReadableGuide(device, cmdList, depth, &g_nr.depthClone);
         ID3D12Resource* motionIn = ReadableGuide(device, cmdList, motion, &g_nr.motionClone);
 
@@ -6199,7 +6750,7 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
 
             DlssNrCacheInputs in = cacheInputs(depthIn, motionIn);
             in.ahead = aheadComposed;
-            in.aheadFresh = aheadComposed != nullptr && g_spreadKeptAt == g_spreadClock;
+            in.aheadFresh = aheadComposed != nullptr; // made on this frame
             in.aheadLast = g_spreadKeptPasses + 1 == spreadPasses;
             const bool applied = g_cache->RunCached(cmdList, device, target, keep, in);
 
@@ -6680,6 +7231,91 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
                                : 0;
     const bool sharing = shareLevel > 0;
 
+    // Passes cut in two: only the first half of the last one here. The frame is shown with the edit carried to it, and the
+    // answer comes on the next one.
+    if (cutOn && firstLaid != nullptr && passesReady == spreadPasses)
+    {
+        constexpr auto read = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
+        constexpr auto rest = D3D12_RESOURCE_STATE_UNORDERED_ACCESS;
+        const int p = (int) spreadPasses - 1;
+        const bool resetPass = g_nr.reset || g_nr.passReset[p];
+
+        if (periphery)
+        {
+            peri->PackColour(cmdList, firstLaid, g_nr.passIn);
+            Barrier(cmdList, g_nr.passIn, rest, read);
+        }
+
+        const unsigned int cutAt = CutAt(2, g_cut.steps);
+        unsigned int steps = 0;
+        const int first = evaluateHalf(p, false, false, cutAt, periphery ? g_nr.passIn : firstLaid, evalDepth, evalMotion, evalOutput,
+                                       modelWidth, modelHeight, evalGuideW, evalGuideH, resetPass, evalMvX, evalMvY, steps);
+        const bool held = first == NVSDK_NGX_Result_Success && steps > cutAt && cutHold(cacheIn, depthIn, frameMotion, motionIn);
+
+        if (periphery)
+            Barrier(cmdList, g_nr.passIn, read, rest);
+
+        g_spread->EndLay(cmdList);
+
+        if (held)
+        {
+            g_cut.pass = p;
+            g_cut.last = true;
+            g_cut.reset = resetPass;
+            g_cut.small = false;
+            g_cut.laid = true;
+            g_cut.to = cutAt, g_cut.steps = steps;
+            g_cut.guide[0] = evalGuideW, g_cut.guide[1] = evalGuideH;
+            g_cut.mv[0] = evalMvX, g_cut.mv[1] = evalMvY;
+            g_nr.passReset[p] = false;
+            g_nr.reset = false;
+            g_frameKind = 8;
+        }
+        else
+        {
+            if (periphery)
+                peri->Abandon(cmdList);
+
+            cutFailed("last pass, first half", first, steps);
+            g_cache->RefreshNext();
+        }
+
+        cacheIn.ahead = nullptr;
+        cacheIn.aheadFresh = false;
+        cacheIn.aheadLast = true;
+        g_spreadSecondAt = g_spreadClock;
+        g_spreadKeptAt = 0;
+        g_spreadKeptPasses = 0;
+        g_nr.passesRun = passesReady;
+
+        if (g_ngxTime != nullptr)
+            g_ngxTime->End(cmdList);
+
+        Barrier(cmdList, g_nr.hdrCopy, read, rest);
+        g_cache->CarryOn();
+
+        // The motion since the model's last run was taken for it already.
+        if (g_cache->RunCached(cmdList, device, target, g_nr.hdrCopy, cacheIn, false))
+            regionMask(g_nr.hdrCopy, rest, depthIn, frameMotion);
+
+        g_cache->EndFrame(cmdList);
+        FinishPassTiming(cmdList, timingQueue);
+
+        if (g_nr.depthClone != nullptr)
+            Barrier(cmdList, g_nr.depthClone, read, D3D12_RESOURCE_STATE_COPY_DEST);
+
+        if (g_nr.motionClone != nullptr)
+            Barrier(cmdList, g_nr.motionClone, read, D3D12_RESOURCE_STATE_COPY_DEST);
+
+        if (reduced && g_nr.colorSmall != nullptr)
+            Barrier(cmdList, g_nr.colorSmall, read, rest);
+
+        Barrier(cmdList, g_nr.colorCopy, read, rest);
+        Barrier(cmdList, target, rest, outputArrival);
+        device->Release();
+        return;
+    }
+
     if (sharing)
     {
         using NrPassBorrow::Cut;
@@ -7112,9 +7748,10 @@ void NoteFrame(const Config& cfg)
     last = now;
 
     static const char* const kinds[] = { "model, no cache", "model", "carried", "background", "carried + first pass",
-                                         "last pass", "carried + middle pass" };
+                                         "last pass", "carried + middle pass", "carried + first pass, 2nd half",
+                                         "carried + last pass, 1st half", "carried + middle pass, 2nd half" };
     char text[112];
-    snprintf(text, sizeof(text), "%7.1f ms  %s, %u pass(es), %ux%u%s%s%s%s%s", ms, kinds[std::clamp(g_frameKind, 0, 6)],
+    snprintf(text, sizeof(text), "%7.1f ms  %s, %u pass(es), %ux%u%s%s%s%s%s", ms, kinds[std::clamp(g_frameKind, 0, 9)],
              g_nr.passesRun, g_nr.width, g_nr.height, g_cacheHeld ? ", waiting" : "",
              cfg.DlssNrPeriphery.value_or_default() ? ", periphery" : "",
              cfg.DlssNrCleanTurns.value_or_default() ? ", turns" : "",
@@ -7173,7 +7810,11 @@ void FinishPassTiming(ID3D12GraphicsCommandList* cmdList, ID3D12CommandQueue* ti
                                : kind == 4 ? g_costFirst
                                : kind == 5 ? g_costSecond
                                : kind == 6 ? g_costMiddle
+                               : kind >= 7 ? g_costHalf[std::min(kind, 9) - 7]
                                            : g_costCached;
+
+                if (kind >= 4 && CutLive())
+                    CutTune(kind, ms.value());
 
                 if (&cost == &g_costCached && kind != 0)
                     g_costCachedAt = g_spreadClock;
@@ -8208,7 +8849,7 @@ bool StartMeasure()
         SmoothClock() - g_costReadAt > 3.0 || g_cacheHeld)
         return false;
 
-    g_measureKept.emplace(MeasureKept { cfg.DlssNrPeriphery, cfg.DlssNrFirstPassSmall, cfg.DlssNrSharePasses, cfg.DlssNrPasses, cfg.DlssNrCleanOutlines,
+    g_measureKept.emplace(MeasureKept { cfg.DlssNrPeriphery, cfg.DlssNrFirstPassSmall, cfg.DlssNrSharePasses, cfg.DlssNrCutPasses, cfg.DlssNrPasses, cfg.DlssNrCleanOutlines,
                                         cfg.DlssNrPace, cfg.DlssNrCacheEnabled, cfg.DlssNrCacheInterval, cfg.DlssNrCacheAdaptive,
                                         cfg.DlssNrCacheBudgetMs, cfg.DlssNrCacheAsync });
     DlssNrCosts::Measurer::Yours y;
@@ -8217,6 +8858,8 @@ bool StartMeasure()
     y.share = EffShare(cfg);
     y.sharePossible = !g_shareRefused;
     y.passes = (int) EffPasses(cfg);
+    y.cut = EffCut(cfg);
+    y.cutPossible = !g_cutBroken && y.share == 0 && SpreadLive() && y.passes >= 2 && CostTurn(cfg) >= 2 * y.passes;
     y.pace = CostTurn(cfg);
     // As the pass itself wants it: each pass on a frame of its own, and a model of full size.
     y.firstSmallPossible = SpreadLive() && cfg.DlssNrWorkingScale.value_or_default() >= 0.999f;
@@ -8241,6 +8884,23 @@ ShareStatus GetShareStatus()
         NrPassBorrow::Status(text, sizeof(text));
         s.text = text;
     }
+
+    return s;
+}
+
+CutStatus GetCutStatus()
+{
+    const Config& cfg = *Config::Instance();
+    CutStatus s;
+    s.wanted = EffPasses(cfg) > 1 && cfg.DlssNrCutPasses.value_or_default() && EffShare(cfg) == 0;
+    s.refused = s.wanted && g_cutBroken;
+    s.working = s.wanted && !s.refused && CutLive();
+
+    if (s.working)
+        s.text = EffPasses(cfg) == 3 ? std::format("{:.1f} + {:.1f}, {:.1f} + {:.1f}, {:.1f} + {:.1f} ms", g_costFirst, g_costHalf[0],
+                                                   g_costMiddle, g_costHalf[2], g_costHalf[1], g_costSecond)
+                                     : std::format("{:.1f} + {:.1f}, {:.1f} + {:.1f} ms", g_costFirst, g_costHalf[0], g_costHalf[1],
+                                                   g_costSecond);
 
     return s;
 }
@@ -9709,6 +10369,9 @@ void Shutdown()
     g_turnAt = 0;
     g_farAt = 0;
     g_spread.reset();
+    g_cut.at = 0;
+    CutPark();
+    g_cutWorked = 0;
     g_spreadAhead = false;
     g_spreadBroken = false;
     g_spreadKeptAt = 0;

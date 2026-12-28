@@ -225,6 +225,7 @@ enum class What
     Periphery,
     FirstSmall,
     Share,
+    Cut,
     Passes,
     Outlines,
     Speed
@@ -259,6 +260,7 @@ class Measurer
     struct Yours
     {
         bool periphery = false, firstSmall = false, firstSmallPossible = false, sharePossible = false;
+        bool cut = false, cutPossible = false;
         int share = 0;
         int passes = 1, pace = 1;
         float outlines = 0.0f;
@@ -282,6 +284,9 @@ class Measurer
 
         if (y.passes >= 2 && y.sharePossible)
             add(What::Share, y.share > 0 ? 0 : 3, true);
+
+        if (y.cutPossible)
+            add(What::Cut, y.cut ? 0 : 1, true);
 
         add(What::Passes, y.passes >= 2 ? y.passes - 1 : 2, true);
 
@@ -379,6 +384,7 @@ class Measurer
         case What::Periphery: return s.value != 0 ? "with Periphery" : "without Periphery";
         case What::FirstSmall: return s.value != 0 ? "first pass at two thirds" : "first pass whole";
         case What::Share: return s.value != 0 ? "passes that share their work" : "passes that share nothing";
+        case What::Cut: return s.value != 0 ? "passes cut in two" : "whole passes";
         case What::Passes: snprintf(text, sizeof(text), "%d pass%s", s.value, s.value > 1 ? "es" : ""); return text;
         case What::Outlines: return "without Clean outlines";
         case What::Speed: snprintf(text, sizeof(text), "Speed x%d", s.value); return text;
@@ -454,6 +460,7 @@ class Measurer
             r.on = s.what == What::Periphery    ? _yours.periphery
                    : s.what == What::FirstSmall ? _yours.firstSmall
                    : s.what == What::Share      ? _yours.share > 0
+                   : s.what == What::Cut        ? _yours.cut
                    : s.what == What::Passes     ? _yours.passes >= 2
                    : s.what == What::Outlines;
             const Found &with = r.on ? mine : other, &without = r.on ? other : mine;
@@ -481,6 +488,7 @@ class Measurer
                 snprintf(text, sizeof(text), "%s pass", std::max(_yours.passes, 2) == 3 ? "Third" : "Second");
                 r.name = text;
                 break;
+            case What::Cut: r.name = "Passes cut in two"; break;
             case What::Outlines: r.name = "Clean outlines"; break;
             default:
                 snprintf(text, sizeof(text), "Speed x%d", s.value);
@@ -590,6 +598,10 @@ inline Verdict ShareVerdict(const std::vector<Row>& rows, double game, double bu
     const double saves = r->without - r->with, longer = r->longWith - r->longWithout;
     const double before = game + r->without, after = game + r->with;
 
+    // A frame for every one of the screen's: a long one shows at once. Where the game draws one in two, with the others made up
+    // or shown twice, there is time to catch up.
+    const bool everyOne = refresh >= 20.0 && (budget > 0.0 ? budget : before) < 1500.0 / refresh;
+
     // Not held: what the screen asks for, as long as it is not out of reach.
     if (budget <= 0.0 && refresh >= 20.0)
         for (int n = 1; n <= 4 && budget <= 0.0; ++n)
@@ -615,6 +627,9 @@ inline Verdict ShareVerdict(const std::vector<Row>& rows, double game, double bu
         v.worth = true;
         snprintf(why, sizeof(why), "it saves %.1f ms, and even the longest frame still fits in %.1f.", saves, budget);
     }
+    else if (everyOne)
+        snprintf(why, sizeof(why), "the longest frame grows by %.1f ms and does not fit in %.1f. %.1f less on average does not make up for it.",
+                 longer, budget, saves);
     else if (before > 0.92 * budget && after <= 0.92 * budget)
     {
         // The average had no room left to make up for a long frame, and now has.

@@ -353,6 +353,13 @@ void DlssNrPeriphery_Dx12::PackColour(ID3D12GraphicsCommandList* list, ID3D12Res
     Run(list, _pso[0], Base(), colour, nullptr, nullptr, target);
 }
 
+void DlssNrPeriphery_Dx12::Abandon(ID3D12GraphicsCommandList* list)
+{
+    for (auto* r : { _colour, _depth, _motion })
+        PeripheryBarrier(list, r, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE,
+                         D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+}
+
 void DlssNrPeriphery_Dx12::Unpack(ID3D12GraphicsCommandList* list, ID3D12Resource* proxy, ID3D12Resource* target)
 {
     PeripheryBarrier(list, _output, D3D12_RESOURCE_STATE_UNORDERED_ACCESS,

@@ -189,6 +189,14 @@ class DlssNrEditCache_Dx12 : public Shader_Dx12
     bool CaptureRefresh(ID3D12GraphicsCommandList* cmd, ID3D12Device* device, ID3D12Resource* target,
                         ID3D12Resource* original, const DlssNrCacheInputs& in, ID3D12Resource* nrFrame = nullptr);
 
+    // Passes cut in two: the answer for the frame of the model's turn comes on the frame after it.
+    // CarryOn: on that turn, before RunCached: the frame is shown like any other between two answers.
+    // CaptureBefore: on the next frame, before its RunCached, with that turn's guides and frame: what was carried to it is
+    // replaced by the answer, exactly as if it had been there in time. composed (UNORDERED_ACCESS) is that frame with it.
+    void CarryOn();
+    bool CaptureBefore(ID3D12GraphicsCommandList* cmd, ID3D12Device* device, ID3D12Resource* composed, ID3D12Resource* original,
+                       const DlssNrCacheInputs& in);
+
     // CacheAsync: the model's answer for an earlier frame lands on this one. composed is that frame composed
     // with the answer, launchFrame that frame as the upscaler wrote it, launchDepth its depth (all three
     // NON_PIXEL_SHADER_RESOURCE, left so). The answer is carried here along the motion chained since, then
@@ -277,6 +285,10 @@ class DlssNrEditCache_Dx12 : public Shader_Dx12
     ID3D12Resource* _finalHist[2] = {};
     unsigned int _finalCur = 0;
     bool _finalValid = false;
+    bool _before = false; // CaptureBefore is at work
+    bool _dilatedLast = false, _stirLast = false; // they were made on the frame before
+    bool _dilatedKept = false, _stirKept = false;
+    unsigned long long _keptAt = 0;
     float _temporal = 0.5f;
     float _lowTemporal = 0.95f;
     bool _softRefresh = false;

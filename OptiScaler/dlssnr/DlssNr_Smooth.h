@@ -178,8 +178,9 @@ class Smoothness
 
         // What each kind of frame takes, so that an uneven turn of heavy and light ones shows.
         static const char* kKinds[] = { "without DLSS 5", "with the whole model", "between two runs", "", "with the first pass",
-                                        "with the last pass", "with the middle pass" };
-        for (int k = 0; k < 7; ++k)
+                                        "with the last pass", "with the middle pass", "with the first pass, second half",
+                                        "with the last pass, first half", "with the middle pass, second half" };
+        for (int k = 0; k < 10; ++k)
         {
             double s = 0.0, late = 0.0;
             size_t n = 0;

@@ -83,6 +83,8 @@ class DlssNrSpread_Dx12
     // Returns this frame with the kept change on it, shader-readable until EndLay.
     ID3D12Resource* Lay(ID3D12GraphicsCommandList* list, ID3D12Resource* proxy, const Guides& guides);
     void EndLay(ID3D12GraphicsCommandList* list);
+    // The last frame laid, again: until EndLay.
+    ID3D12Resource* BeginLaid(ID3D12GraphicsCommandList* list);
 
   private:
     struct Constants

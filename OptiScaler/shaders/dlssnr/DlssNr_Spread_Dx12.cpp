@@ -669,4 +669,10 @@ ID3D12Resource* DlssNrSpread_Dx12::Lay(ID3D12GraphicsCommandList* list, ID3D12Re
     return _shown;
 }
 
+ID3D12Resource* DlssNrSpread_Dx12::BeginLaid(ID3D12GraphicsCommandList* list)
+{
+    SpreadBarrier(list, _shown, kSpreadRest, kSpreadRead);
+    return _shown;
+}
+
 void DlssNrSpread_Dx12::EndLay(ID3D12GraphicsCommandList* list) { SpreadBarrier(list, _shown, kSpreadRead, kSpreadRest); }

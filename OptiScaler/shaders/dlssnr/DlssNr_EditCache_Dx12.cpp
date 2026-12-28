@@ -741,6 +741,8 @@ bool DlssNrEditCache_Dx12::BeginFrame(const Config& cfg, ID3D12Device* device, u
     _contextPrevValid = false; // set again by this frame's ContextPass, if it runs
     _dilatedReady = false;     // set again by this frame's DilatePass
     _stirReady = false;
+    _dilatedLast = _dilatedKept && _frame == _keptAt + 1;
+    _stirLast = _stirKept && _frame == _keptAt + 1;
 
     if (!EnsureResources(device, width, height, format))
         return true; // cannot cache: run the model, which is what off would do
@@ -1837,6 +1839,10 @@ void DlssNrEditCache_Dx12::ListenPass(ID3D12GraphicsCommandList* cmd, const Dlss
     l.width = _width, l.height = _height;
     l.quarterWidth = qw, l.quarterHeight = qh;
 
+    // It was listened to on that very frame: nothing has moved since.
+    if (_before)
+        l.mvToUvX = l.mvToUvY = 0.0f;
+
     if (answer)
     {
         in.listen->Answer(cmd, l, _ear);
@@ -2174,13 +2180,16 @@ bool DlssNrEditCache_Dx12::CaptureRefresh(ID3D12GraphicsCommandList* cmd, ID3D12
     Barrier(cmd, _histPrint[prev], kUav, kSrv);
     Barrier(cmd, _histMeta[prev], kUav, kSrv);
 
-    DilatePass(cmd, in);
+    if (!_before)
+        DilatePass(cmd, in);
 
     // Anti-ghosting: the fingerprint stored with the model's answer includes the surroundings (and the
     // anti pop-in compares them with last frame's).
     const bool context = _context != nullptr && ((_ghostFlags & DlssNrCacheGhost_Context) != 0 || _antiPopStep > 0.0f);
 
-    if (context)
+    if (context && _before)
+        Barrier(cmd, _context, kUav, kSrv);
+    else if (context)
     {
         ContextPass(cmd, original, in);
         StirPass(cmd, in);
@@ -2199,7 +2208,8 @@ bool DlssNrEditCache_Dx12::CaptureRefresh(ID3D12GraphicsCommandList* cmd, ID3D12
 
     // Soft refresh: last frame's edit on screen (the temporal stabiliser's), for the pixels that have nothing
     // carried to walk from.
-    ID3D12Resource* shown = (_softRefresh && _crossfadeOn && _finalValid) ? _finalHist[_finalCur] : nullptr;
+    ID3D12Resource* shown =
+        (_softRefresh && _crossfadeOn && _finalValid) ? _finalHist[_before ? 1 - _finalCur : _finalCur] : nullptr;
     c.SoftRefresh = shown != nullptr ? 1u : 0u;
     Barrier(cmd, shown, kUav, kSrv);
     {
@@ -2251,6 +2261,10 @@ bool DlssNrEditCache_Dx12::CaptureRefresh(ID3D12GraphicsCommandList* cmd, ID3D12
 
     Barrier(cmd, target, kSrv, kUav);
 
+    // That frame has been shown.
+    if (_before)
+        return true;
+
     if (rewrite)
     {
         BuildCoarseLevels(cmd);
@@ -2269,6 +2283,58 @@ bool DlssNrEditCache_Dx12::CaptureRefresh(ID3D12GraphicsCommandList* cmd, ID3D12
         PulseProbe(cmd, target, original, in);
 
     return true;
+}
+
+void DlssNrEditCache_Dx12::CarryOn()
+{
+    _crossfade = 1.0f;
+    _guidedNow = (_ghostFlags & DlssNrCacheGhost_Guided) != 0 && _debugView == 0;
+}
+
+bool DlssNrEditCache_Dx12::CaptureBefore(ID3D12GraphicsCommandList* cmd, ID3D12Device* device, ID3D12Resource* composed,
+                                         ID3D12Resource* original, const DlssNrCacheInputs& in)
+{
+    if (!_init || !_historyValid)
+        return false;
+
+    // This frame's own settings, for its RunCached.
+    const float crossfade = _crossfade;
+    const bool guided = _guidedNow;
+    _crossfade = 1.0f / (float) std::max(_crossfadeSpan, 1u);
+    _guidedNow = false;
+
+    // Back to the history that frame started from: what was made on it since is still there.
+    _cur = 1 - _cur;
+    _before = true;
+
+    if (_dilatedLast && _dilatedMv != nullptr && !_dilatedIsSrv)
+    {
+        Barrier(cmd, _dilatedMv, kUav, kSrv);
+        _dilatedIsSrv = _dilatedReady = true;
+    }
+
+    if (_stirLast && _stir != nullptr && !_stirIsSrv)
+    {
+        Barrier(cmd, _stir, kUav, kSrv);
+        _stirIsSrv = _stirReady = true;
+    }
+
+    const bool ok = CaptureRefresh(cmd, device, composed, original, in);
+
+    // Not done: what was carried to that frame stands.
+    if (!ok)
+        _cur = 1 - _cur;
+
+    _before = false;
+    _dilatedReady = _stirReady = false;
+    _crossfade = crossfade;
+    _guidedNow = guided;
+
+    // RunCached writes some of the same textures next.
+    D3D12_RESOURCE_BARRIER written {};
+    written.Type = D3D12_RESOURCE_BARRIER_TYPE_UAV;
+    cmd->ResourceBarrier(1, &written);
+    return ok;
 }
 
 bool DlssNrEditCache_Dx12::ConsumeAsync(ID3D12GraphicsCommandList* cmd, ID3D12Device* device, ID3D12Resource* target,
@@ -2330,6 +2396,7 @@ void DlssNrEditCache_Dx12::EndFrame(ID3D12GraphicsCommandList* cmd)
         _dilatedIsSrv = false;
     }
 
+    _dilatedKept = _dilatedReady, _stirKept = _stirReady, _keptAt = _frame;
     _dilatedReady = false;
 
     if (_stirIsSrv)

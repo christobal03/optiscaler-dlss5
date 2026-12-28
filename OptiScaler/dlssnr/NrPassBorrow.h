@@ -107,4 +107,11 @@ struct Seen
 using WatchFn = void (*)(void* user, ID3D12GraphicsCommandList* list, const Seen& seen);
 void Watch(WatchFn fn, void* user);
 
+// this fork: half a pass. Between the two calls only the kernels [from, to) of the evaluation are launched, the others are
+// passed over. All they work on stays on the GPU, so an evaluation with the first of them and, on a later frame, one with the
+// rest make a whole one. pass: 0 to 3, for the count of frames the model is given, which must not go twice as fast.
+// EndHalf: how many kernels there were, launched or not.
+void BeginHalf(unsigned pass, unsigned from, unsigned to);
+unsigned EndHalf();
+
 } // namespace NrPassBorrow

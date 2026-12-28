@@ -62,6 +62,20 @@ thread_local bool tArmed = false;
 thread_local WatchFn tWatch = nullptr;
 thread_local void* tWatchUser = nullptr;
 
+// this fork: half a pass
+struct Half
+{
+    bool on = false;
+    unsigned pass = 0, from = 0, to = 0, seen = 0;
+};
+thread_local Half tHalf;
+struct FrameCount
+{
+    uint32_t in = 0, out = 0;
+    bool known = false;
+};
+FrameCount gFrameCount[4];
+
 // ---- logging: deduplicated, capped per Reset, delivered after every lock is released ----
 std::atomic<LogFn> gLog { nullptr };
 struct LogState
@@ -948,6 +962,44 @@ NvAPI_Status AfterException(LaunchFn original, ID3D12GraphicsCommandList* list,
     }
     return original(list, kernels, count);
 }
+// this fork. The one number that changes from a run to the next is a count of them, in the first large kernel: two halves
+// would count as two runs, and what the model alternates between would always be the same.
+NvAPI_Status LaunchHalf(LaunchFn original, ID3D12GraphicsCommandList* list, const NVAPI_CU_KERNEL_LAUNCH_PARAMS* kernels,
+                        NvU32 count)
+{
+    const unsigned k = tHalf.seen;
+    tHalf.seen += count;
+    if (k < tHalf.from || k >= tHalf.to)
+        return NVAPI_OK;
+    constexpr size_t kCount = 208, kSize = 272;
+    if (k < 8 && count == 1 && kernels && kernels->pParams && kernels->paramSize == kSize && tHalf.pass < 4)
+    {
+        bool first = false;
+        {
+            auto& names = GetNames();
+            std::lock_guard lock(names.mutex);
+            const auto found = names.functions.find(kernels->hFunction);
+            first = found != names.functions.end() && found->second.name.find("pre_block") != std::string::npos;
+        }
+        if (first)
+        {
+            alignas(16) uint8_t params[kSize];
+            std::memcpy(params, kernels->pParams, kSize);
+            uint32_t in;
+            std::memcpy(&in, params + kCount, sizeof(in));
+            auto& f = gFrameCount[tHalf.pass];
+            f.out = f.known && in - f.in >= 1 && in - f.in <= 3 ? f.out + 1 : in;
+            f.in = in;
+            f.known = true;
+            std::memcpy(params + kCount, &f.out, sizeof(f.out));
+            auto one = *kernels;
+            one.pParams = params;
+            return original(list, &one, 1);
+        }
+    }
+    return original(list, kernels, count);
+}
+
 // this fork
 void ShowWatcher(ID3D12GraphicsCommandList* list, const NVAPI_CU_KERNEL_LAUNCH_PARAMS* kernels, NvU32 count)
 {
@@ -981,6 +1033,8 @@ NvAPI_Status __cdecl LaunchSlot(ID3D12GraphicsCommandList* list, const NVAPI_CU_
     const auto original = GetHooks().launch[S].load(std::memory_order_acquire);
     if (tWatch)
         ShowWatcher(list, kernels, count);
+    if (tHalf.on)
+        return LaunchHalf(original, list, kernels, count);
     if (!tArmed)
         return original(list, kernels, count);
     try
@@ -1145,6 +1199,14 @@ const char* CutName(Cut cut)
 }
 
 void SetLog(LogFn fn) { gLog.store(fn); }
+
+void BeginHalf(unsigned pass, unsigned from, unsigned to) { tHalf = { true, pass, from, to, 0 }; }
+
+unsigned EndHalf()
+{
+    tHalf.on = false;
+    return tHalf.seen;
+}
 
 void Watch(WatchFn fn, void* user)
 {

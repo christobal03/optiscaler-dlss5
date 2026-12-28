@@ -202,6 +202,17 @@ struct ShareStatus
 
 ShareStatus GetShareStatus();
 
+// Passes cut in two (CutPasses).
+struct CutStatus
+{
+    bool wanted = false;  // asked for, with two passes or three
+    bool working = false; // the last answer came of two halves
+    bool refused = false; // it cannot be: they run whole
+    std::string text;     // what each half takes
+};
+
+CutStatus GetCutStatus();
+
 // Clears the session failure latch, so a failure caused by transient thrash does not cost a restart.
 void RetryAfterFailure();
 
