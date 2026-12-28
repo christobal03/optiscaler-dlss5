@@ -7,6 +7,7 @@
 // Pure logic, no OptiScaler or D3D types, so it can be simulated on its own.
 
 #include <algorithm>
+#include <cmath>
 
 namespace DlssNrAuto
 {
@@ -96,8 +97,7 @@ class Controller
     static constexpr double kLowerAfter = 5.0; // seconds with room before lowering it
     static constexpr double kSettle = 3.0;     // the driver's reading is a one-second mean: let it catch up
     static constexpr double kMargin = 5.0;     // percent of room wanted on top when lowering
-    static constexpr double kMaxAge = 0.16;    // seconds: 4 frames per run and more only while its edits stay this fresh
-    static constexpr double kTooOld = 0.18;    // and 6 or 8 are given up when they get this old
+    static constexpr double kMaxAge = 0.16;    // seconds: the menu warns of ghosting when the edits get older
     static constexpr int kMost = 8;
 
     // The speeds there are: 1, 2, 3, 4, 6, 8.
@@ -105,8 +105,20 @@ class Controller
     static constexpr int Before(int pace) { return pace > 6 ? 6 : pace > 4 ? 4 : pace > 1 ? pace - 1 : 1; }
     static constexpr int Known(int pace) { return pace > 6 ? 8 : pace > 4 ? 6 : pace < 1 ? 1 : pace; }
 
-    // The rendered frames per second a speed needs.
-    static constexpr int LeastFps(int pace) { return (int) (pace / kMaxAge + 0.999); }
+    // The one of them nearest to a speed that is not: older versions had 1.5, 2.25 and so on.
+    static int Nearest(float pace)
+    {
+        int best = 1;
+
+        for (int p = 2;; p = Next(p))
+        {
+            if (std::fabs(p - pace) <= std::fabs(best - pace))
+                best = p;
+
+            if (p == kMost)
+                return best;
+        }
+    }
 
     void Start(int pace, int maxPace)
     {
@@ -118,8 +130,6 @@ class Controller
     }
 
     int Pace() const { return _pace; }
-    // However old the edits get at the frame rate there is.
-    void AnyRate(bool on) { _anyRate = on; }
     State Now() const { return _state; }
     // The load expected one step slower (more model runs), percent. 0 at Speed 1.
     double Expected() const { return _expected; }
@@ -143,10 +153,6 @@ class Controller
         if (_pace > 1 && _pace < _apart)
             return Move(_apart);
 
-        // The game has slowed since: the edits of 6 or 8 frames would trail.
-        if (!_anyRate && _pace > 4 && fps > 0.0 && _pace / fps > kTooOld)
-            return Move(Before(_pace));
-
         if (load < 0.0)
         {
             _state = State::NoReading;
@@ -168,10 +174,10 @@ class Controller
             _under = 0.0;
             _over += seconds;
 
-            // Four frames at 25 fps make an edit 0.16 s old, as eight do at 50. Below that it would trail too much.
             const int next = std::max(Next(_pace), _apart);
 
-            if (_pace >= _maxPace || (!_anyRate && next > 3 && (fps <= 0.0 || next / fps > kMaxAge)))
+            // Max Speed is the player's word on how far it goes, whatever the frame rate.
+            if (_pace >= _maxPace)
             {
                 _state = State::AtLimit;
                 return false;
@@ -212,7 +218,6 @@ class Controller
     int _pace = 1;
     int _maxPace = 2;
     int _apart = 1;
-    bool _anyRate = false;
     double _over = 0.0;
     double _under = 0.0;
     double _settle = 0.0;

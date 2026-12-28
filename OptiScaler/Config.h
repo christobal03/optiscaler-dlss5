@@ -405,8 +405,6 @@ class Config
     CustomOptional<bool> DlssNrAuto { false };
     CustomOptional<float> DlssNrAutoMaxLoad { 95.0f };
     CustomOptional<float> DlssNrAutoMaxPace { 2.0f };
-    // Auto takes Speed 4 and more at any frame rate, however old the edits get.
-    CustomOptional<bool> DlssNrAutoAnyRate { false };
     // Real speed, frame rate, GPU load and evenness of the frames, on screen while playing.
     CustomOptional<bool> DlssNrStatusLine { true };
     // The edit cache takes everything further than 1 / this times the picture's typical distance for one surface:
@@ -415,7 +413,7 @@ class Config
     // Takes stretched detail off surfaces that turn between two model runs, above all faces.
     CustomOptional<bool> DlssNrCleanTurns { true };
     // Two model passes on two frames instead of one, with Speed at 2 or more.
-    CustomOptional<bool> DlssNrSpreadPasses { false };
+    CustomOptional<bool> DlssNrSpreadPasses { true };
     // The first of the spread passes works on a picture of two thirds of the size; the last one stays whole.
     CustomOptional<bool> DlssNrFirstPassSmall { false };
     // Between two answers of the last pass, the light and colour of the edit go by what the pass before it says.

@@ -3925,8 +3925,6 @@ void AutoTick()
     // The lowest Speed above 1 that leaves each pass a frame of its own.
     const int apart = cfg.DlssNrSpreadPasses.value_or_default() ? std::min((int) EffPasses(cfg), 3) : 1;
 
-    g_auto.controller.AnyRate(cfg.DlssNrAutoAnyRate.value_or_default());
-
     if (g_auto.controller.Sample(span, g_loadRead, maxLoad, maxPace, modelMs, g_meterRead.fps, apart))
     {
         AutoApply(cfg);

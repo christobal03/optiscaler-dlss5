@@ -193,9 +193,9 @@ static void SectionStatus(Config* config)
 
 // ---- Speed and Trails/Stability -----------------------------------------------------------------
 
-static const float kPaces[] = { 1.0f, 1.25f, 1.5f, 1.75f, 2.0f, 2.25f, 2.5f, 2.75f, 3.0f, 4.0f, 6.0f, 8.0f };
+static const float kPaces[] = { 1.0f, 2.0f, 3.0f, 4.0f, 6.0f, 8.0f };
 static constexpr int kPaceCount = (int) std::size(kPaces);
-static const char* kPaceNames[] = { "1", "1.25", "1.5", "1.75", "2", "2.25", "2.5", "2.75", "3", "4", "6", "8" };
+static const char* kPaceNames[] = { "x1", "x2", "x3", "x4", "x6", "x8" };
 
 // Index into kPaces, or -1 when the settings are not one of them.
 static int PaceIndex(Config* config)
@@ -307,7 +307,7 @@ std::string CyclePace(Config* config)
         DlssNr::StopAuto(config);
 
     ApplyPace(config, next);
-    return std::string(wasAuto ? "Auto off. " : "") + "1 model run every " + kPaceNames[next] + " frame(s)";
+    return std::string(wasAuto ? "Auto off. " : "") + "Speed " + kPaceNames[next];
 }
 
 std::string CycleTrail(Config* config)
@@ -371,16 +371,8 @@ static void SectionAuto(Config* config)
         config->DlssNrAutoMaxPace = (float) kMaxSpeeds[std::clamp(choice, 0, 5)];
 
     HelpMarker("The most frames per model run Auto may use. Higher holds heavier scenes, with more trails."
-               "\nThe fast ones need many rendered frames, or their edits get too old: x4 from about 25 fps,"
-               "\nx6 from 38, x8 from 50. Meant for high frame rates.");
-
-    bool anyRate = config->DlssNrAutoAnyRate.value_or_default();
-
-    if (ImGui::Checkbox("Allow x4, x6 and x8 at any frame rate", &anyRate))
-        config->DlssNrAutoAnyRate = anyRate;
-
-    HelpMarker("Off: Auto stops at the speed whose edits stay fresh at the frame rate there is."
-               "\nOn: it goes up to Max Speed whenever the GPU is full. Fewer drops, more trails.");
+               "\nThe fast ones are at their best with many rendered frames: x4 from about 25 fps, x6 from 38, x8 from 50."
+               "\nBelow that Auto still uses them when the GPU is full, with more ghosting.");
 
     if (config->DlssNrAuto.value_or_default())
     {
@@ -399,9 +391,7 @@ static void SectionAuto(Config* config)
                 note = now.expected > 0.0 ? room : "Measuring...";
                 break;
             case DlssNrAuto::State::AtLimit:
-                note = now.pace >= 3 && maxPace > now.pace
-                           ? "GPU still full, and a higher speed would leave trails at this frame rate: use Periphery."
-                           : "GPU still full at Max Speed: lower the load, or set an FPS limit.";
+                note = "GPU still full at Max Speed: raise it, lower the load, or set an FPS limit.";
                 break;
             case DlssNrAuto::State::NoReading: note = "The driver gives no GPU load: Auto does nothing."; break;
             }
@@ -437,6 +427,60 @@ static void SectionAuto(Config* config)
     }
 }
 
+// What most people never need to move.
+static void SectionAdvanced(Config* config)
+{
+    // Always on, and only the file can switch them off, to find out where a defect comes from.
+    CustomOptional<bool>* const always[] = { &config->DlssNrSpreadPasses, &config->DlssNrFollowFirstPass,
+                                             &config->DlssNrCleanTurns, &config->DlssNrFillNewScenery };
+    const bool allOn = std::all_of(std::begin(always), std::end(always), [](auto* o) { return o->value_or_default(); });
+
+    if (!allOn)
+    {
+        ImGui::TextDisabled("Some corrections are off in OptiScaler.ini.");
+        ImGui::SameLine();
+
+        if (ImGui::SmallButton("Turn them on"))
+            for (auto* o : always)
+                *o = true;
+    }
+
+    if (!ImGui::TreeNode("Advanced##simple"))
+        return;
+
+    int step = TrailStepNow(config);
+    char label[32];
+    snprintf(label, sizeof(label), step == 0 ? "Custom" : "%d / 5", step);
+    int value = step == 0 ? 3 : step;
+    // With Auto on, Speed comes and goes: the step stays adjustable.
+    const bool idle = !config->DlssNrAuto.value_or_default() && PaceIndex(config) == 0;
+
+    ImGui::BeginDisabled(idle);
+
+    if (ImGui::SliderInt("Trails <> Stability", &value, 1, 5, label, ImGuiSliderFlags_NoInput))
+        ApplyTrailStep(config, value);
+
+    HelpMarker("Left: fewer trails, more flicker. Right: steadier, more trails. 3 suits most games."
+               "\nNothing to do at x1.");
+    ImGui::EndDisabled();
+
+    int detect = (int) lroundf(config->DlssNrOutlineDetection.value_or_default() * 100.0f);
+
+    if (ImGui::SliderInt("Outline detection", &detect, 0, 100, detect == 0 ? "Basic" : "%d%%"))
+        config->DlssNrOutlineDetection = detect / 100.0f;
+
+    HelpMarker("What Clean outlines, and the corrections on people who turn, take for a person. Tick Show affected areas and"
+               "\nset it so that the pink goes around people down to their legs, and their feet when they walk, without spreading"
+               "\nover the ground. Basic: only what stands far in front of the scenery. Too high: stones and grass as well.");
+
+    bool show = config->DlssNrCleanOutlinesShow.value_or_default();
+
+    if (ImGui::Checkbox("Show affected areas", &show))
+        config->DlssNrCleanOutlinesShow = show;
+
+    ImGui::TreePop();
+}
+
 static void SectionSimple(Config* config)
 {
     if (DlssNr::HeldForLevel())
@@ -460,12 +504,7 @@ static void SectionSimple(Config* config)
     if (automatic)
         ImGui::EndDisabled();
 
-    HelpMarker("Frames per model run. 1: the model sees every frame, no skip trails. 1.5: it runs two frames"
-               "\nin three. Higher: cheaper, more trails.");
-
-    // 1, 2 and 3 repeat the same rhythm; the steps between do not.
-    if (!automatic && pace > 0 && kPaces[pace] != floorf(kPaces[pace]))
-        ImGui::TextDisabled("May stutter with frame generation: prefer 1 or 2.");
+    HelpMarker("Frames per model run. x1: the model sees every frame, no trails. Higher: cheaper, more trails.");
 
     // What trails is an edit's age in time, not in frames: 8 at 90 fps is as fresh as 3 at 30.
     if (const auto frames = DlssNr::GetAutoStatus().frames;
@@ -476,25 +515,6 @@ static void SectionSimple(Config* config)
         ImGui::TextDisabled(DlssNr::GetAutoStatus().inMenu
                                 ? "Safe start: Speed and the extra passes wait for the game to load."
                                 : "Safe start: Speed and the extra passes come in after a few seconds.");
-
-    int step = TrailStepNow(config);
-    char label[32];
-    snprintf(label, sizeof(label), step == 0 ? "Custom" : "%d / 5", step);
-    int value = step == 0 ? 3 : step;
-    // With Auto on, Speed comes and goes: the step stays adjustable.
-    const bool idle = !automatic && PaceIndex(config) == 0;
-
-    if (idle)
-        ImGui::BeginDisabled();
-
-    if (ImGui::SliderInt("Trails <> Stability", &value, 1, 5, label, ImGuiSliderFlags_NoInput))
-        ApplyTrailStep(config, value);
-
-    HelpMarker("Left: fewer trails, more flicker. Right: steadier, more trails. 3: the fork's defaults."
-               "\nNothing to do at speed 1.");
-
-    if (idle)
-        ImGui::EndDisabled();
 
     const int passes = (int) config->DlssNrPasses.value_or_default();
     ImGui::AlignTextToFramePadding();
@@ -509,56 +529,34 @@ static void SectionSimple(Config* config)
     }
 
     HelpMarker("How many times the model runs on its own answer: more detail each time, and one more model's cost and"
-               "\nvideo memory (about 0.3 GB at 1080p). 1 or 2 for most games; 3 is for fast cards.");
+               "\nvideo memory (about 0.3 GB at 1080p). 1 or 2 for most games; 3 is for fast cards."
+               "\n2 passes from x2 and 3 passes from x3 run on a frame each, so that none is much longer than the others.");
 
     const bool several = passes == 2 || passes == 3;
     ImGui::BeginDisabled(!several);
-    bool spread = config->DlssNrSpreadPasses.value_or_default();
-
-    if (ImGui::Checkbox("Spread the passes, one per frame", &spread))
-        config->DlssNrSpreadPasses = spread;
-
-    ImGui::EndDisabled();
-    HelpMarker("With 2 or 3 passes: one per frame instead of all on the same long frame. Same work on the GPU, evener"
-               "\nframes. 2 passes need Speed 2 or more, 3 passes Speed 3 or more. At a higher Speed they are kept apart, with"
-               "\nlight frames between them."
-               "\nOnly after the upscaler, with a model resolution of 100% or less.");
-
-    ImGui::BeginDisabled(!several || !spread);
     bool firstSmall = config->DlssNrFirstPassSmall.value_or_default();
 
     if (ImGui::Checkbox("First pass at two thirds of the size", &firstSmall))
         config->DlssNrFirstPassSmall = firstSmall;
 
     ImGui::EndDisabled();
-    HelpMarker("The first pass costs about half as much, and the last one, which draws the fine detail, stays whole. Compare the"
-               "\npicture with and without: it can be a little softer. Takes some more video memory. Only while the passes are"
-               "\nspread, with a model resolution of 100%. It adds to Periphery: the sides of the screen are then reduced twice in the"
-               "\nfirst pass. The model is built again when it is switched.");
+    HelpMarker("With 2 or 3 passes: the first one costs about half as much, and the last one, which draws the fine detail, stays"
+               "\nwhole. Compare the picture with and without: it can be a little softer. Takes some more video memory. From x2 with"
+               "\n2 passes, x3 with 3, and with a model resolution of 100%. It adds to Periphery: the sides of the screen are then"
+               "\nreduced twice in the first pass. The model is built again when it is switched.");
 
-    ImGui::BeginDisabled(!several || !spread || !config->DlssNrFillNewScenery.value_or_default());
-    bool follow = config->DlssNrFollowFirstPass.value_or_default();
-
-    if (ImGui::Checkbox("Follow the first pass between runs", &follow))
-        config->DlssNrFollowFirstPass = follow;
-
-    ImGui::EndDisabled();
-    HelpMarker("The first pass sees the frame it runs on. With this, the light and colour of the picture follow what it saw"
-               "\nuntil the last pass runs: a torch that swings, people who turn round. It learns by itself where to trust it."
-               "\nNeeds Fill new scenery.");
-
-    if (several && spread && config->DlssNrEnabled.value_or_default())
+    if (several && config->DlssNrEnabled.value_or_default() && config->DlssNrSpreadPasses.value_or_default())
     {
         const auto status = DlssNr::GetAutoStatus();
 
         if (status.spread && passes == 3)
-            ImGui::TextDisabled("Spread: %.0f, %.0f and %.0f ms.", status.firstPassMs, status.middlePassMs,
+            ImGui::TextDisabled("One pass per frame: %.0f, %.0f and %.0f ms.", status.firstPassMs, status.middlePassMs,
                                 status.secondPassMs);
         else if (status.spread)
-            ImGui::TextDisabled("Spread: first pass %.0f ms, second pass %.0f ms.", status.firstPassMs,
+            ImGui::TextDisabled("One pass per frame: first %.0f ms, second %.0f ms.", status.firstPassMs,
                                 status.secondPassMs);
         else
-            ImGui::TextDisabled("Not spread now: needs Speed %d or more, after the upscaler.", passes);
+            ImGui::TextDisabled("All passes on one frame now. Evener from x%d, after the upscaler.", passes);
     }
 
     int clean = (int) lroundf(config->DlssNrCleanOutlines.value_or_default() * 100.0f);
@@ -569,37 +567,7 @@ static void SectionSimple(Config* config)
     HelpMarker("Against the light rim DLSS 5 draws around characters and close objects."
                "\nThe light it adds to the scenery beside them is taken off, the detail stays. The character is not touched.");
 
-    int detect = (int) lroundf(config->DlssNrOutlineDetection.value_or_default() * 100.0f);
-
-    if (ImGui::SliderInt("Outline detection", &detect, 0, 100, detect == 0 ? "Basic" : "%d%%"))
-        config->DlssNrOutlineDetection = detect / 100.0f;
-
-    HelpMarker("Where Clean outlines and Clean turns work. Tick Show affected areas and set it so that the pink goes"
-               "\naround people down to their legs, and their feet when they walk, without spreading over the ground."
-               "\nBasic: only what stands far in front of the scenery. Too high: stones and grass are taken as well.");
-
-    bool turns = config->DlssNrCleanTurns.value_or_default();
-
-    if (ImGui::Checkbox("Clean turns", &turns))
-        config->DlssNrCleanTurns = turns;
-
-    HelpMarker("Against streaks on a face that turns, at Speed above 1: the detail DLSS 5 has not drawn yet for the"
-               "\npart coming into view stays soft until its next run, instead of being stretched from beside it.");
-
-    bool fill = config->DlssNrFillNewScenery.value_or_default();
-
-    if (ImGui::Checkbox("Fill new scenery", &fill))
-        config->DlssNrFillNewScenery = fill;
-
-    HelpMarker("Against the pale band along the edge of the screen when the view turns, at Speed above 1: scenery that"
-               "\nhas just come into view takes the light and colour of DLSS 5 from beside it until the next run."
-               "\nWith Spread the passes, also against the smooth halo beside a character: on the frame where the first"
-               "\npass runs, that scenery gets its detail at once.");
-
-    bool show = config->DlssNrCleanOutlinesShow.value_or_default();
-
-    if (ImGui::Checkbox("Show affected areas", &show))
-        config->DlssNrCleanOutlinesShow = show;
+    SectionAdvanced(config);
 }
 
 // ---- Profiles: the look and the cost of DLSS 5, shared between games ---------------------------------------------
@@ -626,16 +594,11 @@ template <typename Visit> static void VisitProfile(Config& c, Visit&& visit)
     visit("Pace", c.DlssNrPace);
     visit("Auto", c.DlssNrAuto);
     visit("AutoMaxPace", c.DlssNrAutoMaxPace);
-    visit("AutoAnyRate", c.DlssNrAutoAnyRate);
     visit("AutoMaxLoad", c.DlssNrAutoMaxLoad);
     visit("CleanOutlines", c.DlssNrCleanOutlines);
-    visit("CleanTurns", c.DlssNrCleanTurns);
     visit("OutlineDetection", c.DlssNrOutlineDetection);
-    visit("FillNewScenery", c.DlssNrFillNewScenery);
     visit("Passes", c.DlssNrPasses);
-    visit("SpreadPasses", c.DlssNrSpreadPasses);
     visit("FirstPassSmall", c.DlssNrFirstPassSmall);
-    visit("FollowFirstPass", c.DlssNrFollowFirstPass);
     visit("PassStyles", c.DlssNrPassStyles);
     visit("Preset", c.DlssNrPreset);
     visit("Intensity", c.DlssNrIntensity);
@@ -818,6 +781,10 @@ static bool LoadProfile(Config* config, int slot)
                          setting = value;
                  });
 
+    // One from an older version, with a speed in between.
+    if (const float pace = config->DlssNrPace.value_or_default(); pace > 1.0f && PaceIndex(config) < 0)
+        config->DlssNrPace = (float) std::max(DlssNrAuto::Controller::Nearest(pace), 2);
+
     DlssNr::RequestSettleReset();
     return true;
 }
@@ -932,7 +899,7 @@ static std::string ReportText(Config* config)
     else if (now.spread)
         line("Passes spread over 2 frames: first %.2f ms, second %.2f ms", now.firstPassMs, now.secondPassMs);
     else if (config->DlssNrSpreadPasses.value_or_default())
-        line("Passes spread: ticked, not at work");
+        line("Passes spread: not at work");
 
     if (now.spread && now.firstSmall[0] != 0)
         line("First pass: %ux%u", now.firstSmall[0], now.firstSmall[1]);

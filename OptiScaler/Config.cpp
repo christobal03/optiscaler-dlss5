@@ -5,6 +5,7 @@
 #include "Util.h"
 
 #include "nvapi/fakenvapi.h"
+#include <dlssnr/DlssNr_Auto.h>
 #include <misc/IdentifyGpu.h>
 
 #include <SimpleIni.h>
@@ -357,7 +358,13 @@ bool Config::Reload(std::filesystem::path iniPath)
             DlssNrEdgeMatch.set_from_config(readFloat("DlssNr", "EdgeMatch"));
             DlssNrPeripheryOutline.set_from_config(readBool("DlssNr", "PeripheryOutline"));
             DlssNrPeripheryKey.set_from_config(readInt("DlssNr", "PeripheryKey"));
-            DlssNrPace.set_from_config(readFloat("DlssNr", "Pace"));
+            // Whole speeds only. Under 1 it is the edit cache's own interval that counts.
+            auto pace = readFloat("DlssNr", "Pace");
+
+            if (pace.has_value() && *pace > 1.0f)
+                pace = (float) std::max(DlssNrAuto::Controller::Nearest(*pace), 2);
+
+            DlssNrPace.set_from_config(pace);
             DlssNrPaceKey.set_from_config(readInt("DlssNr", "PaceKey"));
             DlssNrTrailKey.set_from_config(readInt("DlssNr", "TrailKey"));
             DlssNrRecordKey.set_from_config(readInt("DlssNr", "RecordKey"));
@@ -370,7 +377,6 @@ bool Config::Reload(std::filesystem::path iniPath)
             DlssNrSpreadPasses.set_from_config(readBool("DlssNr", "SpreadPasses"));
             DlssNrFirstPassSmall.set_from_config(readBool("DlssNr", "FirstPassSmall"));
             DlssNrFollowFirstPass.set_from_config(readBool("DlssNr", "FollowFirstPass"));
-            DlssNrAutoAnyRate.set_from_config(readBool("DlssNr", "AutoAnyRate"));
             DlssNrTestTools.set_from_config(readBool("DlssNr", "TestTools"));
             DlssNrCleanTurns.set_from_config(readBool("DlssNr", "CleanTurns"));
             DlssNrCacheFarMerge.set_from_config(readFloat("DlssNr", "CacheFarMerge"));
@@ -1379,7 +1385,6 @@ bool Config::SaveIni()
     ini.SetValue("DlssNr", "SpreadPasses", GetBoolValue(Instance()->DlssNrSpreadPasses.value_for_config()).c_str());
     ini.SetValue("DlssNr", "FirstPassSmall", GetBoolValue(Instance()->DlssNrFirstPassSmall.value_for_config()).c_str());
     ini.SetValue("DlssNr", "FollowFirstPass", GetBoolValue(Instance()->DlssNrFollowFirstPass.value_for_config()).c_str());
-    ini.SetValue("DlssNr", "AutoAnyRate", GetBoolValue(Instance()->DlssNrAutoAnyRate.value_for_config()).c_str());
     ini.SetValue("DlssNr", "TestTools", GetBoolValue(Instance()->DlssNrTestTools.value_for_config()).c_str());
     ini.SetValue("DlssNr", "CleanTurns", GetBoolValue(Instance()->DlssNrCleanTurns.value_for_config()).c_str());
     ini.SetValue("DlssNr", "CacheFarMerge", GetFloatValue(Instance()->DlssNrCacheFarMerge.value_for_config()).c_str());
