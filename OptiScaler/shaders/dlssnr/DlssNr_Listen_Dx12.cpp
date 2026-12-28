@@ -172,7 +172,8 @@ void Hear(uint3 id : SV_DispatchThreadID)
             {
                 float4 near4 = 0.0;
                 float sum = 0.0, r = 1.6;
-                [loop] for (int ring = 0; ring < 5 && sum < 0.5; ++ring)
+                // The farther it had to look the less it says, or its reach would end in a line across the picture.
+                [loop] for (int ring = 0; ring < 8; ++ring)
                 {
                     [loop] for (k = 0; k < 8; ++k)
                     {
@@ -184,18 +185,18 @@ void Hear(uint3 id : SV_DispatchThreadID)
                         if (abs(Before0.Load(int3(q, 0)).a - surface.x) > 0.2) continue;
                         float4 h = Before1.Load(int3(q, 0));
                         float d = h.a - surface.y;
-                        float w = exp(-d * d * 6.0);
+                        float w = exp(-d * d * 6.0) / (r * r);
                         near4 += h * w;
                         sum += w;
                     }
                     r *= 1.6;
                 }
-                if (sum > 0.05)
+                if (sum > 0.00001)
                 {
                     heard = near4.rgb / sum;
                     light = near4.a / sum;
                     there = surface.x;
-                    change = (heard + Added(colour, eps) - edit) * hole * saturate(sum * 2.0) * saturate(0.25 + Believed(here));
+                    change = (heard + Added(colour, eps) - edit) * hole * sum / (sum + 0.02) * saturate(0.25 + Believed(here));
                 }
             }
         }
