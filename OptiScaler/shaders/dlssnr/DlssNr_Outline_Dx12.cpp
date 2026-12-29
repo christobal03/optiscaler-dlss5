@@ -397,39 +397,51 @@ static const char* kLearnHlsl = R"(
 // The rim is a light the pass adds beside something near, and the game's own picture (Original) has none. So how much of the
 // answer (Edited) is too much can be told, once it is known what the pass does to this scenery where no rim reaches. That is
 // learned on a grid of 135 rows: light, contrast, colour and fine detail.
+// What a cell teaches others, in one reading: its colour shown and how that shifts, how its light varies (shown, shown with
+// answered, answered), and how far it is from any rim.
+uint Pack10(float3 v, float most)
+{
+    uint3 q = uint3(round(saturate(v / most * 0.5 + 0.5) * 1022.0));
+    return q.x | (q.y << 10) | (q.z << 20);
+}
+float3 Unpack10(uint v, float most) { return (float3(v & 1023, (v >> 10) & 1023, (v >> 20) & 1023) / 1022.0 * 2.0 - 1.0) * most; }
+
 #ifdef CELLS
 RWTexture2D<float4> Cell0 : register(u0); // share of the cell that counts, light shown, light answered, 1 / distance
-RWTexture2D<float4> Cell1 : register(u1); // squares: shown, shown x answered, answered; 1 when away from any rim
+RWTexture2D<uint4> Cell1 : register(u1); // packed, for Learn: see Pack
 RWTexture2D<float4> Cell2 : register(u2); // colour shift; nearest thing in the cell
 RWTexture2D<float4> Cell3 : register(u3); // colour shown; how close things are in the whole picture
 groupshared float4 g_cell[64];
 groupshared float3 g_tint[64];
 groupshared float3 g_hue[64];
 
-[numthreads(8, 8, 1)]
+// Every other pixel of the cell, like the dark fields of a board.
+[numthreads(4, 8, 1)]
 void Cells(uint3 group : SV_GroupID, uint3 id : SV_GroupThreadID, uint index : SV_GroupIndex)
 {
-    float2 p = min((group.xy + (id.xy + 0.5) / 8.0) * CellSize, Target - 0.5);
-    float3 a = log2(max(Original.Load(int3(p, 0)).rgb, 0.0) + kDark);
-    float3 b = log2(max(Edited.Load(int3(p, 0)).rgb, 0.0) + kDark);
-    float la = Light(exp2(a)), lb = Light(exp2(b));
+    float2 at = float2(id.x * 2 + (id.y & 1), id.y) + 0.5;
+    float2 p = min((group.xy + at / 8.0) * CellSize, Target - 0.5);
+    float3 a = max(Original.Load(int3(p, 0)).rgb, 0.0) + kDark, b = max(Edited.Load(int3(p, 0)).rgb, 0.0) + kDark;
+    float la = Light(a), lb = Light(b);
+    a = log2(a);
+    b = log2(b);
     // A pixel or two beside something close is neither it nor what is behind it.
     float s = 3.0 * Target.y / 1080.0;
     float beside = max(max(Near(p + float2(s, 0)), Near(p - float2(s, 0))), max(Near(p + float2(0, s)), Near(p - float2(0, s))));
     g_cell[index] = float4(la, lb, Near(p), beside);
     g_tint[index] = (b - lb) - (a - la);
     g_hue[index] = a - la;
-    g_near[index] = Near((id.xy + 0.5) / 8.0 * Target);
+    g_near[index] = Near(at / 8.0 * Target);
     GroupMemoryBarrierWithGroupSync();
     if (index != 0) return;
 
     float nearest = 0.0, farthest = 1e9, typical = 0.0;
     int i;
-    for (i = 0; i < 64; ++i)
+    for (i = 0; i < 32; ++i)
     {
         nearest = max(nearest, g_cell[i].z);
         farthest = min(farthest, g_cell[i].z);
-        typical += g_near[i] / 64.0;
+        typical += g_near[i] / 32.0;
     }
     // Something close and what is behind it, in one cell: only what is behind it counts.
     float split = nearest > farthest * 1.6 + 0.00001 && nearest > typical * 0.7 * kClose ? nearest / 1.6 : 1e9;
@@ -437,7 +449,7 @@ void Cells(uint3 group : SV_GroupID, uint3 id : SV_GroupThreadID, uint index : S
     float n = 0.0, level = 0.0;
     float2 mean = 0.0;
     float3 square = 0.0, tint = 0.0, hue = 0.0;
-    for (i = 0; i < 64; ++i)
+    for (i = 0; i < 32; ++i)
     {
         float4 c = g_cell[i];
         if (max(c.z, c.w) > split) continue;
@@ -463,31 +475,41 @@ void Cells(uint3 group : SV_GroupID, uint3 id : SV_GroupThreadID, uint index : S
         if (there > level * 1.6 + 0.00001 && there > typical * 0.7 * kClose) clear = min(clear, i < 16 ? 0.0 : 0.02);
     }
     if (split < 1e8) clear = 0.0;
-    Cell0[group.xy] = float4(n / 64.0, mean * k, level);
-    Cell1[group.xy] = float4(square * k, clear);
+    Cell0[group.xy] = float4(n / 32.0, mean * k, level);
+    mean *= k;
+    square = square * k - float3(mean.x * mean.x, mean.x * mean.y, mean.y * mean.y);
+    Cell1[group.xy] = uint4(Pack10(hue * k, 4.0) | ((clear > 0.5 ? 2u : clear > 0.0 ? 1u : 0u) << 30), Pack10(tint * k, 2.0),
+                            f32tof16(max(square.x, 0.0)) | (f32tof16(square.y) << 16), f32tof16(max(square.z, 0.0)));
     Cell2[group.xy] = float4(tint * k, nearest);
     Cell3[group.xy] = float4(hue * k, typical);
 }
 #endif
 #ifdef LEARN
+groupshared float g_close[576]; // the closest thing of each cell of the group and eight around it
 Texture2D<float4> Cell0 : register(t4);
-Texture2D<float4> Cell1 : register(t5);
+Texture2D<uint4> Cell1 : register(t5);
 Texture2D<float4> Cell2 : register(t6);
 Texture2D<float4> Cell3 : register(t7);
-RWTexture2D<float4> Learned0 : register(u0); // light shown, light answered, contrast, fine detail
-RWTexture2D<float4> Learned1 : register(u1); // colour shift, how close a rim is
-RWTexture2D<float4> Learned2 : register(u2); // how sure, how strong the fine detail shown is, cells to the nearest thing in front
+RWTexture2D<float4> Learned0 : register(u0); // fine detail: how much more, how sure that is, how strong it is as shown; how close a rim is
+RWTexture2D<float4> Learned1 : register(u1); // the light and the colour here above what was learned
+RWTexture2D<float4> Learned2 : register(u2); // cells to the nearest thing in front, how much it counts, 1 / distance, 1 where anything was learned
 
 [numthreads(8, 8, 1)]
-void Learn(uint3 id : SV_DispatchThreadID, uint index : SV_GroupIndex, uint3 thread : SV_GroupThreadID)
+void Learn(uint3 id : SV_DispatchThreadID, uint index : SV_GroupIndex, uint3 thread : SV_GroupThreadID, uint3 group : SV_GroupID)
 {
+    int2 grid = int2(ceil(Target / CellSize));
     g_near[index] = Near((thread.xy + 0.5) / 8.0 * Target);
+    [unroll] for (uint n = 0; n < 9; ++n)
+    {
+        uint m = index + n * 64;
+        int2 c = (int2) group.xy * 8 - 8 + int2(m % 24, m / 24);
+        g_close[m] = any(c < 0) || any(c >= grid) ? 0.0 : Cell2.Load(int3(c, 0)).w;
+    }
     GroupMemoryBarrierWithGroupSync();
     float typical = 0.0;
     for (int g = 0; g < 64; ++g)
         typical += g_near[g] / 64.0;
 
-    int2 grid = int2(ceil(Target / CellSize));
     if (any((int2) id.xy >= grid)) return;
     float4 mine = Cell0.Load(int3(id.xy, 0));
     float3 hue = Cell3.Load(int3(id.xy, 0)).rgb;
@@ -499,10 +521,9 @@ void Learn(uint3 id : SV_DispatchThreadID, uint index : SV_GroupIndex, uint3 thr
     [loop] for (y = -8; y <= 8; ++y)
         [loop] for (x = -8; x <= 8; ++x)
         {
-            int2 c = (int2) id.xy + int2(x, y);
             float apart = length(float2(x, y));
-            if (apart > 8.0 || (apart > 2.0 && ((x + y) & 1) != 0) || any(c < 0) || any(c >= grid)) continue;
-            float there = Cell2.Load(int3(c, 0)).w;
+            if (apart > 8.0 || (apart > 2.0 && ((x + y) & 1) != 0)) continue;
+            float there = g_close[((int) thread.y + 8 + y) * 24 + (int) thread.x + 8 + x];
             if (there > level * 1.6 + 0.00001 && there > typical * 0.7 * kClose) near_ = min(near_, apart);
             if (there > level * 1.6 + 0.00001)
                 rim = max(rim, (1.0 - smoothstep(3.0, 7.5, apart / max(Reach, 0.1))) * smoothstep(0.7, 1.1, there / max(typical * kClose, 0.000001)));
@@ -526,19 +547,21 @@ void Learn(uint3 id : SV_DispatchThreadID, uint index : SV_GroupIndex, uint3 thr
             int2 c = (int2) id.xy + int2(x, y);
             float d2 = dot(float2(x, y), float2(x, y));
             if (d2 > 170.0 || any(c < 0) || any(c >= grid)) continue;
-            float4 s = Cell1.Load(int3(c, 0));
-            if (s.w <= 0.0) continue;
+            uint4 s = Cell1.Load(int3(c, 0));
+            uint clear = s.x >> 30;
+            if (clear == 0) continue;
             float4 m = Cell0.Load(int3(c, 0));
             if (m.w > level * 1.6 + 0.00001) continue;
             // Only what looks alike teaches: the pass treats moss and stone in ways of their own.
-            float3 other = Cell3.Load(int3(c, 0)).rgb - hue;
+            float3 other = Unpack10(s.x, 4.0) - hue;
             float light = m.y - mine.y;
-            float w = exp(-d2 / 60.0) * m.x * s.w * (exp(-dot(other, other) * 60.0 - light * light * 6.0) + 0.003);
+            float w = exp(-d2 / 60.0) * m.x * (clear > 1 ? 1.0 : 0.02) * (exp(-dot(other, other) * 60.0 - light * light * 6.0) + 0.003);
             sum += w;
             mean += m.yz * w;
-            square += s.xyz * w;
-            fine += max(s.xz - m.yz * m.yz, 0.0) * w;
-            tint += Cell2.Load(int3(c, 0)).rgb * w;
+            float3 varies = f16tof32(uint3(s.z & 0xffff, s.z >> 16, s.w));
+            square += (varies + float3(m.y * m.y, m.y * m.z, m.z * m.z)) * w;
+            fine += varies.xz * w;
+            tint += Unpack10(s.y, 2.0) * w;
         }
     float k = 1.0 / max(sum, 0.000001);
     mean *= k;
@@ -546,54 +569,60 @@ void Learn(uint3 id : SV_DispatchThreadID, uint index : SV_GroupIndex, uint3 thr
     fine *= k;
     float slope = clamp((square.y - mean.x * mean.y + 0.05) / (square.x - mean.x * mean.x + 0.05), 0.9, 2.1);
     float gain = clamp(sqrt((fine.y + 0.0001) / (fine.x + 0.0001)), 1.0, 4.0);
-    Learned0[id.xy] = float4(mean, slope, gain);
-    Learned1[id.xy] = float4(clamp(tint * k, -0.6, 0.6), rim);
-    Learned2[id.xy] = float4(sum / (sum + 0.01), sqrt(fine.x), near_, 0.0);
+    float sure = sum / (sum + 0.01);
+    Learned0[id.xy] = float4(gain, sure, sqrt(fine.x), rim);
+    Learned1[id.xy] = float4(mine.z - (mean.y + slope * (mine.y - mean.x)), Cell2.Load(int3(id.xy, 0)).rgb - clamp(tint * k, -0.6, 0.6));
+    Learned2[id.xy] = float4(near_, mine.x * sure, level, 1.0);
 }
 #endif
 #ifdef SMOOTH
-Texture2D<float4> Cell0 : register(t4);
 Texture2D<float4> Cell2 : register(t5);
 Texture2D<float4> Learned0 : register(t6);
 Texture2D<float4> Learned1 : register(t7);
 Texture2D<float4> Learned2 : register(t8);
 RWTexture2D<float4> Rim0 : register(u0); // the rim: its light, its colour
+groupshared float g_top[256]; // the closest thing of each cell of the group and four around it
 RWTexture2D<float4> Rim1 : register(u1); // more fine detail, how strong it is, how close a rim is, the closest thing around
 
 // The rim is much the same all along an outline; what was learned wrong is not. So it is averaged along it, at the same distance.
 [numthreads(8, 8, 1)]
-void Smooth(uint3 id : SV_DispatchThreadID)
+void Smooth(uint3 id : SV_DispatchThreadID, uint3 group : SV_GroupID, uint3 thread : SV_GroupThreadID, uint index : SV_GroupIndex)
 {
     int2 grid = int2(ceil(Target / CellSize));
+    [unroll] for (uint g = 0; g < 4; ++g)
+    {
+        uint n = index + g * 64;
+        g_top[n] = Cell2.Load(int3(clamp((int2) group.xy * 8 - 4 + int2(n % 16, n / 16), 0, grid - 1), 0)).w;
+    }
+    GroupMemoryBarrierWithGroupSync();
     if (any((int2) id.xy >= grid)) return;
-    float4 mine = Cell0.Load(int3(id.xy, 0)), look = Learned0.Load(int3(id.xy, 0)), more = Learned2.Load(int3(id.xy, 0));
-    float rim = Learned1.Load(int3(id.xy, 0)).w;
+    float4 look = Learned0.Load(int3(id.xy, 0)), more = Learned2.Load(int3(id.xy, 0));
     Rim0[id.xy] = 0.0;
     float top = 0.0;
-    [loop] for (int v = -4; v <= 4; ++v)
-        [loop] for (int u = -4; u <= 4; ++u)
-            top = max(top, Cell2.Load(int3(clamp((int2) id.xy + int2(u, v), 0, grid - 1), 0)).w);
-    Rim1[id.xy] = float4(lerp(1.0, look.w, more.x), more.y, rim, top);
-    if (look.z <= 0.0) return;
+    [loop] for (int v = 0; v < 9; ++v)
+        [unroll] for (int u = 0; u < 9; ++u)
+            top = max(top, g_top[(thread.y + v) * 16 + thread.x + u]);
+    Rim1[id.xy] = float4(lerp(1.0, look.x, look.y), look.z, look.w, top);
+    if (more.w <= 0.0) return;
 
     float4 total = 0.0;
     float sum = 0.0;
-    [loop] for (int y = -12; y <= 12; y += 2)
-        [loop] for (int x = -12 + ((y >> 1) & 1); x <= 12; x += 2)
+    [loop] for (int y = -12; y <= 12; y += 3)
+        [loop] for (int x = -12 + ((y & 1) != 0 ? 1 : 0); x <= 12; x += 3)
         {
             int2 c = (int2) id.xy + int2(x, y);
             if (any(c < 0) || any(c >= grid)) continue;
-            float4 m = Cell0.Load(int3(c, 0)), l = Learned0.Load(int3(c, 0)), n = Learned2.Load(int3(c, 0));
-            if (m.x <= 0.0 || l.z <= 0.0 || m.w > mine.w * 1.6 + 0.00001) continue;
-            float off = (min(n.z, 9.0) - min(more.z, 9.0));
-            float w = exp(-dot(float2(x, y), float2(x, y)) / 72.0 - off * off * 0.5) * m.x * n.x;
+            float4 n = Learned2.Load(int3(c, 0));
+            if (n.y <= 0.0 || n.z > more.z * 1.6 + 0.00001) continue;
+            float off = (min(n.x, 9.0) - min(more.x, 9.0));
+            float w = exp(-dot(float2(x, y), float2(x, y)) / 72.0 - off * off * 0.5) * n.y;
             sum += w;
-            total += float4(m.z - (l.y + l.z * (m.y - l.x)), Cell2.Load(int3(c, 0)).rgb - Learned1.Load(int3(c, 0)).rgb) * w;
+            total += Learned1.Load(int3(c, 0)) * w;
         }
     total /= max(sum, 0.000001);
     // Right beside somebody it can be far stronger than along the rest, over water that flows past: there it counts as it is.
-    float own = mine.z - (look.y + look.z * (mine.y - look.x));
-    total.x = max(total.x, own - (0.05 + 0.10 * max(more.z - 1.0, 0.0)));
+    float own = Learned1.Load(int3(id.xy, 0)).x;
+    total.x = max(total.x, own - (0.05 + 0.10 * max(more.x - 1.0, 0.0)));
     // A rim is light, and never less than none.
     Rim0[id.xy] = float4(max(total.x - 0.02, 0.0), clamp(total.yzw, -0.4, 0.4) * saturate(total.x * 10.0));
 }
@@ -782,7 +811,7 @@ void Keep(uint3 id : SV_DispatchThreadID)
     float4 around = Gate.Load(int3(corner + 1, 0));
     float top = Gate.Load(int3(clamp((int2) floor(p / CellSize), 0, grid - 1), 0)).z;
     g_typical = around.w;
-    bool beside = top > here * 1.3 && top > g_typical * 0.7 * kClose, mixed = here > around.x * 1.6 + 0.00001, lit = around.y > 0.004;
+    bool beside = top > here * 1.3 && top > g_typical * 0.7 * kClose, mixed = here > around.x * 1.6 + 0.00001, lit = around.y > 0.010;
     int i;
     if (!beside && !mixed && !lit && Show < 0.5) return;
 
@@ -838,7 +867,7 @@ void Keep(uint3 id : SV_DispatchThreadID)
     else
     {
         Look l;
-        if (LookAt(p, here, l) && (beside || l.answered - l.light > 0.004 || Show > 0.5))
+        if (LookAt(p, here, l) && (beside || l.answered - l.light > 0.010 || Show > 0.5))
         {
             float2 away = 0.0;
             float closest = 0.0, far = 1.0, mask = 0.0;
@@ -986,7 +1015,7 @@ bool DlssNrOutline_Dx12::Init(ID3D12Device* device)
         rd.Height = kGridHeight + 8;
         rd.DepthOrArraySize = 1;
         rd.MipLevels = 1;
-        rd.Format = DXGI_FORMAT_R32G32B32A32_FLOAT;
+        rd.Format = &r == &_grid[1] ? DXGI_FORMAT_R32G32B32A32_UINT : DXGI_FORMAT_R32G32B32A32_FLOAT; // packed: see Pack10
         rd.SampleDesc.Count = 1;
         rd.Flags = D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS;
 
@@ -1038,6 +1067,7 @@ void DlssNrOutline_Dx12::Stage(ID3D12GraphicsCommandList* list, int stage, ID3D1
     list->SetComputeRootDescriptorTable(0, gpu);
     list->SetComputeRoot32BitConstants(1, sizeof(Constants) / 4, &constants, 0);
     DlssNrEffects::SetTest(list, 2);
+    const DlssNrEffects::Timed step_(list, DlssNrEffects::Step_Outline, stage);
     list->Dispatch(groupsX, groupsY, 1);
 }
 

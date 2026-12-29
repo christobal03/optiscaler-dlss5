@@ -2,6 +2,7 @@
 #include "DlssNr_Fill_Dx12.h"
 #include <dlssnr/DlssNr_GpuTrace.h>
 #include "DlssNr_Effects.h"
+#include "DlssNr_Barriers.h"
 
 static const char* kFillHlsl = R"(
 // interface 3
@@ -401,14 +402,17 @@ void Lay(uint3 id : SV_DispatchThreadID, uint3 group : SV_GroupID, uint3 thread 
         sMost = 0;
     }
     GroupMemoryBarrierWithGroupSync();
+    float least = 3.4e38, most = 0.0;
     [loop] for (uint k = index; k < 196; k += 64)
     {
         int2 p = int2(group.xy * 8) + int2(k % 14, k / 14) - 3;
         float away4 = max(Guide.Load(int3(clamp(p, 0, int2(Target) - 1), 0)).x, 0.0);
         sFar[k] = away4;
-        InterlockedMin(sLeast, asuint(away4));
-        InterlockedMax(sMost, asuint(away4));
+        least = min(least, away4);
+        most = max(most, away4);
     }
+    InterlockedMin(sLeast, asuint(least));
+    InterlockedMax(sMost, asuint(most));
     GroupMemoryBarrierWithGroupSync();
     if (any(id.xy >= Target)) return;
     float4 edit = Edit.Load(int3(id.xy, 0));
@@ -523,13 +527,7 @@ static DXGI_FORMAT FillViewFormat(DXGI_FORMAT f)
 static void FillBarrier(ID3D12GraphicsCommandList* list, ID3D12Resource* r, D3D12_RESOURCE_STATES from,
                         D3D12_RESOURCE_STATES to)
 {
-    if (r == nullptr)
-        return;
-
-    D3D12_RESOURCE_BARRIER b {};
-    b.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
-    b.Transition = { r, D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES, from, to };
-    list->ResourceBarrier(1, &b);
+    DlssNrEffects::barriers.Add(list, r, from, to);
 }
 
 DlssNrFill_Dx12::~DlssNrFill_Dx12()
@@ -641,15 +639,14 @@ void DlssNrFill_Dx12::Dispatch(ID3D12GraphicsCommandList* list, int shader, cons
     list->SetComputeRootDescriptorTable(0, gpu);
     list->SetComputeRoot32BitConstants(1, sizeof(Constants) / 4, &c, 0);
     DlssNrEffects::SetTest(list, 2);
+    DlssNrEffects::barriers.Flush(list);
+    const DlssNrEffects::Timed step_(list, DlssNrEffects::Step_Fill, shader);
     list->Dispatch((width + 7) / 8, (height + 7) / 8, 1);
 }
 
 static void FillWait(ID3D12GraphicsCommandList* list, ID3D12Resource* r)
 {
-    D3D12_RESOURCE_BARRIER b {};
-    b.Type = D3D12_RESOURCE_BARRIER_TYPE_UAV;
-    b.UAV.pResource = r;
-    list->ResourceBarrier(1, &b);
+    DlssNrEffects::barriers.Wait(list, r);
 }
 
 void DlssNrFill_Dx12::Learn(ID3D12GraphicsCommandList* list, ID3D12Resource* answer, ID3D12Resource* original,

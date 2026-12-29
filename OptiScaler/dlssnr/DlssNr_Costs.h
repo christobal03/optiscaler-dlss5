@@ -627,7 +627,8 @@ inline Verdict ShareVerdict(const std::vector<Row>& rows, double game, double bu
         v.worth = true;
         snprintf(why, sizeof(why), "it saves %.1f ms, and even the longest frame still fits in %.1f.", saves, budget);
     }
-    else if (everyOne)
+    // With frame generation the frames after a long one make up for a little of it, not for a third of a frame.
+    else if (everyOne || game + r->longWith > 1.15 * budget)
         snprintf(why, sizeof(why), "the longest frame grows by %.1f ms and does not fit in %.1f. %.1f less on average does not make up for it.",
                  longer, budget, saves);
     else if (before > 0.92 * budget && after <= 0.92 * budget)

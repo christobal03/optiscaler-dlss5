@@ -2,6 +2,7 @@
 #include "DlssNr_Turn_Dx12.h"
 #include <dlssnr/DlssNr_GpuTrace.h>
 #include "DlssNr_Effects.h"
+#include "DlssNr_Barriers.h"
 
 static const char* kTurnHlsl = R"(
 // interface 3
@@ -345,10 +346,7 @@ static DXGI_FORMAT TurnViewFormat(DXGI_FORMAT f)
 static void TurnBarrier(ID3D12GraphicsCommandList* list, ID3D12Resource* r, D3D12_RESOURCE_STATES from,
                              D3D12_RESOURCE_STATES to)
 {
-    D3D12_RESOURCE_BARRIER b {};
-    b.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
-    b.Transition = { r, D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES, from, to };
-    list->ResourceBarrier(1, &b);
+    DlssNrEffects::barriers.Add(list, r, from, to);
 }
 
 DlssNrTurn_Dx12::~DlssNrTurn_Dx12()
@@ -491,11 +489,15 @@ void DlssNrTurn_Dx12::Run(ID3D12GraphicsCommandList* list, int shader, const Con
     list->SetComputeRoot32BitConstants(1, sizeof(Constants) / 4, &c, 0);
     DlssNrEffects::SetTest(list, 2);
     const unsigned int group = shader == 2 ? 16 : 8; // Tiles
+    DlssNrEffects::barriers.Flush(list);
+    const DlssNrEffects::Timed step_(list, DlssNrEffects::Step_Turn, shader);
     list->Dispatch((c.target[0] + group - 1) / group, (c.target[1] + group - 1) / group, 1);
 }
 
 void DlssNrTurn_Dx12::Measure(ID3D12GraphicsCommandList* list, const Guides& g, bool restart)
 {
+    const DlssNrEffects::Together together(list);
+
     // Nothing measured yet in these textures.
     if (!_readable)
         restart = true;
@@ -543,12 +545,7 @@ void DlssNrTurn_Dx12::Fade(ID3D12GraphicsCommandList* list, ID3D12Resource* edit
 {
     // Written by the pass before, and written into here.
     if (meta != nullptr)
-    {
-        D3D12_RESOURCE_BARRIER wait {};
-        wait.Type = D3D12_RESOURCE_BARRIER_TYPE_UAV;
-        wait.UAV.pResource = meta;
-        list->ResourceBarrier(1, &wait);
-    }
+        DlssNrEffects::barriers.Wait(list, meta);
 
     for (ID3D12Resource* r : { edit, target, guide })
         if (r != nullptr)

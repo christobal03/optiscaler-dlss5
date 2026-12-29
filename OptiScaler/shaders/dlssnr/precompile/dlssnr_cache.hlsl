@@ -75,6 +75,11 @@ cbuffer Params : register(b0)
     uint  gStirReady;       // where the light moves is at t22 (mode 20)
     uint  gLawReady;        // what the model does when the light changes is at t23 (mode 21), and is learned at u2 (mode 2)
     float gSince;           // frames since the model's latest answer; for mode 21, those between the last two
+    uint  gTurnReady;       // Clean turns' map of this frame is bound: at t7 in mode 1, at t0 in modes 10 and 17
+    float gTurnScaleX;      // the part of its texture it fills
+    float gTurnScaleY;
+    float gTurnMostX;       // and the last place of it that may be read
+    float gTurnMostY;
 };
 
 // One step alone, when it is compiled for it: what the others need is left out, and the GPU runs more of it at once.
@@ -202,11 +207,7 @@ float3 PrintOf(float3 c, float white)
 // moves smoothly with the content instead of snapping to a grid of blocks.
 float ContextAt(float2 uv)
 {
-    const float2 t = 0.5 / float2(max(gCtxW, 1u), max(gCtxH, 1u));
-    return 0.25 * (gContext.SampleLevel(gLinear, uv + float2(-t.x, -t.y), 0).r +
-                   gContext.SampleLevel(gLinear, uv + float2(t.x, -t.y), 0).r +
-                   gContext.SampleLevel(gLinear, uv + float2(-t.x, t.y), 0).r +
-                   gContext.SampleLevel(gLinear, uv + float2(t.x, t.y), 0).r);
+    return gContext.SampleLevel(gLinear, uv, 0).r;
 }
 
 // The same, of last frame's surroundings (the anti pop-in's "did the frame change here").
@@ -222,29 +223,6 @@ float ContextPrevAt(float2 uv)
 // Full belief inside the tolerance, none at twice it: the same soft edge as the depth test, so a pixel
 // sitting on the threshold does not flicker between the two.
 float Soft(float d, float tol) { return saturate((2.0 * tol - d) / max(tol, 1e-4)); }
-
-// Whether a shadow or a light has just passed over this spot: everything within a few pixels got darker, or brighter,
-// together, by more than the picture's own noise. Leaves and hair change too, but some pixels one way and some the other.
-// before is a texture with the log luma of the frame at one of its channels, read where this pixel was (q).
-float Swept(Texture2D<float4> before, float4 channel, float shift, int2 here, float2 q, out float drift)
-{
-    const float2 size = float2(gWidth, gHeight);
-    float up = 0.0, down = 0.0;
-    drift = 0.0;
-
-    [unroll] for (int k = 0; k < 9; ++k)
-    {
-        const float2 o = k == 8 ? float2(0.0, 0.0) : float2(cos(k * 0.78539816), sin(k * 0.78539816)) * 3.0 * size.y / 1080.0;
-        const int2 t = clamp(int2(q * size + o), int2(0, 0), int2(size) - 1);
-        const int2 n = clamp(int2(float2(here) + 0.5 + o), int2(0, 0), int2(size) - 1);
-        const float d = LogLuma(gColour.Load(int3(n, 0)).rgb) - dot(before.Load(int3(t, 0)), channel) - shift;
-        drift += d / 9.0;
-        up += smoothstep(0.15, 0.35, d);
-        down += smoothstep(0.15, 0.35, -d);
-    }
-
-    return smoothstep(2.0, 4.0, max(up, down)) * (1.0 - smoothstep(1.0, 2.0, min(up, down)));
-}
 
 float Outside(float v, float lo, float hi) { return max(max(lo - v, v - hi), 0.0); }
 
@@ -379,6 +357,17 @@ float3 FreshEditAt(int2 framePos, int2 nrPos, int2 nrSize, out float ok)
     return e + (lc - l);
 }
 
+
+// What Clean turns found of this spot (DlssNr_Turn_Dx12.cpp, Measure): x the share of the carried detail that is still right, y 1
+// where the surface moved in one piece, w 0 where something that stood in front has just moved away.
+float4 TurnAt(Texture2D<float4> map, float2 uv)
+{
+    return map.SampleLevel(gLinear, min(uv * float2(gTurnScaleX, gTurnScaleY), float2(gTurnMostX, gTurnMostY)), 0);
+}
+
+// The distance the smoothing over time compares with: pushed out of its tolerance where the surface turned, so that nothing of
+// the frames before is mixed in there.
+float TurnedAway(float calm) { return 1.0 + gDepthTol * (1.6 - 0.6 * calm) * saturate((1.0 - calm) * 10.0); }
 
 float RelDepthDiff(float a, float b) { return abs(a - b) / max(min(a, b), 1e-7); }
 
@@ -585,7 +574,8 @@ float StillShown(Texture2D<float4> before, int2 here, float2 q)
     return all;
 }
 
-History ReadHistory(float2 q, float linC, float tol, float same)
+// there: the distances of the four texels around q, last frame.
+History ReadHistory(float2 q, float4 there, float linC, float tol, float same)
 {
     History h;
     h.edit = 0.0;
@@ -599,92 +589,103 @@ History ReadHistory(float2 q, float linC, float tol, float same)
     h.shown = 0.0;
     const bool readShown = gMode == 2 && gSoftRefresh != 0 && gTemporalValid != 0;
 
-    const float2 pos = q * float2(gWidth, gHeight) - 0.5;
+    const float2 size = float2(gWidth, gHeight);
+    const float2 pos = q * size - 0.5;
     const int2 i0 = (int2) floor(pos);
     const float2 f = pos - floor(pos);
+    const int2 last = int2(gWidth, gHeight) - 1;
 
-    float wsum = 0.0;
-    float allValid = 1.0;
-    float3 lo = 1e9, hi = -1e9;
+    // Full weight inside the tolerance, fading to none at twice it, so the decision does not
+    // flicker for a surface sitting right on the threshold.
+    const float4 wb = float4((1.0 - f.x) * (1.0 - f.y), f.x * (1.0 - f.y), (1.0 - f.x) * f.y, f.x * f.y);
+    const float4 rel = abs(there - linC) / max(min(there, linC), 1e-7);
+    const float4 wd = max(saturate((2.0 * tol - rel) / max(tol, 1e-6)), same);
+    const float4 w = wb * wd;
+    const float allValid = min(min(wd.x, wd.y), min(wd.z, wd.w));
+    const float wsum = dot(w, 1.0);
+
+    if (wsum <= 1e-4)
+        return h;
+
+    const float4 share = w / wsum;
+    h.logLuma = dot(share, gHistGuide.GatherGreen(gLinear, (float2(i0) + 1.0) / size).wzxy);
     float3 tlo = 1e9, thi = -1e9;
     float bestW = 0.0;
     int2 bestT = int2(0, 0);
+    // Where all four taps are the same surface one filtered read of the shown edit is enough: what it loses in detail the
+    // answer it walks to gives back below.
+    const bool whole = allValid >= 1.0 && gCrossfadeOn != 0;
 
     [unroll] for (int k = 0; k < 4; ++k)
     {
-        const int2 o = int2(k & 1, k >> 1);
-        const int2 t = clamp(i0 + o, int2(0, 0), int2(gWidth, gHeight) - 1);
-        const float wb = (o.x ? f.x : 1.0 - f.x) * (o.y ? f.y : 1.0 - f.y);
-
-        const float2 g = gHistGuide.Load(int3(t, 0)).xy;
-        const float rel = RelDepthDiff(g.x, linC);
-
-        // Full weight inside the tolerance, fading to none at twice it, so the decision does not
-        // flicker for a surface sitting right on the threshold.
-        const float wd = max(saturate((2.0 * tol - rel) / max(tol, 1e-6)), same);
-        const float w = wb * wd;
-        allValid = min(allValid, wd);
-
-        const float4 e = gHistEdit.Load(int3(t, 0));
-        h.edit += e.rgb * w;
-        h.confidence += e.a * w;
-
-        if (readShown)
-            h.shown += gAux1.Load(int3(t, 0)).rgb * w;
-        h.logLuma += g.y * w;
-        wsum += w;
-        lo = min(lo, e.rgb);
-        hi = max(hi, e.rgb);
+        const int2 t = clamp(i0 + int2(k & 1, k >> 1), int2(0, 0), last);
 
         if (gCrossfadeOn != 0)
         {
             const float4 g4 = gHistTarget.Load(int3(t, 0));
-            h.target += g4.rgb * w;
-            h.targetConfidence += g4.a * w;
+            h.target += g4.rgb * share[k];
+            h.targetConfidence += g4.a * share[k];
             tlo = min(tlo, g4.rgb);
             thi = max(thi, g4.rgb);
         }
 
-        if (w > bestW)
+        if (w[k] > bestW)
         {
-            bestW = w;
+            bestW = w[k];
             bestT = t;
+        }
+    }
+
+    [branch] if (whole)
+    {
+        const float4 e = gHistEdit.SampleLevel(gLinear, q, 0);
+        h.edit = e.rgb;
+        h.confidence = e.a;
+
+        [branch] if (readShown)
+            h.shown = gAux1.SampleLevel(gLinear, q, 0).rgb;
+    }
+    else
+    {
+        [unroll] for (int m = 0; m < 4; ++m)
+        {
+            const int2 t = clamp(i0 + int2(m & 1, m >> 1), int2(0, 0), last);
+            const float4 e = gHistEdit.Load(int3(t, 0));
+            h.edit += e.rgb * share[m];
+            h.confidence += e.a * share[m];
+
+            [branch] if (readShown)
+                h.shown += gAux1.Load(int3(t, 0)).rgb * share[m];
         }
     }
 
     // The fingerprint and the meta travel with the edit, read at its strongest valid tap: the fingerprint
     // is compared with a 3x3 range, which a pixel's worth of placement does not move, and two reads cost
     // a quarter of eight.
-    if (gGhostFlags != 0u && bestW > 0.0)
+    if (gGhostFlags != 0u)
     {
         h.print = gHistPrint.Load(int3(bestT, 0));
         h.meta = gHistMeta.Load(int3(bestT, 0));
     }
 
-    if (wsum > 1e-4)
-    {
-        h.edit /= wsum;
-        h.confidence /= wsum;
-        h.logLuma /= wsum;
-        h.target /= wsum;
-        h.targetConfidence /= wsum;
-        h.shown /= wsum;
-    }
-
-    // Where all four taps are the same surface, the edit is read with Catmull-Rom instead of bilinear.
+    // Where all four taps are the same surface, the answer is read with Catmull-Rom instead of bilinear.
     // A bilinear read is a small blur, and one blur per carried frame adds up: the detail softened a
     // little more each frame and came back sharp when the model ran -- distant, fine things visibly
     // breathed at the refresh rate. Catmull-Rom keeps the detail; clamping it to the four taps' range
-    // keeps its overshoot from inventing any.
+    // keeps its overshoot from inventing any. The edit on screen gets the same detail put back.
     //
     // Blended in by how surely all four are that surface, not switched at a threshold: on a thin, distant
     // thing that surety flickers from frame to frame, and a hard switch made its sharpness flicker with it.
-    if (allValid > 0.0)
+    [branch] if (allValid > 0.0)
     {
-        h.edit = lerp(h.edit, clamp(CatmullRom(gHistEdit, q), lo, hi), allValid);
-
         if (gCrossfadeOn != 0)
-            h.target = lerp(h.target, clamp(CatmullRom(gHistTarget, q), tlo, thi), allValid);
+        {
+            const float3 sharp = (clamp(CatmullRom(gHistTarget, q), tlo, thi) - h.target) * allValid;
+            h.target += sharp;
+            h.edit += sharp;
+        }
+        else
+            h.edit = lerp(h.edit, CatmullRom(gHistEdit, q), allValid);
     }
 
     h.valid = saturate(wsum);
@@ -778,6 +779,55 @@ groupshared float2 sFresh[100];
 
 // Mode 10: the edit's luma over the group and a one-pixel border, for its 3x3 variance.
 groupshared float sEditLuma[100];
+
+// How much the light of a place changed since last frame, or since the answer, that place followed where it went. On a lattice of eight by
+// eight around the group, two pixels apart, one by each thread: whoever asks what changed around a pixel reads it here.
+groupshared float sChanged[64];
+
+float ChangeStep() { return 2.0 * max(gHeight / 1080.0, 1.0); }
+
+float2 ChangeCorner(uint3 gid) { return floor((float2(gid.xy) * 8.0 + 0.5 - 3.0 * max(gHeight / 1080.0, 1.0)) / ChangeStep() + 0.5); }
+
+void LoadChanged(uint3 gid, uint3 gtid)
+{
+    const float2 size = float2(gWidth, gHeight);
+    const int2 n = clamp(int2((ChangeCorner(gid) + float2(gtid.xy)) * ChangeStep()), int2(0, 0), int2(size) - 1);
+    const float2 at = (float2(n) + 0.5) / size;
+    const int2 t = clamp(int2((at + MotionUvOffset(at)) * size), int2(0, 0), int2(size) - 1);
+    // Since last frame, or, in modes 1 and 2, since the answer: against the fingerprint it left.
+    const float now = LogLuma(gColour.Load(int3(n, 0)).rgb);
+
+    [branch] if (gMode == 10)
+        sChanged[gtid.y * 8 + gtid.x] = now - gAux2.Load(int3(t, 0)).y;
+    else
+        sChanged[gtid.y * 8 + gtid.x] = now - log2(WhitePoint()) - gHistPrint.Load(int3(t, 0)).x;
+}
+
+// Whether a shadow or a light has just passed over this spot: everything within a few pixels got darker, or brighter,
+// together, by more than the picture's own noise. Leaves and hair change too, but some pixels one way and some the other.
+// drift: how much on the whole.
+float SweptHere(uint3 gid, uint2 here, out float drift)
+{
+    const float2 corner = ChangeCorner(gid);
+    float up = 0.0, down = 0.0;
+    drift = 0.0;
+
+    [unroll] for (int k = 0; k < 9; ++k)
+    {
+        const float2 o = k == 8 ? float2(0.0, 0.0) : float2(cos(k * 0.78539816), sin(k * 0.78539816)) * 3.0 * max(gHeight / 1080.0, 1.0);
+        const int2 n = clamp(int2(floor((float2(here) + 0.5 + o) / ChangeStep() + 0.5 - corner)), int2(0, 0), int2(7, 7));
+        const float d = sChanged[n.y * 8 + n.x];
+        drift += d / 9.0;
+        up += smoothstep(0.15, 0.35, d);
+        down += smoothstep(0.15, 0.35, -d);
+    }
+
+    return smoothstep(2.0, 4.0, max(up, down)) * (1.0 - smoothstep(1.0, 2.0, min(up, down)));
+}
+
+// Mode 1 and 2: the nearest thing within reach of the group's hair test, last frame; one place of a lattice by each thread.
+groupshared float sNear[64];
+groupshared float sNearRow[8];
 // What is looked at around the group, one place by each of its threads: the light that moves (four corners, sixteen places
 // each), and what a spot in another light may borrow (a lattice fixed on the screen).
 groupshared float4 sLearn[64];    // capture: the change of answer times the change of light, and the latter squared; the same of the tint
@@ -1110,6 +1160,7 @@ float4 DriftAt(uint2 id)
     float now[25];
     float weight[25];
     float still = 0.0, total = 0.0;
+    float2 some = 0.0; // the same, of the few places the guesses are told by
     int k;
 
     [loop] for (k = 0; k < 25; ++k)
@@ -1132,6 +1183,9 @@ float4 DriftAt(uint2 id)
         const float d = clamp(now[k] - gContextPrev.SampleLevel(gLinear, b, 0).r, -1.5, 1.5);
         still += d * d;
         total += 1.0;
+
+        if (k % 3 == 0)
+            some += float2(d * d, 1.0);
     }
 
     still /= max(total, 1.0);
@@ -1142,7 +1196,7 @@ float4 DriftAt(uint2 id)
 
     // First guesses: nowhere, as on the frame before, here and beside, and a few places around.
     float2 best = 0.0;
-    float nearest = still;
+    float nearest = some.x / max(some.y, 1.0);
     int c;
 
     [loop] for (c = 0; c < 13; ++c)
@@ -1159,13 +1213,13 @@ float4 DriftAt(uint2 id)
 
         float apart = 0.0;
 
-        [loop] for (k = 0; k < 25; k += 1)
+        [loop] for (k = 0; k < 25; k += 3)
         {
             const float d = clamp(now[k] - gContextPrev.SampleLevel(gLinear, was + guess + float2(k % 5 - 2, k / 5 - 2) * step, 0).r, -1.5, 1.5);
             apart += d * d * weight[k];
         }
 
-        apart = apart / max(total, 1.0) * 1.05;
+        apart = apart / max(some.y, 1.0) * 1.05;
 
         if (apart < nearest)
         {
@@ -1180,9 +1234,9 @@ float4 DriftAt(uint2 id)
 
     [loop] for (k = 0; k < 25; ++k)
     {
+        // One reading each way, a little ahead: with the one of the patch that tells how it slopes.
         const float2 a = uv + float2(k % 5 - 2, k / 5 - 2) * step;
-        grad[k] = 0.5 * float2(gContext.SampleLevel(gLinear, a + float2(step.x, 0.0), 0).r - gContext.SampleLevel(gLinear, a - float2(step.x, 0.0), 0).r,
-                               gContext.SampleLevel(gLinear, a + float2(0.0, step.y), 0).r - gContext.SampleLevel(gLinear, a - float2(0.0, step.y), 0).r);
+        grad[k] = weight[k] > 0.0 ? float2(gContext.SampleLevel(gLinear, a + float2(step.x, 0.0), 0).r, gContext.SampleLevel(gLinear, a + float2(0.0, step.y), 0).r) - now[k] : 0.0;
         slope += float3(grad[k] * grad[k], grad[k].x * grad[k].y) * weight[k];
     }
 
@@ -1222,12 +1276,13 @@ float4 DriftAt(uint2 id)
     return float4(best + (gSince > 1.5 ? gDriftBefore.SampleLevel(gLinear, on / grid, 0).xy : 0.0), best);
 }
 
-// Mode 24, every other pixel: where around it was lit, when the model answered, as it is lit here now. xy: from here to there, 0 where nothing changed.
-float2 SeekAt(uint2 id)
+// Mode 24, one place for every three by three pixels: where around it was lit, when the model answered, as it is lit here now.
+// xy: from here to there, 0 where nothing changed; z: how far to go by it; w: how unlike this place it still is.
+float4 SeekAt(uint2 id)
 {
     const float2 size = float2(gWidth, gHeight);
     const float unit = size.y / 1080.0;
-    const float2 uv = min((float2(id) * 2.0 + 1.0) / size, 1.0 - 0.5 / size);
+    const float2 uv = min((float2(id) * 3.0 + 1.5) / size, 1.0 - 0.5 / size);
     const float2 q = uv + MotionUvOffset(uv);
 
     if (gHistValid == 0 || any(q <= 0.0) || any(q >= 1.0))
@@ -1237,7 +1292,8 @@ float2 SeekAt(uint2 id)
     const float linC = LinDepth(gDepth.Load(int3(DepthTexel(uv), 0)).r);
     float around[5];
     float2 spot[5];
-    float stays = 0.0;
+    float stays = 0.0; // how unlike this place is to what it was itself
+    float2 signs = 0.0;
     uint k;
 
     [unroll] for (k = 0; k < 5; ++k)
@@ -1246,9 +1302,11 @@ float2 SeekAt(uint2 id)
         around[k] = LogLuma(gColour.SampleLevel(gLinear, clamp(uv + spot[k], 0.5 / size, 1.0 - 0.5 / size), 0).rgb) - white;
         const float d = clamp(around[k] - gHistPrint.SampleLevel(gLinear, q + spot[k], 0).x, -2.0, 2.0);
         stays += d * d / 5;
+        signs += float2(max(d, 0.0), max(-d, 0.0));
     }
 
-    if (stays < 0.003 || RelDepthDiff(gHistGuide.Load(int3(int2(q * size), 0)).x, linC) > 0.1)
+    // Too little changed for it to count below, or, among leaves, some up and some down.
+    if (stays < 0.01 || min(signs.x, signs.y) > 0.4 * max(max(signs.x, signs.y), 0.01) || RelDepthDiff(gHistGuide.Load(int3(int2(q * size), 0)).x, linC) > 0.1)
         return 0.0;
 
     const float2 cells = uv * size / 8.0;
@@ -1257,7 +1315,7 @@ float2 SeekAt(uint2 id)
 
     // On the frame before, the same was found for where this light was then: from there it has only gone on by a frame. That
     // is nearly always it. Else what mode 22 says, around the best so far, and all around, thinly, other places every frame.
-    [loop] for (uint n = 0; n < 17 && nearest > 0.0015; ++n)
+    [loop] for (uint n = 0; n < 17 && nearest > 0.003; ++n)
     {
         float2 at;
         float apart = 0.0;
@@ -1265,7 +1323,7 @@ float2 SeekAt(uint2 id)
         if (n == 0)
         {
             const float2 before = q + gDrift.SampleLevel(gLinear, cells / DriftSize(), 0).zw;
-            at = before + (gSince > 1.5 ? gSeekBefore.Load(int3(clamp(int2(before * size * 0.5), int2(0, 0), int2((gWidth + 1) / 2, (gHeight + 1) / 2) - 1), 0)).xy : 0.0);
+            at = before + (gSince > 1.5 ? gSeekBefore.Load(int3(clamp(int2(before * size / 3.0), int2(0, 0), int2((gWidth + 2) / 3, (gHeight + 2) / 3) - 1), 0)).xy : 0.0);
         }
         else if (n < 5)
             at = q + gDrift.Load(int3(clamp(int2(floor(cells - 0.5)) + int2(n & 1, (n >> 1) & 1), int2(0, 0), int2(DriftSize()) - 1), 0)).xy;
@@ -1301,7 +1359,10 @@ float2 SeekAt(uint2 id)
         }
     }
 
-    return best - q;
+    // How far to go by it. It has to explain what changed, and well; among leaves some get lighter and some darker, and there is nothing.
+    const float trust = smoothstep(0.01, 0.04, stays - nearest) * (1.0 - smoothstep(0.1, 0.3, nearest)) *
+                        (1.0 - smoothstep(0.15, 0.4, min(signs.x, signs.y) / max(max(signs.x, signs.y), 0.01)));
+    return float4(best - q, trust, nearest);
 }
 
 [numthreads(8, 8, 1)]
@@ -1333,6 +1394,26 @@ void CSMain(uint3 id : SV_DispatchThreadID, uint3 gtid : SV_GroupThreadID, uint3
     if (gMode == 10)
     {
         LoadEditLumaTile(gid, gtid);
+
+        [branch] if (gTemporalValid != 0 && gLowTemporal > 0.0)
+            LoadChanged(gid, gtid);
+
+        GroupMemoryBarrierWithGroupSync();
+    }
+
+    // Mode 16: the distances of the group and a border of one texel, each read once.
+    if (gMode == 16)
+    {
+        const int2 last = int2(gDepthW, gDepthH) - 1;
+
+        [unroll] for (uint k = 0; k < 2; ++k)
+        {
+            const uint j = gtid.y * 8 + gtid.x + k * 64;
+
+            if (j < 100)
+                sEditLuma[j] = LinDepth(gDepth.Load(int3(clamp(int2(gid.xy) * 8 - 1 + int2(j % 10, j / 10), int2(0, 0), last), 0)).r);
+        }
+
         GroupMemoryBarrierWithGroupSync();
     }
 
@@ -1353,6 +1434,9 @@ void CSMain(uint3 id : SV_DispatchThreadID, uint3 gtid : SV_GroupThreadID, uint3
         if (gMode == 2 && gDespeckle != 0)
             LoadFreshTile(gid, gtid);
 
+        [branch] if (gHistValid != 0 && Ghost(kGhostPrint))
+            LoadChanged(gid, gtid);
+
         const bool stir = gStirReady != 0 && gHistValid != 0 && gTestB < 0.5 && Ghost(kGhostContext) && Ghost(kGhostPrint);
         const float stirred = stir ? StirAt(id.xy).x : 0.0;
 
@@ -1365,7 +1449,33 @@ void CSMain(uint3 id : SV_DispatchThreadID, uint3 gtid : SV_GroupThreadID, uint3
                 LoadLend(gid, gtid);
         }
 
+        {
+            const float2 size = float2(gWidth, gHeight);
+            const float2 middle = (float2(gid.xy) * 8.0 + 4.0) / size;
+            const float2 from = (middle + MotionUvOffset(min(middle, 1.0 - 0.5 / size))) * size;
+            const float2 t = from + (float2(gtid.xy) - 3.5) * (7.0 + 41.0 * size.y / 1080.0) / 7.0;
+            sNear[gtid.y * 8 + gtid.x] = any(t < 0.0) || any(t >= size) ? 1e9 : gHistGuide.Load(int3(t, 0)).x;
+        }
+
         GroupMemoryBarrierWithGroupSync();
+
+        // The nearest of all: of each row by its first thread, then of the rows.
+        if (gtid.x == 0)
+        {
+            float least = sNear[gtid.y * 8];
+
+            [unroll] for (uint n0 = 1; n0 < 8; ++n0)
+                least = min(least, sNear[gtid.y * 8 + n0]);
+
+            sNearRow[gtid.y] = least;
+        }
+
+        GroupMemoryBarrierWithGroupSync();
+
+        float nearest = sNearRow[0];
+
+        [unroll] for (uint n1 = 1; n1 < 8; ++n1)
+            nearest = min(nearest, sNearRow[n1]);
 
         float w = 0.0;
         float4 learned = 0.0;
@@ -1390,12 +1500,14 @@ void CSMain(uint3 id : SV_DispatchThreadID, uint3 gtid : SV_GroupThreadID, uint3
             if (gHistValid != 0 && onScreen)
             {
                 float same = 0.0;
-                const float last = gHistGuide.Load(int3(int2(q * float2(gWidth, gHeight)), 0)).x;
+                const float2 at = q * float2(gWidth, gHeight) - 0.5;
+                const float4 there = gHistGuide.GatherRed(gLinear, (floor(at) + 1.0) / float2(gWidth, gHeight)).wzxy;
+                const float last = there[(frac(at.x) >= 0.5 ? 1 : 0) + (frac(at.y) >= 0.5 ? 2 : 0)];
 
                 [branch] if (gTestB < 0.5 && RelDepthDiff(last, linC) > depthTol)
                     same = StillShown(gHistGuide, int2(id.xy), q);
 
-                h = ReadHistory(q, linC, depthTol, same);
+                h = ReadHistory(q, there, linC, depthTol, same);
             }
 
             // Hair, beside somebody: the game's distances stop short of it, so its strands count as the scenery behind, and
@@ -1405,7 +1517,7 @@ void CSMain(uint3 id : SV_DispatchThreadID, uint3 gtid : SV_GroupThreadID, uint3
             // So where a strand stood beside this pixel and has left, the pixel starts again too.
             bool besideHair = false;
 
-            [branch] if (h.valid > 0.0)
+            [branch] if (h.valid > 0.0 && nearest <= linC * 0.6)
             {
                 const float2 size = float2(gWidth, gHeight);
                 const float px = size.y / 1080.0;
@@ -1468,7 +1580,7 @@ void CSMain(uint3 id : SV_DispatchThreadID, uint3 gtid : SV_GroupThreadID, uint3
 
             // Between two answers only what is lent depends on it.
             [branch] if (h.valid > 0.0 && gTestB < 0.5 && Ghost(kGhostPrint) && (gMode == 2 || lending > 0.0))
-                swept = Swept(gHistPrint, float4(1.0, 0.0, 0.0, 0.0), log2(WhitePoint()), int2(id.xy), q, drift);
+                swept = SweptHere(gid, id.xy, drift);
 
             // Colour: the same surface should look roughly the same. A leaf that swayed, a particle,
             // water: the frame under the edit is no longer the frame it was computed for. This
@@ -1634,82 +1746,41 @@ void CSMain(uint3 id : SV_DispatchThreadID, uint3 gtid : SV_GroupThreadID, uint3
             // makes of this spot. Modes 22 and 24 have looked for them.
             [branch] if (gMode == 1 && h.valid > 0.0 && gTestB < 0.5 && Ghost(kGhostPrint))
             {
-                float moved = smoothstep(0.06, 0.14, abs(LightChange(gtid, q).x));
-                
-                [branch] if (moved > 0.0)
+                // Where it was is told for one pixel in nine, and how far that is to be believed: what the four of them around say.
+                const float2 half_ = float2((gWidth + 2) / 3, (gHeight + 2) / 3);
+                const float2 grid = (floor((float2(id.xy) + 0.5) / 3.0 - 0.5) + 1.0) / half_;
+                const float4 sure = gAux4.GatherBlue(gLinear, grid).wzxy;
+                float moved = 0.0;
+
+                [branch] if (any(sure > 0.0))
                 {
                     const float2 size = float2(gWidth, gHeight);
                     const float unit = size.y / 1080.0;
-                    const float white = log2(WhitePoint());
-                    float around[5];
-                    float2 spot[5];
-
-                    [unroll] for (uint t = 0; t < 5; ++t)
-                    {
-                        spot[t] = t == 0 ? float2(0.0, 0.0) : float2(cos(t * 6.2831853 / (5 - 1)), sin(t * 6.2831853 / (5 - 1))) * ((t & 1) != 0 ? 1.0 : 1.6) * 3.0 * unit;
-                        around[t] = LogLuma(gColour.SampleLevel(gLinear, clamp(uv + spot[t] / size, 0.5 / size, 1.0 - 0.5 / size), 0).rgb) - white;
-                    }
-
+                    const float here = logLuma - log2(WhitePoint());
                     float4 found = 0.0;
-                    float nearest = 1e9;
-                    float stays = 0.0; // how unlike this place is to what it was itself
-                    float2 signs = 0.0;
-                    float2 best = q;
 
-                    [unroll] for (uint s0 = 0; s0 < 5; ++s0)
+                    const float4 goX = gAux4.GatherRed(gLinear, grid).wzxy;
+                    const float4 goY = gAux4.GatherGreen(gLinear, grid).wzxy;
+                    const float2 fg = frac((float2(id.xy) + 0.5) / 3.0 - 0.5);
+                    const float4 part = float4((1.0 - fg.x) * (1.0 - fg.y), fg.x * (1.0 - fg.y), (1.0 - fg.x) * fg.y, fg.x * fg.y);
+                    // All four of one mind: one place to look at, between what they say.
+                    const float2 low_ = float2(min(min(goX.x, goX.y), min(goX.z, goX.w)), min(min(goY.x, goY.y), min(goY.z, goY.w)));
+                    const float2 high_ = float2(max(max(goX.x, goX.y), max(goX.z, goX.w)), max(max(goY.x, goY.y), max(goY.z, goY.w)));
+                    const bool one = all((high_ - low_) * size < 1.0 * unit);
+
+                    [loop] for (uint n = one ? 3 : 0; n < 4; ++n)
                     {
-                        const float d = clamp(around[s0] - gHistPrint.SampleLevel(gLinear, q + spot[s0] / size, 0).x, -2.0, 2.0);
-                        stays += d * d / 5;
-                        signs += float2(max(d, 0.0), max(-d, 0.0));
-                    }
-
-                    // Where it was is told on a grid of every other pixel (mode 24): what the four around say, then beside the best.
-                    const float2 half_ = float2((gWidth + 1) / 2, (gHeight + 1) / 2);
-                    const int2 corner = int2(floor(float2(id.xy) * 0.5 - 0.25));
-                    nearest = stays;
-                    found = float4(h.target, 1.0) * exp(-stays / 0.05);
-                    float2 told = 0.0;
-
-                    [loop] for (uint n = 0; n < 8; ++n)
-                    {
-                        float2 at;
-
-                        if (n < 4)
-                        {
-                            const float2 go = gAux4.Load(int3(clamp(corner + int2(n & 1, n >> 1), int2(0, 0), int2(half_) - 1), 0)).xy;
-
-                            // The same place as another of them said: once is enough.
-                            if (all(abs(go - told) * size < 0.4 * unit))
-                                continue;
-
-                            told = go;
-                            at = q + go;
-                        }
-                        else
-                            at = best + float2(n == 4 ? 1.0 : n == 5 ? -1.0 : 0.0, n == 6 ? 1.0 : n == 7 ? -1.0 : 0.0) * 1.5 * unit / size;
+                        const float2 at = q + (one ? float2(dot(goX, part), dot(goY, part)) : float2(goX[n], goY[n]));
 
                         if (any(at < 0.0) || any(at >= 1.0) || RelDepthDiff(gHistGuide.Load(int3(int2(at * size), 0)).x, linC) > 0.1)
                             continue;
 
-                        const float2 off = (at - q) * size / unit;
-                        float apart = 0.000016 * dot(off, off);
-
-                        [unroll] for (uint k = 0; k < 5; ++k)
-                        {
-                            const float d = min(abs(gHistPrint.SampleLevel(gLinear, at + spot[k] / size, 0).x - around[k]), 2.0);
-                            apart += d * d / 5;
-                        }
-
-                        if (n < 4 && apart < nearest)
-                            best = at;
-
-                        nearest = min(nearest, apart);
-                        found += float4(gHistTarget.SampleLevel(gLinear, at, 0).rgb, 1.0) * exp(-apart / 0.05);
+                        const float d = one ? 0.0 : min(abs(gHistPrint.SampleLevel(gLinear, at, 0).x - here), 2.0);
+                        found += float4(gHistTarget.SampleLevel(gLinear, at, 0).rgb, 1.0) * (one ? 1.0 : max(part[n], 0.02) * sure[n] * exp(-d * d / 0.05));
+                        moved = max(moved, one ? max(max(sure.x, sure.y), max(sure.z, sure.w)) : sure[n] * exp(-d * d / 0.1));
                     }
 
-                    moved *= smoothstep(0.01, 0.04, stays - nearest); // it has to explain what changed
-                    moved *= 1.0 - smoothstep(0.15, 0.4, min(signs.x, signs.y) / max(max(signs.x, signs.y), 0.01)); // leaves: some up, some down
-                    moved *= 1.0 - smoothstep(0.1, 0.3, nearest);
+                    moved = found.a > 1e-12 ? moved : 0.0;
                     const float3 put = found.rgb / max(found.a, 1e-12);
                     h.edit = lerp(h.edit, put, moved);
                     h.target = lerp(h.target, put, moved);
@@ -1755,6 +1826,17 @@ void CSMain(uint3 id : SV_DispatchThreadID, uint3 gtid : SV_GroupThreadID, uint3
                 const float doubt = lerp(0.6, 1.0, vColour) * saturate(2.0 * h.valid - 1.0) * gHighDecay * validity;
                 float confidence = shownConfidence * doubt;
 
+                // Between two model runs the detail fades where the surface was stretched, and the edit's light and colour stay.
+                // Where somebody has just moved away nothing is this spot's own any more: the age below zero says so.
+                bool uncovered = besideHair;
+
+                [branch] if (gTurnReady != 0)
+                {
+                    const float4 turn = TurnAt(gAux2, uv);
+                    confidence = saturate(confidence) * turn.x;
+                    uncovered = uncovered || turn.w < 0.6;
+                }
+
                 if (gCrossfadeOn != 0)
                     gOut6[id.xy] = float4(answer, saturate(h.targetConfidence * doubt));
 
@@ -1773,8 +1855,8 @@ void CSMain(uint3 id : SV_DispatchThreadID, uint3 gtid : SV_GroupThreadID, uint3
                     gOut8[id.xy] = float4(h.meta.x + 1.0, validity, h.meta.z + saturate(motionPx / max(gStalePx, 0.1)),
                                           h.valid);
 
-                    if (besideHair)
-                        gOut8[id.xy] = float4(-1000.0, 0.0, 0.0, 0.0); // as Clean turns says it: just uncovered
+                    if (uncovered)
+                        gOut8[id.xy] = float4(-1000.0, 0.0, 0.0, 0.0);
                 }
 
                 InterlockedAdd(sMotion, (uint) (min(motionPx, 32.0) * 8.0));
@@ -2036,46 +2118,6 @@ void CSMain(uint3 id : SV_DispatchThreadID, uint3 gtid : SV_GroupThreadID, uint3
         // luma resemble this pixel's -- so the borrowed edit comes from the same surface rather than
         // from whatever is nearest. Coarser levels only fill what the finer ones could not, which is
         // the push-pull reconstruction: a hole the size of a character still gets its region's edit.
-        const uint2 l1Size = LevelSize(0);
-        const float2 pos = uv * float2(l1Size) - 0.5;
-        const int2 i0 = (int2) floor(pos);
-        const float2 f = pos - floor(pos);
-        const float logD = log2(max(guide.x, 1e-7));
-
-        float3 acc1 = 0.0;
-        float w1 = 0.0;
-
-        [unroll] for (int k = 0; k < 4; ++k)
-        {
-            const int2 o = int2(k & 1, k >> 1);
-            const int2 t = clamp(i0 + o, int2(0, 0), int2(l1Size) - 1);
-            const float wb = (o.x ? f.x : 1.0 - f.x) * (o.y ? f.y : 1.0 - f.y);
-            const float4 s = gAux0.Load(int3(t, 0));
-            float w = wb * s.a;
-
-            if (gBilateral != 0)
-            {
-                const float2 g = gAux1.Load(int3(t, 0)).xy;
-                const float dd = (g.x - logD) / 0.15; // ~11% in depth
-                const float dl = (g.y - guide.y) / 1.0; // one stop of luma
-                w *= exp(-(dd * dd + dl * dl));
-            }
-
-            acc1 += s.rgb * w;
-            w1 += w;
-        }
-
-        const float4 l2 = FetchLevel(gAux2, LevelSize(1), uv);
-        const float4 l3 = FetchLevel(gAux3, LevelSize(2), uv);
-
-        float3 low = l3.a > 1e-6 ? l3.rgb : 0.0;
-        low = lerp(low, l2.rgb, saturate(l2.a * 4.0));
-        low = lerp(low, w1 > 1e-6 ? acc1 / w1 : low, saturate(w1 * 4.0));
-
-        // Anti-ghosting fill: the low band from the same surface at every level, or none.
-        if (Ghost(kGhostSurface))
-            low = SurfaceLow(uv, logD, guide.y);
-
         // The edit's age, what is still believed of it and how far it has travelled.
         const float4 meta = gGhostFlags != 0u ? gHistMeta.Load(int3(id.xy, 0)) : float4(0.0, 1.0, 0.0, 1.0);
 
@@ -2093,6 +2135,54 @@ void CSMain(uint3 id : SV_DispatchThreadID, uint3 gtid : SV_GroupThreadID, uint3
                 ageScale = a;
             else
                 highWeight *= a;
+        }
+
+        const float logD = log2(max(guide.x, 1e-7));
+        float3 low = 0.0;
+
+        // An edit believed whole is shown as it is, whatever its region says: nothing to read for it.
+        [branch] if (highWeight < 0.999 || abs(gLowGain - 1.0) > 0.001 || abs(gHighGain - 1.0) > 0.001 || gDebugView != 0)
+        {
+            // Anti-ghosting fill: the low band from the same surface at every level, or none.
+            [branch] if (Ghost(kGhostSurface))
+                low = SurfaceLow(uv, logD, guide.y);
+            else
+            {
+                const uint2 l1Size = LevelSize(0);
+                const float2 pos = uv * float2(l1Size) - 0.5;
+                const int2 i0 = (int2) floor(pos);
+                const float2 f = pos - floor(pos);
+
+                float3 acc1 = 0.0;
+                float w1 = 0.0;
+
+                [unroll] for (int k = 0; k < 4; ++k)
+                {
+                    const int2 o = int2(k & 1, k >> 1);
+                    const int2 t = clamp(i0 + o, int2(0, 0), int2(l1Size) - 1);
+                    const float wb = (o.x ? f.x : 1.0 - f.x) * (o.y ? f.y : 1.0 - f.y);
+                    const float4 s = gAux0.Load(int3(t, 0));
+                    float w = wb * s.a;
+
+                    if (gBilateral != 0)
+                    {
+                        const float2 g = gAux1.Load(int3(t, 0)).xy;
+                        const float dd = (g.x - logD) / 0.15; // ~11% in depth
+                        const float dl = (g.y - guide.y) / 1.0; // one stop of luma
+                        w *= exp(-(dd * dd + dl * dl));
+                    }
+
+                    acc1 += s.rgb * w;
+                    w1 += w;
+                }
+
+                const float4 l2 = FetchLevel(gAux2, LevelSize(1), uv);
+                const float4 l3 = FetchLevel(gAux3, LevelSize(2), uv);
+
+                low = l3.a > 1e-6 ? l3.rgb : 0.0;
+                low = lerp(low, l2.rgb, saturate(l2.a * 4.0));
+                low = lerp(low, w1 > 1e-6 ? acc1 / w1 : low, saturate(w1 * 4.0));
+            }
         }
 
         // The high band is what the pixel's own history says beyond its region, and it is only as
@@ -2280,7 +2370,7 @@ void CSMain(uint3 id : SV_DispatchThreadID, uint3 gtid : SV_GroupThreadID, uint3
 
         if (gTemporalValid != 0)
         {
-            const float linC = gHistGuide.Load(int3(id.xy, 0)).x;
+            const float linC = gHistGuide.Load(int3(id.xy, 0)).x * (gTurnReady != 0 ? TurnedAway(TurnAt(gHistEdit, uv).y) : 1.0);
             const float2 q = uv + MotionUvOffset(uv);
 
             if (all(q >= 0.0) && all(q <= 1.0))
@@ -2294,20 +2384,34 @@ void CSMain(uint3 id : SV_DispatchThreadID, uint3 gtid : SV_GroupThreadID, uint3
                 float wsum = 0.0;
                 float same = 0.0;
 
-                [branch] if (gTestB < 0.5 && RelDepthDiff(gAux2.Load(int3(int2(q * float2(gWidth, gHeight)), 0)).x, linC) > gDepthTol)
+                // The distances of the four around at once, and where all of them are this surface, one filtered read of the rest.
+                const int2 most = int2(gWidth, gHeight) - 1;
+                const float4 there4 = gAux2.GatherRed(gLinear, (float2(i0) + 1.0) / float2(gWidth, gHeight)).wzxy;
+
+                [branch] if (gTestB < 0.5 && RelDepthDiff(there4[(f.x >= 0.5 ? 1 : 0) + (f.y >= 0.5 ? 2 : 0)], linC) > gDepthTol)
                     same = StillShown(gAux2, int2(id.xy), q);
 
-                [unroll] for (int j = 0; j < 4; ++j)
+                const float4 wb4 = float4((1.0 - f.x) * (1.0 - f.y), f.x * (1.0 - f.y), (1.0 - f.x) * f.y, f.x * f.y);
+                const float4 rel4 = abs(there4 - linC) / max(min(there4, linC), 1e-7);
+                const float4 on4 = max(saturate((2.0 * gDepthTol - rel4) / max(gDepthTol, 1e-6)), same);
+
+                [branch] if (all(on4 >= 1.0))
                 {
-                    const int2 o = int2(j & 1, j >> 1);
-                    const int2 t = clamp(i0 + o, int2(0, 0), int2(gWidth, gHeight) - 1);
-                    const float wb = (o.x ? f.x : 1.0 - f.x) * (o.y ? f.y : 1.0 - f.y);
-                    const float rel = RelDepthDiff(gAux2.Load(int3(t, 0)).x, linC);
-                    const float w = wb * max(saturate((2.0 * gDepthTol - rel) / max(gDepthTol, 1e-6)), same);
-                    const float4 shown = gAux1.Load(int3(t, 0));
-                    hist += shown.rgb * w;
-                    before += shown.a * w;
-                    wsum += w;
+                    const float4 shown = gAux1.SampleLevel(gLinear, q, 0);
+                    hist = shown.rgb;
+                    before = shown.a;
+                    wsum = 1.0;
+                }
+                else
+                {
+                    [unroll] for (int j = 0; j < 4; ++j)
+                    {
+                        const float w = wb4[j] * on4[j];
+                        const float4 shown = gAux1.Load(int3(clamp(i0 + int2(j & 1, j >> 1), int2(0, 0), most), 0));
+                        hist += shown.rgb * w;
+                        before += shown.a * w;
+                        wsum += w;
+                    }
                 }
 
                 if (wsum > 0.25)
@@ -2379,8 +2483,8 @@ void CSMain(uint3 id : SV_DispatchThreadID, uint3 gtid : SV_GroupThreadID, uint3
                         {
                             // The frame's own regional light, now and last frame where this pixel was: the
                             // quarter-size surroundings, normalised by the white point the model is shown.
-                            const float frameNow = ContextAt(uv);
-                            const float framePrev = ContextPrevAt(q);
+                            const float frameNow = gContext.SampleLevel(gLinear, uv, 0).r;
+                            const float framePrev = gContextPrev.SampleLevel(gLinear, q, 0).r;
                             const float still = saturate(1.0 - abs(frameNow - framePrev) / max(gAntiPopFrameTol, 1e-3)) * valid;
                             const float dl = dot(lowOut - lowHist, kLuma);
                             // More than half a stop is no change of mind: what was shown there was a guess, or nothing yet.
@@ -2406,7 +2510,7 @@ void CSMain(uint3 id : SV_DispatchThreadID, uint3 gtid : SV_GroupThreadID, uint3
                         [branch] if (gLowTemporal > 0.0 && gTestB < 0.5)
                         {
                             float drift;
-                            float passed = Swept(gAux2, float4(0.0, 1.0, 0.0, 0.0), 0.0, int2(id.xy), q, drift);
+                            float passed = SweptHere(gid, id.xy, drift);
                             
                             if (gStirReady != 0)
                                 passed = max(passed, StirredHere(StirAt(id.xy).y));
@@ -2535,8 +2639,8 @@ void CSMain(uint3 id : SV_DispatchThreadID, uint3 gtid : SV_GroupThreadID, uint3
 
     if (gMode == 24)
     {
-        // Dispatched over every other pixel: gWidth and gHeight are still the frame's.
-        gOut0[id.xy] = float4(SeekAt(id.xy), 0.0, 0.0);
+        // Dispatched over a third of the frame each way: gWidth and gHeight are still the frame's.
+        gOut0[id.xy] = SeekAt(id.xy);
         return;
     }
 
@@ -2551,7 +2655,23 @@ void CSMain(uint3 id : SV_DispatchThreadID, uint3 gtid : SV_GroupThreadID, uint3
     {
         // Once per frame, per depth texel (dispatched over the depth's valid region): the nearest-surface
         // motion every pass reads, instead of each pixel of each pass searching the 3x3 again.
-        gOut0[id.xy] = float4(NearestSurfaceMotion(int2(id.xy)), 0.0, 0.0);
+        const int2 most = int2(gDepthW, gDepthH) - 1;
+        int2 best = int2(id.xy);
+        float nearest = 3.4e38;
+
+        [unroll] for (int n = 0; n < 9; ++n)
+        {
+            const float l = sEditLuma[(gtid.y + n / 3) * 10 + gtid.x + n % 3];
+
+            if (l < nearest)
+            {
+                nearest = l;
+                best = clamp(int2(id.xy) + int2(n % 3 - 1, n / 3 - 1), int2(0, 0), most);
+            }
+        }
+
+        const float2 bestUv = (float2(best) + 0.5) / float2(gDepthW, gDepthH);
+        gOut0[id.xy] = float4(gMotion.Load(int3(MotionTexel(bestUv), 0)).xy * float2(gMvScaleX, gMvScaleY) / float2(gMotionW, gMotionH), 0.0, 0.0);
         return;
     }
 
@@ -2623,6 +2743,9 @@ void CSMain(uint3 id : SV_DispatchThreadID, uint3 gtid : SV_GroupThreadID, uint3
             const int2 t = clamp(int2((uv + o * texel) * float2(gSrcW, gSrcH)), int2(0, 0), int2(gSrcW, gSrcH) - 1);
             away += log2(max(gHistGuide.Load(int3(t, 0)).x, 1e-7)) * wt;
         }
+
+        [branch] if (gTurnReady != 0)
+            away += log2(TurnedAway(TurnAt(gHistEdit, uv).y));
 
         gOut0[id.xy] = float4(acc, away);
         return;

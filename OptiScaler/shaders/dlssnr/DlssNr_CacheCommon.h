@@ -210,4 +210,12 @@ struct alignas(256) DlssNrCacheConstants
 
     // Frames since the model's latest answer; for mode 21, those between the last two.
     float Since;
+
+    // Clean turns' map of this frame is bound (t7 in mode 1, t0 in modes 10 and 17): the part of its texture that is filled, and
+    // the last place in it that may be read.
+    uint32_t TurnReady;
+    float TurnScaleX;
+    float TurnScaleY;
+    float TurnMostX;
+    float TurnMostY;
 };

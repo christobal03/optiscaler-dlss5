@@ -3,6 +3,7 @@
 #include "DlssNr_Listen_Dx12.h"
 #include <dlssnr/DlssNr_GpuTrace.h>
 #include "DlssNr_Effects.h"
+#include "DlssNr_Barriers.h"
 
 static const char* kListenHlsl = R"(
 // interface 1
@@ -390,21 +391,12 @@ static DXGI_FORMAT ListenViewFormat(DXGI_FORMAT f)
 static void ListenBarrier(ID3D12GraphicsCommandList* list, ID3D12Resource* r, D3D12_RESOURCE_STATES from,
                           D3D12_RESOURCE_STATES to)
 {
-    if (r == nullptr)
-        return;
-
-    D3D12_RESOURCE_BARRIER b {};
-    b.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
-    b.Transition = { r, D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES, from, to };
-    list->ResourceBarrier(1, &b);
+    DlssNrEffects::barriers.Add(list, r, from, to);
 }
 
 static void ListenWait(ID3D12GraphicsCommandList* list, ID3D12Resource* r)
 {
-    D3D12_RESOURCE_BARRIER b {};
-    b.Type = D3D12_RESOURCE_BARRIER_TYPE_UAV;
-    b.UAV.pResource = r;
-    list->ResourceBarrier(1, &b);
+    DlssNrEffects::barriers.Wait(list, r);
 }
 
 DlssNrListen_Dx12::~DlssNrListen_Dx12()
@@ -532,6 +524,8 @@ void DlssNrListen_Dx12::Run(ID3D12GraphicsCommandList* list, Shader shader, cons
     list->SetComputeRootDescriptorTable(0, gpu);
     list->SetComputeRoot32BitConstants(1, sizeof(Constants) / 4, &c, 0);
     DlssNrEffects::SetTest(list, 2);
+    DlssNrEffects::barriers.Flush(list);
+    const DlssNrEffects::Timed step_(list, DlssNrEffects::Step_Listen, shader);
     list->Dispatch((width + 7) / 8, (height + 7) / 8, 1);
 }
 

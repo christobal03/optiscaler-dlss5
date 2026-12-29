@@ -4568,6 +4568,7 @@ bool DlssNr_Dx12::DispatchPass(ID3D12GraphicsCommandList* InCmdList, const DlssN
     // writes fewer pixels than its source has.
     const UINT dispatchWidth = (InConstants.Width + _numThreadsX - 1) / _numThreadsX;
     const UINT dispatchHeight = (InConstants.Height + _numThreadsY - 1) / _numThreadsY;
+    const DlssNrEffects::Timed step_(InCmdList, DlssNrEffects::Step_Picture, (int) std::min((unsigned int) InConstants.Mode, 31u));
     InCmdList->Dispatch(dispatchWidth, dispatchHeight, 1);
 
     return true;

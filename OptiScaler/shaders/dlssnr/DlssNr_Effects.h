@@ -137,13 +137,36 @@ enum Cost
     Cost_Count
 };
 
+// And every step of them alone, for the report: the cache's by their mode, then those of the other effects.
+enum Step
+{
+    Step_Cache = 0,
+    Step_Turn = 32,
+    Step_Fill = 40,
+    Step_Outline = 48,
+    Step_Spread = 56,
+    Step_Listen = 64,
+    Step_Picture = 72, // what the model is shown and what is made of its answer: by the mode of dlssnr.hlsl
+    Step_Count = 104
+};
+
+inline const char* StepGroup(int step)
+{
+    return step < Step_Turn ? "cache" : step < Step_Fill ? "turn" : step < Step_Outline ? "fill" : step < Step_Spread ? "outline"
+                                                                 : step < Step_Listen ? "spread" : step < Step_Picture ? "listen" : "picture";
+}
+
+inline int StepNumber(int step) { return step < Step_Turn ? step : step >= Step_Picture ? step - Step_Picture : (step - Step_Turn) % 8; }
+
 class Clock
 {
   public:
     std::atomic<bool> wanted { false };
     std::atomic<float> ms[Cost_Count] {};
+    std::atomic<float> steps[Step_Count] {};
 
-    int Begin(ID3D12GraphicsCommandList* list, Cost what)
+    // what: one of Cost, or Cost_Count and a Step.
+    int Begin(ID3D12GraphicsCommandList* list, int what)
     {
         if (!wanted || !Ready(list) || _used[_slot] >= kPairs)
             return -1;
@@ -178,7 +201,7 @@ class Clock
         if (_filled >= kFrames && SUCCEEDED(queue->GetTimestampFrequency(&frequency)) && frequency != 0 &&
             SUCCEEDED(_readback->Map(0, nullptr, (void**) &ticks)) && ticks != nullptr)
         {
-            float sum[Cost_Count] {};
+            float sum[Cost_Count + Step_Count] {};
 
             for (int i = 0; i < _used[_slot]; ++i)
             {
@@ -194,6 +217,9 @@ class Clock
 
             for (int i = 0; i < Cost_Count; ++i)
                 ms[i] = ms[i] * 0.97f + sum[i] * 0.03f;
+
+            for (int i = 0; i < Step_Count; ++i)
+                steps[i] = steps[i] * 0.97f + sum[Cost_Count + i] * 0.03f;
         }
 
         _filled = _filled < kFrames ? _filled + 1 : _filled;
@@ -218,7 +244,7 @@ class Clock
     }
 
   private:
-    static constexpr int kPairs = 64;
+    static constexpr int kPairs = 160;
     static constexpr int kFrames = 8;
 
     ID3D12QueryHeap* _heap = nullptr;
@@ -273,6 +299,7 @@ struct Timed
     int pair;
 
     Timed(ID3D12GraphicsCommandList* l, Cost what) : list(l), pair(gpuClock.Begin(l, what)) {}
+    Timed(ID3D12GraphicsCommandList* l, Step first, int number) : list(l), pair(gpuClock.Begin(l, Cost_Count + first + number)) {}
     ~Timed() { gpuClock.End(list, pair); }
     Timed(const Timed&) = delete;
     Timed& operator=(const Timed&) = delete;

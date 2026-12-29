@@ -307,6 +307,7 @@ class DlssNrEditCache_Dx12 : public Shader_Dx12
     ID3D12Resource* _turnEdit = nullptr;
     ID3D12Resource* _turnGuide = nullptr;
     bool _turned = false; // _turnGuide is this frame's
+    bool _turnMerged = false; // or the carry has read the map itself, and the smoothing does too
     ID3D12Resource* _fillLow = nullptr; // Fill new scenery: what goes over the places without an edit, a quarter size
     ID3D12Resource* _fillEven = nullptr;    // the same once the blocks of one surface agree
     ID3D12Resource* _fillSurface = nullptr; // and which surface each block of it is for
@@ -324,6 +325,7 @@ class DlssNrEditCache_Dx12 : public Shader_Dx12
     void ListenPass(ID3D12GraphicsCommandList* cmd, const DlssNrCacheInputs& in, ID3D12Resource* original, bool answer);
     void HuePass(ID3D12GraphicsCommandList* cmd, const DlssNrCacheInputs& in, ID3D12Resource* original);
     void TurnPass(ID3D12GraphicsCommandList* cmd, ID3D12Device* device, const DlssNrCacheInputs& in, bool refresh);
+    bool TurnConstants(const DlssNrCacheInputs& in, DlssNrCacheConstants& c) const;
 
     // CacheAsync: the background answer carried to this frame, as the capture reads it.
     bool _async = false;

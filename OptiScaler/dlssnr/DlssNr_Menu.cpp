@@ -1491,6 +1491,29 @@ static std::string ReportText(Config* config)
              DlssNrEffects::gpuClock.ms[DlssNrEffects::Cost_Light].load(), DlssNrEffects::gpuClock.ms[DlssNrEffects::Cost_Carry].load(),
              DlssNrEffects::gpuClock.ms[DlssNrEffects::Cost_Apply].load());
 
+    // And step by step, the dearest first: what to work on next.
+    if (DlssNrEffects::gpuClock.wanted)
+    {
+        std::vector<std::pair<float, int>> steps;
+
+        for (int i = 0; i < DlssNrEffects::Step_Count; ++i)
+            if (const float ms = DlssNrEffects::gpuClock.steps[i].load(); ms >= 0.005f)
+                steps.push_back({ ms, i });
+
+        std::sort(steps.rbegin(), steps.rend());
+        std::string all;
+
+        for (const auto& [ms, i] : steps)
+        {
+            char one[48];
+            snprintf(one, sizeof(one), "%s%s %d: %.2f", all.empty() ? "" : ", ", DlssNrEffects::StepGroup(i), DlssNrEffects::StepNumber(i), ms);
+            all += one;
+        }
+
+        if (!all.empty())
+            text += "Step by step, ms a frame: " + all + "\n";
+    }
+
     if (const auto costs = DlssNr::GetCosts(); costs.valid)
     {
         line("Longest frame: about %.1f ms (game %.1f, DLSS 5 %.1f), it may take %.1f", costs.game + costs.longest, costs.game, costs.longest,

@@ -2,6 +2,7 @@
 
 #include "DlssNr_EditCache_Dx12.h"
 #include "DlssNr_Effects.h"
+#include "DlssNr_Barriers.h"
 #include "DlssNr_Turn_Dx12.h"
 #include "DlssNr_Fill_Dx12.h"
 #include <dlssnr/DlssNr_Clip.h>
@@ -152,16 +153,7 @@ namespace
 void Barrier(ID3D12GraphicsCommandList* cmd, ID3D12Resource* res, D3D12_RESOURCE_STATES from,
              D3D12_RESOURCE_STATES to)
 {
-    if (res == nullptr || from == to)
-        return;
-
-    D3D12_RESOURCE_BARRIER b {};
-    b.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
-    b.Transition.pResource = res;
-    b.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
-    b.Transition.StateBefore = from;
-    b.Transition.StateAfter = to;
-    cmd->ResourceBarrier(1, &b);
+    DlssNrEffects::barriers.Add(cmd, res, from, to);
 }
 
 constexpr D3D12_RESOURCE_STATES kUav = D3D12_RESOURCE_STATE_UNORDERED_ACCESS;
@@ -1277,6 +1269,8 @@ bool DlssNrEditCache_Dx12::Pass(ID3D12GraphicsCommandList* cmd, const DlssNrCach
     ID3D12PipelineState* alone = !_shaderFromFile && constants.Mode < kSteps ? _steps[constants.Mode] : nullptr;
     cmd->SetPipelineState(_passPipeline != nullptr ? _passPipeline : alone != nullptr ? alone : _pipelineState);
     cmd->SetComputeRootDescriptorTable(0, heap.GetTableGPUStart());
+    DlssNrEffects::barriers.Flush(cmd);
+    const DlssNrEffects::Timed alone_(cmd, DlssNrEffects::Step_Cache, (int) std::min((unsigned int) constants.Mode, 31u));
     cmd->Dispatch(std::max(groupsX, 1u), std::max(groupsY, 1u), 1);
     return true;
 }
@@ -1468,7 +1462,7 @@ void DlssNrEditCache_Dx12::StirPass(ID3D12GraphicsCommandList* cmd, const DlssNr
     _stirReady = true;
 }
 
-// Where the shadows have gone since the answer: from the frame before to this one first, then, for every other pixel, the exact
+// Where the shadows have gone since the answer: from the frame before to this one first, then, for one pixel in nine, the exact
 // place. The history before this frame and the frame itself are readable here, and _context.
 void DlssNrEditCache_Dx12::SeekPass(ID3D12GraphicsCommandList* cmd, const DlssNrCacheInputs& in, ID3D12Resource* target,
                                     unsigned int prev)
@@ -1487,7 +1481,7 @@ void DlssNrEditCache_Dx12::SeekPass(ID3D12GraphicsCommandList* cmd, const DlssNr
 
     for (ID3D12Resource*& r : _seek)
         if (r == nullptr)
-            r = CreateTexture(_device, DXGI_FORMAT_R16G16_FLOAT, (_width + 1) / 2, (_height + 1) / 2, true, kUav);
+            r = CreateTexture(_device, DXGI_FORMAT_R16G16B16A16_FLOAT, (_width + 2) / 3, (_height + 2) / 3, true, kUav);
 
     if (_drift[0] == nullptr || _drift[1] == nullptr || _seek[0] == nullptr || _seek[1] == nullptr)
         return;
@@ -1529,7 +1523,7 @@ void DlssNrEditCache_Dx12::SeekPass(ID3D12GraphicsCommandList* cmd, const DlssNr
         srv[14] = now;
         srv[15] = _seek[_driftCur];
         ID3D12Resource* uav[kUavCount] = { found };
-        _seekReady = Pass(cmd, c, srv, uav, Groups((_width + 1) / 2), Groups((_height + 1) / 2));
+        _seekReady = Pass(cmd, c, srv, uav, Groups((_width + 2) / 3), Groups((_height + 2) / 3));
     }
     Barrier(cmd, now, kSrv, kUav);
     Barrier(cmd, _seek[_driftCur], kSrv, kUav);
@@ -1735,10 +1729,40 @@ void DlssNrEditCache_Dx12::ApplyPass(ID3D12GraphicsCommandList* cmd, ID3D12Resou
     }
 }
 
+// Where this frame's map of Clean turns is to be read. False without one.
+bool DlssNrEditCache_Dx12::TurnConstants(const DlssNrCacheInputs& in, DlssNrCacheConstants& c) const
+{
+    c.TurnReady = 0u;
+
+    if (in.turn == nullptr || in.turn->Map() == nullptr || in.turn->MapWidth() < 1.0f || in.turn->MapHeight() < 1.0f)
+        return false;
+
+    const D3D12_RESOURCE_DESC d = in.turn->Map()->GetDesc();
+    c.TurnReady = 1u;
+    c.TurnScaleX = in.turn->MapWidth() / (float) d.Width;
+    c.TurnScaleY = in.turn->MapHeight() / (float) d.Height;
+    c.TurnMostX = c.TurnScaleX - 0.5f / (float) d.Width;
+    c.TurnMostY = c.TurnScaleY - 0.5f / (float) d.Height;
+    return true;
+}
+
 void DlssNrEditCache_Dx12::TurnPass(ID3D12GraphicsCommandList* cmd, ID3D12Device* device, const DlssNrCacheInputs& in,
                                     bool refresh)
 {
     _turned = false;
+
+    // Between two answers the carry has taken care of it.
+    if (!refresh && _turnMerged)
+    {
+        // What the steps after it write into, all the same.
+        if (_turnEdit == nullptr)
+            _turnEdit = CreateTexture(device, DXGI_FORMAT_R16G16B16A16_FLOAT, _width, _height, true, kUav);
+
+        _turned = true;
+        return;
+    }
+
+    _turnMerged = false;
 
     if (in.turn == nullptr)
     {
@@ -1979,7 +2003,8 @@ void DlssNrEditCache_Dx12::TemporalPass(ID3D12GraphicsCommandList* cmd, ID3D12Re
 
     Barrier(cmd, edit, kUav, kSrv);
     Barrier(cmd, prev, kUav, kSrv);
-    ID3D12Resource* guide = _turned ? _turnGuide : _histGuide[_cur];
+    ID3D12Resource* guide = _turned && !_turnMerged ? _turnGuide : _histGuide[_cur];
+    const bool turns = _turnMerged && TurnConstants(in, c);
     Barrier(cmd, guide, kUav, kSrv);
     Barrier(cmd, _histGuide[1 - _cur], kUav, kSrv);
 
@@ -2020,9 +2045,14 @@ void DlssNrEditCache_Dx12::TemporalPass(ID3D12GraphicsCommandList* cmd, ID3D12Re
         r.SourceWidth = _width;
         r.SourceHeight = _height;
 
-        ID3D12Resource* srvNow[kSrvCount] = { nullptr, guide, nullptr, nullptr, nullptr, edit };
+        ID3D12Resource* srvNow[kSrvCount] = { turns ? in.turn->Map() : nullptr, guide, nullptr, nullptr, nullptr, edit };
         ID3D12Resource* uavNow[kUavCount] = { _regNow };
+
+        if (turns)
+            TurnConstants(in, r);
+
         Pass(cmd, r, srvNow, uavNow, Groups(qw), Groups(qh));
+        r.TurnReady = 0u;
 
         ID3D12Resource* srvPrev[kSrvCount] = { nullptr, _histGuide[1 - _cur], nullptr, nullptr, nullptr, prev };
         ID3D12Resource* uavPrev[kUavCount] = { _regPrev };
@@ -2033,7 +2063,7 @@ void DlssNrEditCache_Dx12::TemporalPass(ID3D12GraphicsCommandList* cmd, ID3D12Re
         c.RegionalReady = 1u;
     }
 
-    ID3D12Resource* srv[kSrvCount] = { nullptr, guide, original, in.depth, in.motion,
+    ID3D12Resource* srv[kSrvCount] = { turns ? in.turn->Map() : nullptr, guide, original, in.depth, in.motion,
                                        edit,    prev,             _histGuide[1 - _cur] };
     srv[13] = contexts ? _context : nullptr;
     srv[18] = contexts ? _contextPrev : nullptr;
@@ -2069,6 +2099,7 @@ bool DlssNrEditCache_Dx12::RunCached(ID3D12GraphicsCommandList* cmd, ID3D12Devic
     if (!_init || target == nullptr || keep == nullptr || in.depth == nullptr || in.motion == nullptr)
         return false;
 
+    const DlssNrEffects::Together together(cmd);
     _exposure = in.useGameExposure ? in.exposure : nullptr;
     StampBegin(cmd);
 
@@ -2088,12 +2119,7 @@ bool DlssNrEditCache_Dx12::RunCached(ID3D12GraphicsCommandList* cmd, ID3D12Devic
         Pass(cmd, c, srv, uav, 1, 1);
     }
 
-    {
-        D3D12_RESOURCE_BARRIER uavBarrier {};
-        uavBarrier.Type = D3D12_RESOURCE_BARRIER_TYPE_UAV;
-        uavBarrier.UAV.pResource = _stats;
-        cmd->ResourceBarrier(1, &uavBarrier);
-    }
+    DlssNrEffects::barriers.Wait(cmd, _stats);
 
     DilatePass(cmd, in);
 
@@ -2120,11 +2146,13 @@ bool DlssNrEditCache_Dx12::RunCached(ID3D12GraphicsCommandList* cmd, ID3D12Devic
     c.DilatedReady = _dilatedReady ? 1u : 0u;
     c.StirReady = _stirReady ? 1u : 0u;
     c.Mode = DlssNrCacheMode_Reproject;
+    _turnMerged = TurnConstants(in, c);
 
     {
         ID3D12Resource* srv[kSrvCount] = { _histEdit[prev], _histGuide[prev], target,  in.depth,
                                            in.motion,       nullptr,          nullptr, nullptr,
                                            nullptr,         _histPrint[prev], nullptr, _histTarget[prev] };
+        srv[7] = _turnMerged ? in.turn->Map() : nullptr;
         srv[12] = _histMeta[prev];
         srv[13] = context ? _context : nullptr;
         srv[15] = _hueKnown; // what the model does to each colour: for where the light has changed a lot
@@ -2173,6 +2201,7 @@ bool DlssNrEditCache_Dx12::RunCached(ID3D12GraphicsCommandList* cmd, ID3D12Devic
         dst.PlacedFootprint.Footprint.RowPitch = 256;
 
         Barrier(cmd, _stats, kUav, D3D12_RESOURCE_STATE_COPY_SOURCE);
+        DlssNrEffects::barriers.Flush(cmd);
         cmd->CopyTextureRegion(&dst, 0, 0, 0, &src, nullptr);
         Barrier(cmd, _stats, D3D12_RESOURCE_STATE_COPY_SOURCE, kUav);
 
@@ -2249,6 +2278,7 @@ bool DlssNrEditCache_Dx12::CaptureRefresh(ID3D12GraphicsCommandList* cmd, ID3D12
     if (!_init || target == nullptr || original == nullptr || in.depth == nullptr || in.motion == nullptr)
         return false;
 
+    const DlssNrEffects::Together together(cmd);
     _exposure = in.useGameExposure ? in.exposure : nullptr;
     StampBegin(cmd);
 
@@ -2414,9 +2444,7 @@ bool DlssNrEditCache_Dx12::CaptureBefore(ID3D12GraphicsCommandList* cmd, ID3D12D
     _guidedNow = guided;
 
     // RunCached writes some of the same textures next.
-    D3D12_RESOURCE_BARRIER written {};
-    written.Type = D3D12_RESOURCE_BARRIER_TYPE_UAV;
-    cmd->ResourceBarrier(1, &written);
+    DlssNrEffects::barriers.Wait(cmd, nullptr);
     return ok;
 }
 
@@ -2567,10 +2595,7 @@ bool DlssNrEditCache_Dx12::CopyIn(ID3D12GraphicsCommandList* cmd, ID3D12Resource
         return false;
 
     // What follows reads it, as a UAV or after a transition.
-    D3D12_RESOURCE_BARRIER b {};
-    b.Type = D3D12_RESOURCE_BARRIER_TYPE_UAV;
-    b.UAV.pResource = dst;
-    cmd->ResourceBarrier(1, &b);
+    DlssNrEffects::barriers.Wait(cmd, dst);
     return true;
 }
 
@@ -2608,6 +2633,7 @@ void DlssNrEditCache_Dx12::DumpExtra(ID3D12GraphicsCommandList* cmd, ID3D12Devic
     dst.PlacedFootprint = e.layout;
 
     Barrier(cmd, source, state, D3D12_RESOURCE_STATE_COPY_SOURCE);
+    DlssNrEffects::barriers.Flush(cmd);
     cmd->CopyTextureRegion(&dst, 0, 0, 0, &src, nullptr);
     Barrier(cmd, source, D3D12_RESOURCE_STATE_COPY_SOURCE, state);
     _dumpExtras.push_back(std::move(e));
@@ -2719,6 +2745,7 @@ void DlssNrEditCache_Dx12::RecordReferencePass(ID3D12GraphicsCommandList* cmd, I
     dst.PlacedFootprint = f.passLayout;
 
     Barrier(cmd, _dumpPassTex, kUav, D3D12_RESOURCE_STATE_COPY_SOURCE);
+    DlssNrEffects::barriers.Flush(cmd);
     cmd->CopyTextureRegion(&dst, 0, 0, 0, &src, nullptr);
     Barrier(cmd, _dumpPassTex, D3D12_RESOURCE_STATE_COPY_SOURCE, kUav);
     f.passes = pass + 1;
@@ -2838,6 +2865,7 @@ void DlssNrEditCache_Dx12::DumpRecord(ID3D12GraphicsCommandList* cmd, ID3D12Devi
         dst.PlacedFootprint = f.layout[i];
 
         Barrier(cmd, _dumpTex[i], kUav, D3D12_RESOURCE_STATE_COPY_SOURCE);
+        DlssNrEffects::barriers.Flush(cmd);
         cmd->CopyTextureRegion(&dst, 0, 0, 0, &src, nullptr);
         Barrier(cmd, _dumpTex[i], D3D12_RESOURCE_STATE_COPY_SOURCE, kUav);
     }
@@ -3141,10 +3169,7 @@ void DlssNrEditCache_Dx12::PulseProbe(ID3D12GraphicsCommandList* cmd, ID3D12Reso
         Pass(cmd, c, srv, uav, 1, 1);
     }
 
-    D3D12_RESOURCE_BARRIER uavBarrier {};
-    uavBarrier.Type = D3D12_RESOURCE_BARRIER_TYPE_UAV;
-    uavBarrier.UAV.pResource = _pulseStats;
-    cmd->ResourceBarrier(1, &uavBarrier);
+    DlssNrEffects::barriers.Wait(cmd, _pulseStats);
 
     Barrier(cmd, target, kUav, kSrv);
     Barrier(cmd, prev, kUav, kSrv);
@@ -3195,6 +3220,7 @@ void DlssNrEditCache_Dx12::PulseProbe(ID3D12GraphicsCommandList* cmd, ID3D12Reso
         dst.PlacedFootprint.Footprint.RowPitch = 256;
 
         Barrier(cmd, _pulseStats, kUav, D3D12_RESOURCE_STATE_COPY_SOURCE);
+        DlssNrEffects::barriers.Flush(cmd);
         cmd->CopyTextureRegion(&dst, 0, 0, 0, &src, nullptr);
         Barrier(cmd, _pulseStats, D3D12_RESOURCE_STATE_COPY_SOURCE, kUav);
     }

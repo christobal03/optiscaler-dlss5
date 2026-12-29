@@ -2,6 +2,7 @@
 #include "DlssNr_Spread_Dx12.h"
 #include <dlssnr/DlssNr_GpuTrace.h>
 #include "DlssNr_Effects.h"
+#include "DlssNr_Barriers.h"
 
 static const char* kSpreadHlsl = R"(
 // interface 3
@@ -176,22 +177,35 @@ float Light(int2 t)
 )"
                                 R"(// From those tiles: the light and colour of the change around (x y z), what is left of its detail (w), and, in the second
 // texture, the nearness of the surface that goes for.
+// The tiles of the group and five around it, read once for all: what they say, and how light the frame is there.
+groupshared float4 sChange[324];
+groupshared float4 sGone[324];
+groupshared float sLight[324];
+
 [numthreads(8, 8, 1)]
-void Soften(uint3 id : SV_DispatchThreadID)
+void Soften(uint3 id : SV_DispatchThreadID, uint3 group : SV_GroupID, uint3 thread : SV_GroupThreadID, uint index : SV_GroupIndex)
 {
-    if (any(id.xy >= (uint2) Grid)) return;
-    int2 here = int2(id.xy);
     int2 size = int2(Grid);
-    float4 own = Tile1.Load(int3(here, 0));
+    [loop] for (uint m = index; m < 324; m += 64)
+    {
+        int2 q = int2(group.xy) * 8 - 5 + int2(m % 18, m / 18);
+        bool in_ = all(q >= 0) && all(q < size);
+        sChange[m] = in_ ? Tile0.Load(int3(q, 0)) : 0.0;
+        sGone[m] = in_ ? Tile1.Load(int3(q, 0)) : float4(0.0, 0.0, -1.0, 0.0); // not there: no surface is
+        sLight[m] = in_ ? Light(q) : 0.0;
+    }
+    GroupMemoryBarrierWithGroupSync();
+
+    if (any(id.xy >= (uint2) Grid)) return;
+    int2 here = int2(id.xy), at = int2(thread.xy) + 5;
+    float4 own = sGone[at.y * 18 + at.x];
     float left = 1.0;
     float surface = own.x < 1.0 ? own.z : own.y;
     int x, y;
     for (y = -5; y <= 5; ++y)
         for (x = -5; x <= 5; ++x)
         {
-            int2 t = here + int2(x, y);
-            if (any(t < 0) || any(t >= size)) continue;
-            float4 n = Tile1.Load(int3(t, 0));
+            float4 n = sGone[(at.y + y) * 18 + at.x + x];
             if (n.x <= 0.1) continue;
             float width = clamp(n.w * 1.5, 1.5, 5.0);
             float d = saturate((length(float2(x, y)) - 1.0) / (width - 0.5));
@@ -200,19 +214,18 @@ void Soften(uint3 id : SV_DispatchThreadID)
         }
     float3 sum = 0.0;
     float total = 0.0;
-    float light = left < 0.999 ? Light(here) : 0.0;
+    float light = left < 0.999 ? sLight[at.y * 18 + at.x] : 0.0;
     for (y = -5; y <= 5; ++y)
         for (x = -5; x <= 5; ++x)
         {
-            int2 t = here + int2(x, y);
-            if (any(t < 0) || any(t >= size)) continue;
-            float n = Tile1.Load(int3(t, 0)).z;
+            int t = (at.y + y) * 18 + at.x + x;
+            float n = sGone[t].z;
             if (n < surface * 0.4 || n > surface * 1.6) continue;
-            float4 c = Tile0.Load(int3(t, 0));
+            float4 c = sChange[t];
             float w = c.w * exp(-(x * x + y * y) / 18.0);
             if (left < 0.999 && w > 0.0)
             {
-                float apart = (Light(t) - light) / 0.7;
+                float apart = (sLight[t] - light) / 0.7;
                 w *= 0.02 + exp(-apart * apart);
             }
             sum += c.rgb * w;
@@ -247,11 +260,26 @@ void Soften(uint3 id : SV_DispatchThreadID)
     Out1[id.xy] = float4(surface, 0.0, 0.0, 0.0);
 }
 
+// The distances of the group and one texel around it, read once for all its pixels: the picture has no fewer pixels than the
+// guides have texels, or else each pixel reads its own.
+groupshared float sNear[100];
+
 // The first pass's change of the frame before (B), carried here along the motion and laid on this frame (A): what
 // the second pass is shown.
 [numthreads(8, 8, 1)]
-void Lay(uint3 id : SV_DispatchThreadID)
+void Lay(uint3 id : SV_DispatchThreadID, uint3 group : SV_GroupID, uint index : SV_GroupIndex)
 {
+    bool shared_ = all(GuideSize <= (float2) Target);
+    int2 corner = int2((group.xy * 8 + 0.5) / Target * GuideSize) - 1;
+    if (shared_)
+    {
+        [unroll] for (uint n = 0; n < 2; ++n)
+        {
+            uint m = index + n * 64;
+            if (m < 100) sNear[m] = NearTexel(corner + int2(m % 10, m / 10));
+        }
+    }
+    GroupMemoryBarrierWithGroupSync();
     if (any(id.xy >= Target)) return;
     float2 uv = (id.xy + 0.5) / Target;
     float here = Near(uv);
@@ -264,7 +292,10 @@ void Lay(uint3 id : SV_DispatchThreadID)
     for (int y = -1; y <= 1; ++y)
         for (int x = -1; x <= 1; ++x)
         {
-            float n = NearTexel(g + int2(x, y));
+            int2 at = g + int2(x, y) - corner;
+            float n;
+            [branch] if (shared_) n = sNear[at.y * 10 + at.x];
+            else n = NearTexel(g + int2(x, y));
             if (n > nearest) { nearest = n; lead = g + int2(x, y); }
         }
 
@@ -324,13 +355,14 @@ void Lay(uint3 id : SV_DispatchThreadID)
             }
     }
 
+    float now = !hidden || ofThis > 0.5 ? Stops(A, int2(id.xy)) : 0.0;
+
     // The shadow of somebody who walks slides over a ground that does not move. What the first pass gave the ground in the
     // shade stayed where the shadow was: a pale copy of it beside the shadow, a dark one before it, and the second pass took
     // them for drawing. So where the light is no longer the one the change was made for, it comes from the nearest places
     // of the same surface that had the light this one has now.
     if (!hidden)
     {
-        float now = Stops(A, int2(id.xy));
         int2 was = int2(own * Target);
         float then = all(was >= 0) && all(was < int2(Target)) ? Lit.Load(int3(was, 0)).x : now;
         carried *= exp2(clamp(now - then, -1.0, 0.0));
@@ -365,7 +397,7 @@ void Lay(uint3 id : SV_DispatchThreadID)
 
     float3 change = total > 0.0 ? sum / total : 0.0;
     if (ofThis > 0.5)
-        change = lerp(max(around / ofThis * exp2(Stops(A, int2(id.xy))), -0.6 * frame.rgb), carried, hidden ? 0.0 : min(left, right));
+        change = lerp(max(around / ofThis * exp2(now), -0.6 * frame.rgb), carried, hidden ? 0.0 : min(left, right));
     else if (!hidden)
         change = total > 0.0 ? lerp(change, carried, right) : carried * right;
     Out[id.xy] = float4(max(frame.rgb + change, 0.0), frame.a);
@@ -429,10 +461,7 @@ static DXGI_FORMAT SpreadViewFormat(DXGI_FORMAT f)
 static void SpreadBarrier(ID3D12GraphicsCommandList* list, ID3D12Resource* r, D3D12_RESOURCE_STATES from,
                              D3D12_RESOURCE_STATES to)
 {
-    D3D12_RESOURCE_BARRIER b {};
-    b.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
-    b.Transition = { r, D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES, from, to };
-    list->ResourceBarrier(1, &b);
+    DlssNrEffects::barriers.Add(list, r, from, to);
 }
 
 DlssNrSpread_Dx12::~DlssNrSpread_Dx12()
@@ -605,11 +634,14 @@ void DlssNrSpread_Dx12::Run(ID3D12GraphicsCommandList* list, int shader, const G
     list->SetComputeRootDescriptorTable(0, gpu);
     list->SetComputeRoot32BitConstants(1, sizeof(Constants) / 4, &c, 0);
     DlssNrEffects::SetTest(list, 2);
+    DlssNrEffects::barriers.Flush(list);
+    const DlssNrEffects::Timed step_(list, DlssNrEffects::Step_Spread, shader);
     list->Dispatch((width + 7) / 8, (height + 7) / 8, 1);
 }
 
 void DlssNrSpread_Dx12::Chain(ID3D12GraphicsCommandList* list, const Guides& g)
 {
+    const DlssNrEffects::Together together(list);
     for (unsigned int i = 0; i < _count; ++i)
     {
         Track& t = _track[i];
@@ -650,6 +682,7 @@ void DlssNrSpread_Dx12::Keep(ID3D12GraphicsCommandList* list, ID3D12Resource* an
 
 ID3D12Resource* DlssNrSpread_Dx12::Lay(ID3D12GraphicsCommandList* list, ID3D12Resource* proxy, const Guides& g)
 {
+    const DlssNrEffects::Together together(list);
     SpreadBarrier(list, _kept, kSpreadRest, kSpreadRead);
     SpreadBarrier(list, _lit, kSpreadRest, kSpreadRead);
     auto tiles = [list](ID3D12Resource* const (&t)[2], D3D12_RESOURCE_STATES from, D3D12_RESOURCE_STATES to)
