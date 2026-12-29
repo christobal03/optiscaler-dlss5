@@ -407,7 +407,8 @@ class Config
     CustomOptional<float> DlssNrAutoMaxPace { 4.0f };
     CustomOptional<float> DlssNrAutoMinPace { 1.0f }; // the Speed Auto always comes back to
     CustomOptional<int> DlssNrCalibratePasses { 2 };  // what Calibrate was last asked for
-    CustomOptional<int> DlssNrCalibrateFps { 0 };     // 0: the frame rate as it is
+    CustomOptional<int> DlssNrCalibrateScreenFps { 0 }; // on the screen, frame generation included; 0: as it is
+    CustomOptional<int> DlssNrCalibrateFrameGen { 0 };  // frames on the screen for each one drawn; 0: as it is found
     // Real speed, frame rate, GPU load and evenness of the frames, on screen while playing.
     CustomOptional<bool> DlssNrStatusLine { true };
     // The edit cache takes everything further than 1 / this times the picture's typical distance for one surface:

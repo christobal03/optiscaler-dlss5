@@ -4572,7 +4572,7 @@ void CalTick(Config& cfg, double now, int turn, bool building)
         g_cal.held = g_meterRead.valid && g_meterRead.fps < g_cal.goal.fps * 1.05;
 
         if (!g_cal.held)
-            g_cal.verdict += std::format(" Set a limit of {:.0f} frames a second, or the GPU will be full all the same.", g_cal.goal.fps);
+            g_cal.verdict += std::format(" Nothing holds the game at {:.0f} drawn frames a second: set a limit, or the GPU will be full all the same.", g_cal.goal.fps);
         else if (g_cal.chosen.pace < g_cal.goal.maxPace)
             g_cal.verdict += std::format(" In a scene that is heavier still, Auto goes from x{} to x{} at most.", g_cal.chosen.pace, g_cal.goal.maxPace);
 
@@ -9268,7 +9268,7 @@ bool StartCalibration(int passes, double fps, const std::string& notes)
 
     g_cal = {};
     g_cal.goal.passes = std::clamp(passes, 1, 3);
-    g_cal.goal.fps = std::clamp(fps, 20.0, 500.0);
+    g_cal.goal.fps = std::clamp(fps, 10.0, 500.0);
     g_cal.goal.maxPace = DlssNrAuto::Controller::Known((int) std::lround(cfg.DlssNrAutoMaxPace.value_or_default()));
     g_cal.base = DlssNrCalibrate::Base(g_cal.goal);
     g_cal.stage = CalStage::Trying;

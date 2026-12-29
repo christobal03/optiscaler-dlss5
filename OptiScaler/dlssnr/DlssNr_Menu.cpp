@@ -782,6 +782,24 @@ static void SectionAdvanced(Config* config)
     ImGui::TreePop();
 }
 
+// Frames on the screen for each one the game draws, as far as OptiScaler can tell: its own frame generation, or the game's
+// DLSS-G. 1: none found.
+static int FrameGenFound()
+{
+    auto& state = State::Instance();
+
+    if (auto* fg = state.currentFG; fg != nullptr && fg->IsActive() && !fg->IsPaused())
+    {
+        const auto config = Config::Instance();
+        const int made = state.activeFgOutput == FGOutput::DLSSG  ? (int) config->FGDLSSGInterpolationCount.value_or_default()
+                         : state.activeFgOutput == FGOutput::XeFG ? (int) config->FGXeFGInterpolationCount.value_or_default()
+                                                                  : 1;
+        return std::clamp(std::max(made, state.dlssgDetectedInterpolationCount), 1, 5) + 1;
+    }
+
+    return std::clamp(state.dlssgDetectedInterpolationCount, 0, 5) + 1;
+}
+
 // How many passes, how many frames, and the fork finds the rest.
 static void SectionCalibrate(Config* config)
 {
@@ -830,8 +848,8 @@ static void SectionCalibrate(Config* config)
 
     HelpMarker("How strong DLSS 5 is. Calibrate never takes one away: when they do not fit, it says so.");
 
-    // What the game draws now, to the nearest of the usual ones.
-    static constexpr int kFps[] = { 30, 40, 45, 50, 60, 72, 80, 90, 100, 120, 144, 165 };
+    // Asked for as they are seen, on the screen. With frame generation the game draws only a part of them.
+    static constexpr int kFps[] = { 30, 40, 45, 50, 60, 72, 75, 80, 90, 100, 120, 144, 165, 180, 200, 240 };
     static constexpr int kFpsCount = (int) std::size(kFps);
     const auto frames = DlssNr::GetAutoStatus().frames;
     auto nearest = [](double fps)
@@ -844,17 +862,38 @@ static void SectionCalibrate(Config* config)
 
         return best;
     };
-    int at = nearest(config->DlssNrCalibrateFps.value_or_default() > 0 ? config->DlssNrCalibrateFps.value_or_default()
-                     : frames.valid                                    ? frames.fps
-                                                                       : 60.0);
+    const int found = FrameGenFound();
+    int chosen = std::clamp(config->DlssNrCalibrateFrameGen.value_or_default(), 0, 4); // 0 as found, 1 none, 2 to 4
+    const int times = chosen == 0 ? found : chosen;
+    int at = nearest(config->DlssNrCalibrateScreenFps.value_or_default() > 0 ? config->DlssNrCalibrateScreenFps.value_or_default()
+                     : frames.valid                                          ? frames.fps * times
+                                                                             : 60.0);
     char label[24];
     snprintf(label, sizeof(label), "%d", kFps[at]);
 
-    if (ImGui::SliderInt("Frames a second wanted", &at, 0, kFpsCount - 1, label, ImGuiSliderFlags_NoInput))
-        config->DlssNrCalibrateFps = kFps[std::clamp(at, 0, kFpsCount - 1)];
+    if (ImGui::SliderInt("FPS wanted on screen", &at, 0, kFpsCount - 1, label, ImGuiSliderFlags_NoInput))
+        config->DlssNrCalibrateScreenFps = kFps[std::clamp(at, 0, kFpsCount - 1)];
 
-    HelpMarker("Those the game draws itself, before frame generation: with it, half of what you see on the screen, or less."
+    HelpMarker("What you see on the screen, the frames of frame generation included."
                "\nThe game, V-Sync or the driver has to hold that rate: Calibrate makes room for it, it does not limit anything.");
+
+    char asFound[48];
+    snprintf(asFound, sizeof(asFound), found > 1 ? "Found: on, x%d" : "Found: off", found);
+    const char* const kGen[] = { asFound, "Off", "On, x2", "On, x3", "On, x4" };
+
+    if (ImGui::Combo("Frame generation used", &chosen, kGen, IM_ARRAYSIZE(kGen)))
+        config->DlssNrCalibrateFrameGen = chosen;
+
+    HelpMarker("Found by itself for DLSS frame generation and for OptiScaler's own. Say so here when what is found is wrong: FSR frame"
+               "\ngeneration built into the game, Smooth Motion and other tools are not seen."
+               "\nHow many frames there are for each one the game draws: x2 is one drawn, one made up.");
+
+    const double drawn = (double) kFps[std::clamp(at, 0, kFpsCount - 1)] / times;
+
+    if (times > 1)
+        ImGui::Text("%d on screen with frame generation x%d: the game draws %.0f itself.", kFps[std::clamp(at, 0, kFpsCount - 1)], times, drawn);
+    else
+        ImGui::Text("%d on screen, no frame generation: the game draws all %.0f.", kFps[std::clamp(at, 0, kFpsCount - 1)], drawn);
 
     static constexpr int kMost[] = { 1, 2, 3, 4, 6, 8 };
     const int maxPace = DlssNrAuto::Controller::Known((int) lroundf(config->DlssNrAutoMaxPace.value_or_default()));
@@ -871,12 +910,20 @@ static void SectionCalibrate(Config* config)
     HelpMarker("The most frames one model run may last, here and for Auto: its Max Speed. Higher holds more, with more trails.");
 
     if (frames.valid)
-        ImGui::TextDisabled("The game draws %.0f now, before frame generation.", frames.fps);
+    {
+        // Far from what it does now: most often frame generation is on and not seen, or the other way round.
+        const bool other = frames.fps > drawn * 1.4 || frames.fps < drawn * 0.65;
+
+        if (other)
+            ImGui::TextColored(ImVec4(1.0f, 0.75f, 0.3f, 1.0f), "The game draws %.0f now, not %.0f: check the FPS wanted and frame generation.", frames.fps, drawn);
+        else
+            ImGui::TextDisabled("The game draws %.0f now.", frames.fps);
+    }
 
     ImGui::BeginDisabled(!c.valid);
 
     if (ImGui::Button("Calibrate"))
-        DlssNr::StartCalibration(passes, kFps[std::clamp(at, 0, kFpsCount - 1)], DlssNr::ReportNow());
+        DlssNr::StartCalibration(passes, drawn, DlssNr::ReportNow());
 
     ImGui::EndDisabled();
     HelpMarker("Go where the game is heavy and stand still, for about two minutes. Every setting is tried by itself: what it saves, how"

@@ -380,7 +380,8 @@ bool Config::Reload(std::filesystem::path iniPath)
             DlssNrAutoMaxPace.set_from_config(readFloat("DlssNr", "AutoMaxPace"));
             DlssNrAutoMinPace.set_from_config(readFloat("DlssNr", "AutoMinPace"));
             DlssNrCalibratePasses.set_from_config(readInt("DlssNr", "CalibratePasses"));
-            DlssNrCalibrateFps.set_from_config(readInt("DlssNr", "CalibrateFps"));
+            DlssNrCalibrateScreenFps.set_from_config(readInt("DlssNr", "CalibrateScreenFps"));
+            DlssNrCalibrateFrameGen.set_from_config(readInt("DlssNr", "CalibrateFrameGen"));
             DlssNrAutoMaxLoad.set_from_config(readFloat("DlssNr", "AutoMaxLoad"));
             DlssNrStatusLine.set_from_config(readBool("DlssNr", "StatusLine"));
             DlssNrSpreadPasses.set_from_config(readBool("DlssNr", "SpreadPasses"));
@@ -1404,7 +1405,8 @@ bool Config::SaveIni()
     ini.SetValue("DlssNr", "AutoMaxPace", GetFloatValue(Instance()->DlssNrAutoMaxPace.value_for_config()).c_str());
     ini.SetValue("DlssNr", "AutoMinPace", GetFloatValue(Instance()->DlssNrAutoMinPace.value_for_config()).c_str());
     ini.SetValue("DlssNr", "CalibratePasses", GetIntValue(Instance()->DlssNrCalibratePasses.value_for_config()).c_str());
-    ini.SetValue("DlssNr", "CalibrateFps", GetIntValue(Instance()->DlssNrCalibrateFps.value_for_config()).c_str());
+    ini.SetValue("DlssNr", "CalibrateScreenFps", GetIntValue(Instance()->DlssNrCalibrateScreenFps.value_for_config()).c_str());
+    ini.SetValue("DlssNr", "CalibrateFrameGen", GetIntValue(Instance()->DlssNrCalibrateFrameGen.value_for_config()).c_str());
     ini.SetValue("DlssNr", "AutoMaxLoad", GetFloatValue(Instance()->DlssNrAutoMaxLoad.value_for_config()).c_str());
     ini.SetValue("DlssNr", "StatusLine", GetBoolValue(Instance()->DlssNrStatusLine.value_for_config()).c_str());
     ini.SetValue("DlssNr", "SpreadPasses", GetBoolValue(Instance()->DlssNrSpreadPasses.value_for_config()).c_str());
