@@ -2552,9 +2552,18 @@ void CSMain(uint3 id : SV_DispatchThreadID, uint3 gtid : SV_GroupThreadID, uint3
                             lowOut += (clamp(dl, -most, most) - dl) * still * (1.0 - guess);
                         }
 
+                        // While the whole view turns fast, most of what is on screen has come in since the last answer, or was
+                        // stretched on the way: it wears a guess, and the answer, or the first pass a frame before it, changed the
+                        // light and the tint of half the picture in one frame. So the regional part of all three is walked to:
+                        // always from what was shown towards what is left of the way. Taken off a second time where it was
+                        // eased already, it ran the other way, farther every frame: orange flashes in the middle of a walk.
+                        held = valid;
+                        const float3 slow = e - HeldBack(lowNow - lowHist) * gPan * valid * same;
+                        lowOut -= HeldBack(lowOut - lowHist) * gPan * valid;
+
                         // The detail is held to its neighbourhood without the regional light: the clip above, on the whole
                         // edit, moved the history by the very change of light just held back, and the detail brought it in.
-                        const float3 plain = lerp(e, hist + (lc - lh), gTemporal * valid);
+                        const float3 plain = lerp(slow, hist + (lc - lh), gTemporal * valid);
                         const float base = dot(lowNow, kLuma);
                         const float dh = lh - dot(lowHist, kLuma);
                         const float dc = clamp(dh, mu - base - sigma - 0.02, mu - base + sigma + 0.02);
@@ -2579,14 +2588,12 @@ void CSMain(uint3 id : SV_DispatchThreadID, uint3 gtid : SV_GroupThreadID, uint3
                             passed = max(passed, smoothstep(lerp(0.05, 0.02, moves), lerp(0.2, 0.1, moves), abs(drift)));
                             seen = min(before * (1.0 - passed) + 1.0, 60.0);
                             const float fresh = 1.0 - smoothstep(6.0, 14.0, seen);
-                            outEdit = lerp(outEdit, lerp(hist, e, max(1.0 / seen, 0.8)), fresh);
+                            outEdit = lerp(outEdit, lerp(hist, slow, max(1.0 / seen, 0.8)), fresh);
                         }
 
-                        // While the whole view turns fast, most of what is on screen has come in since the last answer, or was
-                        // stretched on the way: it wears a guess, and the answer, or the first pass a frame before it, changed the
-                        // light and the tint of half the picture in one frame. So the regional part of all three is walked to.
-                        held = valid * same;
-                        outEdit -= HeldBack(lowNow - lowHist) * gPan * held;
+                        // Whatever is held back stays between what was shown and what is wanted now.
+                        if (gPan > 0.0)
+                            outEdit = clamp(outEdit, min(e, hist) - 0.03, max(e, hist) + 0.03);
                     }
                 }
             }
@@ -2601,7 +2608,7 @@ void CSMain(uint3 id : SV_DispatchThreadID, uint3 gtid : SV_GroupThreadID, uint3
             const float4 was = gRegPrev.SampleLevel(gLinear, inside, 0);
             const float4 is = gRegNow.SampleLevel(gLinear, beside, 0);
             const float alike = 1.0 - smoothstep(0.04, 0.16, abs(was.a - is.a));
-            outEdit -= HeldBack(is.rgb - was.rgb) * gPan * (1.0 - held) * alike;
+            outEdit -= HeldBack(is.rgb - was.rgb) * gPan * (1.0 - held) * (1.0 - held) * alike;
         }
 
         const float eps = Eps();
