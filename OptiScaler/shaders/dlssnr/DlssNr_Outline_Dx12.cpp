@@ -136,11 +136,12 @@ float Beside(float2 p, float here, float R, out float2 away, out float closest, 
     float2 toward = 0.0;
     float ring[16];
     int i;
-    for (i = 0; i < 16; ++i)
+    [unroll] for (i = 0; i < 16; ++i)
     {
         float angle = (i + 0.5) * 0.39269908;
         float2 q = p + float2(cos(angle), sin(angle)) * R;
-        ring[i] = Inside(q) ? Near(q) : 0.0;
+        float n = Near(q); // all sixteen asked for at once
+        ring[i] = Inside(q) ? n : 0.0;
     }
 
     // The slope, from the opposite spots that lie flat with this one.
@@ -196,12 +197,19 @@ float Beside(float2 p, float here, float R, out float2 away, out float closest, 
     [branch] if (mask < 1.0)
     {
         float thin = covered * 16.0;
-        for (int k = 0; k < 16; ++k)
+        int k;
+        [unroll] for (k = 0; k < 16; ++k)
+        {
+            float angle = k * 0.39269908;
+            float2 q = p + float2(cos(angle), sin(angle)) * R * 0.45;
+            float n = Near(q);
+            ring[k] = Inside(q) ? n : 0.0;
+        }
+        for (k = 0; k < 16; ++k)
         {
             float angle = k * 0.39269908;
             float2 dir = float2(cos(angle), sin(angle));
-            float2 q = p + dir * R * 0.45;
-            float there = Inside(q) ? Near(q) : 0.0;
+            float there = ring[k];
             if (InFront(p, here, dir * R * 0.45, there))
             {
                 closest = max(closest, there);
@@ -542,15 +550,27 @@ void Learn(uint3 id : SV_DispatchThreadID, uint index : SV_GroupIndex, uint3 thr
     float3 square = 0.0, tint = 0.0;
     float2 fine = 0.0;
     [loop] for (y = -12; y <= 12; y += 2)
-        [loop] for (x = -12 + ((y >> 1) & 1); x <= 13; x += 2)
+    {
+        // A row at a time: read one after the other, each cell waited for the one before.
+        uint n;
+        uint4 cells[13];
+        float4 lights[13];
+        [unroll] for (n = 0; n < 13; ++n)
         {
+            int3 c = int3(clamp((int2) id.xy + int2(-12 + ((y >> 1) & 1) + int(n) * 2, y), 0, grid - 1), 0);
+            cells[n] = Cell1.Load(c);
+            lights[n] = Cell0.Load(c);
+        }
+        [loop] for (n = 0; n < 13; ++n)
+        {
+            x = -12 + ((y >> 1) & 1) + int(n) * 2;
             int2 c = (int2) id.xy + int2(x, y);
             float d2 = dot(float2(x, y), float2(x, y));
             if (d2 > 170.0 || any(c < 0) || any(c >= grid)) continue;
-            uint4 s = Cell1.Load(int3(c, 0));
+            uint4 s = cells[n];
             uint clear = s.x >> 30;
             if (clear == 0) continue;
-            float4 m = Cell0.Load(int3(c, 0));
+            float4 m = lights[n];
             if (m.w > level * 1.6 + 0.00001) continue;
             // Only what looks alike teaches: the pass treats moss and stone in ways of their own.
             float3 other = Unpack10(s.x, 4.0) - hue;
@@ -563,6 +583,7 @@ void Learn(uint3 id : SV_DispatchThreadID, uint index : SV_GroupIndex, uint3 thr
             fine += varies.xz * w;
             tint += Unpack10(s.y, 2.0) * w;
         }
+    }
     float k = 1.0 / max(sum, 0.000001);
     mean *= k;
     square *= k;
@@ -608,17 +629,28 @@ void Smooth(uint3 id : SV_DispatchThreadID, uint3 group : SV_GroupID, uint3 thre
     float4 total = 0.0;
     float sum = 0.0;
     [loop] for (int y = -12; y <= 12; y += 3)
-        [loop] for (int x = -12 + ((y & 1) != 0 ? 1 : 0); x <= 12; x += 3)
+    {
+        float4 weights[9], excess[9];
+        int i;
+        [unroll] for (i = 0; i < 9; ++i)
         {
+            int3 c = int3(clamp((int2) id.xy + int2(-12 + (y & 1) + i * 3, y), 0, grid - 1), 0);
+            weights[i] = Learned2.Load(c);
+            excess[i] = Learned1.Load(c);
+        }
+        [loop] for (i = 0; i < 9; ++i)
+        {
+            int x = -12 + (y & 1) + i * 3;
             int2 c = (int2) id.xy + int2(x, y);
-            if (any(c < 0) || any(c >= grid)) continue;
-            float4 n = Learned2.Load(int3(c, 0));
+            if (x > 12 || any(c < 0) || any(c >= grid)) continue;
+            float4 n = weights[i];
             if (n.y <= 0.0 || n.z > more.z * 1.6 + 0.00001) continue;
             float off = (min(n.x, 9.0) - min(more.x, 9.0));
             float w = exp(-dot(float2(x, y), float2(x, y)) / 72.0 - off * off * 0.5) * n.y;
             sum += w;
-            total += Learned1.Load(int3(c, 0)) * w;
+            total += excess[i] * w;
         }
+    }
     total /= max(sum, 0.000001);
     // Right beside somebody it can be far stronger than along the rest, over water that flows past: there it counts as it is.
     float own = Learned1.Load(int3(id.xy, 0)).x;

@@ -851,17 +851,22 @@ static void SectionSimple(Config* config)
         ImGui::TextDisabled(shared.working ? "At work: the later passes share the first one's." : "Starting...");
 
     ImGui::BeginDisabled(!several || (shared.wanted && !shared.refused));
-    bool firstSmall = config->DlssNrFirstPassSmall.value_or_default();
+    static const char* const kFirst[] = { "Whole", "Two thirds of the size", "Half the size" };
+    int first = !config->DlssNrFirstPassSmall.value_or_default() ? 0 : config->DlssNrFirstPassHalf.value_or_default() ? 2 : 1;
 
-    if (ImGui::Checkbox("First pass at two thirds of the size", &firstSmall))
-        config->DlssNrFirstPassSmall = firstSmall;
+    if (ImGui::SliderInt("First pass", &first, 0, 2, kFirst[first], ImGuiSliderFlags_NoInput))
+    {
+        config->DlssNrFirstPassSmall = first > 0;
+        config->DlssNrFirstPassHalf = first == 2;
+    }
 
     ImGui::EndDisabled();
-    HelpMarker("With 2 or 3 passes: the first one costs about half as much, and the last one, which draws the fine detail, stays"
-               "\nwhole. Compare the picture with and without: it can be a little softer. Takes some more video memory. From x2 with"
+    HelpMarker("With 2 or 3 passes: a smaller first one costs about half as much, less still at half the size, and the last one,"
+               "\nwhich draws the fine detail, stays whole. Look at faces far away: at half the size they lose the most."
+               "\n Compare the picture with and without: it can be a little softer. Takes some more video memory. From x2 with"
                "\n2 passes, x3 with 3, and with a model resolution of 100%. It adds to Periphery: the sides of the screen are then"
                "\nreduced twice in the first pass. The model is built again when it is switched.");
-    MeasuredTag(DlssNrCosts::What::FirstSmall);
+    MeasuredTag(DlssNrCosts::What::FirstSmall, first);
 
     ImGui::BeginDisabled(!several || (shared.wanted && !shared.refused));
     bool cutPasses = config->DlssNrCutPasses.value_or_default();
@@ -957,6 +962,7 @@ template <typename Visit> static void VisitProfile(Config& c, Visit&& visit)
     visit("OutlineDetection", c.DlssNrOutlineDetection);
     visit("Passes", c.DlssNrPasses);
     visit("FirstPassSmall", c.DlssNrFirstPassSmall);
+    visit("FirstPassHalf", c.DlssNrFirstPassHalf);
     visit("SharePasses", c.DlssNrSharePasses);
     visit("CutPasses", c.DlssNrCutPasses);
     visit("PassStyles", c.DlssNrPassStyles);
@@ -1107,7 +1113,7 @@ static std::string FlipSaid(Config* config, const std::string& key, const std::s
 {
     static constexpr struct { const char *key, *name, *off; } kNames[] = {
         { "Pace", "Speed", nullptr }, { "SharePasses", "Share between passes", nullptr }, { "Passes", "Passes", nullptr },
-        { "Periphery", "Periphery", nullptr }, { "FirstPassSmall", "First pass at two thirds", nullptr },
+        { "Periphery", "Periphery", nullptr }, { "FirstPassSmall", "Smaller first pass", nullptr }, { "FirstPassHalf", "First pass at half", nullptr },
         { "CutPasses", "Cut passes in two", nullptr },
         { "CleanOutlines", "Clean outlines", nullptr }, { "WorkingScale", "Model resolution", nullptr },
         { "TransferStrength", "Strength", nullptr }, { "ColourStrength", "Colour", nullptr }, { "Intensity", "Intensity", nullptr },
@@ -1442,7 +1448,7 @@ static std::string ReportText(Config* config)
     if (now.spread && now.firstSmall[0] != 0)
         line("First pass: %ux%u", now.firstSmall[0], now.firstSmall[1]);
     else if (config->DlssNrFirstPassSmall.value_or_default())
-        line("First pass at two thirds: ticked, not at work");
+        line("Smaller first pass: asked for, not at work");
 
     if (const auto shared = DlssNr::GetShareStatus(); shared.wanted)
         line("Shared between passes: level %d, %s (%s)", config->DlssNrSharePasses.value_or_default(),
@@ -1486,7 +1492,7 @@ static std::string ReportText(Config* config)
              DlssNrEffects::gpuClock.ms[DlssNrEffects::Cost_Smooth].load());
 
     if (DlssNrEffects::gpuClock.wanted)
-        line("Cost of the rest, ms a frame: first pass followed %.2f, light %.2f, carry %.2f, apply %.2f",
+        line("Cost of the rest, ms a frame: first pass followed %.2f, light and turns together %.2f, carry %.2f, apply %.2f",
              DlssNrEffects::gpuClock.ms[DlssNrEffects::Cost_Listen].load(),
              DlssNrEffects::gpuClock.ms[DlssNrEffects::Cost_Light].load(), DlssNrEffects::gpuClock.ms[DlssNrEffects::Cost_Carry].load(),
              DlssNrEffects::gpuClock.ms[DlssNrEffects::Cost_Apply].load());
@@ -1494,24 +1500,11 @@ static std::string ReportText(Config* config)
     // And step by step, the dearest first: what to work on next.
     if (DlssNrEffects::gpuClock.wanted)
     {
-        std::vector<std::pair<float, int>> steps;
-
-        for (int i = 0; i < DlssNrEffects::Step_Count; ++i)
-            if (const float ms = DlssNrEffects::gpuClock.steps[i].load(); ms >= 0.005f)
-                steps.push_back({ ms, i });
-
-        std::sort(steps.rbegin(), steps.rend());
-        std::string all;
-
-        for (const auto& [ms, i] : steps)
-        {
-            char one[48];
-            snprintf(one, sizeof(one), "%s%s %d: %.2f", all.empty() ? "" : ", ", DlssNrEffects::StepGroup(i), DlssNrEffects::StepNumber(i), ms);
-            all += one;
-        }
-
-        if (!all.empty())
+        if (const std::string all = DlssNrEffects::Clock::Words(DlssNrEffects::gpuClock.steps); !all.empty())
             text += "Step by step, ms a frame: " + all + "\n";
+
+        if (DlssNrEffects::gpuClock.framesAlone > 0)
+            text += "Each step by itself, when last measured: " + DlssNrEffects::Clock::Words(DlssNrEffects::gpuClock.stepsAlone) + "\n";
     }
 
     if (const auto costs = DlssNr::GetCosts(); costs.valid)

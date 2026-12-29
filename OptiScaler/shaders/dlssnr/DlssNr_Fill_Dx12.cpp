@@ -243,18 +243,45 @@ void Gather(uint3 id : SV_DispatchThreadID)
     [loop] for (int ring = 0; ring < 12; ++ring)
     {
         if (ring > 7 && any3.a > 0.03) break;
-        [loop] for (k = 0; k < 16; ++k)
+        // Everything of a ring is asked for at once. One place after the other, each reading waited for the one before: over a
+        // thousand in a row for a single block, with the whole card waiting for it.
+        int2 spot[16];
+        float4 edits[16];
+        float3 places[16];
+        float2 hues[16], moves[16];
+        float3 ahead[16];
+        bool there[16];
+        [unroll] for (k = 0; k < 16; ++k)
         {
             float angle = (k + 0.5 * (ring & 1)) * 0.39269908;
             int2 t = here + int2(round(float2(cos(angle), sin(angle)) * r));
-            if (any(t < 0) || any(t >= int2(Quarter))) continue;
-            float4 e = Level.Load(int3(t, 0));
-            if (e.a < 0.25 || Left(t)) continue;
-            float2 g = LevelGuide.Load(int3(t, 0)).xy - surface;
+            there[k] = !(any(t < 0) || any(t >= int2(Quarter)));
+            spot[k] = clamp(t, 0, int2(Quarter) - 1);
+            edits[k] = Level.Load(int3(spot[k], 0));
+            places[k] = float3(LevelGuide.Load(int3(spot[k], 0)).xy, Map.Load(int3(clamp(int2((spot[k] + 0.5) / float2(Quarter) * MapSize), 0, int2(MapSize) - 1), 0)).w);
+            hues[k] = Tint(spot[k] * 4 + 1);
+            moves[k] = 0.0;
+            ahead[k] = 0.0;
+        }
+        [branch] if (uncovered)
+        {
+            [unroll] for (k = 0; k < 16; ++k)
+                moves[k] = Moved(spot[k]);
+        }
+        [branch] if (HasAhead > 0.5)
+        {
+            [unroll] for (k = 0; k < 16; ++k)
+                ahead[k] = Fresh.Load(int3(spot[k], 0)).rgb;
+        }
+        [loop] for (k = 0; k < 16; ++k)
+        {
+            float4 e = edits[k];
+            if (!there[k] || e.a < 0.25 || (HasMap > 0.5 && places[k].z < 0.5)) continue; // z: Left
+            float2 g = places[k].xy - surface;
             if (g.x < -0.5) continue;
             // What has just left this spot is as far away as the ground at its feet. It moves; the ground does not.
-            if (uncovered && length(Moved(t) - move) > 0.7 + 0.5 * length(move)) continue;
-            float2 hue = Tint(t * 4 + 1);
+            if (uncovered && length(moves[k] - move) > 0.7 + 0.5 * length(move)) continue;
+            float2 hue = hues[k];
             if (ring < 5)
             {
                 float kw = e.a * (ring < 2 ? 1.0 : 0.6);
@@ -267,7 +294,7 @@ void Gather(uint3 id : SV_DispatchThreadID)
             // Lit alike, and of the same colour: an arm is given an arm's, not that of the grass beside it.
             float w = e.a / r;
             float light = exp(-g.y * g.y * 3.0 - dot(hue, hue) * 2.5);
-            float3 e1 = HasAhead > 0.5 ? Fresh.Load(int3(t, 0)).rgb : 0.0;
+            float3 e1 = ahead[k];
             all += w;
             alike += w * light;
             any3 += float4(e.rgb, 1.0) * w * (0.02 + light);

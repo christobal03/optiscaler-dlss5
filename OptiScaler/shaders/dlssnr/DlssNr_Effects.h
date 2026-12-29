@@ -2,6 +2,7 @@
 // For tuning, not for playing: the effects' source can come from a file, dlssnr-effects\<name>.hlsl beside OptiScaler, in
 // place of the one built in, and be read again while the game runs. A file that does not compile is left aside, and the menu
 // says why. Also the three test sliders, which are not saved.
+#include <algorithm>
 #include <atomic>
 #include <d3d12.h>
 #include <d3dcompiler.h>
@@ -11,6 +12,7 @@
 #include <map>
 #include <mutex>
 #include <string>
+#include <vector>
 #include "../Shader_Common.h"
 #include <Util.h>
 
@@ -164,6 +166,10 @@ class Clock
     std::atomic<bool> wanted { false };
     std::atomic<float> ms[Cost_Count] {};
     std::atomic<float> steps[Step_Count] {};
+    // Every step timed alone, nothing beside it: each waits until the one before is done. Slower, so only while measuring.
+    std::atomic<bool> alone { false };
+    std::atomic<float> stepsAlone[Step_Count] {};
+    std::atomic<int> framesAlone { 0 };
 
     // what: one of Cost, or Cost_Count and a Step.
     int Begin(ID3D12GraphicsCommandList* list, int what)
@@ -174,14 +180,19 @@ class Clock
         const int pair = _slot * kPairs + _used[_slot];
         _what[pair] = what;
         ++_used[_slot];
+        _alone[_slot] = alone;
+        WaitForAll(list, what);
         list->EndQuery(_heap, D3D12_QUERY_TYPE_TIMESTAMP, pair * 2);
         return pair;
     }
 
     void End(ID3D12GraphicsCommandList* list, int pair)
     {
-        if (pair >= 0 && _heap != nullptr)
-            list->EndQuery(_heap, D3D12_QUERY_TYPE_TIMESTAMP, pair * 2 + 1);
+        if (pair < 0 || _heap == nullptr)
+            return;
+
+        WaitForAll(list, _what[pair]);
+        list->EndQuery(_heap, D3D12_QUERY_TYPE_TIMESTAMP, pair * 2 + 1);
     }
 
     // At the end of a frame's work. What is read was written kFrames ago: the GPU is well past it.
@@ -215,15 +226,60 @@ class Clock
             const D3D12_RANGE nothing { 0, 0 };
             _readback->Unmap(0, &nothing);
 
-            for (int i = 0; i < Cost_Count; ++i)
-                ms[i] = ms[i] * 0.97f + sum[i] * 0.03f;
+            // Those frames say nothing about the usual ones.
+            if (_alone[_slot])
+            {
+                const int n = framesAlone.load();
 
-            for (int i = 0; i < Step_Count; ++i)
-                steps[i] = steps[i] * 0.97f + sum[Cost_Count + i] * 0.03f;
+                for (int i = 0; i < Step_Count; ++i)
+                    stepsAlone[i] = (stepsAlone[i] * n + sum[Cost_Count + i]) / (float) (n + 1);
+
+                framesAlone = n + 1;
+            }
+            else
+            {
+                for (int i = 0; i < Cost_Count; ++i)
+                    ms[i] = ms[i] * 0.97f + sum[i] * 0.03f;
+
+                for (int i = 0; i < Step_Count; ++i)
+                    steps[i] = steps[i] * 0.97f + sum[Cost_Count + i] * 0.03f;
+            }
         }
 
         _filled = _filled < kFrames ? _filled + 1 : _filled;
         _used[_slot] = 0;
+        _alone[_slot] = false;
+    }
+
+    void StartAlone()
+    {
+        for (auto& s : stepsAlone)
+            s = 0.0f;
+
+        framesAlone = 0;
+        alone = true;
+    }
+
+    // "cache 1: 0.96, cache 10: 0.35, ...", the dearest first.
+    static std::string Words(const std::atomic<float> (&of)[Step_Count])
+    {
+        std::vector<std::pair<float, int>> all;
+
+        for (int i = 0; i < Step_Count; ++i)
+            if (const float v = of[i].load(); v >= 0.005f)
+                all.push_back({ v, i });
+
+        std::sort(all.rbegin(), all.rend());
+        std::string text;
+
+        for (const auto& [v, i] : all)
+        {
+            char one[48];
+            snprintf(one, sizeof(one), "%s%s %d: %.2f", text.empty() ? "" : ", ", StepGroup(i), StepNumber(i), v);
+            text += one;
+        }
+
+        return text;
     }
 
     void Release()
@@ -254,6 +310,17 @@ class Clock
     int _filled = 0;
     int _used[kFrames] {};
     int _what[kFrames * kPairs] {};
+    bool _alone[kFrames] {};
+
+    void WaitForAll(ID3D12GraphicsCommandList* list, int what) const
+    {
+        if (!alone || what < Cost_Count)
+            return;
+
+        D3D12_RESOURCE_BARRIER b {};
+        b.Type = D3D12_RESOURCE_BARRIER_TYPE_UAV;
+        list->ResourceBarrier(1, &b);
+    }
 
     bool Ready(ID3D12GraphicsCommandList* list)
     {

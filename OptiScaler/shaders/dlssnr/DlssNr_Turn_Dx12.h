@@ -46,7 +46,21 @@ class DlssNrTurn_Dx12
     }
 
     // restart: nothing gathered so far counts (the model ran last frame, a cut, skipped frames).
-    void Measure(ID3D12GraphicsCommandList* list, const Guides& guides, bool restart);
+    // Only planned here. Done in three parts, each once the one before is finished, beside whatever else is ready to be done
+    // then; or all of it by Finish, for whoever needs the map now.
+    void Plan(const Guides& guides, bool restart);
+    static constexpr int kParts = 3;
+    bool Planned() const { return _planned; }
+    void OpenPart(ID3D12GraphicsCommandList* list, int part); // what it reads is made readable
+    void DoPart(ID3D12GraphicsCommandList* list, int part);
+    void Close(ID3D12GraphicsCommandList* list); // after the last: Map() is this frame's
+    void Finish(ID3D12GraphicsCommandList* list);
+    // At the end of a frame: what nobody asked for is not made on the next one, with textures that are another's by then.
+    void Drop()
+    {
+        _missed = _missed || _planned;
+        _planned = false;
+    }
     // This frame's map, shader-readable. Its valid part is guideWidth x guideHeight.
     ID3D12Resource* Map() const { return _map[_at]; }
     float MapWidth() const { return _guideW; }
@@ -90,5 +104,9 @@ class DlssNrTurn_Dx12
     bool _readable = false; // _map[_at] is
     float _guideW = 1.0f, _guideH = 1.0f;
     float _detect = 0.0f;
+    bool _planned = false;
+    bool _missed = false; // one was planned and never made
+    Guides _guides {};
+    Constants _c {};
     UINT _slot = 0;
 };

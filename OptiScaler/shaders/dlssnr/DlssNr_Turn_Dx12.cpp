@@ -481,7 +481,6 @@ void DlssNrTurn_Dx12::Run(ID3D12GraphicsCommandList* list, int shader, const Con
     }
 
     DlssNr::GpuTrace::Mark(list, L"turns");
-    const DlssNrEffects::Timed timed(list, DlssNrEffects::Cost_Turn);
     list->SetDescriptorHeaps(1, &_heap);
     list->SetComputeRootSignature(_root);
     list->SetPipelineState(_pso[shader]);
@@ -494,20 +493,13 @@ void DlssNrTurn_Dx12::Run(ID3D12GraphicsCommandList* list, int shader, const Con
     list->Dispatch((c.target[0] + group - 1) / group, (c.target[1] + group - 1) / group, 1);
 }
 
-void DlssNrTurn_Dx12::Measure(ID3D12GraphicsCommandList* list, const Guides& g, bool restart)
+void DlssNrTurn_Dx12::Plan(const Guides& g, bool restart)
 {
-    const DlssNrEffects::Together together(list);
-
-    // Nothing measured yet in these textures.
-    if (!_readable)
+    // Nothing measured yet in these textures, or the last one was never made.
+    if (!_readable || _planned || _missed)
         restart = true;
 
-    // Last frame's map is readable already; the other one is written.
-    ID3D12Resource* last = _map[_at];
-    ID3D12Resource* next = _map[1 - _at];
-
-    if (!_readable)
-        TurnBarrier(list, last, kTurnRest, kTurnRead);
+    _missed = false;
 
     Constants c {};
     c.guide[0] = g.guideWidth, c.guide[1] = g.guideHeight;
@@ -518,24 +510,65 @@ void DlssNrTurn_Dx12::Measure(ID3D12GraphicsCommandList* list, const Guides& g, 
     c.depthInverted = g.depthInverted ? 1.0f : 0.0f;
     c.restart = restart ? 1.0f : 0.0f;
     c.detect = _detect = g.detect;
+    _c = c;
+    _guides = g;
+    _planned = true;
+}
 
-    // Where everything moves together, so that Measure looks around only elsewhere.
-    Run(list, 2, c, { g.depth, g.motion, nullptr, nullptr }, { _tiles, nullptr, nullptr });
-    TurnBarrier(list, _tiles, kTurnRest, kTurnRead);
-    Constants r = c;
-    r.target[0] = (c.target[0] + 7) / 8, r.target[1] = (c.target[1] + 7) / 8;
-    Run(list, 3, r, { _tiles, nullptr, nullptr, nullptr }, { _reach, nullptr, nullptr });
-    TurnBarrier(list, _reach, kTurnRest, kTurnRead);
+void DlssNrTurn_Dx12::OpenPart(ID3D12GraphicsCommandList* list, int part)
+{
+    if (part == 0 && !_readable) // else last frame's map is readable already
+        TurnBarrier(list, _map[_at], kTurnRest, kTurnRead);
+    else if (part == 1)
+        TurnBarrier(list, _tiles, kTurnRest, kTurnRead);
+    else if (part == 2)
+        TurnBarrier(list, _reach, kTurnRest, kTurnRead);
+}
 
-    Run(list, 0, c, { g.depth, g.motion, last, _reach }, { next, nullptr, nullptr });
+void DlssNrTurn_Dx12::DoPart(ID3D12GraphicsCommandList* list, int part)
+{
+    if (part == 0)
+    {
+        // Where everything moves together, so that Measure looks around only elsewhere.
+        Run(list, 2, _c, { _guides.depth, _guides.motion, nullptr, nullptr }, { _tiles, nullptr, nullptr });
+    }
+    else if (part == 1)
+    {
+        Constants r = _c;
+        r.target[0] = (_c.target[0] + 7) / 8, r.target[1] = (_c.target[1] + 7) / 8;
+        Run(list, 3, r, { _tiles, nullptr, nullptr, nullptr }, { _reach, nullptr, nullptr });
+    }
+    else
+        Run(list, 0, _c, { _guides.depth, _guides.motion, _map[_at], _reach }, { _map[1 - _at], nullptr, nullptr });
+}
 
+void DlssNrTurn_Dx12::Close(ID3D12GraphicsCommandList* list)
+{
     TurnBarrier(list, _tiles, kTurnRead, kTurnRest);
     TurnBarrier(list, _reach, kTurnRead, kTurnRest);
-    TurnBarrier(list, last, kTurnRead, kTurnRest);
-    TurnBarrier(list, next, kTurnRest, kTurnRead);
+    TurnBarrier(list, _map[_at], kTurnRead, kTurnRest);
+    TurnBarrier(list, _map[1 - _at], kTurnRest, kTurnRead);
     _at = 1 - _at;
     _readable = true;
-    _guideW = g.guideWidth, _guideH = g.guideHeight;
+    _guideW = _guides.guideWidth, _guideH = _guides.guideHeight;
+    _planned = false;
+}
+
+void DlssNrTurn_Dx12::Finish(ID3D12GraphicsCommandList* list)
+{
+    if (!_planned)
+        return;
+
+    const DlssNrEffects::Together together(list);
+    const DlssNrEffects::Timed timed(list, DlssNrEffects::Cost_Turn);
+
+    for (int part = 0; part < kParts; ++part)
+    {
+        OpenPart(list, part);
+        DoPart(list, part);
+    }
+
+    Close(list);
 }
 
 void DlssNrTurn_Dx12::Fade(ID3D12GraphicsCommandList* list, ID3D12Resource* edit, ID3D12Resource* target,
@@ -557,6 +590,7 @@ void DlssNrTurn_Dx12::Fade(ID3D12GraphicsCommandList* list, ID3D12Resource* edit
     c.refresh = refresh ? 1.0f : 0.0f;
     c.hasTarget = target != nullptr ? 1.0f : 0.0f;
     c.tolerance = tolerance;
+    const DlssNrEffects::Timed timed(list, DlssNrEffects::Cost_Turn);
     Run(list, 1, c, { _map[_at], edit, target, guide }, { outEdit, outGuide, meta });
 
     for (ID3D12Resource* r : { edit, target, guide })

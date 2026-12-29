@@ -100,25 +100,29 @@ void Sample4(float2 uv, float here, inout float3 sum, inout float total)
 //
 // Per tile, from 16 spots: the mean change (x y z) of those that have one, and how many do (w); how many do not (x), how
 // near these are (y), how near the others are (z), and how far these moved, in tiles (w).
-[numthreads(8, 8, 1)]
-void Seen(uint3 id : SV_DispatchThreadID)
+// One thread for each of the sixteen spots of a tile, one group for each tile: a single thread that saw to all of them asked
+// for one reading after the other, hundreds in a row, and the card waited.
+groupshared float4 sSpot[16];
+groupshared float sPlace[16];
+groupshared float3 sAway[16]; // gone, its nearness, how far that went
+
+[numthreads(4, 4, 1)]
+void Seen(uint3 id : SV_GroupID, uint one : SV_GroupIndex)
 {
-    if (any(id.xy >= (uint2) Grid)) return;
-    float3 change = 0.0;
-    float seen = 0.0, seenNear = 0.0, gone = 0.0, goneNear = 0.0, goneFar = 0.0, farthest = 1e9;
-    float4 spot[16];
-    float place[16];
+    bool in_ = all(id.xy < (uint2) Grid);
+    sSpot[one] = 0.0;
+    sPlace[one] = 0.0;
+    sAway[one] = 0.0;
     int k;
-    [loop] for (k = 0; k < 16; ++k)
+    if (in_)
     {
-        float2 uv = min((id.xy + (float2(k & 3, k >> 2) + 0.5) * 0.25) * Tile, Target - 0.5) / Target;
+        float2 uv = min((id.xy + (float2(one & 3, one >> 2) + 0.5) * 0.25) * Tile, Target - 0.5) / Target;
         float here = Near(uv);
         float2 move = Moved(uv);
         float3 sum = 0.0;
         float total = 0.0;
         Sample4(uv + move, here, sum, total);
-        spot[k] = 0.0;
-        place[k] = here;
+        sPlace[one] = here;
         if (total >= 0.05)
         {
             // A place seen right beside somebody, in a gap between his hair and his shoulder, was given his change, not
@@ -126,40 +130,46 @@ void Seen(uint3 id : SV_DispatchThreadID)
             // The model darkens the scenery farther than that around dark hair, so a second look goes wider, and counts for less.
             float2 was = (uv + move) * Target;
             float alone = 1.0;
-            [loop] for (int i = 0; i < 8; ++i)
+            [unroll] for (int i = 0; i < 8; ++i)
             {
                 float angle = i * 0.78539816;
                 float2 way = float2(cos(angle), sin(angle)) * Target.y;
-                int2 q = int2(was + way * 0.012);
-                if (all(q >= 0) && all(q < int2(Target)) && B.Load(int3(q, 0)).a > here * 1.6 + 0.00001) alone = min(alone, 0.002);
-                q = int2(was + way * 0.02);
-                if (all(q >= 0) && all(q < int2(Target)) && B.Load(int3(q, 0)).a > here * 1.6 + 0.00001) alone = min(alone, 0.02);
+                int2 q = int2(was + way * 0.012), q2 = int2(was + way * 0.02);
+                float near1 = B.Load(int3(q, 0)).a, near2 = B.Load(int3(q2, 0)).a;
+                if (all(q >= 0) && all(q < int2(Target)) && near1 > here * 1.6 + 0.00001) alone = min(alone, 0.002);
+                if (all(q2 >= 0) && all(q2 < int2(Target)) && near2 > here * 1.6 + 0.00001) alone = min(alone, 0.02);
             }
             // Nor was a spot in another light then, in a shadow that moved on or under an arm that did.
             int2 from = int2(was);
-            if (all(from >= 0) && all(from < int2(Target)))
-                alone = min(alone, lerp(1.0, 0.002, smoothstep(kSame, kOther, abs(Stops(A, int2(uv * Target)) - Lit.Load(int3(from, 0)).x))));
-            spot[k] = float4(sum / total * exp2(-Lit.Load(int3(clamp(from, 0, int2(Target) - 1), 0)).x), alone);
-            farthest = min(farthest, here);
+            float lit = Lit.Load(int3(clamp(from, 0, int2(Target) - 1), 0)).x;
+            float light = Stops(A, int2(uv * Target));
+            if (all(from >= 0) && all(from < int2(Target))) alone = min(alone, lerp(1.0, 0.002, smoothstep(kSame, kOther, abs(light - lit))));
+            sSpot[one] = float4(sum / total * exp2(-lit), alone);
         }
         else
-        {
-            gone += 1.0;
-            goneNear += here;
-            goneFar += length(move * Target) / Tile;
-        }
+            sAway[one] = float3(1.0, here, length(move * Target) / Tile);
+    }
+    GroupMemoryBarrierWithGroupSync();
+    if (!in_ || one != 0) return;
+
+    float3 change = 0.0;
+    float seen = 0.0, seenNear = 0.0, gone = 0.0, goneNear = 0.0, goneFar = 0.0, farthest = 1e9;
+    for (k = 0; k < 16; ++k)
+    {
+        if (sSpot[k].a > 0.0) farthest = min(farthest, sPlace[k]);
+        gone += sAway[k].x;
+        goneNear += sAway[k].y;
+        goneFar += sAway[k].z;
     }
     // Somebody and the scenery behind him in one tile: it speaks for the scenery. Their mean was taken for scenery not far
     // from him, and where nothing else was near enough it left patches of his colour behind him.
-    float share = 0.0;
     [loop] for (k = 0; k < 16; ++k)
     {
-        if (spot[k].a <= 0.0) continue;
-        share += 1.0;
-        if (place[k] > farthest * 1.6 + 0.00001) continue;
-        change += spot[k].rgb * spot[k].a;
-        seenNear += place[k] * spot[k].a;
-        seen += spot[k].a;
+        if (sSpot[k].a <= 0.0) continue;
+        if (sPlace[k] > farthest * 1.6 + 0.00001) continue;
+        change += sSpot[k].rgb * sSpot[k].a;
+        seenNear += sPlace[k] * sSpot[k].a;
+        seen += sSpot[k].a;
     }
     Out[id.xy] = float4(change / max(seen, 0.0000001), seen / 16.0);
     Out1[id.xy] = float4(gone / 16.0, goneNear / max(gone, 1.0), seenNear / max(seen, 0.0000001), goneFar / max(gone, 1.0));
@@ -372,19 +382,34 @@ void Lay(uint3 id : SV_DispatchThreadID, uint3 group : SV_GroupID, uint index : 
         {
             float3 lent = 0.0;
             float weight = 0.0;
-            for (int i = 0; i < 40; ++i)
+            // Twenty at a time: one by one, each reading waits for the one before.
+            [loop] for (int turn = 0; turn < 2; ++turn)
             {
-                float angle = i * 2.3999632;
-                float reach = pow((i + 0.5) / 40.0, 1.5) * 0.1 * Target.y;
-                int2 q = was + int2(round(float2(cos(angle), sin(angle)) * reach));
-                if (any(q < 0) || any(q >= int2(Target))) continue;
-                float4 k = B.Load(int3(q, 0));
-                if (abs(k.a - here) > 0.4 * max(k.a, here) + 0.00001) continue;
-                float2 lit = Lit.Load(int3(q, 0)).xy;
-                float apart = (lit.x - now) / 0.3;
-                float w = exp(-apart * apart - 1.0 * lit.y * lit.y) / (reach + 0.004 * Target.y);
-                lent += k.rgb * exp2(clamp(now - lit.x, -1.0, 1.0)) * w;
-                weight += w;
+                float4 changes[20];
+                float2 lights[20];
+                int i;
+                [unroll] for (i = 0; i < 20; ++i)
+                {
+                    float angle = (turn * 20 + i) * 2.3999632;
+                    float reach = pow((turn * 20 + i + 0.5) / 40.0, 1.5) * 0.1 * Target.y;
+                    int3 q = int3(clamp(was + int2(round(float2(cos(angle), sin(angle)) * reach)), 0, int2(Target) - 1), 0);
+                    changes[i] = B.Load(q);
+                    lights[i] = Lit.Load(q).xy;
+                }
+                [loop] for (i = 0; i < 20; ++i)
+                {
+                    float angle = (turn * 20 + i) * 2.3999632;
+                    float reach = pow((turn * 20 + i + 0.5) / 40.0, 1.5) * 0.1 * Target.y;
+                    int2 q = was + int2(round(float2(cos(angle), sin(angle)) * reach));
+                    if (any(q < 0) || any(q >= int2(Target))) continue;
+                    float4 k = changes[i];
+                    if (abs(k.a - here) > 0.4 * max(k.a, here) + 0.00001) continue;
+                    float2 lit = lights[i];
+                    float apart = (lit.x - now) / 0.3;
+                    float w = exp(-apart * apart - 1.0 * lit.y * lit.y) / (reach + 0.004 * Target.y);
+                    lent += k.rgb * exp2(clamp(now - lit.x, -1.0, 1.0)) * w;
+                    weight += w;
+                }
             }
             float sure = saturate(weight * Target.y * 0.02);
             // None had this light: at least not more of a change than the light that is left.
@@ -636,7 +661,8 @@ void DlssNrSpread_Dx12::Run(ID3D12GraphicsCommandList* list, int shader, const G
     DlssNrEffects::SetTest(list, 2);
     DlssNrEffects::barriers.Flush(list);
     const DlssNrEffects::Timed step_(list, DlssNrEffects::Step_Spread, shader);
-    list->Dispatch((width + 7) / 8, (height + 7) / 8, 1);
+    const unsigned int group = shader == 3 ? 1 : 8; // Seen: a whole group for each tile
+    list->Dispatch((width + group - 1) / group, (height + group - 1) / group, 1);
 }
 
 void DlssNrSpread_Dx12::Chain(ID3D12GraphicsCommandList* list, const Guides& g)

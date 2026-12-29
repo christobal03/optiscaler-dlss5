@@ -416,6 +416,8 @@ class Config
     CustomOptional<bool> DlssNrSpreadPasses { true };
     // The first of the spread passes works on a picture of two thirds of the size; the last one stays whole.
     CustomOptional<bool> DlssNrFirstPassSmall { false };
+    // Of half the size instead.
+    CustomOptional<bool> DlssNrFirstPassHalf { false };
     // The later passes take the heavy part of the model's work from the first one, on the same frame, and only redo the
     // finest levels (NrPassBorrow.h). 0 = off, 1 = light, 2 = medium, 3 = strong. Stands in for SpreadPasses.
     CustomOptional<int> DlssNrSharePasses { 0 };

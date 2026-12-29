@@ -244,6 +244,7 @@ struct NrState
     ID3D12Resource* firstSmallIn = nullptr;
     ID3D12Resource* firstSmallOut = nullptr;
     unsigned int firstSmallSize[2] {};
+    bool firstSmallHalf = false;
     bool firstWasSmall = false;
 
     // Multi-pass: each extra pass's first evaluate resets its history, and the copy of the previous
@@ -4225,6 +4226,7 @@ struct MeasureKept
 {
     decltype(Config::DlssNrPeriphery) periphery;
     decltype(Config::DlssNrFirstPassSmall) firstSmall;
+    decltype(Config::DlssNrFirstPassHalf) firstHalf;
     decltype(Config::DlssNrSharePasses) share;
     decltype(Config::DlssNrCutPasses) cut;
     decltype(Config::DlssNrPasses) passes;
@@ -4258,6 +4260,7 @@ void MeasureRestore(Config& cfg)
     const bool wasCached = cfg.DlssNrCacheEnabled.value_or_default();
     cfg.DlssNrPeriphery = k.periphery;
     cfg.DlssNrFirstPassSmall = k.firstSmall;
+    cfg.DlssNrFirstPassHalf = k.firstHalf;
     cfg.DlssNrSharePasses = k.share;
     cfg.DlssNrCutPasses = k.cut;
     cfg.DlssNrPasses = k.passes;
@@ -4283,7 +4286,10 @@ void MeasureApply(Config& cfg, const DlssNrCosts::Step& step)
     switch (step.what)
     {
     case What::Periphery: cfg.DlssNrPeriphery.set_volatile_value(step.value != 0); break;
-    case What::FirstSmall: cfg.DlssNrFirstPassSmall.set_volatile_value(step.value != 0); break;
+    case What::FirstSmall:
+        cfg.DlssNrFirstPassSmall.set_volatile_value(step.value != 0);
+        cfg.DlssNrFirstPassHalf.set_volatile_value(step.value == 2);
+        break;
     case What::Share: cfg.DlssNrSharePasses.set_volatile_value(step.value); break;
     case What::Cut: cfg.DlssNrCutPasses.set_volatile_value(step.value != 0); break;
     case What::Passes: cfg.DlssNrPasses.set_volatile_value((uint32_t) step.value); break;
@@ -4313,6 +4319,7 @@ void MeasureEnd(Config& cfg, const std::string& said)
     MeasureRestore(cfg);
     g_measureKept.reset();
     g_measure.Cancel();
+    DlssNrEffects::gpuClock.alone = false;
     g_measuring = false;
     g_costWatch.Forget();
     g_measureSaid = said;
@@ -4333,7 +4340,17 @@ void CostTick()
     if (g_measure.active)
     {
         if (g_measure.Tick(now, turn, building, g_memoryRead.usedGb, g_costStream))
+        {
             MeasureApply(cfg, g_measure.Now());
+
+            if (g_measure.Now().what == DlssNrCosts::What::Alone)
+            {
+                DlssNrEffects::gpuClock.wanted = true;
+                DlssNrEffects::gpuClock.StartAlone();
+            }
+            else
+                DlssNrEffects::gpuClock.alone = false;
+        }
 
         if (!g_measure.active)
         {
@@ -4347,7 +4364,8 @@ void CostTick()
 
             // Beside the recordings, to be sent or compared later.
             const std::string table = DlssNrCosts::Table(g_measure.rows, g_measure.yours, g_measureAdvice) +
-                                      (g_shareVerdict.text.empty() ? "" : "  Shared passes: " + g_shareVerdict.text + "\n");
+                                      (g_shareVerdict.text.empty() ? "" : "  Shared passes: " + g_shareVerdict.text + "\n") +
+                                      "  Each step by itself: " + DlssNrEffects::Clock::Words(DlssNrEffects::gpuClock.stepsAlone) + "\n";
             LOG_INFO("DLSS-NR costs:\n{}", table);
 
             try
@@ -4379,7 +4397,7 @@ void CostTick()
             { "Periphery, full quality area", cfg.DlssNrPeripheryCenter.value_or_default() + 3.0f * cfg.DlssNrPeripheryCenterY.value_or_default() },
             { "Periphery, coverage", cfg.DlssNrCoverage.value_or_default() + 3.0f * cfg.DlssNrCoverageY.value_or_default() },
             { "Periphery, edge quality", cfg.DlssNrEdgeQuality.value_or_default() + 3.0f * cfg.DlssNrEdgeQualityY.value_or_default() },
-            { "First pass at two thirds", cfg.DlssNrFirstPassSmall.value_or_default() ? 1.0f : 0.0f },
+            { "First pass", !cfg.DlssNrFirstPassSmall.value_or_default() ? 0.0f : cfg.DlssNrFirstPassHalf.value_or_default() ? 2.0f : 1.0f },
             { "Shared between passes", (float) std::clamp(cfg.DlssNrSharePasses.value_or_default(), 0, 3) },
             { "Passes cut in two", cfg.DlssNrCutPasses.value_or_default() ? 1.0f : 0.0f },
             { "Passes", (float) EffPasses(cfg) },
@@ -5498,7 +5516,7 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
         g.mvToUvY = in.mvScaleY / (float) std::max(in.motionHeight, 1u);
         g.depthInverted = in.depthInverted;
         g.detect = std::clamp(cfg.DlssNrOutlineDetection.value_or_default(), 0.0f, 1.0f);
-        g_turn->Measure(cmdList, g, frame.Reset || g_turnRan || g_turnAt + 1 != g_farFrame);
+        g_turn->Plan(g, frame.Reset || g_turnRan || g_turnAt + 1 != g_farFrame);
         g_turnAt = g_farFrame;
         g_turnRan = cacheRefresh;
         turnMap = g_turn.get();
@@ -5922,7 +5940,8 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
     const bool firstSmallWanted = cfg.DlssNrFirstPassSmall.value_or_default() && spreadOn && !reduced;
 
     if (g_nr.firstSmall != nullptr &&
-        (!cfg.DlssNrFirstPassSmall.value_or_default() || !EffSpread(cfg) || reduced))
+        (!cfg.DlssNrFirstPassSmall.value_or_default() || !EffSpread(cfg) || reduced ||
+         g_nr.firstSmallHalf != cfg.DlssNrFirstPassHalf.value_or_default()))
         ParkFirstSmall();
 
     // Cut in two: where Speed leaves two frames for every pass. A first half waits for the frame right after it.
@@ -6022,6 +6041,10 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
         g.mvToUvX = in.mvScaleX / (float) std::max(in.motionWidth, 1u);
         g.mvToUvY = in.mvScaleY / (float) std::max(in.motionHeight, 1u);
         g.depthInverted = in.depthInverted;
+
+        if (in.turn != nullptr)
+            in.turn->Finish(cmdList);
+
         g.turn = in.turn != nullptr ? in.turn->Map() : nullptr;
         return g;
     };
@@ -7142,7 +7165,10 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
         if (!snip.has_value())
             snip = Util::FindFilePath(Util::ExePath().remove_filename(), "nvngx_dlssnr.dll");
 
-        const unsigned int w = (modelWidth * 2 + 1) / 3, h = (modelHeight * 2 + 1) / 3;
+        const bool half = cfg.DlssNrFirstPassHalf.value_or_default();
+        const unsigned int w = half ? (modelWidth + 1) / 2 : (modelWidth * 2 + 1) / 3;
+        const unsigned int h = half ? (modelHeight + 1) / 2 : (modelHeight * 2 + 1) / 3;
+        g_nr.firstSmallHalf = half;
         g_nr.firstSmallIn = CreateScratch(device, desc.Format, w, h);
         g_nr.firstSmallOut = CreateScratch(device, desc.Format, w, h);
 
@@ -7789,6 +7815,9 @@ void NoteFrame(const Config& cfg)
 void FinishPassTiming(ID3D12GraphicsCommandList* cmdList, ID3D12CommandQueue* timingQueue)
 {
     NoteFrame(*Config::Instance());
+
+    if (g_turn != nullptr)
+        g_turn->Drop();
 
     if (g_gpuTime != nullptr)
     {
@@ -8875,12 +8904,12 @@ bool StartMeasure()
         SmoothClock() - g_costReadAt > 3.0 || g_cacheHeld)
         return false;
 
-    g_measureKept.emplace(MeasureKept { cfg.DlssNrPeriphery, cfg.DlssNrFirstPassSmall, cfg.DlssNrSharePasses, cfg.DlssNrCutPasses, cfg.DlssNrPasses, cfg.DlssNrCleanOutlines,
+    g_measureKept.emplace(MeasureKept { cfg.DlssNrPeriphery, cfg.DlssNrFirstPassSmall, cfg.DlssNrFirstPassHalf, cfg.DlssNrSharePasses, cfg.DlssNrCutPasses, cfg.DlssNrPasses, cfg.DlssNrCleanOutlines,
                                         cfg.DlssNrPace, cfg.DlssNrCacheEnabled, cfg.DlssNrCacheInterval, cfg.DlssNrCacheAdaptive,
                                         cfg.DlssNrCacheBudgetMs, cfg.DlssNrCacheAsync });
     DlssNrCosts::Measurer::Yours y;
     y.periphery = cfg.DlssNrPeriphery.value_or_default();
-    y.firstSmall = cfg.DlssNrFirstPassSmall.value_or_default();
+    y.firstSize = !cfg.DlssNrFirstPassSmall.value_or_default() ? 0 : cfg.DlssNrFirstPassHalf.value_or_default() ? 2 : 1;
     y.share = EffShare(cfg);
     y.sharePossible = !g_shareRefused;
     y.passes = (int) EffPasses(cfg);

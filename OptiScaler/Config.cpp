@@ -382,6 +382,7 @@ bool Config::Reload(std::filesystem::path iniPath)
             DlssNrStatusLine.set_from_config(readBool("DlssNr", "StatusLine"));
             DlssNrSpreadPasses.set_from_config(readBool("DlssNr", "SpreadPasses"));
             DlssNrFirstPassSmall.set_from_config(readBool("DlssNr", "FirstPassSmall"));
+            DlssNrFirstPassHalf.set_from_config(readBool("DlssNr", "FirstPassHalf"));
             DlssNrSharePasses.set_from_config(readInt("DlssNr", "SharePasses"));
             DlssNrCutPasses.set_from_config(readBool("DlssNr", "CutPasses"));
             DlssNrFlipKey.set_from_config(readInt("DlssNr", "FlipKey"));
@@ -1404,6 +1405,7 @@ bool Config::SaveIni()
     ini.SetValue("DlssNr", "CutPasses", GetBoolValue(Instance()->DlssNrCutPasses.value_for_config()).c_str());
     ini.SetValue("DlssNr", "FlipKey", GetIntValue(Instance()->DlssNrFlipKey.value_for_config()).c_str());
     ini.SetValue("DlssNr", "FirstPassSmall", GetBoolValue(Instance()->DlssNrFirstPassSmall.value_for_config()).c_str());
+    ini.SetValue("DlssNr", "FirstPassHalf", GetBoolValue(Instance()->DlssNrFirstPassHalf.value_for_config()).c_str());
     ini.SetValue("DlssNr", "FollowFirstPass", GetBoolValue(Instance()->DlssNrFollowFirstPass.value_for_config()).c_str());
     ini.SetValue("DlssNr", "TestTools", GetBoolValue(Instance()->DlssNrTestTools.value_for_config()).c_str());
     ini.SetValue("DlssNr", "CleanTurns", GetBoolValue(Instance()->DlssNrCleanTurns.value_for_config()).c_str());

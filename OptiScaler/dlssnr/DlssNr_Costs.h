@@ -228,7 +228,8 @@ enum class What
     Cut,
     Passes,
     Outlines,
-    Speed
+    Speed,
+    Alone // your settings, every step of the effects timed by itself
 };
 
 struct Step
@@ -259,8 +260,9 @@ class Measurer
 
     struct Yours
     {
-        bool periphery = false, firstSmall = false, firstSmallPossible = false, sharePossible = false;
+        bool periphery = false, firstSmallPossible = false, sharePossible = false;
         bool cut = false, cutPossible = false;
+        int firstSize = 0; // 0 whole, 1 two thirds, 2 half
         int share = 0;
         int passes = 1, pace = 1;
         float outlines = 0.0f;
@@ -280,7 +282,11 @@ class Measurer
         add(What::Periphery, y.periphery ? 0 : 1, true);
 
         if (y.passes >= 2 && y.firstSmallPossible)
-            add(What::FirstSmall, y.firstSmall ? 0 : 1, true);
+        {
+            // Each smaller size against yours; yours, when it is one of them, against the whole one.
+            for (int size : { 1, 2 })
+                add(What::FirstSmall, size == y.firstSize ? 0 : size, true);
+        }
 
         if (y.passes >= 2 && y.sharePossible)
             add(What::Share, y.share > 0 ? 0 : 3, true);
@@ -299,6 +305,7 @@ class Measurer
             if (pace != y.pace)
                 _steps.push_back({ What::Speed, pace, false });
 
+        _steps.push_back({ What::Alone, 0, false });
         _steps.push_back({ What::Yours, 0, false });
         _found.assign(_steps.size(), {});
         _at = 0;
@@ -382,11 +389,12 @@ class Measurer
         switch (s.what)
         {
         case What::Periphery: return s.value != 0 ? "with Periphery" : "without Periphery";
-        case What::FirstSmall: return s.value != 0 ? "first pass at two thirds" : "first pass whole";
+        case What::FirstSmall: return s.value == 2 ? "first pass at half" : s.value == 1 ? "first pass at two thirds" : "first pass whole";
         case What::Share: return s.value != 0 ? "passes that share their work" : "passes that share nothing";
         case What::Cut: return s.value != 0 ? "passes cut in two" : "whole passes";
         case What::Passes: snprintf(text, sizeof(text), "%d pass%s", s.value, s.value > 1 ? "es" : ""); return text;
         case What::Outlines: return "without Clean outlines";
+        case What::Alone: return "every step by itself";
         case What::Speed: snprintf(text, sizeof(text), "Speed x%d", s.value); return text;
         default: return "your settings";
         }
@@ -445,7 +453,7 @@ class Measurer
         {
             const Step& s = _steps[i];
 
-            if (s.what == What::Yours || !_found[i].window.valid)
+            if (s.what == What::Yours || s.what == What::Alone || !_found[i].window.valid)
                 continue;
 
             const Found mine = Reference(i), other = _found[i];
@@ -458,7 +466,7 @@ class Measurer
             r.value = s.value;
             // The step took it away when it is one of your settings, and added it when it is not.
             r.on = s.what == What::Periphery    ? _yours.periphery
-                   : s.what == What::FirstSmall ? _yours.firstSmall
+                   : s.what == What::FirstSmall ? s.value == 0
                    : s.what == What::Share      ? _yours.share > 0
                    : s.what == What::Cut        ? _yours.cut
                    : s.what == What::Passes     ? _yours.passes >= 2
@@ -474,13 +482,15 @@ class Measurer
             if (s.what == What::Passes && r.memory < 0.0)
                 r.memory = 0.0;
 
-            r.with_ = s.what == What::Share ? std::max(s.value, _yours.share) : 0;
+            r.with_ = s.what == What::Share        ? std::max(s.value, _yours.share)
+                      : s.what == What::FirstSmall ? (s.value != 0 ? s.value : _yours.firstSize)
+                                                   : 0;
             char text[64];
 
             switch (s.what)
             {
             case What::Periphery: r.name = "Periphery"; break;
-            case What::FirstSmall: r.name = "First pass at two thirds"; break;
+            case What::FirstSmall: r.name = r.with_ == 2 ? "First pass at half" : "First pass at two thirds"; break;
             case What::Share:
                 r.name = r.with_ == 1 ? "Shared, light" : r.with_ == 2 ? "Shared, medium" : "Shared, strong";
                 break;

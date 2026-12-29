@@ -356,10 +356,24 @@ class DlssNrEditCache_Dx12 : public Shader_Dx12
     // says a hundred pixels around it. One texel per corner of the 8x8 groups, for the reprojection and the smoothing.
     ID3D12Resource* _stir = nullptr;
     bool _stirIsSrv = false;
+    bool _seekOpen = false; // SeekPass has something to look for on this frame
     bool _stirReady = false; // this frame's
 
+    // Looking around, before an answer is carried: a few steps that each wait for one before, but not for those beside them. On
+    // a carried frame (LookAround) they go side by side: first every texture is opened, then the work is given out, then closed.
+    enum Part
+    {
+        Part_All,
+        Part_Open,
+        Part_Do,
+        Part_Close,
+        Part_Do2, // the second step of SeekPass, opened by Part_Open2
+        Part_Open2
+    };
+
     // The shadow that moves, followed from frame to frame (modes 22 and 24).
-    void SeekPass(ID3D12GraphicsCommandList* cmd, const DlssNrCacheInputs& in, ID3D12Resource* target, unsigned int prev);
+    void SeekPass(ID3D12GraphicsCommandList* cmd, const DlssNrCacheInputs& in, ID3D12Resource* target, unsigned int prev,
+                  Part part);
     ID3D12Resource* _drift[2] {};
     unsigned int _driftCur = 0;
     unsigned long long _driftAt = 0;
@@ -382,7 +396,9 @@ class DlssNrEditCache_Dx12 : public Shader_Dx12
     bool _lawIsSrv = false;
     ID3D12Resource* _regNow = nullptr;
     ID3D12Resource* _regPrev = nullptr;
-    void DilatePass(ID3D12GraphicsCommandList* cmd, const DlssNrCacheInputs& in);
+    void LookAround(ID3D12GraphicsCommandList* cmd, const DlssNrCacheInputs& in, ID3D12Resource* target, unsigned int prev,
+                    bool context);
+    void DilatePass(ID3D12GraphicsCommandList* cmd, const DlssNrCacheInputs& in, Part part = Part_All);
     unsigned long long _timingLogFrame = 0;
     unsigned long long _contextFrame = 0;
     bool _contextPrevValid = false;
@@ -585,8 +601,8 @@ class DlssNrEditCache_Dx12 : public Shader_Dx12
     void Accumulate(ID3D12GraphicsCommandList* cmd, const DlssNrCacheInputs& in);
     bool EnsureAccumulator(ID3D12Device* device, ID3D12Resource* motion);
     void BuildCoarseLevels(ID3D12GraphicsCommandList* cmd);
-    void ContextPass(ID3D12GraphicsCommandList* cmd, ID3D12Resource* frame, const DlssNrCacheInputs& in);
-    void StirPass(ID3D12GraphicsCommandList* cmd, const DlssNrCacheInputs& in);
+    void ContextPass(ID3D12GraphicsCommandList* cmd, ID3D12Resource* frame, const DlssNrCacheInputs& in, Part part = Part_All);
+    void StirPass(ID3D12GraphicsCommandList* cmd, const DlssNrCacheInputs& in, Part part = Part_All);
     bool LawResources();
     void LearnPass(ID3D12GraphicsCommandList* cmd, const DlssNrCacheInputs& in, unsigned int prev, unsigned int next);
     void ApplyPass(ID3D12GraphicsCommandList* cmd, ID3D12Resource* target, ID3D12Resource* original,
