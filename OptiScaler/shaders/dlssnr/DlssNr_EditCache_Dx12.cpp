@@ -1124,8 +1124,13 @@ void DlssNrEditCache_Dx12::ConsumeStats()
         // At once when it starts, and for a few frames after it: that is when the eye rests on what came in.
         const float fastest = std::max(_speed, speed) * 1080.0f / (float) std::max(_height, 1u);
         const float t = std::clamp((fastest - 6.0f) / 8.0f, 0.0f, 1.0f);
-        // And let go slowly: the last answers about it come up to nine frames after it.
-        _pan = std::max(t * t * (3.0f - 2.0f * t), _pan - 0.1f);
+        const float turns = t * t * (3.0f - 2.0f * t);
+
+        if (turns > 0.0f && turns >= _pan)
+            _panUntil = (uint64_t) _frame + _intervalNow + 2;
+
+        // And let go slowly, once the next answer is there: it is the first about the view as it stands, and has the most to change.
+        _pan = std::max(turns, (uint64_t) _frame < _panUntil ? _pan : _pan - 0.1f);
 
         // How much is being revealed, smoothed over a few readings: the motion the regimes follow.
         _motion = _motion * 0.75f + fraction * 0.25f;

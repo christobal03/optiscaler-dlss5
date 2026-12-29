@@ -794,7 +794,10 @@ float2 ChangeCorner(uint3 gid) { return floor((float2(gid.xy) * 8.0 + 0.5 - 3.0 
 float3 HeldBack(float3 change)
 {
     const float light = dot(change, kLuma);
-    return light * 0.4 + (change - light) * 0.65;
+    const float3 tint = change - light;
+    const float most = max(abs(tint.r), max(abs(tint.g), abs(tint.b)));
+    // In even steps where little is left, and a share of it where there is much.
+    return light * (1.0 - saturate(max(0.22, 0.05 / max(abs(light), 1e-4)))) + tint * (1.0 - saturate(max(0.15, 0.04 / max(most, 1e-4))));
 }
 
 void LoadChanged(uint3 gid, uint3 gtid)
@@ -2588,7 +2591,28 @@ void CSMain(uint3 id : SV_DispatchThreadID, uint3 gtid : SV_GroupThreadID, uint3
                             passed = max(passed, smoothstep(lerp(0.05, 0.02, moves), lerp(0.2, 0.1, moves), abs(drift)));
                             seen = min(before * (1.0 - passed) + 1.0, 60.0);
                             const float fresh = 1.0 - smoothstep(6.0, 14.0, seen);
-                            outEdit = lerp(outEdit, lerp(hist, slow, max(1.0 / seen, 0.8)), fresh);
+                            float3 near2 = lerp(hist, slow, max(1.0 / seen, 0.8));
+
+                            // In a turn what is broader than a few pixels comes in over some frames as well; the fine detail, which
+                            // nobody sees arrive, at once: without it all that has just come in would stay soft.
+                            const float gently = gPan * valid * same;
+
+                            [branch] if (gently > 0.0)
+                            {
+                                const float2 px = 3 * float(gHeight) / 1080.0 / float2(gWidth, gHeight);
+                                float3 broadNow = 0.0, broadHist = 0.0;
+
+                                [unroll] for (int s4 = 0; s4 < 4; ++s4)
+                                {
+                                    const float2 o = float2(s4 & 1 ? px.x : -px.x, s4 & 2 ? px.y : -px.y);
+                                    broadNow += gAux0.SampleLevel(gLinear, uv + o, 0).rgb * 0.25;
+                                    broadHist += gAux1.SampleLevel(gLinear, q + o, 0).rgb * 0.25;
+                                }
+
+                                near2 = lerp(near2, lerp(hist, slow, 0.35) + ((e - broadNow) - (hist - pace - broadHist)) * 0.65, gently);
+                            }
+
+                            outEdit = lerp(outEdit, near2, fresh);
                         }
 
                         // Whatever is held back stays between what was shown and what is wanted now.
