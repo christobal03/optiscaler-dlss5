@@ -105,6 +105,8 @@ struct DlssNrFilm_Dx12::Reel
     ID3D12Resource* buffer[kBuffers] {};
     const uint8_t* mapped[kBuffers] {};
     size_t bytes = 0;
+    size_t small = 0; // what comes first in the buffer, the small pictures: all that a small frame has
+    std::vector<char> whole; // set before the frame is handed over
     std::vector<std::vector<uint8_t>> plain; // a frame each; empty when there was no memory for it
 
     std::mutex mutex;
@@ -148,7 +150,7 @@ struct DlssNrFilm_Dx12::Reel
             try
             {
                 const uint8_t* from = r->mapped[i % kBuffers];
-                r->plain[i].assign(from, from + r->bytes);
+                r->plain[i].assign(from, from + (r->whole[i] ? r->bytes : r->small));
             }
             catch (...)
             {
@@ -202,6 +204,12 @@ unsigned long long DlssNrFilm_Dx12::FrameBytes(unsigned int width, unsigned int 
     // Two pictures of four bytes, the places in nine times fewer texels of eight, the whole screen small. Rows are padded.
     const unsigned long long texels = (unsigned long long) (size[0] + 32) * size[1];
     return texels * 8 + texels * 8 / 9 + 640ull * 360 * 4;
+}
+
+unsigned long long DlssNrFilm_Dx12::SmallBytes(unsigned int width, unsigned int height)
+{
+    const unsigned int h = std::min(height, 360u);
+    return ((unsigned long long) width * h / std::max(height, 1u) + 64) * h * 8;
 }
 
 DlssNrFilm_Dx12::~DlssNrFilm_Dx12()
@@ -298,7 +306,7 @@ bool DlssNrFilm_Dx12::Init(ID3D12Device* device)
 }
 
 bool DlssNrFilm_Dx12::Start(ID3D12Device* device, unsigned int width, unsigned int height, const Area& area,
-                            unsigned int frames, const std::filesystem::path& path, const std::string& notes)
+                            unsigned int frames, const std::filesystem::path& path, const std::string& notes, bool asked)
 {
     if (_on || Saving() || frames < 2 || !Init(device))
         return false;
@@ -316,12 +324,21 @@ bool DlssNrFilm_Dx12::Start(ID3D12Device* device, unsigned int width, unsigned i
     _size[kWhole][1] = std::min(height, 360u);
     _size[kWhole][0] = (unsigned int) std::lround((double) width * _size[kWhole][1] / height);
 
-    static constexpr DXGI_FORMAT kFormats[kParts] = { DXGI_FORMAT_R11G11B10_FLOAT, DXGI_FORMAT_R11G11B10_FLOAT,
-                                                      DXGI_FORMAT_R16G16B16A16_FLOAT, DXGI_FORMAT_R11G11B10_FLOAT };
-    UINT64 at = 0;
+    _size[kSmall][0] = _size[kWhole][0], _size[kSmall][1] = _size[kWhole][1];
 
-    for (int p = 0; p < kParts; ++p)
+    static constexpr DXGI_FORMAT kFormats[kParts] = { DXGI_FORMAT_R11G11B10_FLOAT, DXGI_FORMAT_R11G11B10_FLOAT, DXGI_FORMAT_R16G16B16A16_FLOAT,
+                                                      DXGI_FORMAT_R11G11B10_FLOAT, DXGI_FORMAT_R11G11B10_FLOAT };
+    UINT64 at = 0, small = 0;
+
+    // The small ones first.
+    for (int p : { kWhole, kSmall, kPlace, kSeen, kGame })
     {
+        if (p == kSmall && !asked)
+            continue;
+
+        if (p == kPlace)
+            small = at;
+
         D3D12_HEAP_PROPERTIES heap {};
         heap.Type = D3D12_HEAP_TYPE_DEFAULT;
         D3D12_RESOURCE_DESC d {};
@@ -348,6 +365,8 @@ bool DlssNrFilm_Dx12::Start(ID3D12Device* device, unsigned int width, unsigned i
 
     _reel = std::make_shared<Reel>();
     _reel->bytes = (size_t) at;
+    _reel->small = (size_t) small;
+    _reel->whole.assign(frames, 1);
 
     for (unsigned int i = 0; i < Reel::kBuffers; ++i)
     {
@@ -386,6 +405,10 @@ bool DlssNrFilm_Dx12::Start(ID3D12Device* device, unsigned int width, unsigned i
     _wait = 12; // asking for memory holds the game up: let it catch its breath
     _over = 0;
     _open = false;
+    _asked = asked;
+    _want = 0;
+    _full1 = true;
+    _steps.clear();
     _on = true;
     LOG_INFO("DLSS-NR film: up to {} frames of {}x{} at {},{}", _last, _size[kSeen][0], _size[kSeen][1], _origin[0],
              _origin[1]);
@@ -426,7 +449,7 @@ void DlssNrFilm_Dx12::Take(ID3D12GraphicsCommandList* list, int part, ID3D12Reso
     list->SetComputeRootSignature(_root);
     list->SetComputeRootDescriptorTable(0, gpu);
     list->SetComputeRoot32BitConstants(1, sizeof(Constants) / 4, &c, 0);
-    list->SetPipelineState(_pso[part == kWhole ? 1 : part == kPlace ? 2 : 0]);
+    list->SetPipelineState(_pso[part == kWhole || part == kSmall ? 1 : part == kPlace ? 2 : 0]);
     list->Dispatch((c.size[0] + 7) / 8, (c.size[1] + 7) / 8, 1);
 
     D3D12_TEXTURE_COPY_LOCATION from {}, to {};
@@ -463,6 +486,9 @@ void DlssNrFilm_Dx12::Before(ID3D12GraphicsCommandList* list, ID3D12Resource* pi
         return;
     }
 
+    if (_asked && _want == 0)
+        return;
+
     const D3D12_RESOURCE_DESC d = picture->GetDesc();
 
     // Another size: the area is no longer where it was.
@@ -485,15 +511,22 @@ void DlssNrFilm_Dx12::Before(ID3D12GraphicsCommandList* list, ID3D12Resource* pi
             return; // this one is left out
     }
 
+    _full1 = !_asked || _fullNext;
     FilmBarrier(list, picture, state, kFilmRead);
-    Take(list, kGame, picture, nullptr, {});
+
+    if (_full1)
+        Take(list, kGame, picture, nullptr, {});
+
+    if (_asked)
+        Take(list, kSmall, picture, nullptr, {});
+
     FilmBarrier(list, picture, kFilmRead, state);
     _open = true;
 }
 
 void DlssNrFilm_Dx12::Place(ID3D12GraphicsCommandList* list, const Places& p)
 {
-    if (!_open || (_has[_taken] & (1 << kPlace)) != 0 || p.depth == nullptr || p.motion == nullptr)
+    if (!_open || !_full1 || (_has[_taken] & (1 << kPlace)) != 0 || p.depth == nullptr || p.motion == nullptr)
         return;
 
     Constants c {};
@@ -516,11 +549,21 @@ void DlssNrFilm_Dx12::After(ID3D12GraphicsCommandList* list, ID3D12Resource* pic
         return;
 
     FilmBarrier(list, picture, state, kFilmRead);
-    Take(list, kSeen, picture, nullptr, {});
+
+    if (_full1)
+        Take(list, kSeen, picture, nullptr, {});
+
     Take(list, kWhole, picture, nullptr, {});
     FilmBarrier(list, picture, kFilmRead, state);
     _notes[_taken] = note;
+    _notes[_taken].step = _step;
+    _reel->whole[_taken] = _full1 ? 1 : 0;
     _open = false;
+    _fullNext = false;
+
+    if (_want > 0)
+        --_want;
+
     ++_taken;
 }
 
@@ -548,7 +591,7 @@ void DlssNrFilm_Dx12::Save()
     auto job = std::make_shared<Job>();
     const unsigned int count = _taken;
 
-    std::string kinds, speeds, times, whites;
+    std::string kinds, speeds, times, whites, steps;
 
     for (unsigned int i = 0; i < count; ++i)
     {
@@ -557,12 +600,14 @@ void DlssNrFilm_Dx12::Save()
         speeds += std::format("{}{:.2f}", sep, _notes[i].speed);
         times += std::format("{}{:.2f}", sep, _notes[i].ms);
         whites += std::format("{}{:.6f}", sep, _notes[i].white);
+        steps += std::format("{}{}", sep, _notes[i].step);
     }
 
     job->manifest = std::format("{{\"film\": true, \"frames\": {}, \"width\": {}, \"height\": {}, \"area\": [{}, {}, {}, {}], "
-                                "\"kinds\": [{}], \"speeds\": [{}], \"ms\": [{}], \"white_points\": [{}]}}\n",
+                                "\"kinds\": [{}], \"speeds\": [{}], \"ms\": [{}], \"white_points\": [{}]{}}}\n",
                                 count, _full[0], _full[1], _origin[0], _origin[1], _size[kSeen][0], _size[kSeen][1], kinds,
-                                speeds, times, whites);
+                                speeds, times, whites,
+                                _asked ? std::format(", \"step\": [{}], \"steps\": [{}]", steps, _steps) : std::string());
     job->text = _text;
     job->path = _path;
     std::copy(std::begin(_layout), std::end(_layout), job->layout);
@@ -584,8 +629,8 @@ void DlssNrFilm_Dx12::Save()
 
     ++s_saving;
     using Kind = DlssNr::ClipWriter::Kind;
-    static constexpr const char* kNames[kParts] = { "seen", "game", "place", "whole" };
-    static constexpr Kind kKinds[kParts] = { Kind::R11G11B10, Kind::R11G11B10, Kind::Four16, Kind::R11G11B10 };
+    static constexpr const char* kNames[kParts] = { "seen", "game", "place", "whole", "small" };
+    static constexpr Kind kKinds[kParts] = { Kind::R11G11B10, Kind::R11G11B10, Kind::Four16, Kind::R11G11B10, Kind::R11G11B10 };
 
     auto pack = [job, count]()
     {

@@ -165,7 +165,8 @@ struct CostStatus
 
 CostStatus GetCosts();
 // Tries the settings one after the other, about a minute, and puts yours back. False: DLSS 5 is not running.
-bool StartMeasure();
+// notes: written with its pictures, when it takes any.
+bool StartMeasure(const std::string& notes = {});
 void CancelMeasure();
 // The game made or let go one of its own DLSS features (super resolution, frame generation): it is loading or has
 // changed its settings. Safe start begins again.

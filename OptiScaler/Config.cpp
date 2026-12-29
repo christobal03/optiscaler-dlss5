@@ -385,6 +385,7 @@ bool Config::Reload(std::filesystem::path iniPath)
             DlssNrFirstPassHalf.set_from_config(readBool("DlssNr", "FirstPassHalf"));
             DlssNrSharePasses.set_from_config(readInt("DlssNr", "SharePasses"));
             DlssNrCutPasses.set_from_config(readBool("DlssNr", "CutPasses"));
+            DlssNrMeasurePictures.set_from_config(readBool("DlssNr", "MeasurePictures"));
             DlssNrFlipKey.set_from_config(readInt("DlssNr", "FlipKey"));
             DlssNrFollowFirstPass.set_from_config(readBool("DlssNr", "FollowFirstPass"));
             DlssNrTestTools.set_from_config(readBool("DlssNr", "TestTools"));
@@ -1403,6 +1404,7 @@ bool Config::SaveIni()
     ini.SetValue("DlssNr", "SpreadPasses", GetBoolValue(Instance()->DlssNrSpreadPasses.value_for_config()).c_str());
     ini.SetValue("DlssNr", "SharePasses", GetIntValue(Instance()->DlssNrSharePasses.value_for_config()).c_str());
     ini.SetValue("DlssNr", "CutPasses", GetBoolValue(Instance()->DlssNrCutPasses.value_for_config()).c_str());
+    ini.SetValue("DlssNr", "MeasurePictures", GetBoolValue(Instance()->DlssNrMeasurePictures.value_for_config()).c_str());
     ini.SetValue("DlssNr", "FlipKey", GetIntValue(Instance()->DlssNrFlipKey.value_for_config()).c_str());
     ini.SetValue("DlssNr", "FirstPassSmall", GetBoolValue(Instance()->DlssNrFirstPassSmall.value_for_config()).c_str());
     ini.SetValue("DlssNr", "FirstPassHalf", GetBoolValue(Instance()->DlssNrFirstPassHalf.value_for_config()).c_str());

@@ -7,6 +7,17 @@ class DlssNrPeriphery_Dx12
 {
   public:
     // All values are parts of one screen axis.
+    // Full quality in the middle, easing off towards the edges, everywhere covered. They used to keep 60 to 80% of the
+    // screen whole and squeeze the rest into a narrow band (a third of the detail at its rim, then none): the same cost, and
+    // the step showed as soon as the view moved.
+    struct Preset
+    {
+        const char* name;
+        float full, coverage, edge;
+    };
+
+    static constexpr Preset kPresets[3] = { { "Quality", 0.5f, 1.0f, 0.8f }, { "Balanced", 0.3f, 1.0f, 0.64f }, { "Performance", 0.2f, 1.0f, 0.47f } };
+
     struct Setup
     {
         float zoneX, zoneY;     // area DLSS 5 covers; outside it the frame stays as the game drew it

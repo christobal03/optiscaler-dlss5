@@ -26,6 +26,7 @@ class DlssNrFilm_Dx12
     {
         int kind = 0; // what DLSS 5 did on it (g_frameKind)
         float speed = 1.0f, ms = 0.0f, white = 1.0f;
+        int step = 0; // Ask
     };
 
     struct Places
@@ -46,7 +47,13 @@ class DlssNrFilm_Dx12
 
     // False: no memory for it, or one is on already. frames: at most.
     bool Start(ID3D12Device* device, unsigned int width, unsigned int height, const Area& area, unsigned int frames,
-               const std::filesystem::path& path, const std::string& notes);
+               const std::filesystem::path& path, const std::string& notes, bool asked = false);
+    // Started with asked: nothing is taken but what is asked for here, one whole frame and then small ones, both pictures of
+    // each. step goes with them. What the steps were is said at the end, with Steps.
+    void Ask(unsigned int small, int step) { _want = small + 1, _fullNext = true, _step = step; }
+    bool Asked() const { return _on && _want > 0 && _taken < _last; }
+    void Steps(const std::string& json) { _steps = json; }
+    static unsigned long long SmallBytes(unsigned int width, unsigned int height);
     // No more frames: what there is gets saved.
     void Stop() { _last = _taken; }
 
@@ -67,6 +74,7 @@ class DlssNrFilm_Dx12
         kGame,
         kPlace,
         kWhole,
+        kSmall, // the whole screen as well, as the game drew it: with Ask only
         kParts
     };
 
@@ -104,5 +112,8 @@ class DlssNrFilm_Dx12
     bool _on = false, _open = false;
     unsigned int _taken = 0, _last = 0, _wait = 0, _over = 0, _handed = 0;
     std::filesystem::path _path;
-    std::string _text;
+    std::string _text, _steps;
+    bool _asked = false, _fullNext = false, _full1 = true; // _full1: this frame is a whole one
+    unsigned int _want = 0;
+    int _step = 0;
 };

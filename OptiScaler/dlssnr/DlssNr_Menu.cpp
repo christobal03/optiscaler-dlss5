@@ -339,12 +339,16 @@ static void MeasuredTag(DlssNrCosts::What what, int now = -1)
         if (r.what != what || (now > 0 && now != r.with_))
             continue;
 
+        // One of the others: said once it is the one chosen.
+        if (what == DlssNrCosts::What::Periphery && now <= 0)
+            return;
+
         const double d = r.with - r.without;
         ImGui::SameLine();
 
         if (std::fabs(d) < 0.1)
             ImGui::TextColored(kPlain, "no difference");
-        else if (r.on && now != 0)
+        else if ((r.on || what == DlssNrCosts::What::Periphery) && now != 0)
             ImGui::TextColored(d < 0.0 ? kSaves : kCosts, d < 0.0 ? "saves %.1f ms" : "+%.1f ms", std::fabs(d));
         else
             ImGui::TextColored(kPlain, r.what != DlssNrCosts::What::Share ? (d < 0.0 ? "would save %.1f ms" : "would cost %.1f ms")
@@ -436,13 +440,22 @@ static void MeasureButton()
     ImGui::BeginDisabled(!c.valid);
 
     if (ImGui::Button("Measure my settings"))
-        DlssNr::StartMeasure();
+        DlssNr::StartMeasure(DlssNr::ReportNow());
 
     ImGui::EndDisabled();
-    HelpMarker("Stand still where the game is heavy. For about a minute the settings are tried one after the other, each against"
-               "\nyours: Periphery, the first pass at two thirds, sharing between passes, one pass less, Clean outlines and every Speed. The picture changes"
+    ImGui::SameLine();
+    Config* config = Config::Instance();
+    bool pictures = config->DlssNrMeasurePictures.value_or_default();
+
+    if (ImGui::Checkbox("and take pictures", &pictures))
+        config->DlssNrMeasurePictures = pictures;
+
+    HelpMarker("Stand still where the game is heavy. For about two minutes the settings are tried one after the other, each against"
+               "\nyours: every mode of Periphery, a smaller first pass, sharing between passes, one pass less, Clean outlines and every Speed. The picture changes"
                "\nand may stop for a moment meanwhile. Then everything is as it was, and nothing is saved."
                "\nThe menu may be closed. The results also go to dlssnr-recordings, costs.txt."
+               "\nAnd take pictures: a few frames of each setting are kept as well, and of DLSS 5 at its best (every pass on every frame, nothing"
+               "\nsaved), in dlssnr-recordings, measure-01.nrclip: what a setting does to the picture can then be compared. Several hundred MB."
                "\nWith a frame limit the GPU slows itself down when it has less to do: the real gain can be a little larger.");
 
     if (c.saidNew)
@@ -4566,18 +4579,8 @@ static void GroupDeveloper(Config* config)
 
 // ---- Periphery tab ------------------------------------------------------------------------------
 
-struct PeripheryPreset
-{
-    const char* name;
-    float full, coverage, edge;
-};
-
-// Full quality in the middle, easing off towards the edges, everywhere covered. They used to keep 60 to 80% of the
-// screen whole and squeeze the rest into a narrow band (a third of the detail at its rim, then none): the same cost, and
-// the step showed as soon as the view moved.
-static const PeripheryPreset kPeripheryPresets[] = { { "Quality", 0.5f, 1.0f, 0.8f },
-                                                     { "Balanced", 0.3f, 1.0f, 0.64f },
-                                                     { "Performance", 0.2f, 1.0f, 0.47f } };
+using PeripheryPreset = DlssNrPeriphery_Dx12::Preset;
+static constexpr auto& kPeripheryPresets = DlssNrPeriphery_Dx12::kPresets;
 
 // What a slider is being moved to. The setting itself changes on release: a new size rebuilds the model.
 static std::unordered_map<const void*, float> g_sliderMoving;
@@ -4856,7 +4859,7 @@ void RenderPeripheryMenu(Config* config, float menuResScale)
     }
 
     HelpMarker("Pick one and you are done. Moving a slider under Advanced switches to Custom.");
-    MeasuredTag(DlssNrCosts::What::Periphery);
+    MeasuredTag(DlssNrCosts::What::Periphery, mode > 3 ? 0 : mode);
     ImGui::EndDisabled();
     ChangeLine();
     ImGui::PushID("periphery");

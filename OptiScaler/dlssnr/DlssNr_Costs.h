@@ -229,6 +229,7 @@ enum class What
     Passes,
     Outlines,
     Speed,
+    Best, // DLSS 5 with nothing saved: what the pictures of the others are compared with
     Alone // your settings, every step of the effects timed by itself
 };
 
@@ -237,6 +238,7 @@ struct Step
     What what = What::Yours;
     int value = 0;
     bool builds = false; // the model is made again: it takes longer to settle
+    bool picture = false; // worth a picture: every one but yours in between
 };
 
 struct Row
@@ -250,7 +252,8 @@ struct Row
     double memory = 0.0; // GB it takes, or gives back when negative; 0 not known
     What what = What::Yours;
     int value = 0; // what was tried
-    int with_ = 0; // Share: how much was shared in "with"
+    int with_ = 0; // Share: how much was shared in "with". Periphery: which mode
+    double now = 0.0, longNow = 0.0; // Periphery, whose "without" is none at all: yours at that moment
 };
 
 class Measurer
@@ -260,7 +263,9 @@ class Measurer
 
     struct Yours
     {
-        bool periphery = false, firstSmallPossible = false, sharePossible = false;
+        bool pictures = false;
+        int periphery = 0; // 0 off, 1 to 3 its modes, 4 one of your own
+        bool firstSmallPossible = false, sharePossible = false;
         bool cut = false, cutPossible = false;
         int firstSize = 0; // 0 whole, 1 two thirds, 2 half
         int share = 0;
@@ -277,9 +282,16 @@ class Measurer
         auto add = [this](What what, int value, bool builds)
         {
             _steps.push_back({ What::Yours, 0, !_steps.empty() && _steps.back().builds });
-            _steps.push_back({ what, value, builds });
+            _steps.push_back({ what, value, builds, true });
         };
-        add(What::Periphery, y.periphery ? 0 : 1, true);
+
+        if (y.pictures)
+            add(What::Best, 0, true);
+
+        // Every mode of it, and none.
+        for (int mode : { 0, 1, 2, 3 })
+            if (mode != y.periphery)
+                add(What::Periphery, mode, true);
 
         if (y.passes >= 2 && y.firstSmallPossible)
         {
@@ -299,32 +311,50 @@ class Measurer
         if (y.outlines > 0.0f)
             add(What::Outlines, 0, false);
 
-        _steps.push_back({ What::Yours, 0, _steps.back().builds });
+        _steps.push_back({ What::Yours, 0, _steps.back().builds, true });
 
         for (int pace : { 1, 2, 3, 4, 6, 8 })
             if (pace != y.pace)
-                _steps.push_back({ What::Speed, pace, false });
+                _steps.push_back({ What::Speed, pace, false, true });
 
-        _steps.push_back({ What::Alone, 0, false });
-        _steps.push_back({ What::Yours, 0, false });
+        // Again, for what has changed in the scene by itself since the first.
+        if (y.pictures)
+            _steps.push_back({ What::Best, 1, true, true });
+
+        _steps.push_back({ What::Alone, 0, _steps.back().builds });
+        _steps.push_back({ What::Yours, 0, false, true });
+        _steps.front().picture = true;
         _found.assign(_steps.size(), {});
         _at = 0;
         _entered = now;
         _last = now;
         _applied = false;
         _looking = false;
+        _picturing = false;
         active = true;
     }
 
+    // How many of the steps get a picture.
+    int Pictures() const { return !_yours.pictures ? 0 : (int) std::count_if(_steps.begin(), _steps.end(), [](const Step& s) { return s.picture; }); }
+
+    // True once, when the pictures of this step are to be taken: its cost has been read, so that they do not count in it.
+    bool TakePictures()
+    {
+        const bool t = _askPictures;
+        _askPictures = false;
+        return t;
+    }
+
     // Every frame. True: Now() has to be applied. When active goes false, the settings have to be put back.
-    bool Tick(double now, int turn, bool building, double memory, Stream& stream)
+    // picturing: the pictures asked for are still being taken.
+    bool Tick(double now, int turn, bool building, double memory, Stream& stream, bool picturing = false)
     {
         if (!active)
             return false;
 
         // The game was away: this step again.
         if (now - _last > 0.5)
-            _applied = false;
+            _applied = false, _picturing = _askPictures = false;
 
         _last = now;
 
@@ -353,6 +383,16 @@ class Measurer
             return false;
         }
 
+        if (_picturing)
+        {
+            // Asked for on the last frame. Not for ever: the film may have been given up.
+            if (_askPictures || (picturing && now - _entered < 3.0))
+                return false;
+
+            _picturing = false;
+            return Next(now);
+        }
+
         if (now - _entered < kLook)
             return false;
 
@@ -363,6 +403,21 @@ class Measurer
 
         _found[_at].memory = memory;
 
+        if (_yours.pictures && s.picture)
+        {
+            _picturing = _askPictures = true;
+            _entered = now;
+            return false;
+        }
+
+        return Next(now);
+    }
+
+    void NoPictures() { _yours.pictures = false; }
+
+  private:
+    bool Next(double now)
+    {
         if (++_at >= _steps.size())
         {
             active = false;
@@ -376,19 +431,34 @@ class Measurer
         return true;
     }
 
+  public:
     void Cancel() { active = false; }
     const Step& Now() const { return _steps[std::min(_at, _steps.size() - 1)]; }
     int At() const { return (int) _at + 1; }
     int Steps() const { return (int) _steps.size(); }
 
-    std::string Doing() const
+    std::string Doing() const { return Doing(Now()); }
+
+    // Every step in order, as text in quotes, for whoever looks at the pictures.
+    std::string Names() const
     {
-        const Step& s = Now();
+        std::string all;
+
+        for (const Step& s : _steps)
+            all += (all.empty() ? "\"" : ", \"") + Doing(s) + "\"";
+
+        return all;
+    }
+
+    std::string Doing(const Step& s) const
+    {
         char text[64];
 
         switch (s.what)
         {
-        case What::Periphery: return s.value != 0 ? "with Periphery" : "without Periphery";
+        case What::Periphery:
+            return s.value == 0 ? "without Periphery" : std::string("Periphery, ") + PeripheryName(s.value);
+        case What::Best: return "DLSS 5 at its best, to compare with";
         case What::FirstSmall: return s.value == 2 ? "first pass at half" : s.value == 1 ? "first pass at two thirds" : "first pass whole";
         case What::Share: return s.value != 0 ? "passes that share their work" : "passes that share nothing";
         case What::Cut: return s.value != 0 ? "passes cut in two" : "whole passes";
@@ -453,7 +523,7 @@ class Measurer
         {
             const Step& s = _steps[i];
 
-            if (s.what == What::Yours || s.what == What::Alone || !_found[i].window.valid)
+            if (s.what == What::Yours || s.what == What::Alone || s.what == What::Best || !_found[i].window.valid)
                 continue;
 
             const Found mine = Reference(i), other = _found[i];
@@ -465,7 +535,7 @@ class Measurer
             r.what = s.what;
             r.value = s.value;
             // The step took it away when it is one of your settings, and added it when it is not.
-            r.on = s.what == What::Periphery    ? _yours.periphery
+            r.on = s.what == What::Periphery    ? s.value == 0
                    : s.what == What::FirstSmall ? s.value == 0
                    : s.what == What::Share      ? _yours.share > 0
                    : s.what == What::Cut        ? _yours.cut
@@ -483,13 +553,30 @@ class Measurer
                 r.memory = 0.0;
 
             r.with_ = s.what == What::Share        ? std::max(s.value, _yours.share)
+                      : s.what == What::Periphery  ? (s.value != 0 ? s.value : _yours.periphery)
                       : s.what == What::FirstSmall ? (s.value != 0 ? s.value : _yours.firstSize)
                                                    : 0;
+            if (s.what == What::Periphery)
+            {
+                r.now = mine.window.mean, r.longNow = mine.window.longest;
+
+                // One of its modes while you have another: against none, like yours, with what has changed since taken off.
+                if (s.value != 0 && _yours.periphery != 0)
+                    for (size_t k = 0; k < _steps.size(); ++k)
+                        if (_steps[k].what == What::Periphery && _steps[k].value == 0 && _found[k].window.valid)
+                        {
+                            const Found then = Reference(k);
+                            r.without = _found[k].window.mean + mine.window.mean - then.window.mean;
+                            r.longWithout = _found[k].window.longest + mine.window.longest - then.window.longest;
+                            r.memory = other.memory > 0.0 && _found[k].memory > 0.0 ? other.memory - _found[k].memory : 0.0;
+                        }
+            }
+
             char text[64];
 
             switch (s.what)
             {
-            case What::Periphery: r.name = "Periphery"; break;
+            case What::Periphery: r.name = std::string("Periphery, ") + PeripheryName(r.with_); break;
             case What::FirstSmall: r.name = r.with_ == 2 ? "First pass at half" : "First pass at two thirds"; break;
             case What::Share:
                 r.name = r.with_ == 1 ? "Shared, light" : r.with_ == 2 ? "Shared, medium" : "Shared, strong";
@@ -510,6 +597,11 @@ class Measurer
         }
     }
 
+    static const char* PeripheryName(int mode)
+    {
+        return mode == 1 ? "Quality" : mode == 2 ? "Balanced" : mode == 3 ? "Performance" : "your own";
+    }
+
     Yours _yours;
     std::vector<Step> _steps;
     std::vector<Found> _found;
@@ -518,6 +610,7 @@ class Measurer
     double _last = 0.0;
     bool _applied = false;
     bool _looking = false;
+    bool _picturing = false, _askPictures = false;
 };
 
 // How long a frame may take, when something holds the frame rate: the screen's 60 a second, or 30 of them. 0: nothing does.
@@ -552,7 +645,8 @@ inline std::string Advice(const std::vector<Row>& rows, const Window& yours, dou
             continue;
 
         const bool takes = r.what == What::Passes; // taken away
-        const double gain = tooLong ? (takes ? r.longWith - r.longWithout : r.longWithout - r.longWith)
+        const double gain = r.what == What::Periphery ? (tooLong ? r.longNow - r.longWith : r.now - r.with)
+                            : tooLong ? (takes ? r.longWith - r.longWithout : r.longWithout - r.longWith)
                                     : (takes ? r.with - r.without : r.without - r.with);
 
         // Speed first where they are close: it costs the least to try.

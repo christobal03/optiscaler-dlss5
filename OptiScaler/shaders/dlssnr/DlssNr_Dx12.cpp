@@ -4217,6 +4217,12 @@ double g_costFrame = 0.0; // the game's frames, ms
 double g_costReadAt = 0.0;
 int g_costTurn = 1;
 std::string g_costChange, g_measureSaid, g_measureAdvice;
+// Its pictures: how many steps want some, the step they are wanted of now, and whether they are being taken.
+std::string g_measureNames, g_measureNotes;
+std::atomic<int> g_measureFilmFor = 0;
+std::atomic<int> g_measureAsk = -1;
+std::atomic<bool> g_measurePicturing = false;
+std::unique_ptr<DlssNrFilm_Dx12> g_measureFilm;
 DlssNrCosts::Verdict g_shareVerdict;
 DlssNrSteps_Dx12 g_steps;
 double g_costChangeAt = -100.0, g_measureSaidAt = -100.0;
@@ -4225,6 +4231,9 @@ double g_costChangeAt = -100.0, g_measureSaidAt = -100.0;
 struct MeasureKept
 {
     decltype(Config::DlssNrPeriphery) periphery;
+    decltype(Config::DlssNrPeripheryCenter) center, centerY;
+    decltype(Config::DlssNrCoverage) coverage, coverageY;
+    decltype(Config::DlssNrEdgeQuality) edge, edgeY;
     decltype(Config::DlssNrFirstPassSmall) firstSmall;
     decltype(Config::DlssNrFirstPassHalf) firstHalf;
     decltype(Config::DlssNrSharePasses) share;
@@ -4259,6 +4268,9 @@ void MeasureRestore(Config& cfg)
     const MeasureKept& k = *g_measureKept;
     const bool wasCached = cfg.DlssNrCacheEnabled.value_or_default();
     cfg.DlssNrPeriphery = k.periphery;
+    cfg.DlssNrPeripheryCenter = k.center, cfg.DlssNrPeripheryCenterY = k.centerY;
+    cfg.DlssNrCoverage = k.coverage, cfg.DlssNrCoverageY = k.coverageY;
+    cfg.DlssNrEdgeQuality = k.edge, cfg.DlssNrEdgeQualityY = k.edgeY;
     cfg.DlssNrFirstPassSmall = k.firstSmall;
     cfg.DlssNrFirstPassHalf = k.firstHalf;
     cfg.DlssNrSharePasses = k.share;
@@ -4283,9 +4295,41 @@ void MeasureApply(Config& cfg, const DlssNrCosts::Step& step)
     using DlssNrCosts::What;
     MeasureRestore(cfg);
 
+    auto speed = [&cfg](int pace)
+    {
+        const bool wasCached = cfg.DlssNrCacheEnabled.value_or_default();
+        cfg.DlssNrPace.set_volatile_value((float) pace);
+        cfg.DlssNrCacheEnabled.set_volatile_value(pace > 1);
+        cfg.DlssNrCacheInterval.set_volatile_value((uint32_t) std::max(pace, 1));
+        cfg.DlssNrCacheAdaptive.set_volatile_value(false);
+        cfg.DlssNrCacheBudgetMs.set_volatile_value(0.0f);
+        cfg.DlssNrCacheAsync.set_volatile_value(false);
+
+        if (!wasCached && pace > 1 && g_cache != nullptr)
+            g_cache->Invalidate();
+    };
+
     switch (step.what)
     {
-    case What::Periphery: cfg.DlssNrPeriphery.set_volatile_value(step.value != 0); break;
+    case What::Periphery:
+        cfg.DlssNrPeriphery.set_volatile_value(step.value != 0);
+
+        if (step.value >= 1 && step.value <= 3)
+        {
+            const auto& p = DlssNrPeriphery_Dx12::kPresets[step.value - 1];
+            cfg.DlssNrPeripheryCenter.set_volatile_value(p.full), cfg.DlssNrPeripheryCenterY.set_volatile_value(p.full);
+            cfg.DlssNrCoverage.set_volatile_value(p.coverage), cfg.DlssNrCoverageY.set_volatile_value(p.coverage);
+            cfg.DlssNrEdgeQuality.set_volatile_value(p.edge), cfg.DlssNrEdgeQualityY.set_volatile_value(p.edge);
+        }
+
+        break;
+    case What::Best:
+        // Every pass on every frame, whole, the picture whole.
+        speed(1);
+        cfg.DlssNrPeriphery.set_volatile_value(false);
+        cfg.DlssNrFirstPassSmall.set_volatile_value(false);
+        cfg.DlssNrSharePasses.set_volatile_value(0);
+        break;
     case What::FirstSmall:
         cfg.DlssNrFirstPassSmall.set_volatile_value(step.value != 0);
         cfg.DlssNrFirstPassHalf.set_volatile_value(step.value == 2);
@@ -4294,21 +4338,7 @@ void MeasureApply(Config& cfg, const DlssNrCosts::Step& step)
     case What::Cut: cfg.DlssNrCutPasses.set_volatile_value(step.value != 0); break;
     case What::Passes: cfg.DlssNrPasses.set_volatile_value((uint32_t) step.value); break;
     case What::Outlines: cfg.DlssNrCleanOutlines.set_volatile_value(0.0f); break;
-    case What::Speed:
-    {
-        const bool wasCached = cfg.DlssNrCacheEnabled.value_or_default();
-        cfg.DlssNrPace.set_volatile_value((float) step.value);
-        cfg.DlssNrCacheEnabled.set_volatile_value(step.value > 1);
-        cfg.DlssNrCacheInterval.set_volatile_value((uint32_t) std::max(step.value, 1));
-        cfg.DlssNrCacheAdaptive.set_volatile_value(false);
-        cfg.DlssNrCacheBudgetMs.set_volatile_value(0.0f);
-        cfg.DlssNrCacheAsync.set_volatile_value(false);
-
-        if (!wasCached && step.value > 1 && g_cache != nullptr)
-            g_cache->Invalidate();
-
-        break;
-    }
+    case What::Speed: speed(step.value); break;
     default: break;
     }
 }
@@ -4339,7 +4369,7 @@ void CostTick()
 
     if (g_measure.active)
     {
-        if (g_measure.Tick(now, turn, building, g_memoryRead.usedGb, g_costStream))
+        if (g_measure.Tick(now, turn, building, g_memoryRead.usedGb, g_costStream, g_measurePicturing))
         {
             MeasureApply(cfg, g_measure.Now());
 
@@ -4350,6 +4380,12 @@ void CostTick()
             }
             else
                 DlssNrEffects::gpuClock.alone = false;
+        }
+
+        if (g_measure.active && g_measure.TakePictures())
+        {
+            g_measureAsk = g_measure.At() - 1;
+            g_measurePicturing = true;
         }
 
         if (!g_measure.active)
@@ -5600,7 +5636,9 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
         }
 
         // The film takes the game's own distances, once a frame.
-        if (g_film != nullptr && g_film->Filming())
+        const bool measured = g_measureFilm != nullptr && g_measureFilm->Filming();
+
+        if (measured || (g_film != nullptr && g_film->Filming()))
         {
             DlssNrFilm_Dx12::Places at;
             at.depth = in.gameDepth != nullptr ? in.gameDepth : in.depth;
@@ -5610,7 +5648,12 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
             at.motionSize[0] = in.motionWidth, at.motionSize[1] = in.motionHeight;
             at.mvToUv[0] = in.mvScaleX / (float) std::max(in.motionWidth, 1u);
             at.mvToUv[1] = in.mvScaleY / (float) std::max(in.motionHeight, 1u);
-            g_film->Place(cmdList, at);
+
+            if (g_film != nullptr)
+                g_film->Place(cmdList, at);
+
+            if (measured)
+                g_measureFilm->Place(cmdList, at);
         }
 
         return in;
@@ -8895,7 +8938,7 @@ CostStatus GetCosts()
     return s;
 }
 
-bool StartMeasure()
+bool StartMeasure(const std::string& notes)
 {
     Config& cfg = *Config::Instance();
     std::lock_guard<std::mutex> lock(g_costMutex);
@@ -8904,11 +8947,29 @@ bool StartMeasure()
         SmoothClock() - g_costReadAt > 3.0 || g_cacheHeld)
         return false;
 
-    g_measureKept.emplace(MeasureKept { cfg.DlssNrPeriphery, cfg.DlssNrFirstPassSmall, cfg.DlssNrFirstPassHalf, cfg.DlssNrSharePasses, cfg.DlssNrCutPasses, cfg.DlssNrPasses, cfg.DlssNrCleanOutlines,
+    g_measureKept.emplace(MeasureKept { cfg.DlssNrPeriphery, cfg.DlssNrPeripheryCenter, cfg.DlssNrPeripheryCenterY, cfg.DlssNrCoverage, cfg.DlssNrCoverageY,
+                                        cfg.DlssNrEdgeQuality, cfg.DlssNrEdgeQualityY, cfg.DlssNrFirstPassSmall, cfg.DlssNrFirstPassHalf, cfg.DlssNrSharePasses, cfg.DlssNrCutPasses, cfg.DlssNrPasses, cfg.DlssNrCleanOutlines,
                                         cfg.DlssNrPace, cfg.DlssNrCacheEnabled, cfg.DlssNrCacheInterval, cfg.DlssNrCacheAdaptive,
                                         cfg.DlssNrCacheBudgetMs, cfg.DlssNrCacheAsync });
     DlssNrCosts::Measurer::Yours y;
-    y.periphery = cfg.DlssNrPeriphery.value_or_default();
+    y.pictures = cfg.DlssNrMeasurePictures.value_or_default();
+
+    if (cfg.DlssNrPeriphery.value_or_default())
+    {
+        auto same = [](const CustomOptional<float>& a, const CustomOptional<float>& b, float v)
+        { return std::fabs(a.value_or_default() - v) < 0.005f && std::fabs(b.value_or_default() - v) < 0.005f; };
+        y.periphery = 4;
+
+        for (int i = 0; i < 3; ++i)
+        {
+            const auto& p = DlssNrPeriphery_Dx12::kPresets[i];
+
+            if (same(cfg.DlssNrPeripheryCenter, cfg.DlssNrPeripheryCenterY, p.full) && same(cfg.DlssNrCoverage, cfg.DlssNrCoverageY, p.coverage) &&
+                same(cfg.DlssNrEdgeQuality, cfg.DlssNrEdgeQualityY, p.edge))
+                y.periphery = i + 1;
+        }
+    }
+
     y.firstSize = !cfg.DlssNrFirstPassSmall.value_or_default() ? 0 : cfg.DlssNrFirstPassHalf.value_or_default() ? 2 : 1;
     y.share = EffShare(cfg);
     y.sharePossible = !g_shareRefused;
@@ -8922,6 +8983,11 @@ bool StartMeasure()
     g_measuring = true;
     g_costWatch.Forget();
     g_measure.Start(y, SmoothClock());
+    g_measureAsk = -1;
+    g_measurePicturing = false;
+    g_measureNames = g_measure.Names();
+    g_measureNotes = notes;
+    g_measureFilmFor = g_measure.Pictures();
     return true;
 }
 
@@ -9568,6 +9634,80 @@ static void FilmTick(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* target)
         g_filmSaving = true;
 }
 
+// The pictures of Measure my settings: one film for all of it, that takes a few frames of each step when asked to.
+static void MeasureFilmTick(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* target)
+{
+    constexpr unsigned int kSmall = 8; // small frames of each step after the whole one: as many as the slowest Speed needs to come round
+
+    if (target == nullptr)
+        return;
+
+    auto* film = g_measureFilm.get();
+    const bool on = film != nullptr && film->Filming();
+
+    if (!g_measuring)
+    {
+        if (on)
+        {
+            film->Stop();
+            film->Before(cmdList, target, OutputRestState());
+        }
+
+        return;
+    }
+
+    if (!on && g_measureFilmFor > 0)
+    {
+        const auto steps = (unsigned int) g_measureFilmFor.exchange(0);
+        const D3D12_RESOURCE_DESC d = target->GetDesc();
+        DlssNrFilm_Dx12::Area all;
+        all.x = all.y = 0.0f, all.width = all.height = 1.0f;
+        const auto small = DlssNrFilm_Dx12::SmallBytes((unsigned int) d.Width, d.Height);
+        const auto whole = DlssNrFilm_Dx12::FrameBytes((unsigned int) d.Width, d.Height, all) + small;
+        const auto beside = Util::DllPath().remove_filename() / "dlssnr-recordings";
+        ID3D12Device* device = nullptr;
+        bool started = false;
+
+        // What it keeps until it is saved, and the buffers it goes through.
+        if (steps * (whole + kSmall * small) + 16 * whole <= 2'200'000'000ull && SUCCEEDED(target->GetDevice(IID_PPV_ARGS(&device))) &&
+            device != nullptr)
+        {
+            std::error_code error;
+            int n = 1;
+
+            while (n < 999 && (std::filesystem::exists(beside / std::format("measure-{:02}.nrclip", n), error) ||
+                               std::filesystem::exists(beside / std::format("measure-{:02}.nrclip.part", n), error)))
+                ++n;
+
+            if (g_measureFilm == nullptr)
+                g_measureFilm = std::make_unique<DlssNrFilm_Dx12>();
+
+            film = g_measureFilm.get();
+            started = film->Start(device, (unsigned int) d.Width, d.Height, all, steps * (kSmall + 1),
+                                  beside / std::format("measure-{:02}.nrclip", n), g_measureNotes, true);
+            device->Release();
+
+            if (started)
+                film->Steps(g_measureNames);
+        }
+
+        if (!started)
+            LOG_WARN("DLSS-NR: measured without pictures, there is no memory for them");
+    }
+
+    if (film == nullptr || !film->Filming())
+    {
+        g_measureAsk = -1;
+        g_measurePicturing = false;
+        return;
+    }
+
+    if (const int step = g_measureAsk.exchange(-1); step >= 0)
+        film->Ask(kSmall, step);
+
+    film->Before(cmdList, target, OutputRestState());
+}
+
 void ToggleFilm(const std::string& notes)
 {
     std::lock_guard<std::mutex> lock(g_recordMutex);
@@ -9630,6 +9770,7 @@ void EvaluateAfterUpscale(ID3D12GraphicsCommandList* cmdList, NVSDK_NGX_Paramete
     ID3D12Resource* target = GetResource(params, NVSDK_NGX_Parameter_Output, "DLSSD.Output");
 
     FilmTick(cmdList, target);
+    MeasureFilmTick(cmdList, target);
 
     // The benchmark's capture and the film look at the finished frame, whatever made it.
     auto lookAtResult = [&]()
@@ -9639,7 +9780,9 @@ void EvaluateAfterUpscale(ID3D12GraphicsCommandList* cmdList, NVSDK_NGX_Paramete
 
         DlssNrShot::Tick(cmdList, target, OutputRestState());
 
-        if (g_film != nullptr && g_film->Filming())
+        const bool measured = g_measureFilm != nullptr && g_measureFilm->Filming();
+
+        if (measured || (g_film != nullptr && g_film->Filming()))
         {
             static double last = 0.0;
             const double now = RecordClock();
@@ -9648,7 +9791,17 @@ void EvaluateAfterUpscale(ID3D12GraphicsCommandList* cmdList, NVSDK_NGX_Paramete
             note.speed = g_cache != nullptr ? (float) g_cache->GetStatus().intervalNow : 1.0f;
             note.ms = (float) ((now - last) * 1000.0);
             last = now;
-            g_film->After(cmdList, target, OutputRestState(), note);
+
+            if (g_film != nullptr)
+                g_film->After(cmdList, target, OutputRestState(), note);
+
+            if (measured)
+            {
+                g_measureFilm->After(cmdList, target, OutputRestState(), note);
+
+                if (g_measureAsk < 0)
+                    g_measurePicturing = g_measureFilm->Asked();
+            }
 
             // What a game does first after its upscaler can depend on what it finds on its list: Resident Evil Requiem sets
             // a constant buffer on whatever root signature is there, and the driver fell over after the film's. So the
@@ -10418,6 +10571,7 @@ void Shutdown()
     g_farDepth.reset();
     g_depthSense.reset();
     g_film.reset();
+    g_measureFilm.reset();
     g_turn.reset();
     g_fill.reset();
     g_listen.reset();
