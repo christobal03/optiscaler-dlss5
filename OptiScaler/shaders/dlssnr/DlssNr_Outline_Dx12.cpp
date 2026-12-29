@@ -550,27 +550,15 @@ void Learn(uint3 id : SV_DispatchThreadID, uint index : SV_GroupIndex, uint3 thr
     float3 square = 0.0, tint = 0.0;
     float2 fine = 0.0;
     [loop] for (y = -12; y <= 12; y += 2)
-    {
-        // A row at a time: read one after the other, each cell waited for the one before.
-        uint n;
-        uint4 cells[13];
-        float4 lights[13];
-        [unroll] for (n = 0; n < 13; ++n)
+        [loop] for (x = -12 + ((y >> 1) & 1); x <= 13; x += 2)
         {
-            int3 c = int3(clamp((int2) id.xy + int2(-12 + ((y >> 1) & 1) + int(n) * 2, y), 0, grid - 1), 0);
-            cells[n] = Cell1.Load(c);
-            lights[n] = Cell0.Load(c);
-        }
-        [loop] for (n = 0; n < 13; ++n)
-        {
-            x = -12 + ((y >> 1) & 1) + int(n) * 2;
             int2 c = (int2) id.xy + int2(x, y);
             float d2 = dot(float2(x, y), float2(x, y));
             if (d2 > 170.0 || any(c < 0) || any(c >= grid)) continue;
-            uint4 s = cells[n];
+            uint4 s = Cell1.Load(int3(c, 0));
             uint clear = s.x >> 30;
             if (clear == 0) continue;
-            float4 m = lights[n];
+            float4 m = Cell0.Load(int3(c, 0));
             if (m.w > level * 1.6 + 0.00001) continue;
             // Only what looks alike teaches: the pass treats moss and stone in ways of their own.
             float3 other = Unpack10(s.x, 4.0) - hue;
@@ -583,7 +571,6 @@ void Learn(uint3 id : SV_DispatchThreadID, uint index : SV_GroupIndex, uint3 thr
             fine += varies.xz * w;
             tint += Unpack10(s.y, 2.0) * w;
         }
-    }
     float k = 1.0 / max(sum, 0.000001);
     mean *= k;
     square *= k;

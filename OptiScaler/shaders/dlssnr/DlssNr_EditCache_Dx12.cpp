@@ -1479,6 +1479,17 @@ void DlssNrEditCache_Dx12::StirPass(ID3D12GraphicsCommandList* cmd, const DlssNr
         _stirIsSrv = false;
     }
 
+    if (part == Part_Close)
+    {
+        Barrier(cmd, _stir, kUav, kSrv);
+        _stirIsSrv = true;
+        _stirReady = true;
+        return;
+    }
+
+    if (part == Part_Open)
+        return;
+
     DlssNrCacheConstants c = BaseConstants(in);
     std::optional<DlssNrEffects::Timed> timed;
 
@@ -1499,14 +1510,11 @@ void DlssNrEditCache_Dx12::StirPass(ID3D12GraphicsCommandList* cmd, const DlssNr
     srv[18] = before;
     ID3D12Resource* uav[kUavCount] = { _stir };
 
-    if (part == Part_All || part == Part_Do)
-        Pass(cmd, c, srv, uav, Groups(w), Groups(h));
+    Pass(cmd, c, srv, uav, Groups(w), Groups(h));
 
     if (part == Part_All)
-        Barrier(cmd, before, kSrv, kUav);
-
-    if (part == Part_All || part == Part_Close)
     {
+        Barrier(cmd, before, kSrv, kUav);
         Barrier(cmd, _stir, kUav, kSrv);
         _stirIsSrv = true;
         _stirReady = true;
@@ -1542,15 +1550,20 @@ void DlssNrEditCache_Dx12::SeekPass(ID3D12GraphicsCommandList* cmd, const DlssNr
 
     ID3D12Resource* before = _drift[_driftCur];
     ID3D12Resource* now = _drift[1 - _driftCur];
-    DlssNrCacheConstants c = BaseConstants(in);
+    DlssNrCacheConstants c {};
 
-    // Frames were missed: what has added up says nothing any more.
-    if (_driftAt + 1 != _frame)
-        c.Since = 1.0f;
+    if (part == Part_Do || part == Part_Do2)
+    {
+        c = BaseConstants(in);
 
-    // Without last frame's surroundings there is nothing to hold these against: it goes nowhere.
-    if (!_contextPrevValid)
-        c.HistoryValid = 0u;
+        // Frames were missed: what has added up says nothing any more.
+        if (_driftAt + 1 != _frame)
+            c.Since = 1.0f;
+
+        // Without last frame's surroundings there is nothing to hold these against: it goes nowhere.
+        if (!_contextPrevValid)
+            c.HistoryValid = 0u;
+    }
 
     ID3D12Resource* found = _seek[1 - _driftCur];
 
