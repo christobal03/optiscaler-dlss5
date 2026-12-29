@@ -94,6 +94,27 @@ struct Known
     double passLess = 0.0; // ms saved with one pass less, on average; 0 not known
 };
 
+// What the game itself takes, ms. busy: how long the GPU worked for a frame, all of it, read again and again while the base was on.
+// Only then: with every pass on every frame the GPU is full and the frames are late, and that says nothing of the game. before: as
+// it was known when it began, a moment before, at the same spot. Going from one setting to the next can slow a game down that has
+// its video memory full, for seconds: then what was known before is right, and whether the choice fits is seen when it is tried.
+inline double Game(std::vector<double> busy, const std::vector<DlssNrCosts::Tried>& tried, double before)
+{
+    double mean = 0.0;
+    int n = 0;
+
+    for (const auto& t : tried)
+        if (t.what == What::Yours)
+            mean += t.mean, ++n;
+
+    if (busy.empty() || n == 0)
+        return std::max(before, 0.0);
+
+    std::sort(busy.begin(), busy.end());
+    const double game = std::max(busy[busy.size() / 2] - mean / n, 0.0);
+    return before > 0.0 && game > before * 1.15 ? before : game;
+}
+
 // The measurer's results, sorted.
 inline Known Sort(const Goal& goal, const Set& base, double game, const std::vector<DlssNrCosts::Tried>& tried)
 {
@@ -316,7 +337,7 @@ inline std::string Verdict(const Known& k, double longest)
             t += text;
         }
 
-        return t + " Otherwise lower the game's own settings, allow a higher Speed, or aim for fewer frames.";
+        return t + " Otherwise lower the game's own settings, or aim for fewer frames.";
     }
 
     snprintf(text, sizeof(text), "The longest frames take about %.1f of the %.1f ms they have: %.0f%% in reserve%s", total, budget, left,

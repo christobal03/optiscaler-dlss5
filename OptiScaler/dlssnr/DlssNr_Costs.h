@@ -558,6 +558,13 @@ class Measurer
   public:
     void Cancel() { active = false; }
     const Step& Now() const { return _steps[std::min(_at, _steps.size() - 1)]; }
+
+    // How long the step has been on, all of it settled and nothing else going on; 0 when it is not so. The driver's load and the
+    // frame rate are of the last seconds.
+    double Still(double now) const
+    {
+        return active && _looking && !_picturing ? now - _entered + (_steps[_at].builds ? kSettleBuilt : kSettle) : 0.0;
+    }
     int At() const { return (int) _at + 1; }
     int Steps() const { return (int) _steps.size(); }
 

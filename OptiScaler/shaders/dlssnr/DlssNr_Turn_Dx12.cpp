@@ -220,7 +220,16 @@ void Measure(uint3 id : SV_DispatchThreadID)
             widest = max(widest, dot(moves[k], moves[k]));
         }
 
-    [branch] if (widest > 0.25)
+    // Motions that are opposite on opposite sides are those of one picture that turns or grows: nothing goes its own way in it.
+    float odd = 0.0;
+    [unroll] for (k = 0; k < 14; ++k)
+    {
+        int one = k < 6 ? k : k + 6;
+        float2 both = moves[one] + moves[k < 6 ? k + 6 : k + 14];
+        odd = max(odd, dot(both, both));
+    }
+
+    [branch] if (widest > 0.25 && odd > 0.0625)
     {
     float around[28];
     [unroll] for (k = 0; k < 28; ++k) around[k] = NearInside(here + int2(Around(k)));

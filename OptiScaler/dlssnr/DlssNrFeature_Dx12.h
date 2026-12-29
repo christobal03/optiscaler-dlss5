@@ -154,8 +154,9 @@ struct CostStatus
     bool looking = false; // that is being measured
 
     bool measuring = false;
-    bool calibrating = false, proposed = false; // proposed: the result is on, to be kept or not
-    std::string proposal, verdict;
+    bool calibrating = false;
+    std::string chosen, verdict; // what Calibrate has put on, until it is undone
+    bool undo = false;           // the settings from before it can come back
     int step = 0, steps = 0;
     std::string doing;
     std::vector<DlssNrCosts::Row> rows;
@@ -171,9 +172,10 @@ CostStatus GetCosts();
 // Tries the settings one after the other, about a minute, and puts yours back. False: DLSS 5 is not running.
 // notes: written with its pictures, when it takes any.
 // Calibrate: tries every setting, works out which of them hold that frame rate with something in reserve and change the picture
-// the least, and puts them on for a look. fps: frames the game draws, before frame generation. EndCalibration keeps them or not.
+// the least, puts them on and saves them. fps: frames the game draws, before frame generation. UndoCalibration brings back the
+// settings from before it.
 bool StartCalibration(int passes, double fps, const std::string& notes = {});
-void EndCalibration(bool keep);
+void UndoCalibration();
 bool StartMeasure(const std::string& notes = {});
 void CancelMeasure();
 // The game made or let go one of its own DLSS features (super resolution, frame generation): it is loading or has
@@ -190,6 +192,8 @@ void UndoDepthFix();
 std::string LastRun();
 // Switches Auto off and puts the user's settings back at once.
 void StopAuto(::Config* config);
+// Puts the user's settings back for a change by hand; Auto goes on from there on the next frame.
+void PauseAuto(::Config* config);
 // Next speed / Trails-Stability step, for the hotkeys. Returns what to show on screen.
 std::string CyclePace(::Config* config);
 std::string CycleTrail(::Config* config);

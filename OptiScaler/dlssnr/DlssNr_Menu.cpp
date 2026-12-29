@@ -578,7 +578,7 @@ std::string CyclePace(Config* config)
         DlssNr::StopAuto(config);
 
     ApplyPace(config, next);
-    return std::string(wasAuto ? "Auto off. " : "") + "Speed " + kPaceNames[next];
+    return std::string(wasAuto ? "By hand now. " : "") + "Speed " + kPaceNames[next];
 }
 
 std::string CycleTrail(Config* config)
@@ -599,116 +599,6 @@ static std::string EvennessText(const DlssNrAuto::FrameMeter::Reading& frames, d
     snprintf(text, sizeof(text), "%s (%.0f / %.0f ms)", frames.uneven == 1 ? "slightly uneven" : "choppy",
              frames.slowMs, frames.fastMs);
     return text;
-}
-
-static void SectionAuto(Config* config)
-{
-    const DlssNr::AutoStatus now = DlssNr::GetAutoStatus();
-
-    ImGui::SeparatorText("Auto");
-
-    bool on = config->DlssNrAuto.value_or_default();
-
-    if (ImGui::Checkbox("Auto (keep the GPU load under a limit)", &on))
-    {
-        if (on)
-            config->DlssNrAuto = true;
-        else
-            DlssNr::StopAuto(config);
-    }
-
-    HelpMarker("Lets 2 or 3 frames share one model run when the GPU is too busy, and goes back when there is room."
-               "\nYou set the frame rate: limiter, V-Sync, frame generation. Without any limit the GPU is always"
-               "\nfull and Auto stays at Max Speed. Direct3D 12, NVIDIA driver."
-               "\nYour settings come back when you switch it off.");
-
-    int maxLoad = std::clamp((int) lroundf(config->DlssNrAutoMaxLoad.value_or_default()), 50, 99);
-
-    if (ImGui::SliderInt("Max GPU load", &maxLoad, 50, 99, "%d%%"))
-        config->DlssNrAutoMaxLoad = (float) maxLoad;
-
-    static constexpr int kMaxSpeeds[] = { 1, 2, 3, 4, 6, 8 };
-    using AutoControl = DlssNrAuto::Controller;
-    const int maxPace = AutoControl::Known((int) lroundf(config->DlssNrAutoMaxPace.value_or_default()));
-    int choice = 0;
-
-    while (choice < 5 && kMaxSpeeds[choice] < maxPace)
-        ++choice;
-
-    char label[8];
-    snprintf(label, sizeof(label), "x%d", maxPace);
-
-    if (ImGui::SliderInt("Max Speed", &choice, 0, 5, label, ImGuiSliderFlags_NoInput))
-        config->DlssNrAutoMaxPace = (float) kMaxSpeeds[std::clamp(choice, 0, 5)];
-
-    HelpMarker("The most frames per model run Auto may use. Higher holds heavier scenes, with more trails."
-               "\nThe fast ones are at their best with many rendered frames: x4 from about 25 fps, x6 from 38, x8 from 50."
-               "\nBelow that Auto still uses them when the GPU is full, with more ghosting.");
-
-    const int minPace = std::min(AutoControl::Known((int) lroundf(config->DlssNrAutoMinPace.value_or_default())), maxPace);
-    int low = 0;
-
-    while (low < 5 && kMaxSpeeds[low] < minPace)
-        ++low;
-
-    snprintf(label, sizeof(label), "x%d", minPace);
-
-    if (ImGui::SliderInt("Usual Speed", &low, 0, 5, label, ImGuiSliderFlags_NoInput))
-        config->DlssNrAutoMinPace = (float) std::min(kMaxSpeeds[std::clamp(low, 0, 5)], maxPace);
-
-    HelpMarker("The Speed Auto always comes back to, and never goes under. Calibrate sets it.");
-
-    if (config->DlssNrAuto.value_or_default())
-    {
-        const char* note = "Waiting for Neural Rendering to run.";
-        char room[96];
-
-        if (now.active)
-        {
-            switch (now.state)
-            {
-            case DlssNrAuto::State::Measuring: note = "Measuring..."; break;
-            case DlssNrAuto::State::Holding: note = "Holding."; break;
-            case DlssNrAuto::State::TooHigh: note = "GPU load over the limit."; break;
-            case DlssNrAuto::State::WaitingRoom:
-                snprintf(room, sizeof(room), "x%d would put the GPU at about %.0f%%.", now.slower, now.expected);
-                note = now.expected > 0.0 ? room : "Measuring...";
-                break;
-            case DlssNrAuto::State::AtLimit:
-                note = "GPU still full at Max Speed: raise it, lower the load, or set an FPS limit.";
-                break;
-            case DlssNrAuto::State::NoReading: note = "The driver gives no GPU load: Auto does nothing."; break;
-            }
-
-            if (now.load >= 0.0)
-                ImGui::Text("Now: x%d, GPU %.0f%%", now.pace, now.load);
-            else
-                ImGui::Text("Now: x%d", now.pace);
-        }
-
-        ImGui::TextDisabled("%s", note);
-    }
-
-    bool onScreen = config->DlssNrStatusLine.value_or_default();
-
-    if (ImGui::Checkbox("Show status on screen", &onScreen))
-        config->DlssNrStatusLine = onScreen;
-
-    HelpMarker("Real speed (frames per model run, counted), rendered frames per second without frame generation,"
-               "\nGPU load, and whether the frames last equally long. Slightly uneven is hard to see. Choppy is felt"
-               "\nwhatever the frame rate: a lighter model (1 pass, Periphery, lower resolution) evens it out.");
-
-    if (now.frames.valid)
-        ImGui::Text("Frames: %s", EvennessText(now.frames, now.load).c_str());
-
-    if (now.memory.totalGb > 0.0)
-    {
-        ImGui::Text("Video memory: %.1f of %.1f GB", now.memory.usedGb, now.memory.totalGb);
-
-        if (now.memory.Full())
-            ImGui::TextColored(ImVec4(1.0f, 0.65f, 0.3f, 1.0f),
-                               "Nearly full: this causes stutter. Lower the game's textures, or use 1 model pass.");
-    }
 }
 
 // What most people never need to move.
@@ -800,13 +690,113 @@ static int FrameGenFound()
     return std::clamp(state.dlssgDetectedInterpolationCount, 0, 5) + 1;
 }
 
+// The Speed that is chosen by hand, or by Calibrate: where Speed starts from and comes back to when it goes up by itself.
+static int UsualPace(Config* config)
+{
+    using AutoControl = DlssNrAuto::Controller;
+    const int pace = AutoControl::Known((int) lroundf(config->DlssNrAutoMinPace.value_or_default()));
+    int index = 0;
+
+    while (index < kPaceCount - 1 && kPaces[index] < (float) pace)
+        ++index;
+
+    return index;
+}
+
+static void SpeedByItself(Config* config)
+{
+    bool on = config->DlssNrAuto.value_or_default();
+
+    if (ImGui::Checkbox("Adjust Speed by itself", &on))
+    {
+        if (on)
+        {
+            // From the Speed there is now.
+            config->DlssNrAutoMinPace = kPaces[std::max(PaceIndex(config), 0)];
+            config->DlssNrAuto = true;
+        }
+        else
+            DlssNr::StopAuto(config);
+    }
+
+    HelpMarker("Speed goes up when the GPU is over Max GPU load, up to x8, and comes back when there is room again."
+               "\nIt needs a frame limit: the game's, V-Sync or the driver's. Without one the GPU is always full, and Speed stays high."
+               "\nOff: Speed stays where you put it. Direct3D 12, NVIDIA driver.");
+
+    const DlssNr::AutoStatus now = DlssNr::GetAutoStatus();
+
+    if (!config->DlssNrAuto.value_or_default())
+    {
+        if (now.load >= 0.0)
+            ImGui::Text("Now: GPU %.0f%%", now.load);
+
+        return;
+    }
+
+    if (!now.active)
+    {
+        ImGui::TextDisabled("Waiting for Neural Rendering to run.");
+        return;
+    }
+
+    if (now.load >= 0.0)
+        ImGui::Text("Now: x%d, GPU %.0f%%", now.pace, now.load);
+    else
+        ImGui::Text("Now: x%d", now.pace);
+
+    char room[96];
+    const char* note = "Measuring...";
+
+    switch (now.state)
+    {
+    case DlssNrAuto::State::Measuring: break;
+    case DlssNrAuto::State::Holding: note = "Holding."; break;
+    case DlssNrAuto::State::TooHigh: note = "GPU load over the limit."; break;
+    case DlssNrAuto::State::WaitingRoom:
+        snprintf(room, sizeof(room), "x%d would put the GPU at about %.0f%%.", now.slower, now.expected);
+        note = now.expected > 0.0 ? room : "Measuring...";
+        break;
+    case DlssNrAuto::State::AtLimit: note = "GPU still full at x8: calibrate here, lower the game's settings, or set a frame limit."; break;
+    case DlssNrAuto::State::NoReading: note = "The driver gives no GPU load: Speed stays as it is."; break;
+    }
+
+    ImGui::SameLine();
+    ImGui::TextDisabled("%s", note);
+}
+
+static void FramesAndMemory(Config* config)
+{
+    const DlssNr::AutoStatus now = DlssNr::GetAutoStatus();
+
+    if (now.frames.valid)
+        ImGui::Text("Frames: %.0f a second, %s", now.frames.fps, EvennessText(now.frames, now.load).c_str());
+
+    if (now.memory.totalGb > 0.0)
+    {
+        ImGui::Text("Video memory: %.1f of %.1f GB", now.memory.usedGb, now.memory.totalGb);
+
+        if (now.memory.Full())
+            ImGui::TextColored(ImVec4(1.0f, 0.65f, 0.3f, 1.0f),
+                               "Nearly full: this causes stutter. Lower the game's textures, or use 1 model pass.");
+    }
+
+    bool onScreen = config->DlssNrStatusLine.value_or_default();
+
+    if (ImGui::Checkbox("Show status on screen", &onScreen))
+        config->DlssNrStatusLine = onScreen;
+
+    HelpMarker("Real speed (frames per model run, counted), rendered frames per second without frame generation,"
+               "\nGPU load, and whether the frames last equally long. Slightly uneven is hard to see. Choppy is felt"
+               "\nwhatever the frame rate: a lighter model (1 pass, Periphery, lower resolution) evens it out.");
+}
+
 // How many passes, how many frames, and the fork finds the rest.
 static void SectionCalibrate(Config* config)
 {
     ImGui::SeparatorText("Calibrate");
     const auto& c = Costs();
 
-    if (c.calibrating && !c.proposed)
+    if (c.calibrating)
     {
         char text[128];
         snprintf(text, sizeof(text), "%d of %d: %s", c.step, c.steps, c.doing.c_str());
@@ -814,29 +804,9 @@ static void SectionCalibrate(Config* config)
         ImGui::SameLine();
 
         if (ImGui::SmallButton("Stop##calibrate"))
-            DlssNr::EndCalibration(false);
+            DlssNr::CancelMeasure();
 
         ImGui::TextDisabled("Stand still. The menu may be closed.");
-        return;
-    }
-
-    if (c.proposed)
-    {
-        ImGui::PushStyleColor(ImGuiCol_Text, kSaves);
-        ImGui::TextWrapped("%s", c.proposal.c_str());
-        ImGui::PopStyleColor();
-        ImGui::TextWrapped("%s", c.verdict.c_str());
-
-        if (ImGui::Button("Keep it"))
-            DlssNr::EndCalibration(true);
-
-        ImGui::SameLine();
-
-        if (ImGui::Button("Put mine back"))
-            DlssNr::EndCalibration(false);
-
-        HelpMarker("It is on now: close the menu and look, turn the view, walk about. Nothing is yours until you keep it."
-                   "\nSave the settings afterwards to have them next time.");
         return;
     }
 
@@ -895,19 +865,13 @@ static void SectionCalibrate(Config* config)
     else
         ImGui::Text("%d on screen, no frame generation: the game draws all %.0f.", kFps[std::clamp(at, 0, kFpsCount - 1)], drawn);
 
-    static constexpr int kMost[] = { 1, 2, 3, 4, 6, 8 };
-    const int maxPace = DlssNrAuto::Controller::Known((int) lroundf(config->DlssNrAutoMaxPace.value_or_default()));
-    int most = 0;
+    int maxLoad = std::clamp((int) lroundf(config->DlssNrAutoMaxLoad.value_or_default()), 50, 99);
 
-    while (most < 5 && kMost[most] < maxPace)
-        ++most;
+    if (ImGui::SliderInt("Max GPU load", &maxLoad, 50, 99, "%d%%"))
+        config->DlssNrAutoMaxLoad = (float) maxLoad;
 
-    snprintf(label, sizeof(label), "x%d", maxPace);
-
-    if (ImGui::SliderInt("Highest Speed", &most, 0, 5, label, ImGuiSliderFlags_NoInput))
-        config->DlssNrAutoMaxPace = (float) kMost[std::clamp(most, 0, 5)];
-
-    HelpMarker("The most frames one model run may last, here and for Auto: its Max Speed. Higher holds more, with more trails.");
+    HelpMarker("Calibrate leaves this much free, and Speed goes up when the GPU works harder than this. 95% suits most games."
+               "\nLower: more in reserve for heavy scenes and a cooler GPU, but a picture with more saved on it.");
 
     if (frames.valid)
     {
@@ -926,11 +890,31 @@ static void SectionCalibrate(Config* config)
         DlssNr::StartCalibration(passes, drawn, DlssNr::ReportNow());
 
     ImGui::EndDisabled();
+
+    if (c.undo)
+    {
+        ImGui::SameLine();
+
+        if (ImGui::Button("Undo##calibrate"))
+            DlssNr::UndoCalibration();
+    }
+
     HelpMarker("Go where the game is heavy and stand still, for about two minutes. Every setting is tried by itself: what it saves, how"
                "\nfar its picture is from DLSS 5 with nothing saved, how much fine detail it keeps. Then the ones that hold your frame rate"
-               "\nwith 8% in reserve, and change the picture the least, are put on for you to look at. You keep them or not."
+               "\nwith something in reserve, and change the picture the least, are put on and saved. Undo brings back the ones from before."
                "\nClean outlines, Trails and the look of DLSS 5 stay as they are.");
+
+    if (!c.chosen.empty())
+    {
+        ImGui::PushStyleColor(ImGuiCol_Text, kSaves);
+        ImGui::TextWrapped("%s", c.chosen.c_str());
+        ImGui::PopStyleColor();
+        ImGui::TextWrapped("%s", c.verdict.c_str());
+    }
+
+    SpeedByItself(config);
     ImGui::EndDisabled();
+    FramesAndMemory(config);
 }
 
 static void SectionSimple(Config* config)
@@ -969,24 +953,27 @@ static void SectionSimple(Config* config)
     SectionCalibrate(config);
     const bool measuring = Costs().measuring;
     ImGui::BeginDisabled(measuring);
-    SectionAuto(config);
     ImGui::SeparatorText("Manual");
 
     const bool automatic = config->DlssNrAuto.value_or_default();
     int pace = PaceIndex(config);
-    const char* paceLabel = pace < 0 ? "Custom" : kPaceNames[pace];
-    int shown = pace < 0 ? 0 : pace;
-
-    if (automatic)
-        ImGui::BeginDisabled();
+    // When it moves by itself, the one it comes back to.
+    int shown = automatic ? UsualPace(config) : std::max(pace, 0);
+    const char* paceLabel = !automatic && pace < 0 ? "Custom" : kPaceNames[shown];
 
     if (ImGui::SliderInt("Speed", &shown, 0, kPaceCount - 1, paceLabel, ImGuiSliderFlags_NoInput))
+    {
+        if (automatic)
+        {
+            DlssNr::PauseAuto(config);
+            config->DlssNrAutoMinPace = kPaces[std::clamp(shown, 0, kPaceCount - 1)];
+        }
+
         ApplyPace(config, shown);
+    }
 
-    if (automatic)
-        ImGui::EndDisabled();
-
-    HelpMarker("Frames per model run. x1: the model sees every frame, no trails. Higher: cheaper, more trails.");
+    HelpMarker("Frames per model run. x1: the model sees every frame, no trails. Higher: cheaper, more trails."
+               "\nWith \"Adjust Speed by itself\" this is the one it starts from and comes back to.");
 
     // What trails is an edit's age in time, not in frames: 8 at 90 fps is as fresh as 3 at 30.
     if (const auto frames = DlssNr::GetAutoStatus().frames;
@@ -1158,7 +1145,6 @@ template <typename Visit> static void VisitProfile(Config& c, Visit&& visit)
     visit("EdgeMatch", c.DlssNrEdgeMatch);
     visit("Pace", c.DlssNrPace);
     visit("Auto", c.DlssNrAuto);
-    visit("AutoMaxPace", c.DlssNrAutoMaxPace);
     visit("AutoMinPace", c.DlssNrAutoMinPace);
     visit("AutoMaxLoad", c.DlssNrAutoMaxLoad);
     visit("CleanOutlines", c.DlssNrCleanOutlines);
@@ -1663,7 +1649,7 @@ static std::string ReportText(Config* config)
     line("Speed: set %g, real %.2f, Auto %s (max load %.0f%%, max x%.0f)",
          config->DlssNrCacheEnabled.value_or_default() ? std::max(config->DlssNrPace.value_or_default(), 1.0f) : 1.0f,
          now.frames.pace, config->DlssNrAuto.value_or_default() ? "on" : "off",
-         config->DlssNrAutoMaxLoad.value_or_default(), config->DlssNrAutoMaxPace.value_or_default());
+         config->DlssNrAutoMaxLoad.value_or_default(), (double) DlssNrAuto::Controller::kMost);
     line("Trails <> Stability: %d, model history %u", TrailStepNow(config),
          config->DlssNrCacheModelHistory.value_or_default());
     line("Clean outlines: %.0f%%, speckle cleanup %s", config->DlssNrCleanOutlines.value_or_default() * 100.0f,
@@ -5327,7 +5313,7 @@ static bool CountdownWanted()
     const auto film = DlssNr::GetFilmStatus();
     const auto costs = DlssNr::GetCosts();
 
-    if ((costs.measuring && !costs.proposed) || costs.changeNew || costs.saidNew)
+    if (costs.measuring || costs.changeNew || costs.saidNew)
         return true;
 
     return now.wait > 0.0 || now.running || now.justSaid || smooth.waiting || smooth.justStarted || smooth.justSaid ||
@@ -5365,7 +5351,7 @@ static void DrawCountdown()
         const auto film = DlssNr::GetFilmStatus();
         const auto costs = DlssNr::GetCosts();
 
-        if (costs.measuring && !costs.proposed)
+        if (costs.measuring)
             ImGui::Text("Measuring %d of %d: %s. Stand still.", costs.step, costs.steps, costs.doing.c_str());
         else if (film.filming)
             ImGui::Text("Filming %.1f s", film.seconds);

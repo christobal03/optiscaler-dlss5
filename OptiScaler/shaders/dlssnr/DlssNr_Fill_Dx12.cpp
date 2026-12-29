@@ -221,7 +221,8 @@ void Gather(uint3 id : SV_DispatchThreadID)
         holes += h;
         if (HasMeta > 0.5 && Meta.Load(int3(clamp(p, 0, int2(Target) - 1), 0)).x < -0.5) uncovered = true;
     }
-    if (holes <= 0.0)
+    // In a wide strip with nothing of its own every other block is enough: Even and Lay go by the ones around.
+    if (holes <= 0.0 || (holes > 3.99 && ((here.x + here.y) & 1) != 0))
     {
         Out[id.xy] = 0.0;
         Out1[id.xy] = 0.0;
@@ -243,6 +244,8 @@ void Gather(uint3 id : SV_DispatchThreadID)
     [loop] for (int ring = 0; ring < 12; ++ring)
     {
         if (ring > 7 && any3.a > 0.03) break;
+        // Enough of the same surface close by: what is farther would hardly weigh.
+        if (ring > 4 && same.a > 8.0) break;
         [loop] for (k = 0; k < 16; ++k)
         {
             float angle = (k + 0.5 * (ring & 1)) * 0.39269908;

@@ -1851,7 +1851,7 @@ void CSMain(uint3 id : SV_DispatchThreadID, uint3 gtid : SV_GroupThreadID, uint3
                 {
                     // In three frames at most while the view moves: at Speed 4 to 8 the light came that much later than the
                     // scenery it belongs to.
-                    const float share = max(saturate(gCrossfade), gTestB < 0.5 ? 0.5 * (1.0 - gPan) * smoothstep(1.5, 6.0, motionPx * 1080.0 / float(gHeight)) : 0.0);
+                    const float share = max(saturate(gCrossfade) * (1.0 - 0.5 * gPan * (1.0 - smoothstep(25.0, 50.0, motionPx * 1080.0 / float(gHeight)))), gTestB < 0.5 ? 0.5 * (1.0 - gPan * (1.0 - smoothstep(25.0, 50.0, motionPx * 1080.0 / float(gHeight)))) * smoothstep(1.5, 6.0, motionPx * 1080.0 / float(gHeight)) : 0.0);
                     shownEdit = lerp(h.edit, h.target, share);
                     shownConfidence = lerp(h.confidence, h.targetConfidence, share);
                 }
@@ -1944,7 +1944,7 @@ void CSMain(uint3 id : SV_DispatchThreadID, uint3 gtid : SV_GroupThreadID, uint3
                     // the walk toward it, from what was shown before -- where that is still the same
                     // surface; elsewhere there is nothing to walk from, and the answer is shown at once.
                     const bool carry = gHistValid != 0 && h.valid > 0.5 && ok > 0.5 && validity > 0.5;
-                    float a = carry ? saturate(gCrossfade) : 1.0;
+                    float a = carry ? saturate(gCrossfade) * (1.0 - 0.5 * gPan * (1.0 - smoothstep(25.0, 50.0, motionPx * 1080.0 / float(gHeight)))) : 1.0;
                     float3 from = h.edit;
 
                     // Soft refresh. A pixel without a carried edit to walk from -- the fingerprint dropped it, or
@@ -1975,10 +1975,10 @@ void CSMain(uint3 id : SV_DispatchThreadID, uint3 gtid : SV_GroupThreadID, uint3
                         from = gWalkShown == 2 ? gAux1.Load(int3(id.xy, 0)).rgb : h.shown;
 
                     // Even steps while the whole view turns fast.
-                    a = max(a, gTestB < 0.5 ? 0.34 * (1.0 - gPan) * smoothstep(1.5, 6.0, motionPx * 1080.0 / float(gHeight)) : 0.0);
+                    a = max(a, gTestB < 0.5 ? 0.34 * (1.0 - gPan * (1.0 - smoothstep(25.0, 50.0, motionPx * 1080.0 / float(gHeight)))) * smoothstep(1.5, 6.0, motionPx * 1080.0 / float(gHeight)) : 0.0);
                     // But not while the whole view turns fast: next to everything has moved then, and the scenery that has just
                     // come in changed its light in one step with every answer.
-                    a = lerp(a, 1.0, max(swept, shifted) * (1.0 - gPan * smoothstep(1.0, 5.0, motionPx * 1080.0 / float(gHeight))));
+                    a = lerp(a, 1.0, max(swept, shifted) * (1.0 - gPan * smoothstep(1.0, 5.0, motionPx * 1080.0 / float(gHeight)) * (1.0 - smoothstep(25.0, 50.0, motionPx * 1080.0 / float(gHeight)))));
                     gOut6[id.xy] = float4(edit, 1.0);
                     edit = lerp(from, edit, a);
                     gOut0[id.xy] = float4(edit, carry ? lerp(h.confidence, 1.0, a) : 1.0);

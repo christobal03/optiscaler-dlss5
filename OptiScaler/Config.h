@@ -404,7 +404,6 @@ class Config
     // Auto: keep the GPU's load under a limit by driving Speed (x1, x2, x3), up to a limit.
     CustomOptional<bool> DlssNrAuto { false };
     CustomOptional<float> DlssNrAutoMaxLoad { 95.0f };
-    CustomOptional<float> DlssNrAutoMaxPace { 4.0f };
     CustomOptional<float> DlssNrAutoMinPace { 1.0f }; // the Speed Auto always comes back to
     CustomOptional<int> DlssNrCalibratePasses { 2 };  // what Calibrate was last asked for
     CustomOptional<int> DlssNrCalibrateScreenFps { 0 }; // on the screen, frame generation included; 0: as it is
