@@ -9662,14 +9662,14 @@ static void MeasureFilmTick(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* 
         const D3D12_RESOURCE_DESC d = target->GetDesc();
         DlssNrFilm_Dx12::Area all;
         all.x = all.y = 0.0f, all.width = all.height = 1.0f;
-        const auto small = DlssNrFilm_Dx12::SmallBytes((unsigned int) d.Width, d.Height);
-        const auto whole = DlssNrFilm_Dx12::FrameBytes((unsigned int) d.Width, d.Height, all) + small;
+        const auto little = DlssNrFilm_Dx12::SmallBytes((unsigned int) d.Width, d.Height);
+        const auto whole = DlssNrFilm_Dx12::FrameBytes((unsigned int) d.Width, d.Height, all) + little;
         const auto beside = Util::DllPath().remove_filename() / "dlssnr-recordings";
         ID3D12Device* device = nullptr;
         bool started = false;
 
         // What it keeps until it is saved, and the buffers it goes through.
-        if (steps * (whole + kSmall * small) + 16 * whole <= 2'200'000'000ull && SUCCEEDED(target->GetDevice(IID_PPV_ARGS(&device))) &&
+        if (steps * (whole + kSmall * little) + 16 * whole <= 2'200'000'000ull && SUCCEEDED(target->GetDevice(IID_PPV_ARGS(&device))) &&
             device != nullptr)
         {
             std::error_code error;

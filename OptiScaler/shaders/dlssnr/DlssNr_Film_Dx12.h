@@ -50,7 +50,7 @@ class DlssNrFilm_Dx12
                const std::filesystem::path& path, const std::string& notes, bool asked = false);
     // Started with asked: nothing is taken but what is asked for here, one whole frame and then small ones, both pictures of
     // each. step goes with them. What the steps were is said at the end, with Steps.
-    void Ask(unsigned int small, int step) { _want = small + 1, _fullNext = true, _step = step; }
+    void Ask(unsigned int little, int step) { _want = little + 1, _fullNext = true, _step = step; }
     bool Asked() const { return _on && _want > 0 && _taken < _last; }
     void Steps(const std::string& json) { _steps = json; }
     static unsigned long long SmallBytes(unsigned int width, unsigned int height);

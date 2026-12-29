@@ -105,7 +105,7 @@ struct DlssNrFilm_Dx12::Reel
     ID3D12Resource* buffer[kBuffers] {};
     const uint8_t* mapped[kBuffers] {};
     size_t bytes = 0;
-    size_t small = 0; // what comes first in the buffer, the small pictures: all that a small frame has
+    size_t little = 0; // what comes first in the buffer, the small pictures: all that a small frame has
     std::vector<char> whole; // set before the frame is handed over
     std::vector<std::vector<uint8_t>> plain; // a frame each; empty when there was no memory for it
 
@@ -150,7 +150,7 @@ struct DlssNrFilm_Dx12::Reel
             try
             {
                 const uint8_t* from = r->mapped[i % kBuffers];
-                r->plain[i].assign(from, from + (r->whole[i] ? r->bytes : r->small));
+                r->plain[i].assign(from, from + (r->whole[i] ? r->bytes : r->little));
             }
             catch (...)
             {
@@ -328,7 +328,7 @@ bool DlssNrFilm_Dx12::Start(ID3D12Device* device, unsigned int width, unsigned i
 
     static constexpr DXGI_FORMAT kFormats[kParts] = { DXGI_FORMAT_R11G11B10_FLOAT, DXGI_FORMAT_R11G11B10_FLOAT, DXGI_FORMAT_R16G16B16A16_FLOAT,
                                                       DXGI_FORMAT_R11G11B10_FLOAT, DXGI_FORMAT_R11G11B10_FLOAT };
-    UINT64 at = 0, small = 0;
+    UINT64 at = 0, little = 0;
 
     // The small ones first.
     for (int p : { kWhole, kSmall, kPlace, kSeen, kGame })
@@ -337,7 +337,7 @@ bool DlssNrFilm_Dx12::Start(ID3D12Device* device, unsigned int width, unsigned i
             continue;
 
         if (p == kPlace)
-            small = at;
+            little = at;
 
         D3D12_HEAP_PROPERTIES heap {};
         heap.Type = D3D12_HEAP_TYPE_DEFAULT;
@@ -365,7 +365,7 @@ bool DlssNrFilm_Dx12::Start(ID3D12Device* device, unsigned int width, unsigned i
 
     _reel = std::make_shared<Reel>();
     _reel->bytes = (size_t) at;
-    _reel->small = (size_t) small;
+    _reel->little = (size_t) little;
     _reel->whole.assign(frames, 1);
 
     for (unsigned int i = 0; i < Reel::kBuffers; ++i)
