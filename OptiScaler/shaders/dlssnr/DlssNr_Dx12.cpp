@@ -4252,6 +4252,9 @@ struct Calibration
     bool relief = false, relieved = false; // the choice at Speed x8 for a moment; it has been
     int round = 0;
     bool looking = false, pictures = false;
+    DlssNrCalibrate::Missing missing; // pictures that said nothing
+    double basePicture = -1.0, baseDetail = -1.0;
+    std::string compared;
     bool held = false; // something keeps the frame rate at the one wanted
     std::string words, verdict;
     double seen = 0.0, stepAt = 0.0; // the last frame, and when this step began
@@ -4604,7 +4607,8 @@ void CalTick(Config& cfg, double now, int turn, bool building)
     case CalStage::Looking:
     {
         std::vector<double> differs, details;
-        g_cal.pictures = DlssNrFilm_Dx12::TakeLook(differs, details);
+        std::vector<DlssNrLook::Why> why;
+        g_cal.pictures = DlssNrFilm_Dx12::TakeLook(differs, details, &why);
 
         // Without them it goes by what they usually say.
         if (!g_cal.pictures && now - g_cal.at < (g_measureFilmed ? 40.0 : 1.0))
@@ -4613,10 +4617,19 @@ void CalTick(Config& cfg, double now, int turn, bool building)
         if (g_cal.pictures)
             g_measure.Pictures(differs, details);
 
-        g_cal.known = Sort(g_cal.goal, g_cal.base, Game(g_cal.busy, g_measure.tried, g_cal.game), g_measure.tried);
+        g_cal.known = Sort(g_cal.goal, g_cal.base, Game(g_cal.busy, g_measure.tried, g_cal.game, g_cal.goal.Budget()), g_measure.tried);
+        g_cal.basePicture = g_cal.known.picture, g_cal.baseDetail = g_cal.known.detail;
+        g_cal.missing = Fill(g_cal.known);
 
-        if (!g_cal.pictures)
-            Usual(g_cal.known);
+        // For whoever wants to know why one could not be compared.
+        for (const auto& t : g_measure.tried)
+            if ((size_t) t.step < why.size() && why[(size_t) t.step].kept >= 0.0)
+            {
+                const auto& w = why[(size_t) t.step];
+                g_cal.compared += std::format("{}{}: {:.0f}% of it (other light {:.0f}, DLSS 5 itself {:.0f}, out of sight {:.0f}, view {:.1f}, way {})",
+                                              g_cal.compared.empty() ? "" : "; ", g_measure.Doing({ t.what, t.value }), w.kept, w.light, w.own, w.out,
+                                              w.shift, w.way);
+            }
 
         CalChoose(cfg, now);
         break;
@@ -4697,8 +4710,9 @@ void CalTick(Config& cfg, double now, int turn, bool building)
         const double wanted = budget * (1.0 - g_cal.goal.reserve);
         double takes = g_cal.known.game + g_cal.found.longest;
 
-        // It does not go away: that is what the game takes with these settings.
-        if (full && window.valid)
+        // It does not go away, or nothing holds the frame rate: that is what the game takes with these settings. Not of a GPU with
+        // time to spare, which slows itself down and seems to work longer.
+        if (window.valid && g_loadRead >= 97.0 && g_meterRead.valid && g_meterRead.fps > 1.0)
         {
             const double game = g_loadRead * 0.01 * 1000.0 / g_meterRead.fps - window.mean;
 
@@ -4726,6 +4740,12 @@ void CalTick(Config& cfg, double now, int turn, bool building)
         if (g_memoryRead.totalGb > 0.0 && g_memoryRead.usedGb > g_memoryRead.totalGb - 0.35)
             g_cal.verdict += Said(" Video memory is nearly full (%.1f of %.1f GB), and that alone makes a game stutter: lower its textures.",
                                   g_memoryRead.usedGb, g_memoryRead.totalGb);
+        if (!g_cal.pictures)
+            g_cal.verdict += Lang::T(" No pictures could be taken: how much each setting changes this game's picture is taken from the games the fork was made with.");
+        else if (g_cal.missing.missing > 0)
+            g_cal.verdict += Said(" %d of %d pictures could not be compared here: for those, it goes by the games the fork was made with.", g_cal.missing.missing,
+                                  g_cal.missing.all);
+
         g_cal.held = g_meterRead.valid && g_meterRead.fps < g_cal.goal.fps * 1.05;
 
         if (!g_cal.held)
@@ -4744,6 +4764,12 @@ void CalTick(Config& cfg, double now, int turn, bool building)
             if (t.what != DlssNrCosts::What::Yours)
                 text += std::format("  {:<28} {:+6.2f} ms, longest {:+6.2f}, picture {:.0f}%, detail {:.0f}%\n",
                                     g_measure.Doing({ t.what, t.value }), t.mean - t.yoursMean, t.longest - t.yoursLongest, t.picture, t.detail);
+
+        text += std::format("  the base: picture {:.0f}%, detail {:.0f}%; {} of {} not compared, the usual taken for them\n", g_cal.basePicture, g_cal.baseDetail,
+                            g_cal.missing.missing, g_cal.missing.all);
+
+        if (!g_cal.compared.empty())
+            text += "  compared: " + g_cal.compared + "\n";
 
         text += "  the GPU's work for a frame, and the video memory: " + g_cal.readings + "\n";
         if (g_cal.relieved)
@@ -4936,7 +4962,7 @@ void CalFinish()
 
         s = g_cal.chosen, held = g_cal.held, words = g_cal.words, verdict = g_cal.verdict;
 
-        if (g_cal.pictures && g_cal.known.picture >= 0.0)
+        if (g_cal.pictures && g_cal.basePicture >= 0.0 && g_cal.missing.missing == 0)
             picture = std::min(g_cal.known.picture + DlssNrCalibrate::Work(g_cal.known, s).picture, 100.0);
         g_measureFilmStop = true;
         MeasureEnd(cfg, "Calibrated: the settings are on, and saved");

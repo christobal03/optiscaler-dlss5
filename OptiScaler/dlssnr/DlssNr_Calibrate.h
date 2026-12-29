@@ -108,7 +108,9 @@ struct Known
 // Only then: with every pass on every frame the GPU is full and the frames are late, and that says nothing of the game. before: as
 // it was known when it began, a moment before, at the same spot. Going from one setting to the next can slow a game down that has
 // its video memory full, for seconds: then what was known before is right, and whether the choice fits is seen when it is tried.
-inline double Game(std::vector<double> busy, const std::vector<DlssNrCosts::Tried>& tried, double before)
+// budget: what a frame may take. A GPU that was full and still kept up with it was not stuck, only not held by any limit, and
+// what it says is so.
+inline double Game(std::vector<double> busy, const std::vector<DlssNrCosts::Tried>& tried, double before, double budget = 0.0)
 {
     double mean = 0.0;
     int n = 0;
@@ -122,7 +124,7 @@ inline double Game(std::vector<double> busy, const std::vector<DlssNrCosts::Trie
 
     std::sort(busy.begin(), busy.end());
     const double game = std::max(busy[busy.size() / 2] - mean / n, 0.0);
-    return before > 0.0 && game > before * 1.15 ? before : game;
+    return before > 0.0 && game > before * 1.15 && busy[busy.size() / 2] > budget ? before : game;
 }
 
 // The measurer's results, sorted.
@@ -185,6 +187,51 @@ inline void Usual(Known& k)
     k.periphery[1].picture = 15.0, k.periphery[2].picture = 22.0, k.periphery[3].picture = 38.0;
     k.first[1].picture = 12.0, k.first[2].picture = 14.0;
     k.half.picture = 12.0, k.half.detail = 72.0;
+}
+
+// Pictures that could not be compared: what those of the first games said stands in, over what the base differs by here. Never
+// nothing: a setting nobody has looked at is not one without a fault. How many of those that had a picture, and how many had one.
+struct Missing
+{
+    int missing = 0, all = 0;
+};
+
+inline Missing Fill(Known& k)
+{
+    Known usual;
+    Usual(usual);
+    Missing m;
+
+    if (k.picture < 0.0)
+        k.picture = usual.picture;
+
+    const bool detail = k.detail >= 0.0;
+
+    if (!detail)
+        k.detail = usual.detail;
+
+    auto fill = [&](Option& o, const Option& u)
+    {
+        if (!o.known)
+            return;
+
+        ++m.all;
+
+        if (o.picture < 0.0)
+            ++m.missing, o.picture = k.picture + u.picture - usual.picture;
+
+        if (o.detail < 0.0 || !detail)
+            o.detail = k.detail - (u.detail >= 0.0 ? usual.detail - u.detail : 0.0);
+    };
+
+    for (int i = 1; i <= 3; ++i)
+        fill(k.periphery[i], usual.periphery[i]);
+
+    for (int i = 1; i <= 2; ++i)
+        fill(k.first[i], usual.first[i]);
+
+    fill(k.half, usual.half);
+    return m;
 }
 
 struct Guess

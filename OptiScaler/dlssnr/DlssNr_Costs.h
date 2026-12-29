@@ -305,7 +305,7 @@ class Measurer
         if (y.calibrate > 0)
         {
             // Yours, which is what Calibrate starts from, stands between every two of them.
-            int n = 0;
+            int n = 1; // there is one before the first of them already
             auto try_ = [&](What what, int value, bool picture)
             {
                 if (n++ % 2 == 0)
@@ -313,16 +313,32 @@ class Measurer
 
                 _steps.push_back({ what, value, true, picture });
             };
-            try_(What::Best, 0, true);
+            // Whatever gets a picture stands right beside one of DLSS 5 at its best, before or after: with only one at the beginning
+            // and one at the end, a minute and a half apart, the light or the view had often moved on in between, and there was
+            // nothing left to compare. Silent Hill 2: four of six.
+            std::vector<Step> looked;
 
             for (int mode : { 1, 2, 3 })
-                try_(What::Periphery, mode, true);
+                looked.push_back({ What::Periphery, mode, true, true });
 
             if (y.passes >= 2 && y.pace >= y.passes)
                 for (int size : { 1, 2 })
-                    try_(What::FirstSmall, size, true);
+                    looked.push_back({ What::FirstSmall, size, true, true });
 
-            try_(What::Scale, 90, true);
+            looked.push_back({ What::Scale, 90, true, true });
+            _steps.push_back({ What::Yours, 0, false, false });
+            _steps.push_back({ What::Best, 0, true, true });
+
+            for (size_t i = 0; i < looked.size(); ++i)
+            {
+                _steps.push_back(looked[i]);
+
+                if (i % 2 == 1 || i + 1 == looked.size())
+                {
+                    _steps.push_back({ What::Best, 1, true, true }); // only for its picture
+                    _steps.push_back({ What::Yours, 0, true, true });
+                }
+            }
 
             if (y.cut)
                 try_(What::Cut, 0, false);
@@ -330,14 +346,14 @@ class Measurer
             if (y.passes >= 2)
                 try_(What::Passes, y.passes - 1, false);
 
-            _steps.push_back({ What::Yours, 0, true, true });
+            if (_steps.back().what != What::Yours)
+                _steps.push_back({ What::Yours, 0, true, true });
 
             for (int pace : { 2, 3, 4, 6, 8 })
                 if (pace != y.pace && pace <= y.calibrate)
                     _steps.push_back({ What::Speed, pace, false, false });
 
-            _steps.push_back({ What::Best, 1, true, true });
-            _steps.push_back({ What::Yours, 0, true, true });
+            _steps.push_back({ What::Yours, 0, false, false });
             _found.assign(_steps.size(), {});
             Begin(now);
             return;
@@ -517,12 +533,16 @@ class Measurer
             return Next(now);
         }
 
-        if (now - _entered < kLook)
+        // What it costs is known by then, only its picture is wanted.
+        const bool forPicture = _yours.calibrate > 0 && s.what == What::Best && s.value == 1;
+
+        if (now - _entered < (forPicture ? 0.2 : kLook))
             return false;
 
-        _found[_at].window = stream.Read(turn);
+        if (!forPicture)
+            _found[_at].window = stream.Read(turn);
 
-        if (!_found[_at].window.valid && now - _entered < 8.0)
+        if (!forPicture && !_found[_at].window.valid && now - _entered < 8.0)
             return false;
 
         _found[_at].memory = memory;

@@ -790,3 +790,7 @@ Inactif tant que le chemin par proxy est utilisé.|
 Mode|
 = Pick one and you are done. Moving a slider under Advanced switches to Custom.|
 Choisis-en un, c'est tout. Bouger un curseur sous Avancé passe en Personnalisé.|
+=  No pictures could be taken: how much each setting changes this game's picture is taken from the games the fork was made with.|
+ Aucune photo n'a pu être prise : ce que chaque réglage change dans l'image vient des jeux qui ont servi à faire le fork.|
+=  %d of %d pictures could not be compared here: for those, it goes by the games the fork was made with.|
+ %d photos sur %d n'ont pas pu être comparées ici : pour celles-là, il se fie aux jeux qui ont servi à faire le fork.|

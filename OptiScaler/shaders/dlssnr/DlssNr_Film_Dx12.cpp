@@ -100,9 +100,10 @@ std::atomic<int> DlssNrFilm_Dx12::s_saving = 0;
 
 static std::mutex s_lookMutex;
 static std::vector<double> s_look, s_details;
+static std::vector<DlssNrLook::Why> s_why;
 static bool s_lookReady = false;
 
-bool DlssNrFilm_Dx12::TakeLook(std::vector<double>& differs, std::vector<double>& details)
+bool DlssNrFilm_Dx12::TakeLook(std::vector<double>& differs, std::vector<double>& details, std::vector<DlssNrLook::Why>* why)
 {
     std::lock_guard<std::mutex> lock(s_lookMutex);
 
@@ -112,6 +113,10 @@ bool DlssNrFilm_Dx12::TakeLook(std::vector<double>& differs, std::vector<double>
     s_lookReady = false;
     differs = std::move(s_look);
     details = std::move(s_details);
+
+    if (why != nullptr)
+        *why = std::move(s_why);
+
     return true;
 }
 
@@ -745,9 +750,10 @@ void DlssNrFilm_Dx12::Save()
                     steps = std::max(steps, f.step + 1);
 
                 auto details = DlssNrLook::Details(job->look, steps, job->best);
-                auto differs = DlssNrLook::Differs(job->look, job->lookSize, steps, job->best);
+                std::vector<DlssNrLook::Why> why;
+                auto differs = DlssNrLook::Differs(job->look, job->lookSize, steps, job->best, &why);
                 std::lock_guard<std::mutex> lock(s_lookMutex);
-                s_look = std::move(differs), s_details = std::move(details);
+                s_look = std::move(differs), s_details = std::move(details), s_why = std::move(why);
                 s_lookReady = true;
             };
 

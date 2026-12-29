@@ -13,6 +13,7 @@
 #include <memory>
 #include <string>
 #include <vector>
+#include <dlssnr/DlssNr_Look.h>
 
 class DlssNrFilm_Dx12
 {
@@ -55,7 +56,7 @@ class DlssNrFilm_Dx12
     // best: the steps the others are compared with.
     void Steps(const std::string& json, const std::vector<int>& best) { _steps = json, _best = best; }
     // Once, when a film with Ask is saved: how far each step was from the best ones (DlssNr_Look.h).
-    static bool TakeLook(std::vector<double>& differs, std::vector<double>& details);
+    static bool TakeLook(std::vector<double>& differs, std::vector<double>& details, std::vector<DlssNrLook::Why>* why = nullptr);
     static unsigned long long SmallBytes(unsigned int width, unsigned int height);
     // No more frames: what there is gets saved.
     void Stop() { _last = _taken; }

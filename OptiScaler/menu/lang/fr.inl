@@ -790,3 +790,7 @@
       "Mode" },
     { "Pick one and you are done. Moving a slider under Advanced switches to Custom.",
       "Choisis-en un, c'est tout. Bouger un curseur sous Avanc\303\251 passe en Personnalis\303\251." },
+    { " No pictures could be taken: how much each setting changes this game's picture is taken from the games the fork was made with.",
+      " Aucune photo n'a pu \303\252tre prise : ce que chaque r\303\251glage change dans l'image vient des jeux qui ont servi \303\240 faire le fork." },
+    { " %d of %d pictures could not be compared here: for those, it goes by the games the fork was made with.",
+      " %d photos sur %d n'ont pas pu \303\252tre compar\303\251es ici : pour celles-l\303\240, il se fie aux jeux qui ont servi \303\240 faire le fork." },

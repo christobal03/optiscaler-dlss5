@@ -193,65 +193,81 @@ inline float At(const std::vector<float>& a, Size s, float x, float y)
 }
 } // namespace detail
 
-// Of every step, the part of the picture that is visibly lighter or darker than at its best, in percent; -1 where it is not known.
-// best: the steps with nothing saved, one or two; what changed in the scene between those two is taken off.
-inline std::vector<double> Differs(std::vector<Frame>& frames, Size s, int steps, const std::vector<int>& best, double* noise = nullptr)
+// Why the picture of a step says something, or not: the parts of it that could be compared.
+struct Why
 {
-    constexpr float kSeen = 0.15f; // a tenth lighter or darker
-    std::vector<double> all((size_t) std::max(steps, 0), -1.0);
+    double kept = -1.0;                         // compared, percent; -1 no pictures
+    double light = 0.0, own = 0.0, out = 0.0;   // not: other light in the game, DLSS 5 at its best not agreeing with itself, out of sight
+    double shift = 0.0;                         // how far the view had moved, texels
+    int way = 0;                                // 0 the same light, 1 a broad change of it taken off, 2 some more allowed
+};
+
+namespace detail
+{
+// The mean over a wide square; what is not a number does not count.
+inline std::vector<float> Broad(const std::vector<float>& a, Size s, int r)
+{
+    std::vector<double> sum((size_t) (s.w + 1) * (s.h + 1), 0.0);
+    std::vector<int> n(sum.size(), 0);
+    const size_t row = (size_t) s.w + 1;
+
+    for (int y = 0; y < s.h; ++y)
+        for (int x = 0; x < s.w; ++x)
+        {
+            const float v = a[(size_t) y * s.w + x];
+            const bool ok = !std::isnan(v);
+            const size_t k = (size_t) (y + 1) * row + x + 1;
+            sum[k] = sum[k - 1] + sum[k - row] - sum[k - row - 1] + (ok ? v : 0.0f);
+            n[k] = n[k - 1] + n[k - row] - n[k - row - 1] + (ok ? 1 : 0);
+        }
+
+    std::vector<float> out(a.size(), NAN);
+
+    for (int y = 0; y < s.h; ++y)
+        for (int x = 0; x < s.w; ++x)
+        {
+            const size_t x0 = (size_t) std::max(x - r, 0), x1 = (size_t) std::min(x + r + 1, s.w);
+            const size_t y0 = (size_t) std::max(y - r, 0) * row, y1 = (size_t) std::min(y + r + 1, s.h) * row;
+
+            if (const int m = n[y1 + x1] - n[y0 + x1] - n[y1 + x0] + n[y0 + x0]; m > 0)
+                out[(size_t) y * s.w + x] = (float) ((sum[y1 + x1] - sum[y0 + x1] - sum[y1 + x0] + sum[y0 + x0]) / m);
+        }
+
+    return out;
+}
+
+// The pictures of one step laid on ref, and their mean: what DLSS 5 changed, and the game's own light.
+struct Step
+{
+    std::vector<float> change, game;
+    std::vector<unsigned short> n;
+    int frames = 0;
+    double shift = 0.0;
+};
+
+inline Step Gather(const std::vector<Frame>& frames, Size s, int step, const Frame& first)
+{
     const size_t texels = (size_t) s.w * s.h;
-    const Frame* first = nullptr;
+    Step to;
+    to.change.assign(texels, 0.0f), to.game.assign(texels, 0.0f), to.n.assign(texels, 0);
 
     for (const Frame& f : frames)
-        if (first == nullptr && !best.empty() && f.step == best.front() && f.game.size() == texels)
-            first = &f;
-
-    if (first == nullptr)
-        return all;
-
-    // Black is where it says little: a tenth of the mean light.
-    double mean = 0.0;
-
-    for (float v : first->game)
-        mean += v;
-
-    const float floor = (float) std::max(mean / (double) texels * 0.1, 1e-7);
-
-    for (Frame& f : frames)
-        for (auto* a : { &f.game, &f.seen })
-            for (float& v : *a)
-                v = std::log2(std::max(v, 0.0f) + floor);
-
-    struct Step
     {
-        std::vector<float> change, game;
-        std::vector<unsigned short> n;
-        int frames = 0;
-    };
-
-    const std::vector<float>& ref = first->game;
-    std::vector<Step> of((size_t) steps);
-
-    for (Frame& f : frames)
-    {
-        if (f.step < 0 || f.step >= steps || f.game.size() != texels || f.seen.size() != texels)
+        if (f.step != step || f.game.size() != texels || f.seen.size() != texels)
             continue;
-
-        Step& to = of[(size_t) f.step];
-
-        if (to.change.empty())
-            to.change.assign(texels, 0.0f), to.game.assign(texels, 0.0f), to.n.assign(texels, 0);
 
         float by[2] {};
 
-        if (&f != first)
-            detail::Lay(f.game, ref, s, by);
+        if (&f != &first)
+            Lay(f.game, first.game, s, by);
+
+        to.shift = std::max(to.shift, (double) std::hypot(by[0], by[1]));
 
         for (int y = 0; y < s.h; ++y)
             for (int x = 0; x < s.w; ++x)
             {
-                const float g = detail::At(f.game, s, (float) x + by[0], (float) y + by[1]);
-                const float o = detail::At(f.seen, s, (float) x + by[0], (float) y + by[1]);
+                const float g = At(f.game, s, (float) x + by[0], (float) y + by[1]);
+                const float o = At(f.seen, s, (float) x + by[0], (float) y + by[1]);
 
                 if (std::isnan(g) || std::isnan(o))
                     continue;
@@ -263,57 +279,149 @@ inline std::vector<double> Differs(std::vector<Frame>& frames, Size s, int steps
         ++to.frames;
     }
 
-    for (Step& t : of)
-        for (size_t k = 0; k < t.n.size(); ++k)
-            if (t.n[k] * 2 >= t.frames && t.n[k] > 0)
-                t.change[k] /= t.n[k], t.game[k] /= t.n[k];
-            else
-                t.change[k] = t.game[k] = NAN;
+    for (size_t k = 0; k < texels; ++k)
+        if (to.n[k] * 2 >= to.frames && to.n[k] > 0)
+            to.change[k] /= to.n[k], to.game[k] /= to.n[k];
+        else
+            to.change[k] = to.game[k] = NAN;
 
-    const Step& a = of[(size_t) best.front()];
-    const Step& b = best.size() > 1 && best.back() < steps && of[(size_t) best.back()].frames > 0 ? of[(size_t) best.back()] : a;
+    return to;
+}
+} // namespace detail
 
-    if (a.frames == 0)
+// Of every step, the part of the picture that is visibly lighter or darker than at its best, in percent; -1 where it is not known.
+// best: the steps with nothing saved. A step is compared with the one before it and the one after it, whichever there are: the
+// scene, its light and what DLSS 5 makes of them go on by themselves, and the less time there is between two pictures the better.
+inline std::vector<double> Differs(std::vector<Frame>& frames, Size s, int steps, const std::vector<int>& best, std::vector<Why>* why = nullptr)
+{
+    constexpr float kSeen = 0.15f; // a tenth lighter or darker
+    std::vector<double> all((size_t) std::max(steps, 0), -1.0);
+    std::vector<Why> reasons(all.size());
+    const size_t texels = (size_t) s.w * s.h;
+    auto firstOf = [&](int step) -> const Frame*
+    {
+        for (const Frame& f : frames)
+            if (f.step == step && f.game.size() == texels && f.seen.size() == texels)
+                return &f;
+
+        return nullptr;
+    };
+    std::vector<int> refs;
+
+    for (int b : best)
+        if (b >= 0 && b < steps && firstOf(b) != nullptr)
+            refs.push_back(b);
+
+    std::sort(refs.begin(), refs.end());
+
+    if (refs.empty())
         return all;
 
-    auto part = [&](const Step& t, float at, bool own)
+    // Black is where it says little: a tenth of the mean light.
+    double mean = 0.0;
+
+    for (float v : firstOf(refs.front())->game)
+        mean += v;
+
+    const float floor = (float) std::max(mean / (double) texels * 0.1, 1e-7);
+
+    for (Frame& f : frames)
+        for (auto* a : { &f.game, &f.seen })
+            for (float& v : *a)
+                v = std::log2(std::max(v, 0.0f) + floor);
+
+    int ia = -1, ib = -1;
+    detail::Step a, b;
+    std::vector<float> own;
+
+    for (int step = 0; step < steps; ++step)
     {
+        if (firstOf(step) == nullptr)
+            continue;
+
+        if (std::find(refs.begin(), refs.end(), step) != refs.end())
+        {
+            all[(size_t) step] = 0.0;
+            continue;
+        }
+
+        int before = refs.front(), after = refs.back();
+
+        for (int r : refs)
+            if (r < step)
+                before = r;
+
+        for (size_t i = refs.size(); i-- > 0;)
+            if (refs[i] > step)
+                after = refs[i];
+
+        if (after < step)
+            after = before;
+
+        if (before > step)
+            before = after;
+
+        const Frame& first = *firstOf(before);
+
+        if (before != ia || after != ib)
+        {
+            a = detail::Gather(frames, s, before, first);
+            b = after != before ? detail::Gather(frames, s, after, first) : a;
+            ia = before, ib = after;
+            own.resize(texels);
+
+            for (size_t k = 0; k < texels; ++k)
+                own[k] = b.change[k] - a.change[k];
+
+            own = detail::Soft(own, s);
+        }
+
+        const detail::Step t = detail::Gather(frames, s, step, first);
+        const float at = after > before ? (float) (step - before) / (float) (after - before) : 0.0f;
         std::vector<float> d(texels), g(texels);
 
         for (size_t k = 0; k < texels; ++k)
         {
-            d[k] = own ? b.change[k] - a.change[k] : t.change[k] - (a.change[k] + (b.change[k] - a.change[k]) * at);
+            d[k] = t.change[k] - (a.change[k] + (b.change[k] - a.change[k]) * at);
             g[k] = t.game[k] - (a.game[k] + (b.game[k] - a.game[k]) * at);
         }
 
         d = detail::Soft(d, s), g = detail::Soft(g, s);
-        const auto own2 = [&]
+        const std::vector<float> broad = detail::Broad(g, s, 16);
+        Why& w = reasons[(size_t) step];
+        w.shift = t.shift;
+
+        // Not where something else stands now, or where DLSS 5 at its best did not agree with itself. The same light in the game is
+        // asked for first; where a cloud, a mist or a lamp has changed it broadly, that is taken off; then a little more is let
+        // through: what DLSS 5 changed is taken from the game's picture of the same moment, so that light is not in it.
+        for (int way = 0; way < 3 && all[(size_t) step] < 0.0; ++way)
         {
-            std::vector<float> o(texels);
+            size_t seen = 0, n = 0, light = 0, other = 0, out = 0;
 
             for (size_t k = 0; k < texels; ++k)
-                o[k] = b.change[k] - a.change[k];
+            {
+                if (std::isnan(d[k]) || std::isnan(g[k]) || std::isnan(own[k]))
+                    ++out;
+                else if (way == 0   ? std::fabs(g[k]) >= 0.1f
+                         : way == 1 ? std::fabs(g[k] - broad[k]) >= 0.1f || std::fabs(broad[k]) >= 0.7f
+                                    : std::fabs(g[k] - broad[k]) >= 0.25f || std::fabs(broad[k]) >= 1.0f)
+                    ++light;
+                else if (std::fabs(own[k]) >= kSeen)
+                    ++other;
+                else
+                    ++n, seen += std::fabs(d[k]) > kSeen;
+            }
 
-            return detail::Soft(o, s);
-        }();
-        size_t seen = 0, n = 0;
+            auto part = [&](size_t v) { return 100.0 * (double) v / (double) texels; };
+            w.kept = part(n), w.light = part(light), w.own = part(other), w.out = part(out), w.way = way;
 
-        // Not where something else stands now, or where DLSS 5 at its best did not agree with itself.
-        for (size_t k = 0; k < texels; ++k)
-            if (!std::isnan(d[k]) && !std::isnan(g[k]) && std::fabs(g[k]) < 0.1f && (own || std::fabs(own2[k]) < kSeen))
-                ++n, seen += std::fabs(d[k]) > kSeen;
+            if (n * 5 >= texels)
+                all[(size_t) step] = 100.0 * (double) seen / (double) n;
+        }
+    }
 
-        return n * 5 >= texels ? 100.0 * (double) seen / (double) n : -1.0;
-    };
-
-    const float from = (float) best.front(), span = (float) std::max(best.back() - best.front(), 1);
-
-    for (int k = 0; k < steps; ++k)
-        if (of[(size_t) k].frames > 0)
-            all[(size_t) k] = part(of[(size_t) k], &a == &b ? 0.0f : std::clamp(((float) k - from) / span, 0.0f, 1.0f), false);
-
-    if (noise != nullptr)
-        *noise = &a == &b ? -1.0 : part(b, 1.0f, true);
+    if (why != nullptr)
+        *why = std::move(reasons);
 
     return all;
 }
