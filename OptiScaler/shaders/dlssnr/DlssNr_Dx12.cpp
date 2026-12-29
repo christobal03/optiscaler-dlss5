@@ -10476,6 +10476,13 @@ double FilmLongest(unsigned int width, unsigned int height, double fps)
     return (double) DlssNrFilm_Dx12::kMemory / (double) std::max(each, 1ull) / std::max(fps, 1.0);
 }
 
+// A film is on, or asked for.
+static bool FilmPending()
+{
+    std::lock_guard<std::mutex> lock(g_recordMutex);
+    return g_filmAsked || (g_film != nullptr && g_film->Filming());
+}
+
 void EvaluateAfterUpscale(ID3D12GraphicsCommandList* cmdList, NVSDK_NGX_Parameter* params,
                           ID3D12CommandQueue* timingQueue)
 {
@@ -10501,8 +10508,27 @@ void EvaluateAfterUpscale(ID3D12GraphicsCommandList* cmdList, NVSDK_NGX_Paramete
 
     ID3D12Resource* target = GetResource(params, NVSDK_NGX_Parameter_Output, "DLSSD.Output");
 
-    FilmTick(cmdList, target);
-    MeasureFilmTick(cmdList, target);
+    // A film puts its own root signature, heap and pipeline on the list, before the pass and after it: inside the same envelope as the
+    // pass, then. Outside of it they were taken for the game's own and given back to it as such, and Resident Evil Requiem, which
+    // goes on from what it had set, fell over in the driver. Where a game needs its state back and there is none to give back, that
+    // frame is not filmed.
+    const Config& filmed = *Config::Instance();
+    const bool filmSafe = !(filmed.RestoreComputeSignature.value_or_default() || filmed.RestoreGraphicSignature.value_or_default()) ||
+                          D3D12Hooks::CanRestoreRootSignature(cmdList);
+    auto filming = []() { return FilmPending() || (g_measureFilm != nullptr && g_measureFilm->Filming()) || g_measureFilmFor > 0; };
+
+    if (filmSafe && filming())
+    {
+        ScopedNrStateEnvelope envelope(cmdList);
+        FilmTick(cmdList, target);
+        MeasureFilmTick(cmdList, target);
+    }
+    else if (!filming())
+    {
+        // Nothing to put on the list: what is left to do when there is no film.
+        FilmTick(cmdList, target);
+        MeasureFilmTick(cmdList, target);
+    }
 
     // The benchmark's capture and the film look at the finished frame, whatever made it.
     auto lookAtResult = [&]()
@@ -10514,8 +10540,9 @@ void EvaluateAfterUpscale(ID3D12GraphicsCommandList* cmdList, NVSDK_NGX_Paramete
 
         const bool measured = g_measureFilm != nullptr && g_measureFilm->Filming();
 
-        if (measured || (g_film != nullptr && g_film->Filming()))
+        if (filmSafe && (measured || (g_film != nullptr && g_film->Filming())))
         {
+            ScopedNrStateEnvelope envelope(cmdList);
             static double last = 0.0;
             const double now = RecordClock();
             DlssNrFilm_Dx12::Note note;
@@ -10535,9 +10562,7 @@ void EvaluateAfterUpscale(ID3D12GraphicsCommandList* cmdList, NVSDK_NGX_Paramete
                     g_measurePicturing = g_measureFilm->Asked();
             }
 
-            // What a game does first after its upscaler can depend on what it finds on its list: Resident Evil Requiem sets
-            // a constant buffer on whatever root signature is there, and the driver fell over after the film's. So the
-            // list is left as the passes leave it on any other frame.
+            // A game that has not asked for its state back finds what the passes leave on any other frame.
             if (g_compose != nullptr)
                 g_compose->LeaveAsUsual(cmdList);
         }
