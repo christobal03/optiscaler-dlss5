@@ -52,7 +52,10 @@ class DlssNrFilm_Dx12
     // each. step goes with them. What the steps were is said at the end, with Steps.
     void Ask(unsigned int little, int step) { _want = little + 1, _fullNext = true, _step = step; }
     bool Asked() const { return _on && _want > 0 && _taken < _last; }
-    void Steps(const std::string& json) { _steps = json; }
+    // best: the steps the others are compared with.
+    void Steps(const std::string& json, const std::vector<int>& best) { _steps = json, _best = best; }
+    // Once, when a film with Ask is saved: how far each step was from the best ones (DlssNr_Look.h).
+    static bool TakeLook(std::vector<double>& differs);
     static unsigned long long SmallBytes(unsigned int width, unsigned int height);
     // No more frames: what there is gets saved.
     void Stop() { _last = _taken; }
@@ -113,6 +116,7 @@ class DlssNrFilm_Dx12
     unsigned int _taken = 0, _last = 0, _wait = 0, _over = 0, _handed = 0;
     std::filesystem::path _path;
     std::string _text, _steps;
+    std::vector<int> _best;
     bool _asked = false, _fullNext = false, _full1 = true; // _full1: this frame is a whole one
     unsigned int _want = 0;
     int _step = 0;

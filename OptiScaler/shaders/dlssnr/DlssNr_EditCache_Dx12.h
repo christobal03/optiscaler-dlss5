@@ -506,6 +506,7 @@ class DlssNrEditCache_Dx12 : public Shader_Dx12
     unsigned int _statsSlot = 0;
 
     ID3D12Resource* _modelUp = nullptr;
+    ID3D12Resource* _modelUpOther = nullptr; // of the other size, when the first pass and the model are both made smaller
 
     ID3D12Resource* _dummySrv = nullptr;
     ID3D12Resource* _dummyUav = nullptr;

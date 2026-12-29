@@ -451,7 +451,7 @@ static void MeasureButton()
         config->DlssNrMeasurePictures = pictures;
 
     HelpMarker("Stand still where the game is heavy. For about two minutes the settings are tried one after the other, each against"
-               "\nyours: every mode of Periphery, a smaller first pass, sharing between passes, one pass less, Clean outlines and every Speed. The picture changes"
+               "\nyours: every mode of Periphery, a smaller first pass, a model at 95 and 90%, sharing between passes, one pass less, Clean outlines and every Speed. The picture changes"
                "\nand may stop for a moment meanwhile. Then everything is as it was, and nothing is saved."
                "\nThe menu may be closed. The results also go to dlssnr-recordings, costs.txt."
                "\nAnd take pictures: a few frames of each setting are kept as well, and of DLSS 5 at its best (every pass on every frame, nothing"
@@ -479,13 +479,19 @@ static void SectionCosts()
     FlipLine(Config::Instance());
     MeasureButton();
 
-    if (!c.rows.empty() && ImGui::BeginTable("##costs", 5, ImGuiTableFlags_BordersInnerH | ImGuiTableFlags_SizingFixedFit))
+    const bool pictures = c.pictureYours >= 0.0;
+
+    if (!c.rows.empty() && ImGui::BeginTable("##costs", pictures ? 6 : 5, ImGuiTableFlags_BordersInnerH | ImGuiTableFlags_SizingFixedFit))
     {
         ImGui::TableSetupColumn("ms a frame");
         ImGui::TableSetupColumn("without");
         ImGui::TableSetupColumn("with");
         ImGui::TableSetupColumn("difference");
         ImGui::TableSetupColumn("longest frame");
+
+        if (pictures)
+            ImGui::TableSetupColumn("picture");
+
         ImGui::TableHeadersRow();
 
         for (const auto& r : c.rows)
@@ -509,9 +515,27 @@ static void SectionCosts()
                 ImGui::SameLine();
                 ImGui::TextDisabled("%+.1f GB", r.memory);
             }
+
+            if (pictures && r.pictureWith >= 0.0)
+            {
+                // Less than yours differs from itself says nothing.
+                const double p = r.pictureWith - r.pictureWithout;
+                ImGui::TableNextColumn();
+                ImGui::TextColored(std::fabs(p) <= std::max(c.pictureSpread, 2.0) ? kPlain : p < 0.0 ? kSaves : kCosts, "%.0f%% -> %.0f%%",
+                                   r.pictureWithout, r.pictureWith);
+            }
         }
 
         ImGui::EndTable();
+    }
+
+    if (pictures)
+    {
+        ImGui::TextDisabled("Picture: yours differs from DLSS 5 at its best on %.0f%% of it.", c.pictureYours);
+        HelpMarker("How much of the picture is at least a tenth lighter or darker than with every pass on every frame and nothing saved."
+                   "\nWithout -> with the setting. Different is not always worse: it is mostly another mood, not lost detail."
+                   "\nGrey: no more than two pictures of your own settings differ from each other."
+                   "\nNot said of Speed: its trails only show while something moves.");
     }
 
     if (!c.advice.empty())
@@ -877,8 +901,8 @@ static void SectionSimple(Config* config)
     HelpMarker("With 2 or 3 passes: a smaller first one costs about half as much, less still at half the size, and the last one,"
                "\nwhich draws the fine detail, stays whole. Look at faces far away: at half the size they lose the most."
                "\n Compare the picture with and without: it can be a little softer. Takes some more video memory. From x2 with"
-               "\n2 passes, x3 with 3, and with a model resolution of 100%. It adds to Periphery: the sides of the screen are then"
-               "\nreduced twice in the first pass. The model is built again when it is switched.");
+               "\n2 passes, x3 with 3, and with a model resolution of 100% or less. It adds to that and to Periphery: the sides of the screen are"
+               "\nthen reduced twice in the first pass. The model is built again when it is switched.");
     MeasuredTag(DlssNrCosts::What::FirstSmall, first);
 
     ImGui::BeginDisabled(!several || (shared.wanted && !shared.refused));

@@ -4219,6 +4219,7 @@ int g_costTurn = 1;
 std::string g_costChange, g_measureSaid, g_measureAdvice;
 // Its pictures: how many steps want some, the step they are wanted of now, and whether they are being taken.
 std::string g_measureNames, g_measureNotes;
+std::vector<int> g_measureBest;
 std::atomic<int> g_measureFilmFor = 0;
 std::atomic<int> g_measureAsk = -1;
 std::atomic<bool> g_measurePicturing = false;
@@ -4234,6 +4235,7 @@ struct MeasureKept
     decltype(Config::DlssNrPeripheryCenter) center, centerY;
     decltype(Config::DlssNrCoverage) coverage, coverageY;
     decltype(Config::DlssNrEdgeQuality) edge, edgeY;
+    decltype(Config::DlssNrWorkingScale) scale;
     decltype(Config::DlssNrFirstPassSmall) firstSmall;
     decltype(Config::DlssNrFirstPassHalf) firstHalf;
     decltype(Config::DlssNrSharePasses) share;
@@ -4271,6 +4273,7 @@ void MeasureRestore(Config& cfg)
     cfg.DlssNrPeripheryCenter = k.center, cfg.DlssNrPeripheryCenterY = k.centerY;
     cfg.DlssNrCoverage = k.coverage, cfg.DlssNrCoverageY = k.coverageY;
     cfg.DlssNrEdgeQuality = k.edge, cfg.DlssNrEdgeQualityY = k.edgeY;
+    cfg.DlssNrWorkingScale = k.scale;
     cfg.DlssNrFirstPassSmall = k.firstSmall;
     cfg.DlssNrFirstPassHalf = k.firstHalf;
     cfg.DlssNrSharePasses = k.share;
@@ -4327,6 +4330,7 @@ void MeasureApply(Config& cfg, const DlssNrCosts::Step& step)
         // Every pass on every frame, whole, the picture whole.
         speed(1);
         cfg.DlssNrPeriphery.set_volatile_value(false);
+        cfg.DlssNrWorkingScale.set_volatile_value(1.0f);
         cfg.DlssNrFirstPassSmall.set_volatile_value(false);
         cfg.DlssNrSharePasses.set_volatile_value(0);
         break;
@@ -4334,6 +4338,7 @@ void MeasureApply(Config& cfg, const DlssNrCosts::Step& step)
         cfg.DlssNrFirstPassSmall.set_volatile_value(step.value != 0);
         cfg.DlssNrFirstPassHalf.set_volatile_value(step.value == 2);
         break;
+    case What::Scale: cfg.DlssNrWorkingScale.set_volatile_value((float) step.value * 0.01f); break;
     case What::Share: cfg.DlssNrSharePasses.set_volatile_value(step.value); break;
     case What::Cut: cfg.DlssNrCutPasses.set_volatile_value(step.value != 0); break;
     case What::Passes: cfg.DlssNrPasses.set_volatile_value((uint32_t) step.value); break;
@@ -4448,6 +4453,23 @@ void CostTick()
             g_costChange = g_costWatch.said;
             g_costChangeAt = now;
             LOG_INFO("DLSS-NR costs: {}", g_costChange);
+        }
+    }
+
+    // The pictures of the last measure have been looked at, a few seconds after its end.
+    if (std::vector<double> differs; !g_measure.active && DlssNrFilm_Dx12::TakeLook(differs))
+    {
+        g_measure.Pictures(differs);
+        const std::string table = DlssNrCosts::PictureTable(g_measure.rows, g_measure.pictureYours, g_measure.pictureSpread);
+        LOG_INFO("DLSS-NR costs:\n{}", table);
+
+        try
+        {
+            if (!table.empty())
+                std::ofstream(Util::DllPath().remove_filename() / "dlssnr-recordings" / "costs.txt", std::ios::app) << table << "\n";
+        }
+        catch (...)
+        {
         }
     }
 
@@ -5979,11 +6001,11 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
                           !g_cache->RecordsReference() && // every pass on every frame
                           g_cache->SpreadPace(spreadPasses) && passBuilt(1) && (spreadPasses < 3 || passBuilt(2));
     // The first of them on a smaller picture: of the packed one with Periphery on, made larger again before it is unpacked.
-    // With a working size of its own the model is reduced already.
-    const bool firstSmallWanted = cfg.DlssNrFirstPassSmall.value_or_default() && spreadOn && !reduced;
+    // With a working size of its own it is made smaller once more.
+    const bool firstSmallWanted = cfg.DlssNrFirstPassSmall.value_or_default() && spreadOn;
 
     if (g_nr.firstSmall != nullptr &&
-        (!cfg.DlssNrFirstPassSmall.value_or_default() || !EffSpread(cfg) || reduced ||
+        (!cfg.DlssNrFirstPassSmall.value_or_default() || !EffSpread(cfg) || workScale > 1.0f ||
          g_nr.firstSmallHalf != cfg.DlssNrFirstPassHalf.value_or_default()))
         ParkFirstSmall();
 
@@ -8931,7 +8953,7 @@ CostStatus GetCosts()
     if (s.measuring)
         s.step = g_measure.At(), s.steps = g_measure.Steps(), s.doing = g_measure.Doing();
     else
-        s.rows = g_measure.rows, s.yours = g_measure.yours, s.advice = g_measureAdvice, s.share = g_shareVerdict;
+        s.pictureYours = g_measure.pictureYours, s.pictureSpread = g_measure.pictureSpread, s.rows = g_measure.rows, s.yours = g_measure.yours, s.advice = g_measureAdvice, s.share = g_shareVerdict;
 
     s.said = g_measureSaid;
     s.saidNew = now < g_measureSaidAt + 6.0;
@@ -8948,7 +8970,7 @@ bool StartMeasure(const std::string& notes)
         return false;
 
     g_measureKept.emplace(MeasureKept { cfg.DlssNrPeriphery, cfg.DlssNrPeripheryCenter, cfg.DlssNrPeripheryCenterY, cfg.DlssNrCoverage, cfg.DlssNrCoverageY,
-                                        cfg.DlssNrEdgeQuality, cfg.DlssNrEdgeQualityY, cfg.DlssNrFirstPassSmall, cfg.DlssNrFirstPassHalf, cfg.DlssNrSharePasses, cfg.DlssNrCutPasses, cfg.DlssNrPasses, cfg.DlssNrCleanOutlines,
+                                        cfg.DlssNrEdgeQuality, cfg.DlssNrEdgeQualityY, cfg.DlssNrWorkingScale, cfg.DlssNrFirstPassSmall, cfg.DlssNrFirstPassHalf, cfg.DlssNrSharePasses, cfg.DlssNrCutPasses, cfg.DlssNrPasses, cfg.DlssNrCleanOutlines,
                                         cfg.DlssNrPace, cfg.DlssNrCacheEnabled, cfg.DlssNrCacheInterval, cfg.DlssNrCacheAdaptive,
                                         cfg.DlssNrCacheBudgetMs, cfg.DlssNrCacheAsync });
     DlssNrCosts::Measurer::Yours y;
@@ -8978,7 +9000,9 @@ bool StartMeasure(const std::string& notes)
     y.cutPossible = !g_cutBroken && y.share == 0 && SpreadLive() && y.passes >= 2 && CostTurn(cfg) >= 2 * y.passes;
     y.pace = CostTurn(cfg);
     // As the pass itself wants it: each pass on a frame of its own, and a model of full size.
-    y.firstSmallPossible = SpreadLive() && cfg.DlssNrWorkingScale.value_or_default() >= 0.999f;
+    y.firstSmallPossible = SpreadLive() && cfg.DlssNrWorkingScale.value_or_default() <= 1.0f;
+    y.scale = (int) std::lround(cfg.DlssNrWorkingScale.value_or_default() * 100.0f);
+    y.scalePossible = y.scale <= 100 && !EffPreSr(cfg);
     y.outlines = cfg.DlssNrCleanOutlines.value_or_default();
     g_measuring = true;
     g_costWatch.Forget();
@@ -8987,6 +9011,7 @@ bool StartMeasure(const std::string& notes)
     g_measurePicturing = false;
     g_measureNames = g_measure.Names();
     g_measureNotes = notes;
+    g_measureBest = g_measure.Best();
     g_measureFilmFor = g_measure.Pictures();
     return true;
 }
@@ -9688,7 +9713,7 @@ static void MeasureFilmTick(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* 
             device->Release();
 
             if (started)
-                film->Steps(g_measureNames);
+                film->Steps(g_measureNames, g_measureBest);
         }
 
         if (!started)

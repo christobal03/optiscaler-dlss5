@@ -1,6 +1,7 @@
 #include "pch.h"
 #include "DlssNr_Film_Dx12.h"
 #include <dlssnr/DlssNr_Clip.h>
+#include <dlssnr/DlssNr_Look.h>
 #include <dlssnr/DlssNr_GpuTrace.h>
 #include "../Shader_Common.h"
 
@@ -96,6 +97,22 @@ static constexpr auto kFilmRead = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE
 static constexpr auto kFilmRest = D3D12_RESOURCE_STATE_UNORDERED_ACCESS;
 
 std::atomic<int> DlssNrFilm_Dx12::s_saving = 0;
+
+static std::mutex s_lookMutex;
+static std::vector<double> s_look;
+static bool s_lookReady = false;
+
+bool DlssNrFilm_Dx12::TakeLook(std::vector<double>& differs)
+{
+    std::lock_guard<std::mutex> lock(s_lookMutex);
+
+    if (!s_lookReady)
+        return false;
+
+    s_lookReady = false;
+    differs = std::move(s_look);
+    return true;
+}
 
 struct DlssNrFilm_Dx12::Reel
 {
@@ -579,6 +596,10 @@ void DlssNrFilm_Dx12::Save()
         std::filesystem::path path;
         std::string text, manifest;
 
+        std::vector<DlssNrLook::Frame> look; // the small pictures of a film with Ask, smaller still
+        DlssNrLook::Size lookSize;
+        std::vector<int> best;
+
         std::vector<std::vector<uint8_t>> done[kParts];
         std::vector<char> ready;
         std::atomic<unsigned int> next = 0;
@@ -617,6 +638,16 @@ void DlssNrFilm_Dx12::Save()
     Hand(count);
     job->reel = _reel;
     job->ready.assign(count, 0);
+
+    if (_asked)
+    {
+        job->look.resize(count);
+        job->best = _best;
+        job->lookSize = { (int) _size[kSmall][0] / 2, (int) _size[kSmall][1] / 2 };
+
+        for (unsigned int i = 0; i < count; ++i)
+            job->look[i].step = _notes[i].step;
+    }
 
     for (auto& d : job->done)
         d.resize(count);
@@ -658,6 +689,15 @@ void DlssNrFilm_Dx12::Save()
 
             try
             {
+                if (!frame.empty() && !job->look.empty() && ((job->has[i] >> kSmall) & 1) != 0 && ((job->has[i] >> kWhole) & 1) != 0)
+                {
+                    DlssNrLook::Size size;
+                    auto light = [&](int p)
+                    { return DlssNrLook::Light(frame.data() + job->layout[p].Offset, job->layout[p].Footprint.RowPitch, (int) job->size[p][0], (int) job->size[p][1], size); };
+                    job->look[i].game = light(kSmall);
+                    job->look[i].seen = light(kWhole);
+                }
+
                 if (!job->failed && !frame.empty())
                 {
                     for (int p = 0; p < kParts; ++p)
@@ -720,6 +760,19 @@ void DlssNrFilm_Dx12::Save()
 
                     if (!clip.Good())
                         job->failed = true;
+                }
+
+                if (!job->look.empty())
+                {
+                    int steps = 0;
+
+                    for (const auto& f : job->look)
+                        steps = std::max(steps, f.step + 1);
+
+                    auto differs = DlssNrLook::Differs(job->look, job->lookSize, steps, job->best);
+                    std::lock_guard<std::mutex> lock(s_lookMutex);
+                    s_look = std::move(differs);
+                    s_lookReady = true;
                 }
 
                 if (job->failed || !clip.Finish())

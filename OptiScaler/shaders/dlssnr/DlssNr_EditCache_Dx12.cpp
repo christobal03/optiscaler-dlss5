@@ -461,7 +461,7 @@ void DlssNrEditCache_Dx12::ReleaseAll(bool immediately)
     // The pre-SR copy target belongs to the caller and is not here.
     ID3D12Resource** all[] = { &_finalRaw,     &_finalHist[0], &_finalHist[1], &_histTarget[0], &_histTarget[1],
                                &_histEdit[0],  &_histEdit[1],  &_histGuide[0], &_histGuide[1],  &_level[0],
-                               &_level[1],     &_level[2],     &_levelGuide,   &_stats,         &_modelUp,
+                               &_level[1],     &_level[2],     &_levelGuide,   &_stats,         &_modelUp,      &_modelUpOther,
                                &_accMv[0],     &_accMv[1],     &_histPrint[0], &_histPrint[1],  &_histMeta[0],
                                &_histMeta[1],  &_context,      &_contextPrev,  &_guideSum[0],   &_guideSum[1],
                                &_guideCoef[0], &_dilatedMv,    &_stir,         &_drift[0],     &_drift[1],     &_seek[0],      &_seek[1],      &_learnNow,     &_lawSum[0],
@@ -2688,6 +2688,16 @@ ID3D12Resource* DlssNrEditCache_Dx12::UpsampleModel(ID3D12GraphicsCommandList* c
 
     const D3D12_RESOURCE_DESC fd = fullProxy->GetDesc();
     const D3D12_RESOURCE_DESC sd = smallProxy->GetDesc();
+
+    // Two sizes in turn: each keeps its own, or one would be made anew every time.
+    auto fits = [&fd](ID3D12Resource* r)
+    {
+        const D3D12_RESOURCE_DESC have = r->GetDesc();
+        return have.Width == fd.Width && have.Height == fd.Height && have.Format == fd.Format;
+    };
+
+    if (_modelUp != nullptr && !fits(_modelUp))
+        std::swap(_modelUp, _modelUpOther);
 
     if (_modelUp != nullptr)
     {

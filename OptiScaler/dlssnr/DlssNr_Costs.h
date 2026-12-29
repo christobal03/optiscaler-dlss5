@@ -228,6 +228,7 @@ enum class What
     Cut,
     Passes,
     Outlines,
+    Scale, // the model's resolution, percent
     Speed,
     Best, // DLSS 5 with nothing saved: what the pictures of the others are compared with
     Alone // your settings, every step of the effects timed by itself
@@ -253,6 +254,8 @@ struct Row
     What what = What::Yours;
     int value = 0; // what was tried
     int with_ = 0; // Share: how much was shared in "with". Periphery: which mode
+    double pictureWithout = -1.0, pictureWith = -1.0; // how much of the picture differs from DLSS 5 at its best, percent
+    int step = 0;
     double now = 0.0, longNow = 0.0; // Periphery, whose "without" is none at all: yours at that moment
 };
 
@@ -270,6 +273,8 @@ class Measurer
         int firstSize = 0; // 0 whole, 1 two thirds, 2 half
         int share = 0;
         int passes = 1, pace = 1;
+        int scale = 100;
+        bool scalePossible = false;
         float outlines = 0.0f;
     };
 
@@ -278,6 +283,7 @@ class Measurer
         _yours = y;
         _steps.clear();
         rows.clear();
+        pictureYours = -1.0, pictureSpread = 0.0;
         // Yours stands between two that differ from it: a GPU that warms up, or a scene that changes, weighs on both alike.
         auto add = [this](What what, int value, bool builds)
         {
@@ -299,6 +305,11 @@ class Measurer
             for (int size : { 1, 2 })
                 add(What::FirstSmall, size == y.firstSize ? 0 : size, true);
         }
+
+        if (y.scalePossible)
+            for (int scale : { 100, 95, 90 })
+                if (scale != y.scale)
+                    add(What::Scale, scale, true);
 
         if (y.passes >= 2 && y.sharePossible)
             add(What::Share, y.share > 0 ? 0 : 3, true);
@@ -333,6 +344,54 @@ class Measurer
         _picturing = false;
         active = true;
     }
+
+    // The steps the pictures of the others are compared with.
+    std::vector<int> Best() const
+    {
+        std::vector<int> best;
+
+        for (size_t i = 0; i < _steps.size(); ++i)
+            if (_steps[i].what == What::Best)
+                best.push_back((int) i);
+
+        return best;
+    }
+
+    // What came of them, for every step; -1 not known.
+    void Pictures(const std::vector<double>& differs)
+    {
+        auto of = [&](size_t i) { return i < differs.size() ? differs[i] : -1.0; };
+        double sum = 0.0, low = 1e9, high = -1e9;
+        int n = 0;
+        pictureYours = -1.0, pictureSpread = 0.0;
+
+        for (size_t i = 0; i < _steps.size(); ++i)
+            if (_steps[i].what == What::Yours && of(i) >= 0.0)
+                sum += of(i), low = std::min(low, of(i)), high = std::max(high, of(i)), ++n;
+
+        if (n == 0)
+            return;
+
+        pictureYours = sum / n, pictureSpread = high - low;
+        double none = -1.0; // without Periphery
+
+        for (size_t i = 0; i < _steps.size(); ++i)
+            if (_steps[i].what == What::Periphery && _steps[i].value == 0)
+                none = of(i);
+
+        for (Row& r : rows)
+        {
+            const double here = of((size_t) r.step);
+            // Standing still, a Speed looks better than it is.
+            if (here < 0.0 || r.what == What::Speed)
+                continue;
+
+            r.pictureWith = r.on ? pictureYours : here;
+            r.pictureWithout = r.on ? here : r.what == What::Periphery && none >= 0.0 ? none : pictureYours;
+        }
+    }
+
+    double pictureYours = -1.0, pictureSpread = 0.0; // spread: between the pictures of yours, which should all be the same
 
     // How many of the steps get a picture.
     int Pictures() const { return !_yours.pictures ? 0 : (int) std::count_if(_steps.begin(), _steps.end(), [](const Step& s) { return s.picture; }); }
@@ -460,6 +519,7 @@ class Measurer
             return s.value == 0 ? "without Periphery" : std::string("Periphery, ") + PeripheryName(s.value);
         case What::Best: return "DLSS 5 at its best, to compare with";
         case What::FirstSmall: return s.value == 2 ? "first pass at half" : s.value == 1 ? "first pass at two thirds" : "first pass whole";
+        case What::Scale: snprintf(text, sizeof(text), "model at %d%%", s.value); return text;
         case What::Share: return s.value != 0 ? "passes that share their work" : "passes that share nothing";
         case What::Cut: return s.value != 0 ? "passes cut in two" : "whole passes";
         case What::Passes: snprintf(text, sizeof(text), "%d pass%s", s.value, s.value > 1 ? "es" : ""); return text;
@@ -534,6 +594,7 @@ class Measurer
             Row r;
             r.what = s.what;
             r.value = s.value;
+            r.step = (int) i;
             // The step took it away when it is one of your settings, and added it when it is not.
             r.on = s.what == What::Periphery    ? s.value == 0
                    : s.what == What::FirstSmall ? s.value == 0
@@ -586,6 +647,10 @@ class Measurer
                 r.name = text;
                 break;
             case What::Cut: r.name = "Passes cut in two"; break;
+            case What::Scale:
+                snprintf(text, sizeof(text), "Model at %d%%", s.value);
+                r.name = text;
+                break;
             case What::Outlines: r.name = "Clean outlines"; break;
             default:
                 snprintf(text, sizeof(text), "Speed x%d", s.value);
@@ -752,6 +817,27 @@ inline Verdict ShareVerdict(const std::vector<Row>& rows, double game, double bu
     snprintf(text, sizeof(text), "%s at Speed %d with %d passes: %s", v.worth ? "Worth it here," : "Leave it off here,", pace, passes, why);
     v.text = text;
     return v;
+}
+
+// What the pictures say, as text.
+inline std::string PictureTable(const std::vector<Row>& rows, double yours, double spread)
+{
+    if (yours < 0.0)
+        return "";
+
+    char text[200];
+    snprintf(text, sizeof(text), "How much of the picture is visibly lighter or darker than with DLSS 5 at its best: yours %.0f%%, give or take %.0f\n", yours,
+             std::max(spread * 0.5, 1.0));
+    std::string all = text;
+
+    for (const Row& r : rows)
+        if (r.pictureWith >= 0.0)
+        {
+            snprintf(text, sizeof(text), "  %-26s without %3.0f%%  with %3.0f%%\n", r.name.c_str(), r.pictureWithout, r.pictureWith);
+            all += text;
+        }
+
+    return all;
 }
 
 // The results as text, for the report and the file beside the recordings.
