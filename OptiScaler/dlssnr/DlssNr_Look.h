@@ -17,6 +17,7 @@ struct Frame
 {
     int step = 0;
     std::vector<float> game, seen; // light, half the size of the small pictures
+    float detail = -1.0f; // of a whole frame: how much fine detail there is, against the game's own picture
 };
 
 struct Size
@@ -50,6 +51,64 @@ inline std::vector<float> Light(const uint8_t* data, size_t pitch, int w, int h,
 
             out[(size_t) y * size.w + x] = sum * 0.25f;
         }
+
+    return out;
+}
+
+// How much the finest detail stands out in the middle of a whole frame, DLSS 5's against the game's own: from one texel to the
+// ones around it. seen and game: R11G11B10_FLOAT.
+inline float Detail(const uint8_t* seen, size_t seenPitch, const uint8_t* game, size_t gamePitch, int w, int h)
+{
+    auto light = [](const uint8_t* data, size_t pitch, int x, int y)
+    {
+        uint32_t v;
+        std::memcpy(&v, data + (size_t) y * pitch + (size_t) x * 4, 4);
+        return 0.2126f * Small(v & 2047, 6) + 0.7152f * Small((v >> 11) & 2047, 6) + 0.0722f * Small(v >> 22, 5);
+    };
+    double sum[2] {}, mean = 0.0;
+    int n = 0;
+
+    for (int y = h / 4; y < h * 3 / 4; y += 16)
+        for (int x = w / 4; x < w * 3 / 4; x += 16)
+            mean += light(game, gamePitch, x, y), ++n;
+
+    const float floor = (float) std::max(mean / std::max(n, 1) * 0.1, 1e-7);
+
+    for (int y = h / 4; y < h * 3 / 4; y += 3)
+        for (int x = w / 4; x < w * 3 / 4; x += 3)
+            for (int k = 0; k < 2; ++k)
+            {
+                const uint8_t* data = k == 0 ? seen : game;
+                const size_t pitch = k == 0 ? seenPitch : gamePitch;
+                auto at = [&](int dx, int dy) { return std::log2(light(data, pitch, x + dx, y + dy) + floor); };
+                const double d = at(0, 0) - 0.25 * (at(1, 0) + at(-1, 0) + at(0, 1) + at(0, -1));
+                sum[k] += d * d;
+            }
+
+    return sum[1] > 1e-9 ? (float) std::sqrt(sum[0] / sum[1]) : -1.0f;
+}
+
+// Of every step, how much of that is left of what there is at its best, percent; -1 where it is not known.
+inline std::vector<double> Details(const std::vector<Frame>& frames, int steps, const std::vector<int>& best)
+{
+    std::vector<double> sum((size_t) std::max(steps, 0), 0.0), out((size_t) std::max(steps, 0), -1.0);
+    std::vector<int> n((size_t) std::max(steps, 0), 0);
+
+    for (const Frame& f : frames)
+        if (f.detail > 0.0f && f.step >= 0 && f.step < steps)
+            sum[(size_t) f.step] += f.detail, ++n[(size_t) f.step];
+
+    double whole = 0.0;
+    int k = 0;
+
+    for (int b : best)
+        if (b >= 0 && b < steps && n[(size_t) b] > 0)
+            whole += sum[(size_t) b] / n[(size_t) b], ++k;
+
+    if (k > 0 && whole > 0.0)
+        for (size_t i = 0; i < out.size(); ++i)
+            if (n[i] > 0)
+                out[i] = 100.0 * sum[i] / n[i] / (whole / k);
 
     return out;
 }

@@ -404,7 +404,10 @@ class Config
     // Auto: keep the GPU's load under a limit by driving Speed (x1, x2, x3), up to a limit.
     CustomOptional<bool> DlssNrAuto { false };
     CustomOptional<float> DlssNrAutoMaxLoad { 95.0f };
-    CustomOptional<float> DlssNrAutoMaxPace { 2.0f };
+    CustomOptional<float> DlssNrAutoMaxPace { 4.0f };
+    CustomOptional<float> DlssNrAutoMinPace { 1.0f }; // the Speed Auto always comes back to
+    CustomOptional<int> DlssNrCalibratePasses { 2 };  // what Calibrate was last asked for
+    CustomOptional<int> DlssNrCalibrateFps { 0 };     // 0: the frame rate as it is
     // Real speed, frame rate, GPU load and evenness of the frames, on screen while playing.
     CustomOptional<bool> DlssNrStatusLine { true };
     // The edit cache takes everything further than 1 / this times the picture's typical distance for one surface:

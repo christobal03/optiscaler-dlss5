@@ -45,7 +45,7 @@ class DlssNrFilm_Dx12
     // Bytes a frame of such an area takes, so that the menu can say how long a film can be.
     static unsigned long long FrameBytes(unsigned int width, unsigned int height, const Area& area);
 
-    // False: no memory for it, or one is on already. frames: at most.
+    // False: no memory for it, or one is on already. frames: at most. path: empty, and it is only looked at (TakeLook), not kept.
     bool Start(ID3D12Device* device, unsigned int width, unsigned int height, const Area& area, unsigned int frames,
                const std::filesystem::path& path, const std::string& notes, bool asked = false);
     // Started with asked: nothing is taken but what is asked for here, one whole frame and then small ones, both pictures of
@@ -55,7 +55,7 @@ class DlssNrFilm_Dx12
     // best: the steps the others are compared with.
     void Steps(const std::string& json, const std::vector<int>& best) { _steps = json, _best = best; }
     // Once, when a film with Ask is saved: how far each step was from the best ones (DlssNr_Look.h).
-    static bool TakeLook(std::vector<double>& differs);
+    static bool TakeLook(std::vector<double>& differs, std::vector<double>& details);
     static unsigned long long SmallBytes(unsigned int width, unsigned int height);
     // No more frames: what there is gets saved.
     void Stop() { _last = _taken; }

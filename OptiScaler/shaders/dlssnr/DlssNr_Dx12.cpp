@@ -4145,6 +4145,7 @@ void AutoTick()
 
     const int maxPace = DlssNrAuto::Controller::Known((int) std::lround(cfg.DlssNrAutoMaxPace.value_or_default()));
     const double maxLoad = std::clamp(cfg.DlssNrAutoMaxLoad.value_or_default(), 50.0f, 99.0f);
+    const int minPace = std::min(DlssNrAuto::Controller::Known((int) std::lround(cfg.DlssNrAutoMinPace.value_or_default())), maxPace);
 
     if (!g_auto.active)
     {
@@ -4166,7 +4167,7 @@ void AutoTick()
                 pace = (float) cfg.DlssNrCacheInterval.value_or_default();
         }
 
-        g_auto.controller.Start((int) std::lround(pace), maxPace);
+        g_auto.controller.Start(std::max((int) std::lround(pace), minPace), maxPace);
         g_auto.active = true;
         AutoApply(cfg);
         LOG_INFO("DLSS-NR Auto: on, GPU load up to {:.0f}%, Speed up to x{}", maxLoad, maxPace);
@@ -4195,7 +4196,7 @@ void AutoTick()
     // The lowest Speed above 1 that leaves each pass a frame of its own.
     const int apart = EffSpread(cfg) ? std::min((int) EffPasses(cfg), 3) : 1;
 
-    if (g_auto.controller.Sample(span, g_loadRead, maxLoad, maxPace, modelMs, g_meterRead.fps, apart))
+    if (g_auto.controller.Sample(span, g_loadRead, maxLoad, maxPace, modelMs, g_meterRead.fps, apart, minPace))
     {
         AutoApply(cfg);
         LOG_INFO("DLSS-NR Auto: GPU {:.0f}% (limit {:.0f}%), {:.1f} fps, model {:.2f} ms -> Speed x{}", g_loadRead,
@@ -4211,6 +4212,36 @@ DlssNrCosts::Stream g_costStream; // of its own for each of the two: they start 
 DlssNrCosts::Stream g_costLately;
 DlssNrCosts::Watcher g_costWatch;
 DlssNrCosts::Measurer g_measure;
+
+// Calibrate (dlssnr/DlssNr_Calibrate.h chooses), under g_costMutex.
+enum class CalStage
+{
+    Off,
+    Trying,  // every setting, one after the other
+    Looking, // at the pictures
+    Checking, // the choice, for real
+    Ready    // it is on screen, to be kept or not
+};
+
+struct Calibration
+{
+    CalStage stage = CalStage::Off;
+    DlssNrCalibrate::Goal goal;
+    DlssNrCalibrate::Set base, chosen;
+    DlssNrCalibrate::Known known;
+    DlssNrCosts::Window found;
+    std::vector<DlssNrCalibrate::Set> passed; // tried for real, and not good enough
+    double offMean = 0.0, offLongest = 0.0;   // how far the reckoning was off
+    double at = 0.0, game = 0.0;
+    int games = 0, round = 0;
+    bool looking = false, pictures = false;
+    bool held = false; // something keeps the frame rate at the one wanted
+    std::string words, verdict;
+};
+
+Calibration g_cal;
+std::atomic<bool> g_measureFilmStop = false;
+
 DlssNrCosts::Window g_costNow;
 double g_costGame = -1.0;
 double g_costFrame = 0.0; // the game's frames, ms
@@ -4220,6 +4251,7 @@ std::string g_costChange, g_measureSaid, g_measureAdvice;
 // Its pictures: how many steps want some, the step they are wanted of now, and whether they are being taken.
 std::string g_measureNames, g_measureNotes;
 std::vector<int> g_measureBest;
+std::atomic<bool> g_measureKeepFilm = true, g_measureFilmed = false; // filmed: there is a film for this one
 std::atomic<int> g_measureFilmFor = 0;
 std::atomic<int> g_measureAsk = -1;
 std::atomic<bool> g_measurePicturing = false;
@@ -4240,6 +4272,7 @@ struct MeasureKept
     decltype(Config::DlssNrFirstPassHalf) firstHalf;
     decltype(Config::DlssNrSharePasses) share;
     decltype(Config::DlssNrCutPasses) cut;
+    decltype(Config::DlssNrSpreadPasses) spread;
     decltype(Config::DlssNrPasses) passes;
     decltype(Config::DlssNrCleanOutlines) outlines;
     decltype(Config::DlssNrPace) pace;
@@ -4278,6 +4311,7 @@ void MeasureRestore(Config& cfg)
     cfg.DlssNrFirstPassHalf = k.firstHalf;
     cfg.DlssNrSharePasses = k.share;
     cfg.DlssNrCutPasses = k.cut;
+    cfg.DlssNrSpreadPasses = k.spread;
     cfg.DlssNrPasses = k.passes;
     cfg.DlssNrCleanOutlines = k.outlines;
     cfg.DlssNrPace = k.pace;
@@ -4292,11 +4326,14 @@ void MeasureRestore(Config& cfg)
         g_cache->Invalidate();
 }
 
+void MeasureBase(Config& cfg);
+
 // Under g_costMutex. None of it goes to the file.
 void MeasureApply(Config& cfg, const DlssNrCosts::Step& step)
 {
     using DlssNrCosts::What;
     MeasureRestore(cfg);
+    MeasureBase(cfg);
 
     auto speed = [&cfg](int pace)
     {
@@ -4355,10 +4392,210 @@ void MeasureEnd(Config& cfg, const std::string& said)
     g_measureKept.reset();
     g_measure.Cancel();
     DlssNrEffects::gpuClock.alone = false;
+    g_cal.stage = CalStage::Off;
     g_measuring = false;
     g_costWatch.Forget();
     g_measureSaid = said;
     g_measureSaidAt = SmoothClock();
+}
+
+// ---- Calibrate (dlssnr/DlssNr_Calibrate.h chooses) -----------------------------------------------------------------------
+// Under g_costMutex. The settings it tries and the ones it proposes are volatile, like Measure's: yours are put back when it is
+// stopped, and replaced only when the proposal is kept.
+
+
+void CalApply(Config& cfg, const DlssNrCalibrate::Set& s)
+{
+    const bool wasCached = cfg.DlssNrCacheEnabled.value_or_default();
+    cfg.DlssNrPasses.set_volatile_value((uint32_t) s.passes);
+    cfg.DlssNrSharePasses.set_volatile_value(0);
+    cfg.DlssNrSpreadPasses.set_volatile_value(true);
+    cfg.DlssNrCutPasses.set_volatile_value(s.cut);
+    cfg.DlssNrFirstPassSmall.set_volatile_value(s.first > 0);
+    cfg.DlssNrFirstPassHalf.set_volatile_value(s.first == 2);
+    cfg.DlssNrWorkingScale.set_volatile_value((float) s.scale * 0.01f);
+    cfg.DlssNrPeriphery.set_volatile_value(s.periphery > 0);
+
+    if (s.periphery > 0)
+    {
+        const auto& p = DlssNrPeriphery_Dx12::kPresets[s.periphery - 1];
+        cfg.DlssNrPeripheryCenter.set_volatile_value(p.full), cfg.DlssNrPeripheryCenterY.set_volatile_value(p.full);
+        cfg.DlssNrCoverage.set_volatile_value(p.coverage), cfg.DlssNrCoverageY.set_volatile_value(p.coverage);
+        cfg.DlssNrEdgeQuality.set_volatile_value(p.edge), cfg.DlssNrEdgeQualityY.set_volatile_value(p.edge);
+    }
+
+    cfg.DlssNrPace.set_volatile_value((float) s.pace);
+    cfg.DlssNrCacheEnabled.set_volatile_value(s.pace > 1);
+    cfg.DlssNrCacheInterval.set_volatile_value((uint32_t) std::max(s.pace, 1));
+    cfg.DlssNrCacheAdaptive.set_volatile_value(false);
+    cfg.DlssNrCacheBudgetMs.set_volatile_value(0.0f);
+    cfg.DlssNrCacheAsync.set_volatile_value(false);
+
+    if (!wasCached && s.pace > 1 && g_cache != nullptr)
+        g_cache->Invalidate();
+}
+
+// What MeasureApply puts a step on top of.
+void MeasureBase(Config& cfg)
+{
+    if (g_cal.stage != CalStage::Off)
+        CalApply(cfg, g_cal.base);
+}
+
+void CalChoose(Config& cfg, double now)
+{
+    g_cal.chosen = DlssNrCalibrate::Choose(g_cal.known, g_cal.offMean, g_cal.offLongest, g_cal.passed);
+    CalApply(cfg, g_cal.chosen);
+    g_cal.stage = CalStage::Checking;
+    g_cal.at = now;
+    g_cal.looking = false;
+    LOG_INFO("DLSS-NR Calibrate: trying {}", DlssNrCalibrate::Words(g_cal.chosen));
+}
+
+void CalWrite(const std::string& text)
+{
+    LOG_INFO("DLSS-NR Calibrate:\n{}", text);
+
+    try
+    {
+        const auto folder = Util::DllPath().remove_filename() / "dlssnr-recordings";
+        std::error_code error;
+        std::filesystem::create_directories(folder, error);
+        SYSTEMTIME t {};
+        GetLocalTime(&t);
+        std::ofstream(folder / "costs.txt", std::ios::app)
+            << std::format("{:04}-{:02}-{:02} {:02}:{:02}  Calibrate\n{}\n", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, text);
+    }
+    catch (...)
+    {
+    }
+}
+
+void CalTick(Config& cfg, double now, int turn, bool building)
+{
+    using namespace DlssNrCalibrate;
+
+    switch (g_cal.stage)
+    {
+    case CalStage::Trying:
+    {
+        if (g_measure.Tick(now, turn, building, g_memoryRead.usedGb, g_costStream, g_measurePicturing))
+            MeasureApply(cfg, g_measure.Now());
+
+        if (g_measure.active)
+        {
+            if (g_measure.TakePictures())
+            {
+                g_measureAsk = g_measure.At() - 1;
+                g_measurePicturing = true;
+            }
+
+            break;
+        }
+
+        CalApply(cfg, g_cal.base);
+        g_measure.rows.clear(); // against what it starts from, not against yours
+        g_measureFilmStop = true;
+        g_cal.stage = CalStage::Looking;
+        g_cal.at = now;
+        break;
+    }
+    case CalStage::Looking:
+    {
+        std::vector<double> differs, details;
+        g_cal.pictures = DlssNrFilm_Dx12::TakeLook(differs, details);
+
+        // Without them it goes by what they usually say.
+        if (!g_cal.pictures && now - g_cal.at < (g_measureFilmed ? 40.0 : 1.0))
+            break;
+
+        if (g_cal.pictures)
+            g_measure.Pictures(differs, details);
+
+        g_cal.known = Sort(g_cal.goal, g_cal.base, g_cal.games > 0 ? g_cal.game / g_cal.games : std::max(g_costGame, 0.0), g_measure.tried);
+
+        if (!g_cal.pictures)
+            Usual(g_cal.known);
+
+        CalChoose(cfg, now);
+        break;
+    }
+    case CalStage::Checking:
+    {
+        if (!g_cal.looking)
+        {
+            if (building)
+                g_cal.at = now;
+
+            if (now - g_cal.at >= DlssNrCosts::Measurer::kSettleBuilt)
+            {
+                g_costStream.Clear();
+                g_cal.looking = true;
+                g_cal.at = now;
+            }
+
+            break;
+        }
+
+        if (now - g_cal.at < 3.0)
+            break;
+
+        const auto window = g_costStream.Read(turn);
+
+        if (!window.valid && now - g_cal.at < 10.0)
+            break;
+
+        const Guess guess = Work(g_cal.known, g_cal.chosen, g_cal.offMean, g_cal.offLongest);
+        g_cal.found = window;
+
+        if (!window.valid)
+            g_cal.found.mean = guess.mean, g_cal.found.longest = guess.longest;
+
+        // Dearer than reckoned, and not enough room for it: the next best, knowing that now.
+        const double budget = g_cal.goal.Budget();
+        const double wanted = budget * (1.0 - g_cal.goal.reserve);
+        const double takes = g_cal.known.game + g_cal.found.longest;
+
+        if (window.valid && g_cal.round < 3 && takes > wanted + 0.01 * budget && g_cal.found.longest > guess.longest + 0.02 * budget)
+        {
+            ++g_cal.round;
+            g_cal.offMean += (g_cal.found.mean - guess.mean) * 0.7;
+            g_cal.offLongest += (g_cal.found.longest - guess.longest) * 0.7;
+            g_cal.passed.push_back(g_cal.chosen);
+            CalChoose(cfg, now);
+            break;
+        }
+
+        g_cal.stage = CalStage::Ready;
+        g_cal.words = Words(g_cal.chosen);
+        g_cal.verdict = Verdict(g_cal.known, g_cal.found.longest);
+        g_cal.held = g_meterRead.valid && g_meterRead.fps < g_cal.goal.fps * 1.05;
+
+        if (!g_cal.held)
+            g_cal.verdict += std::format(" Set a limit of {:.0f} frames a second, or the GPU will be full all the same.", g_cal.goal.fps);
+        else if (g_cal.chosen.pace < g_cal.goal.maxPace)
+            g_cal.verdict += std::format(" In a scene that is heavier still, Auto goes from x{} to x{} at most.", g_cal.chosen.pace, g_cal.goal.maxPace);
+
+        g_measureSaid = "Calibrated: the result is in the menu";
+        g_measureSaidAt = now;
+
+        std::string text = std::format("  wanted: {} passes, {:.0f} frames a second, Speed up to x{}; the game takes {:.1f} ms of {:.1f}\n"
+                                       "  from: {}, {:.2f} ms, longest {:.2f}\n",
+                                       g_cal.goal.passes, g_cal.goal.fps, g_cal.goal.maxPace, g_cal.known.game, budget, Words(g_cal.base),
+                                       g_cal.known.mean, g_cal.known.longest);
+
+        for (const auto& t : g_measure.tried)
+            if (t.what != DlssNrCosts::What::Yours)
+                text += std::format("  {:<28} {:+6.2f} ms, longest {:+6.2f}, picture {:.0f}%, detail {:.0f}%\n",
+                                    g_measure.Doing({ t.what, t.value }), t.mean - t.yoursMean, t.longest - t.yoursLongest, t.picture, t.detail);
+
+        text += std::format("  chosen after {} more: {}\n  {:.2f} ms, longest {:.2f} (reckoned {:.2f} and {:.2f})\n  {}\n", g_cal.round, g_cal.words,
+                            g_cal.found.mean, g_cal.found.longest, guess.mean, guess.longest, g_cal.verdict);
+        CalWrite(text);
+        break;
+    }
+    default: break;
+    }
 }
 
 void CostTick()
@@ -4372,7 +4609,9 @@ void CostTick()
     if (turn != g_costTurn)
         g_costLately.Clear();
 
-    if (g_measure.active)
+    if (g_cal.stage != CalStage::Off)
+        CalTick(cfg, now, turn, building);
+    else if (g_measure.active)
     {
         if (g_measure.Tick(now, turn, building, g_memoryRead.usedGb, g_costStream, g_measurePicturing))
         {
@@ -4457,9 +4696,9 @@ void CostTick()
     }
 
     // The pictures of the last measure have been looked at, a few seconds after its end.
-    if (std::vector<double> differs; !g_measure.active && DlssNrFilm_Dx12::TakeLook(differs))
+    if (std::vector<double> differs, details; !g_measure.active && g_cal.stage == CalStage::Off && DlssNrFilm_Dx12::TakeLook(differs, details))
     {
-        g_measure.Pictures(differs);
+        g_measure.Pictures(differs, details);
         const std::string table = DlssNrCosts::PictureTable(g_measure.rows, g_measure.pictureYours, g_measure.pictureSpread);
         LOG_INFO("DLSS-NR costs:\n{}", table);
 
@@ -4492,6 +4731,9 @@ void CostTick()
             // The driver's load is over the last second or so: taken slowly.
             const double game = std::max(g_loadRead * 0.01 * g_costFrame - g_costNow.mean, 0.0);
             g_costGame = g_costGame < 0.0 ? game : g_costGame * 0.8 + game * 0.2;
+
+            if (g_cal.stage == CalStage::Trying)
+                g_cal.game += game, ++g_cal.games;
         }
     }
 }
@@ -5574,6 +5816,7 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
         g.mvToUvY = in.mvScaleY / (float) std::max(in.motionHeight, 1u);
         g.depthInverted = in.depthInverted;
         g.detect = std::clamp(cfg.DlssNrOutlineDetection.value_or_default(), 0.0f, 1.0f);
+        g.pan = g_cache != nullptr ? g_cache->Pan() : 0.0f;
         g_turn->Plan(g, frame.Reset || g_turnRan || g_turnAt + 1 != g_farFrame);
         g_turnAt = g_farFrame;
         g_turnRan = cacheRefresh;
@@ -8948,10 +9191,30 @@ CostStatus GetCosts()
     s.change = g_costChange;
     s.changeNew = now < g_costChangeAt + 8.0;
     s.looking = g_costWatch.Busy() && !g_measure.active;
-    s.measuring = g_measure.active;
+    s.measuring = g_measure.active || (g_cal.stage != CalStage::Off);
+    s.calibrating = g_cal.stage != CalStage::Off;
+    s.proposed = g_cal.stage == CalStage::Ready;
+
+    if (s.proposed)
+        s.proposal = g_cal.words, s.verdict = g_cal.verdict;
 
     if (s.measuring)
+    {
         s.step = g_measure.At(), s.steps = g_measure.Steps(), s.doing = g_measure.Doing();
+
+        // After the settings one by one: the pictures, then the choice.
+        if (s.calibrating)
+        {
+            s.steps += 2;
+
+            if (g_cal.stage == CalStage::Looking)
+                s.step = s.steps - 1, s.doing = "comparing the pictures";
+            else if (g_cal.stage == CalStage::Checking)
+                s.step = s.steps, s.doing = "trying the choice";
+            else if (g_cal.stage == CalStage::Ready)
+                s.step = s.steps, s.doing = "calibrated: keep it, or not, in the menu";
+        }
+    }
     else
         s.pictureYours = g_measure.pictureYours, s.pictureSpread = g_measure.pictureSpread, s.rows = g_measure.rows, s.yours = g_measure.yours, s.advice = g_measureAdvice, s.share = g_shareVerdict;
 
@@ -8960,19 +9223,132 @@ CostStatus GetCosts()
     return s;
 }
 
+// Under g_costMutex. Yours are put aside. False: there is nothing to measure now.
+static bool MeasureKeep(Config& cfg)
+{
+    if (g_measure.active || g_cal.stage != CalStage::Off || g_benchCompare >= 0 || ActiveCompare() != 0 || !EffEnabled(cfg) || !g_costNow.valid ||
+        SmoothClock() - g_costReadAt > 3.0 || g_cacheHeld)
+        return false;
+
+    g_measureKept.emplace(MeasureKept { cfg.DlssNrPeriphery, cfg.DlssNrPeripheryCenter, cfg.DlssNrPeripheryCenterY, cfg.DlssNrCoverage, cfg.DlssNrCoverageY,
+                                        cfg.DlssNrEdgeQuality, cfg.DlssNrEdgeQualityY, cfg.DlssNrWorkingScale, cfg.DlssNrFirstPassSmall, cfg.DlssNrFirstPassHalf, cfg.DlssNrSharePasses, cfg.DlssNrCutPasses, cfg.DlssNrSpreadPasses, cfg.DlssNrPasses, cfg.DlssNrCleanOutlines,
+                                        cfg.DlssNrPace, cfg.DlssNrCacheEnabled, cfg.DlssNrCacheInterval, cfg.DlssNrCacheAdaptive,
+                                        cfg.DlssNrCacheBudgetMs, cfg.DlssNrCacheAsync });
+    return true;
+}
+
+// Under g_costMutex.
+static void MeasureBegin(const DlssNrCosts::Measurer::Yours& y, const std::string& notes, bool keepFilm)
+{
+    g_measuring = true;
+    g_costWatch.Forget();
+    g_measure.Start(y, SmoothClock());
+    g_measureAsk = -1;
+    g_measurePicturing = false;
+    g_measureFilmStop = false;
+    g_measureFilmed = false;
+    g_measureNames = g_measure.Names();
+    g_measureNotes = notes;
+    g_measureBest = g_measure.Best();
+    g_measureKeepFilm = keepFilm;
+    g_measureFilmFor = g_measure.Pictures();
+
+    // Nothing of an earlier one.
+    std::vector<double> old, older;
+    DlssNrFilm_Dx12::TakeLook(old, older);
+}
+
+bool StartCalibration(int passes, double fps, const std::string& notes)
+{
+    Config& cfg = *Config::Instance();
+    std::lock_guard<std::mutex> lock(g_costMutex);
+
+    if (!MeasureKeep(cfg))
+        return false;
+
+    g_cal = {};
+    g_cal.goal.passes = std::clamp(passes, 1, 3);
+    g_cal.goal.fps = std::clamp(fps, 20.0, 500.0);
+    g_cal.goal.maxPace = DlssNrAuto::Controller::Known((int) std::lround(cfg.DlssNrAutoMaxPace.value_or_default()));
+    g_cal.base = DlssNrCalibrate::Base(g_cal.goal);
+    g_cal.stage = CalStage::Trying;
+    DlssNrCosts::Measurer::Yours y;
+    y.pictures = true;
+    y.passes = g_cal.goal.passes;
+    y.pace = g_cal.base.pace;
+    y.cut = g_cal.base.cut;
+    y.calibrate = g_cal.goal.maxPace;
+    MeasureBegin(y, notes, false);
+    LOG_INFO("DLSS-NR Calibrate: {} passes, {:.0f} frames a second, from {}", g_cal.goal.passes, g_cal.goal.fps, DlssNrCalibrate::Words(g_cal.base));
+    return true;
+}
+
+// keep: the proposal becomes your settings. Otherwise yours come back.
+void EndCalibration(bool keep)
+{
+    Config& cfg = *Config::Instance();
+    DlssNrCalibrate::Set s;
+    int maxPace = 8;
+    bool held = false;
+
+    {
+        std::lock_guard<std::mutex> lock(g_costMutex);
+
+        if (g_cal.stage == CalStage::Off)
+            return;
+
+        keep = keep && g_cal.stage == CalStage::Ready;
+        s = g_cal.chosen, maxPace = g_cal.goal.maxPace, held = g_cal.held;
+        g_measureFilmStop = true;
+        MeasureEnd(cfg, keep ? "Kept: these are your settings now" : "Your settings are back");
+    }
+
+    if (!keep)
+        return;
+
+    {
+        // What Auto had put over yours goes first.
+        std::lock_guard<std::mutex> lock(g_autoMutex);
+        AutoRestore(cfg);
+    }
+
+    cfg.DlssNrPasses = (uint32_t) s.passes;
+    cfg.DlssNrSharePasses = 0;
+    cfg.DlssNrSpreadPasses = true;
+    cfg.DlssNrCutPasses = s.cut;
+    cfg.DlssNrFirstPassSmall = s.first > 0;
+    cfg.DlssNrFirstPassHalf = s.first == 2;
+    cfg.DlssNrWorkingScale = (float) s.scale * 0.01f;
+    cfg.DlssNrPeriphery = s.periphery > 0;
+
+    if (s.periphery > 0)
+    {
+        const auto& p = DlssNrPeriphery_Dx12::kPresets[s.periphery - 1];
+        cfg.DlssNrPeripheryCenter = p.full, cfg.DlssNrPeripheryCenterY = p.full;
+        cfg.DlssNrCoverage = p.coverage, cfg.DlssNrCoverageY = p.coverage;
+        cfg.DlssNrEdgeQuality = p.edge, cfg.DlssNrEdgeQualityY = p.edge;
+    }
+
+    cfg.DlssNrPace = (float) s.pace;
+    cfg.DlssNrCacheEnabled = s.pace > 1;
+    cfg.DlssNrCacheInterval = (uint32_t) std::max(s.pace, 1);
+    cfg.DlssNrCacheAdaptive = false;
+    cfg.DlssNrCacheBudgetMs = 0.0f;
+    cfg.DlssNrCacheAsync = false;
+    // Auto for the scenes that are heavier still: up from this Speed, never under it.
+    cfg.DlssNrAutoMinPace = (float) s.pace;
+    cfg.DlssNrAuto = held && s.pace < maxPace;
+    RequestSettleReset();
+}
+
 bool StartMeasure(const std::string& notes)
 {
     Config& cfg = *Config::Instance();
     std::lock_guard<std::mutex> lock(g_costMutex);
 
-    if (g_measure.active || g_benchCompare >= 0 || ActiveCompare() != 0 || !EffEnabled(cfg) || !g_costNow.valid ||
-        SmoothClock() - g_costReadAt > 3.0 || g_cacheHeld)
+    if (!MeasureKeep(cfg))
         return false;
 
-    g_measureKept.emplace(MeasureKept { cfg.DlssNrPeriphery, cfg.DlssNrPeripheryCenter, cfg.DlssNrPeripheryCenterY, cfg.DlssNrCoverage, cfg.DlssNrCoverageY,
-                                        cfg.DlssNrEdgeQuality, cfg.DlssNrEdgeQualityY, cfg.DlssNrWorkingScale, cfg.DlssNrFirstPassSmall, cfg.DlssNrFirstPassHalf, cfg.DlssNrSharePasses, cfg.DlssNrCutPasses, cfg.DlssNrPasses, cfg.DlssNrCleanOutlines,
-                                        cfg.DlssNrPace, cfg.DlssNrCacheEnabled, cfg.DlssNrCacheInterval, cfg.DlssNrCacheAdaptive,
-                                        cfg.DlssNrCacheBudgetMs, cfg.DlssNrCacheAsync });
     DlssNrCosts::Measurer::Yours y;
     y.pictures = cfg.DlssNrMeasurePictures.value_or_default();
 
@@ -9004,15 +9380,7 @@ bool StartMeasure(const std::string& notes)
     y.scale = (int) std::lround(cfg.DlssNrWorkingScale.value_or_default() * 100.0f);
     y.scalePossible = y.scale <= 100 && !EffPreSr(cfg);
     y.outlines = cfg.DlssNrCleanOutlines.value_or_default();
-    g_measuring = true;
-    g_costWatch.Forget();
-    g_measure.Start(y, SmoothClock());
-    g_measureAsk = -1;
-    g_measurePicturing = false;
-    g_measureNames = g_measure.Names();
-    g_measureNotes = notes;
-    g_measureBest = g_measure.Best();
-    g_measureFilmFor = g_measure.Pictures();
+    MeasureBegin(y, notes, true);
     return true;
 }
 
@@ -9055,8 +9423,11 @@ void CancelMeasure()
 {
     std::lock_guard<std::mutex> lock(g_costMutex);
 
-    if (g_measure.active)
+    if (g_measure.active || g_cal.stage != CalStage::Off)
+    {
+        g_measureFilmStop = true;
         MeasureEnd(*Config::Instance(), "Stopped: your settings are back");
+    }
 }
 
 AutoStatus GetAutoStatus()
@@ -9670,7 +10041,7 @@ static void MeasureFilmTick(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* 
     auto* film = g_measureFilm.get();
     const bool on = film != nullptr && film->Filming();
 
-    if (!g_measuring)
+    if (!g_measuring || g_measureFilmStop)
     {
         if (on)
         {
@@ -9678,6 +10049,14 @@ static void MeasureFilmTick(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* 
             film->Before(cmdList, target, OutputRestState());
         }
 
+        return;
+    }
+
+    if (!on && g_measureFilmFor > 0 && DlssNrFilm_Dx12::Saving())
+    {
+        // The last one is still being written: as soon as it is.
+        g_measureAsk = -1;
+        g_measurePicturing = false;
         return;
     }
 
@@ -9709,8 +10088,11 @@ static void MeasureFilmTick(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* 
 
             film = g_measureFilm.get();
             started = film->Start(device, (unsigned int) d.Width, d.Height, all, steps * (kSmall + 1),
-                                  beside / std::format("measure-{:02}.nrclip", n), g_measureNotes, true);
+                                  g_measureKeepFilm ? beside / std::format("measure-{:02}.nrclip", n) : std::filesystem::path(), g_measureNotes, true);
             device->Release();
+            g_measureFilmed = started;
+            std::vector<double> old, older;
+            DlssNrFilm_Dx12::TakeLook(old, older);
 
             if (started)
                 film->Steps(g_measureNames, g_measureBest);

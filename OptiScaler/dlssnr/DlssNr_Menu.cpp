@@ -645,6 +645,19 @@ static void SectionAuto(Config* config)
                "\nThe fast ones are at their best with many rendered frames: x4 from about 25 fps, x6 from 38, x8 from 50."
                "\nBelow that Auto still uses them when the GPU is full, with more ghosting.");
 
+    const int minPace = std::min(AutoControl::Known((int) lroundf(config->DlssNrAutoMinPace.value_or_default())), maxPace);
+    int low = 0;
+
+    while (low < 5 && kMaxSpeeds[low] < minPace)
+        ++low;
+
+    snprintf(label, sizeof(label), "x%d", minPace);
+
+    if (ImGui::SliderInt("Usual Speed", &low, 0, 5, label, ImGuiSliderFlags_NoInput))
+        config->DlssNrAutoMinPace = (float) std::min(kMaxSpeeds[std::clamp(low, 0, 5)], maxPace);
+
+    HelpMarker("The Speed Auto always comes back to, and never goes under. Calibrate sets it.");
+
     if (config->DlssNrAuto.value_or_default())
     {
         const char* note = "Waiting for Neural Rendering to run.";
@@ -769,6 +782,110 @@ static void SectionAdvanced(Config* config)
     ImGui::TreePop();
 }
 
+// How many passes, how many frames, and the fork finds the rest.
+static void SectionCalibrate(Config* config)
+{
+    ImGui::SeparatorText("Calibrate");
+    const auto& c = Costs();
+
+    if (c.calibrating && !c.proposed)
+    {
+        char text[128];
+        snprintf(text, sizeof(text), "%d of %d: %s", c.step, c.steps, c.doing.c_str());
+        ImGui::ProgressBar((float) c.step / (float) std::max(c.steps, 1), ImVec2(ImGui::GetFontSize() * 24.0f, 0.0f), text);
+        ImGui::SameLine();
+
+        if (ImGui::SmallButton("Stop##calibrate"))
+            DlssNr::EndCalibration(false);
+
+        ImGui::TextDisabled("Stand still. The menu may be closed.");
+        return;
+    }
+
+    if (c.proposed)
+    {
+        ImGui::PushStyleColor(ImGuiCol_Text, kSaves);
+        ImGui::TextWrapped("%s", c.proposal.c_str());
+        ImGui::PopStyleColor();
+        ImGui::TextWrapped("%s", c.verdict.c_str());
+
+        if (ImGui::Button("Keep it"))
+            DlssNr::EndCalibration(true);
+
+        ImGui::SameLine();
+
+        if (ImGui::Button("Put mine back"))
+            DlssNr::EndCalibration(false);
+
+        HelpMarker("It is on now: close the menu and look, turn the view, walk about. Nothing is yours until you keep it."
+                   "\nSave the settings afterwards to have them next time.");
+        return;
+    }
+
+    ImGui::BeginDisabled(c.measuring);
+    int passes = std::clamp(config->DlssNrCalibratePasses.value_or_default(), 1, 3);
+
+    if (ImGui::SliderInt("Passes wanted", &passes, 1, 3))
+        config->DlssNrCalibratePasses = passes;
+
+    HelpMarker("How strong DLSS 5 is. Calibrate never takes one away: when they do not fit, it says so.");
+
+    // What the game draws now, to the nearest of the usual ones.
+    static constexpr int kFps[] = { 30, 40, 45, 50, 60, 72, 80, 90, 100, 120, 144, 165 };
+    static constexpr int kFpsCount = (int) std::size(kFps);
+    const auto frames = DlssNr::GetAutoStatus().frames;
+    auto nearest = [](double fps)
+    {
+        int best = 0;
+
+        for (int i = 1; i < kFpsCount; ++i)
+            if (std::fabs(kFps[i] - fps) < std::fabs(kFps[best] - fps))
+                best = i;
+
+        return best;
+    };
+    int at = nearest(config->DlssNrCalibrateFps.value_or_default() > 0 ? config->DlssNrCalibrateFps.value_or_default()
+                     : frames.valid                                    ? frames.fps
+                                                                       : 60.0);
+    char label[24];
+    snprintf(label, sizeof(label), "%d", kFps[at]);
+
+    if (ImGui::SliderInt("Frames a second wanted", &at, 0, kFpsCount - 1, label, ImGuiSliderFlags_NoInput))
+        config->DlssNrCalibrateFps = kFps[std::clamp(at, 0, kFpsCount - 1)];
+
+    HelpMarker("Those the game draws itself, before frame generation: with it, half of what you see on the screen, or less."
+               "\nThe game, V-Sync or the driver has to hold that rate: Calibrate makes room for it, it does not limit anything.");
+
+    static constexpr int kMost[] = { 1, 2, 3, 4, 6, 8 };
+    const int maxPace = DlssNrAuto::Controller::Known((int) lroundf(config->DlssNrAutoMaxPace.value_or_default()));
+    int most = 0;
+
+    while (most < 5 && kMost[most] < maxPace)
+        ++most;
+
+    snprintf(label, sizeof(label), "x%d", maxPace);
+
+    if (ImGui::SliderInt("Highest Speed", &most, 0, 5, label, ImGuiSliderFlags_NoInput))
+        config->DlssNrAutoMaxPace = (float) kMost[std::clamp(most, 0, 5)];
+
+    HelpMarker("The most frames one model run may last, here and for Auto: its Max Speed. Higher holds more, with more trails.");
+
+    if (frames.valid)
+        ImGui::TextDisabled("The game draws %.0f now, before frame generation.", frames.fps);
+
+    ImGui::BeginDisabled(!c.valid);
+
+    if (ImGui::Button("Calibrate"))
+        DlssNr::StartCalibration(passes, kFps[std::clamp(at, 0, kFpsCount - 1)], DlssNr::ReportNow());
+
+    ImGui::EndDisabled();
+    HelpMarker("Go where the game is heavy and stand still, for about two minutes. Every setting is tried by itself: what it saves, how"
+               "\nfar its picture is from DLSS 5 with nothing saved, how much fine detail it keeps. Then the ones that hold your frame rate"
+               "\nwith 8% in reserve, and change the picture the least, are put on for you to look at. You keep them or not."
+               "\nClean outlines, Trails and the look of DLSS 5 stay as they are.");
+    ImGui::EndDisabled();
+}
+
 static void SectionSimple(Config* config)
 {
     if (DlssNr::HeldForLevel())
@@ -802,6 +919,7 @@ static void SectionSimple(Config* config)
                    "\nfar. People then leave a trail on the ground behind them. Undo leaves it as the game says, for good.");
     }
 
+    SectionCalibrate(config);
     const bool measuring = Costs().measuring;
     ImGui::BeginDisabled(measuring);
     SectionAuto(config);
@@ -994,6 +1112,7 @@ template <typename Visit> static void VisitProfile(Config& c, Visit&& visit)
     visit("Pace", c.DlssNrPace);
     visit("Auto", c.DlssNrAuto);
     visit("AutoMaxPace", c.DlssNrAutoMaxPace);
+    visit("AutoMinPace", c.DlssNrAutoMinPace);
     visit("AutoMaxLoad", c.DlssNrAutoMaxLoad);
     visit("CleanOutlines", c.DlssNrCleanOutlines);
     visit("OutlineDetection", c.DlssNrOutlineDetection);
@@ -5161,7 +5280,7 @@ static bool CountdownWanted()
     const auto film = DlssNr::GetFilmStatus();
     const auto costs = DlssNr::GetCosts();
 
-    if (costs.measuring || costs.changeNew || costs.saidNew)
+    if ((costs.measuring && !costs.proposed) || costs.changeNew || costs.saidNew)
         return true;
 
     return now.wait > 0.0 || now.running || now.justSaid || smooth.waiting || smooth.justStarted || smooth.justSaid ||
@@ -5199,7 +5318,7 @@ static void DrawCountdown()
         const auto film = DlssNr::GetFilmStatus();
         const auto costs = DlssNr::GetCosts();
 
-        if (costs.measuring)
+        if (costs.measuring && !costs.proposed)
             ImGui::Text("Measuring %d of %d: %s. Stand still.", costs.step, costs.steps, costs.doing.c_str());
         else if (film.filming)
             ImGui::Text("Filming %.1f s", film.seconds);

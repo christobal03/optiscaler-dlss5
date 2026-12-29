@@ -134,14 +134,16 @@ class Controller
     // The load expected one step slower (more model runs), percent. 0 at Speed 1.
     double Expected() const { return _expected; }
     // The Speed it would lower to.
-    int Slower() const { return Before(_pace) >= _apart ? Before(_pace) : 1; }
+    int Slower() const { return std::min(std::max(Before(_pace) >= _apart ? Before(_pace) : 1, _minPace), _pace); }
 
     // About once a second. load: percent, negative when unknown. modelMs: what a frame with the model costs the
     // GPU more than one without. apart: the lowest Speed above 1 that leaves each model pass a frame of its own (Spread
-    // passes); those under it are passed over. Returns true when Pace() changed.
-    bool Sample(double seconds, double load, double maxLoad, int maxPace, double modelMs, double fps, int apart = 1)
+    // passes); those under it are passed over. minPace: the Speed it always comes back to. Returns true when Pace() changed.
+    bool Sample(double seconds, double load, double maxLoad, int maxPace, double modelMs, double fps, int apart = 1,
+                int minPace = 1)
     {
         _maxPace = Known(maxPace);
+        _minPace = std::min(Known(minPace), _maxPace);
         _expected = 0.0;
 
         if (_pace > _maxPace)
@@ -152,6 +154,9 @@ class Controller
 
         if (_pace > 1 && _pace < _apart)
             return Move(_apart);
+
+        if (_pace < _minPace)
+            return Move(_minPace);
 
         if (load < 0.0)
         {
@@ -166,7 +171,7 @@ class Controller
             return false;
         }
 
-        if (_pace > 1 && modelMs > 0.0 && fps > 0.0)
+        if (Slower() < _pace && modelMs > 0.0 && fps > 0.0)
             _expected = load + modelMs * fps / 10.0 * (1.0 / Slower() - 1.0 / _pace);
 
         if (load > maxLoad)
@@ -174,7 +179,15 @@ class Controller
             _under = 0.0;
             _over += seconds;
 
-            const int next = std::max(Next(_pace), _apart);
+            // Straight to the one that is enough, not one after the other: every change shows. A full GPU may want more than it
+            // says, so with a little to spare.
+            int next = std::max(Next(_pace), _apart);
+
+            if (modelMs > 0.0 && fps > 0.0)
+                while (next < _maxPace && load + modelMs * fps / 10.0 * (1.0 / next - 1.0 / _pace) > maxLoad - 2.0)
+                    next = Next(next);
+
+            next = std::min(next, _maxPace);
 
             // Max Speed is the player's word on how far it goes, whatever the frame rate.
             if (_pace >= _maxPace)
@@ -189,7 +202,7 @@ class Controller
 
         _over = 0.0;
 
-        if (_pace > 1 && _expected > 0.0 && _expected <= maxLoad - kMargin)
+        if (Slower() < _pace && _expected > 0.0 && _expected <= maxLoad - kMargin)
         {
             _under += seconds;
             _state = State::Holding;
@@ -197,7 +210,7 @@ class Controller
         }
 
         _under = 0.0;
-        _state = _pace > 1 ? State::WaitingRoom : State::Holding;
+        _state = Slower() < _pace ? State::WaitingRoom : State::Holding;
         return false;
     }
 
@@ -217,6 +230,7 @@ class Controller
     State _state = State::Measuring;
     int _pace = 1;
     int _maxPace = 2;
+    int _minPace = 1;
     int _apart = 1;
     double _over = 0.0;
     double _under = 0.0;

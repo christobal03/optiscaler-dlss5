@@ -240,6 +240,8 @@ class DlssNrEditCache_Dx12 : public Shader_Dx12
     bool DumpActive() const { return _dumpWanted > 0; }
     // Mean motion of the view, in pixels a frame, over the last few; below 0 until it is known.
     float Speed() const { return _speed; }
+    // 0 to 1: the whole view turns fast, or did a moment ago.
+    float Pan() const { return _pan; }
     ID3D12PipelineState* ReloadShader();
     bool DumpObserves() const { return _dumpWanted > 0 && _dumpObserve && _dumpCaptured < _dumpWanted; }
     // Adds any texture of this frame to an observing dump, as it is. In state, and left so.
@@ -422,6 +424,7 @@ class DlssNrEditCache_Dx12 : public Shader_Dx12
     bool _adaptiveSpeed = false;
     unsigned int _adaptiveMin = 2;
     float _speed = -1.0f;          // pixels per frame, smoothed; negative until measured
+    float _pan = 0.0f;
     bool _fastFaded = false;       // steady in motion's skip: the view moves past the speed where the edit is given back
     float _printRejected = 0.0f;
     float _staleNow = 0.0f;        // share of the frame without a believed edit, since the model ran

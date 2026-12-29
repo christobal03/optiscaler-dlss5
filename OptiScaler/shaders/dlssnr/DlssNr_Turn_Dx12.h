@@ -25,6 +25,7 @@ class DlssNrTurn_Dx12
         float mvToUvX, mvToUvY;
         bool depthInverted;
         float detect; // Outline detection: 0 as it was, to 1 the smallest steps in distance
+        float pan = 0.0f; // 0 to 1: the whole view turns fast
     };
 
     ~DlssNrTurn_Dx12();
@@ -82,6 +83,7 @@ class DlssNrTurn_Dx12
         unsigned int target[2];
         float depthInverted, restart;
         float refresh, hasTarget, tolerance, detect;
+        float pan, spare[3];
     };
     static constexpr UINT kSlots = 96;
     static constexpr UINT kInputs = 4;

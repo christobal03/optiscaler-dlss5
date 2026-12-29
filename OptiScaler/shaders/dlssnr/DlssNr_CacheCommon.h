@@ -218,4 +218,5 @@ struct alignas(256) DlssNrCacheConstants
     float TurnScaleY;
     float TurnMostX;
     float TurnMostY;
+    float Pan;              // 0 to 1: the whole view turns fast
 };

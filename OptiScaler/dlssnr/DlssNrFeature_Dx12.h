@@ -3,6 +3,7 @@
 #include <d3d12.h>
 #include <dlssnr/DlssNr_Auto.h>
 #include <dlssnr/DlssNr_Costs.h>
+#include <dlssnr/DlssNr_Calibrate.h>
 #include <dlssnr/DlssNr_GpuLoad.h>
 #include <string>
 
@@ -153,6 +154,8 @@ struct CostStatus
     bool looking = false; // that is being measured
 
     bool measuring = false;
+    bool calibrating = false, proposed = false; // proposed: the result is on, to be kept or not
+    std::string proposal, verdict;
     int step = 0, steps = 0;
     std::string doing;
     std::vector<DlssNrCosts::Row> rows;
@@ -167,6 +170,10 @@ struct CostStatus
 CostStatus GetCosts();
 // Tries the settings one after the other, about a minute, and puts yours back. False: DLSS 5 is not running.
 // notes: written with its pictures, when it takes any.
+// Calibrate: tries every setting, works out which of them hold that frame rate with something in reserve and change the picture
+// the least, and puts them on for a look. fps: frames the game draws, before frame generation. EndCalibration keeps them or not.
+bool StartCalibration(int passes, double fps, const std::string& notes = {});
+void EndCalibration(bool keep);
 bool StartMeasure(const std::string& notes = {});
 void CancelMeasure();
 // The game made or let go one of its own DLSS features (super resolution, frame generation): it is loading or has

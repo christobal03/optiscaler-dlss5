@@ -242,6 +242,16 @@ struct Step
     bool picture = false; // worth a picture: every one but yours in between
 };
 
+// One step as it was measured, and yours at that moment.
+struct Tried
+{
+    What what = What::Yours;
+    int value = 0;
+    int step = 0;
+    double mean = 0.0, longest = 0.0, yoursMean = 0.0, yoursLongest = 0.0;
+    double picture = -1.0, detail = -1.0;
+};
+
 struct Row
 {
     std::string name;
@@ -275,6 +285,7 @@ class Measurer
         int passes = 1, pace = 1;
         int scale = 100;
         bool scalePossible = false;
+        int calibrate = 0; // Calibrate: up to which Speed; only what it can choose from is tried
         float outlines = 0.0f;
     };
 
@@ -290,6 +301,47 @@ class Measurer
             _steps.push_back({ What::Yours, 0, !_steps.empty() && _steps.back().builds });
             _steps.push_back({ what, value, builds, true });
         };
+
+        if (y.calibrate > 0)
+        {
+            // Yours, which is what Calibrate starts from, stands between every two of them.
+            int n = 0;
+            auto try_ = [&](What what, int value, bool picture)
+            {
+                if (n++ % 2 == 0)
+                    _steps.push_back({ What::Yours, 0, !_steps.empty() && _steps.back().builds, n % 4 == 1 });
+
+                _steps.push_back({ what, value, true, picture });
+            };
+            try_(What::Best, 0, true);
+
+            for (int mode : { 1, 2, 3 })
+                try_(What::Periphery, mode, true);
+
+            if (y.passes >= 2 && y.pace >= y.passes)
+                for (int size : { 1, 2 })
+                    try_(What::FirstSmall, size, true);
+
+            try_(What::Scale, 90, true);
+
+            if (y.cut)
+                try_(What::Cut, 0, false);
+
+            if (y.passes >= 2)
+                try_(What::Passes, y.passes - 1, false);
+
+            _steps.push_back({ What::Yours, 0, true, true });
+
+            for (int pace : { 2, 3, 4, 6, 8 })
+                if (pace != y.pace && pace <= y.calibrate)
+                    _steps.push_back({ What::Speed, pace, false, false });
+
+            _steps.push_back({ What::Best, 1, true, true });
+            _steps.push_back({ What::Yours, 0, true, true });
+            _found.assign(_steps.size(), {});
+            Begin(now);
+            return;
+        }
 
         if (y.pictures)
             add(What::Best, 0, true);
@@ -336,6 +388,12 @@ class Measurer
         _steps.push_back({ What::Yours, 0, false, true });
         _steps.front().picture = true;
         _found.assign(_steps.size(), {});
+        Begin(now);
+    }
+
+    void Begin(double now)
+    {
+        tried.clear();
         _at = 0;
         _entered = now;
         _last = now;
@@ -358,8 +416,15 @@ class Measurer
     }
 
     // What came of them, for every step; -1 not known.
-    void Pictures(const std::vector<double>& differs)
+    void Pictures(const std::vector<double>& differs, const std::vector<double>& details = {})
     {
+        for (Tried& t : tried)
+        {
+            const size_t i = (size_t) t.step;
+            t.picture = i < differs.size() ? differs[i] : -1.0;
+            t.detail = i < details.size() ? details[i] : -1.0;
+        }
+
         auto of = [&](size_t i) { return i < differs.size() ? differs[i] : -1.0; };
         double sum = 0.0, low = 1e9, high = -1e9;
         int n = 0;
@@ -532,6 +597,7 @@ class Measurer
 
     bool active = false;
     std::vector<Row> rows; // of the last one that was finished
+    std::vector<Tried> tried; // the same, every step for itself
     Window yours;
 
   private:
@@ -582,6 +648,12 @@ class Measurer
         for (size_t i = 0; i < _steps.size(); ++i)
         {
             const Step& s = _steps[i];
+
+            if (_found[i].window.valid)
+            {
+                const Found mine = s.what == What::Yours ? _found[i] : Reference(i);
+                tried.push_back({ s.what, s.value, (int) i, _found[i].window.mean, _found[i].window.longest, mine.window.mean, mine.window.longest });
+            }
 
             if (s.what == What::Yours || s.what == What::Alone || s.what == What::Best || !_found[i].window.valid)
                 continue;

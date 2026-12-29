@@ -1121,6 +1121,11 @@ void DlssNrEditCache_Dx12::ConsumeStats()
         const float speed = (float) motion8 / 8.0f / total;
         _speed = _speed < 0.0f ? speed : _speed * 0.75f + speed * 0.25f;
 
+        // At once when it starts, and for a few frames after it: that is when the eye rests on what came in.
+        const float fastest = std::max(_speed, speed) * 1080.0f / (float) std::max(_height, 1u);
+        const float t = std::clamp((fastest - 6.0f) / 8.0f, 0.0f, 1.0f);
+        _pan = t * t * (3.0f - 2.0f * t);
+
         // How much is being revealed, smoothed over a few readings: the motion the regimes follow.
         _motion = _motion * 0.75f + fraction * 0.25f;
 
@@ -1167,6 +1172,7 @@ DlssNrCacheConstants DlssNrEditCache_Dx12::BaseConstants(const DlssNrCacheInputs
     c.Stabilize = _stabilize;
     c.Despeckle = _despeckle ? 1u : 0u;
     c.CrossfadeOn = _crossfadeOn ? 1u : 0u;
+    c.Pan = _pan;
     c.Crossfade = _crossfade;
     c.Temporal = _debugView == 0 ? _temporal : 0.0f;
     c.LowTemporal = _lowTemporal;

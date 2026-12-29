@@ -99,10 +99,10 @@ static constexpr auto kFilmRest = D3D12_RESOURCE_STATE_UNORDERED_ACCESS;
 std::atomic<int> DlssNrFilm_Dx12::s_saving = 0;
 
 static std::mutex s_lookMutex;
-static std::vector<double> s_look;
+static std::vector<double> s_look, s_details;
 static bool s_lookReady = false;
 
-bool DlssNrFilm_Dx12::TakeLook(std::vector<double>& differs)
+bool DlssNrFilm_Dx12::TakeLook(std::vector<double>& differs, std::vector<double>& details)
 {
     std::lock_guard<std::mutex> lock(s_lookMutex);
 
@@ -111,6 +111,7 @@ bool DlssNrFilm_Dx12::TakeLook(std::vector<double>& differs)
 
     s_lookReady = false;
     differs = std::move(s_look);
+    details = std::move(s_details);
     return true;
 }
 
@@ -696,9 +697,14 @@ void DlssNrFilm_Dx12::Save()
                     { return DlssNrLook::Light(frame.data() + job->layout[p].Offset, job->layout[p].Footprint.RowPitch, (int) job->size[p][0], (int) job->size[p][1], size); };
                     job->look[i].game = light(kSmall);
                     job->look[i].seen = light(kWhole);
+
+                    if (((job->has[i] >> kSeen) & 1) != 0 && ((job->has[i] >> kGame) & 1) != 0)
+                        job->look[i].detail = DlssNrLook::Detail(frame.data() + job->layout[kSeen].Offset, job->layout[kSeen].Footprint.RowPitch,
+                                                                 frame.data() + job->layout[kGame].Offset, job->layout[kGame].Footprint.RowPitch,
+                                                                 (int) job->size[kSeen][0], (int) job->size[kSeen][1]);
                 }
 
-                if (!job->failed && !frame.empty())
+                if (!job->failed && !frame.empty() && !job->path.empty())
                 {
                     for (int p = 0; p < kParts; ++p)
                         if ((job->has[i] >> p) & 1)
@@ -728,8 +734,41 @@ void DlssNrFilm_Dx12::Save()
         {
             SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_LOWEST);
 
+            auto look = [&job]()
+            {
+                if (job->look.empty())
+                    return;
+
+                int steps = 0;
+
+                for (const auto& f : job->look)
+                    steps = std::max(steps, f.step + 1);
+
+                auto details = DlssNrLook::Details(job->look, steps, job->best);
+                auto differs = DlssNrLook::Differs(job->look, job->lookSize, steps, job->best);
+                std::lock_guard<std::mutex> lock(s_lookMutex);
+                s_look = std::move(differs), s_details = std::move(details);
+                s_lookReady = true;
+            };
+
             try
             {
+                // Only to be looked at.
+                if (job->path.empty())
+                {
+                    for (unsigned int i = 0; i < count; ++i)
+                    {
+                        std::unique_lock<std::mutex> lock(job->mutex);
+                        job->changed.wait(lock, [&] { return job->ready[i] != 0; });
+                        ++job->written;
+                        job->changed.notify_all();
+                    }
+
+                    look();
+                    --s_saving;
+                    return;
+                }
+
                 std::error_code error;
                 std::filesystem::create_directories(job->path.parent_path(), error);
                 DlssNr::ClipWriter clip(job->path);
@@ -762,18 +801,7 @@ void DlssNrFilm_Dx12::Save()
                         job->failed = true;
                 }
 
-                if (!job->look.empty())
-                {
-                    int steps = 0;
-
-                    for (const auto& f : job->look)
-                        steps = std::max(steps, f.step + 1);
-
-                    auto differs = DlssNrLook::Differs(job->look, job->lookSize, steps, job->best);
-                    std::lock_guard<std::mutex> lock(s_lookMutex);
-                    s_look = std::move(differs);
-                    s_lookReady = true;
-                }
+                look();
 
                 if (job->failed || !clip.Finish())
                     LOG_ERROR("DLSS-NR film: could not write {}", job->path.string());

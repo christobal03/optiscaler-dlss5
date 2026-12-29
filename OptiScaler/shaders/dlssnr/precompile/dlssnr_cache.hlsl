@@ -80,6 +80,7 @@ cbuffer Params : register(b0)
     float gTurnScaleY;
     float gTurnMostX;       // and the last place of it that may be read
     float gTurnMostY;
+    float gPan;             // 0 to 1: the whole view turns fast
 };
 
 // One step alone, when it is compiled for it: what the others need is left out, and the GPU runs more of it at once.
@@ -1968,7 +1969,9 @@ void CSMain(uint3 id : SV_DispatchThreadID, uint3 gtid : SV_GroupThreadID, uint3
                     }
 
                     a = max(a, gTestB < 0.5 ? 0.34 * smoothstep(1.5, 6.0, motionPx * 1080.0 / float(gHeight)) : 0.0);
-                    a = lerp(a, 1.0, max(swept, shifted));
+                    // But not while the whole view turns fast: next to everything has moved then, and the scenery that has just
+                    // come in changed its light in one step with every answer.
+                    a = lerp(a, 1.0, max(swept, shifted) * (1.0 - gPan * smoothstep(3.0, 10.0, motionPx * 1080.0 / float(gHeight))));
                     gOut6[id.xy] = float4(edit, 1.0);
                     edit = lerp(from, edit, a);
                     gOut0[id.xy] = float4(edit, carry ? lerp(h.confidence, 1.0, a) : 1.0);

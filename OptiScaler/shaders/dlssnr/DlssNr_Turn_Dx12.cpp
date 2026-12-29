@@ -12,6 +12,7 @@ cbuffer C : register(b0)
     float2 MvToUv; float2 LastGuide;
     uint2 Target; float DepthInverted; float Restart;
     float Refresh; float HasTarget; float Tolerance; float Detect;
+    float Pan; float3 Spare;
 };
 Texture2D<float4> A : register(t0);
 Texture2D<float4> B : register(t1);
@@ -285,7 +286,10 @@ void Measure(uint3 id : SV_DispatchThreadID)
             before = Bilinear(D, was * LastGuide, LastGuide).z;
     }
 
-    Out[id.xy] = float4(keep, calm, min(before * keep, calm), left ? 0.0 : 1.0);
+    // A fast pan stretches the whole picture towards its sides, and nobody has turned there. The answer that comes is then walked
+    // to like anywhere else: taken at once, the scenery that has just come in changed its light with every answer.
+    float pan = beside ? 0.0 : Pan * smoothstep(4.0, 12.0, length(v0) / GuideSize.y * 1080.0);
+    Out[id.xy] = float4(keep, calm, min(before * lerp(keep, 1.0, pan), lerp(calm, 1.0, pan)), left ? 0.0 : 1.0);
 }
 
 // The carried edit (B) by the map (A), before it is laid on the frame. Between two model runs the detail fades where
@@ -510,6 +514,7 @@ void DlssNrTurn_Dx12::Plan(const Guides& g, bool restart)
     c.depthInverted = g.depthInverted ? 1.0f : 0.0f;
     c.restart = restart ? 1.0f : 0.0f;
     c.detect = _detect = g.detect;
+    c.pan = g.pan;
     _c = c;
     _guides = g;
     _planned = true;
