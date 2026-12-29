@@ -288,7 +288,7 @@ void Measure(uint3 id : SV_DispatchThreadID)
 
     // A fast pan stretches the whole picture towards its sides, and nobody has turned there. The answer that comes is then walked
     // to like anywhere else: taken at once, the scenery that has just come in changed its light with every answer.
-    float pan = beside ? 0.0 : Pan * smoothstep(4.0, 12.0, length(v0) / GuideSize.y * 1080.0);
+    float pan = beside ? 0.0 : Pan * smoothstep(1.5, 6.0, length(v0) / GuideSize.y * 1080.0);
     Out[id.xy] = float4(keep, calm, min(before * lerp(keep, 1.0, pan), lerp(calm, 1.0, pan)), left ? 0.0 : 1.0);
 }
 

@@ -81,6 +81,7 @@ cbuffer Params : register(b0)
     float gTurnMostX;       // and the last place of it that may be read
     float gTurnMostY;
     float gPan;             // 0 to 1: the whole view turns fast
+    uint  gWalkShown;       // mode 2: the walk to the new answer begins at what was on screen: 1 the frame before's (at t6), 2 this one's
 };
 
 // One step alone, when it is compiled for it: what the others need is left out, and the GPU runs more of it at once.
@@ -588,7 +589,7 @@ History ReadHistory(float2 q, float4 there, float linC, float tol, float same)
     h.print = 0.0;
     h.meta = 0.0;
     h.shown = 0.0;
-    const bool readShown = gMode == 2 && gSoftRefresh != 0 && gTemporalValid != 0;
+    const bool readShown = gMode == 2 && gSoftRefresh != 0 && gTemporalValid != 0 && gWalkShown != 2;
 
     const float2 size = float2(gWidth, gHeight);
     const float2 pos = q * size - 0.5;
@@ -1850,7 +1851,7 @@ void CSMain(uint3 id : SV_DispatchThreadID, uint3 gtid : SV_GroupThreadID, uint3
                 {
                     // In three frames at most while the view moves: at Speed 4 to 8 the light came that much later than the
                     // scenery it belongs to.
-                    const float share = max(saturate(gCrossfade), gTestB < 0.5 ? 0.5 * smoothstep(1.5, 6.0, motionPx * 1080.0 / float(gHeight)) : 0.0);
+                    const float share = max(saturate(gCrossfade), gTestB < 0.5 ? 0.5 * (1.0 - gPan) * smoothstep(1.5, 6.0, motionPx * 1080.0 / float(gHeight)) : 0.0);
                     shownEdit = lerp(h.edit, h.target, share);
                     shownConfidence = lerp(h.confidence, h.targetConfidence, share);
                 }
@@ -1963,15 +1964,21 @@ void CSMain(uint3 id : SV_DispatchThreadID, uint3 gtid : SV_GroupThreadID, uint3
 
                         if (atTaps || (motionPx < 1.0 && linC <= lastDepth * (1.0 + gDepthTol)))
                         {
-                            from = atTaps ? h.shown : gAux1.SampleLevel(gLinear, q, 0).rgb;
+                            from = gWalkShown == 2 ? gAux1.Load(int3(id.xy, 0)).rgb : atTaps ? h.shown : gAux1.SampleLevel(gLinear, q, 0).rgb;
                             a = saturate(gCrossfade);
                         }
                     }
 
-                    a = max(a, gTestB < 0.5 ? 0.34 * smoothstep(1.5, 6.0, motionPx * 1080.0 / float(gHeight)) : 0.0);
+                    // What was on screen had what the first pass said of this frame in it already. Begun at the carried edit, the
+                    // walk went back to where that had been left and came again: a beat, once for every answer.
+                    if (carry && gWalkShown != 0 && gTemporalValid != 0)
+                        from = gWalkShown == 2 ? gAux1.Load(int3(id.xy, 0)).rgb : h.shown;
+
+                    // Even steps while the whole view turns fast.
+                    a = max(a, gTestB < 0.5 ? 0.34 * (1.0 - gPan) * smoothstep(1.5, 6.0, motionPx * 1080.0 / float(gHeight)) : 0.0);
                     // But not while the whole view turns fast: next to everything has moved then, and the scenery that has just
                     // come in changed its light in one step with every answer.
-                    a = lerp(a, 1.0, max(swept, shifted) * (1.0 - gPan * smoothstep(3.0, 10.0, motionPx * 1080.0 / float(gHeight))));
+                    a = lerp(a, 1.0, max(swept, shifted) * (1.0 - gPan * smoothstep(1.0, 5.0, motionPx * 1080.0 / float(gHeight))));
                     gOut6[id.xy] = float4(edit, 1.0);
                     edit = lerp(from, edit, a);
                     gOut0[id.xy] = float4(edit, carry ? lerp(h.confidence, 1.0, a) : 1.0);

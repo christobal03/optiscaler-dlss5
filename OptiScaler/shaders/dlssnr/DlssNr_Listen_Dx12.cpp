@@ -12,7 +12,7 @@ cbuffer C : register(b0)
     uint2 Target; uint2 Quarter;
     float2 MotionSize; float2 MvToPx;
     uint2 Tiles; float Fresh; float Learned; // the pass ran on this very frame; something is known of what the others add
-    float White; float ExposurePreMul; float2 Pad;
+    float White; float ExposurePreMul; float Pan; float Pad; // Pan: 0 to 1, the whole view turns fast
 };
 cbuffer T : register(b1) { float4 Test; } // the menu's test sliders. For trying things
 Texture2D<float4> Edit : register(t0);       // the edit of this frame; on the model's turn its answer
@@ -230,7 +230,9 @@ void Lay(uint3 id : SV_DispatchThreadID)
         sum += c.rgb * w;
         total += w;
     }
-    Out[id.xy] = float4(clamp(edit.rgb + sum / max(total, 0.02), -4.0, 4.0), edit.a);
+    // While the whole view turns fast nearly all of it is new to that pass, and comes in one step: a part of it is left to the
+    // answer that follows.
+    Out[id.xy] = float4(clamp(edit.rgb + sum / max(total, 0.02) * (1.0 - 0.3 * Pan), -4.0, 4.0), edit.a);
 }
 
 // The model's turn (Edit: its answer). What the passes after that one added here, and how much this counts; how far off what
@@ -480,6 +482,7 @@ DlssNrListen_Dx12::Constants DlssNrListen_Dx12::Fill(const Inputs& in, bool fres
     c.learned = _learned ? 1.0f : 0.0f;
     c.white = in.white;
     c.exposurePreMul = in.exposure != nullptr ? in.exposurePreMul : 0.0f;
+    c.pan = in.pan;
     return c;
 }
 

@@ -219,4 +219,5 @@ struct alignas(256) DlssNrCacheConstants
     float TurnMostX;
     float TurnMostY;
     float Pan;              // 0 to 1: the whole view turns fast
+    uint32_t WalkShown;     // 1 the walk begins at what the frame before showed, 2 at what this one did
 };

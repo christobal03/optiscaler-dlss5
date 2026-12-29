@@ -39,6 +39,7 @@ class DlssNrListen_Dx12
         float mvToUvX, mvToUvY;
         ID3D12Resource* exposure; // may be null
         float white, exposurePreMul;
+        float pan = 0.0f; // 0 to 1: the whole view turns fast
         unsigned int width, height, quarterWidth, quarterHeight;
     };
 
@@ -61,7 +62,7 @@ class DlssNrListen_Dx12
         unsigned int target[2], quarter[2];
         float motion[2], mvToPx[2];
         unsigned int tiles[2];
-        float fresh, learned, white, exposurePreMul, pad[2];
+        float fresh, learned, white, exposurePreMul, pan, pad;
     };
     enum Shader { Hear_, Lay_, Judge_, Weigh_, Count_, Settle_, Sum_, kShaders };
     static constexpr UINT kSlots = 128;

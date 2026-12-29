@@ -1124,7 +1124,8 @@ void DlssNrEditCache_Dx12::ConsumeStats()
         // At once when it starts, and for a few frames after it: that is when the eye rests on what came in.
         const float fastest = std::max(_speed, speed) * 1080.0f / (float) std::max(_height, 1u);
         const float t = std::clamp((fastest - 6.0f) / 8.0f, 0.0f, 1.0f);
-        _pan = t * t * (3.0f - 2.0f * t);
+        // And let go slowly: the last answers about it come up to nine frames after it.
+        _pan = std::max(t * t * (3.0f - 2.0f * t), _pan - 0.1f);
 
         // How much is being revealed, smoothed over a few readings: the motion the regimes follow.
         _motion = _motion * 0.75f + fraction * 0.25f;
@@ -2094,6 +2095,7 @@ void DlssNrEditCache_Dx12::ListenPass(ID3D12GraphicsCommandList* cmd, const Dlss
     l.exposure = _exposure;
     l.white = in.passthrough ? 1.0f : in.whitePoint;
     l.exposurePreMul = in.exposurePreMul;
+    l.pan = _pan;
     l.width = _width, l.height = _height;
     l.quarterWidth = qw, l.quarterHeight = qh;
 
@@ -2476,8 +2478,10 @@ bool DlssNrEditCache_Dx12::CaptureRefresh(ID3D12GraphicsCommandList* cmd, ID3D12
     // Soft refresh: last frame's edit on screen (the temporal stabiliser's), for the pixels that have nothing
     // carried to walk from.
     ID3D12Resource* shown =
-        (_softRefresh && _crossfadeOn && _finalValid) ? _finalHist[_before ? 1 - _finalCur : _finalCur] : nullptr;
+        (_softRefresh && _crossfadeOn && _finalValid) ? _finalHist[_finalCur] : nullptr;
     c.SoftRefresh = shown != nullptr ? 1u : 0u;
+    // The answer that comes a frame late: that frame has been shown, and this is it.
+    c.WalkShown = shown == nullptr ? 0u : _before ? 2u : 1u;
     Barrier(cmd, shown, kUav, kSrv);
     {
         ID3D12Resource* srv[kSrvCount] = { _histEdit[prev], _histGuide[prev], original, in.depth,
