@@ -177,7 +177,7 @@ void Begin(Config* config)
 {
     auto& state = State::Instance();
     Choice c;
-    auto keep = [](const auto& option) { const auto v = option.value_for_config(); return v.has_value() ? (int) v.value() : -1; };
+    auto keep = [](auto& option) { const auto v = option.value_for_config(); return v.has_value() ? (int) v.value() : -1; };
     c.before[0] = keep(config->FGInput), c.before[1] = keep(config->FGOutput);
     c.before[2] = keep(config->FGHUDFix), c.before[3] = keep(config->FGEnabled);
 
