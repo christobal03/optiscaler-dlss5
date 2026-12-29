@@ -85,7 +85,8 @@ void UpscalerInputsDx12::UpscaleStart(ID3D12GraphicsCommandList* InCmdList, NVSD
             cameraVFov = GetRadiansFromDeg(60);
     }
 
-    if (!cfg.FsrUseFsrInputValues.value_or_default())
+    // The game's own, when it says: FSR takes one unit for a metre without it.
+    if (cfg.FsrUseFsrInputValues.value_or_default())
         ngxParams.Get(OptiKeys::FSR_ViewSpaceToMetersFactor, &meterFactor);
 
     State::Instance().lastFsrCameraFar = cameraFar;
@@ -105,6 +106,10 @@ void UpscalerInputsDx12::UpscaleStart(ID3D12GraphicsCommandList* InCmdList, NVSD
 
     if (feature->DepthInverted())
         fgConstants.flags |= FG_Flags::InvertedDepth;
+
+    if (int infinite = 0; cfg.FsrUseFsrInputValues.value_or_default() &&
+                          ngxParams.Get(OptiKeys::FSR_InfiniteDepth, &infinite) == NVSDK_NGX_Result_Success && infinite != 0)
+        fgConstants.flags |= FG_Flags::InfiniteDepth;
 
     if (feature->JitteredMV())
         fgConstants.flags |= FG_Flags::JitteredMVs;

@@ -43,6 +43,8 @@ class GpuLoad
     {
         double usedGb = 0.0; // by everything on the card
         double totalGb = 0.0; // 0 when the driver does not say
+        unsigned long long evictions = 0; // how many times something was moved out of it since the start of Windows
+        double evictedGb = 0.0;
         bool Full() const { return totalGb > 0.0 && totalGb - usedGb < 0.3; }
     };
 
@@ -66,6 +68,7 @@ class GpuLoad
         constexpr double gb = 1024.0 * 1024.0 * 1024.0;
         m.totalGb = (double) info.dedicated / gb;
         m.usedGb = (double) (info.dedicated - info.free) / gb;
+        m.evictions = info.evictions, m.evictedGb = (double) info.evictedSize / gb;
         return m;
     }
 

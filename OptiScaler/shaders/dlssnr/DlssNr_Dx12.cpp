@@ -4257,6 +4257,11 @@ struct Calibration
     std::string compared;
     bool held = false; // something keeps the frame rate at the one wanted
     std::string words, verdict;
+    // The GPU stuck: far more time on a frame than the game and DLSS 5 take together. Speed x8 for a moment frees it.
+    bool freeing = false;
+    double freeAt = 0.0;
+    int frees = 0, freedStep = -1;
+    unsigned long long evictions = 0; // of the video memory, as last read
     double seen = 0.0, stepAt = 0.0; // the last frame, and when this step began
     int slow = 0, step = -1;         // frames in a row that took far too long
 };
@@ -4329,6 +4334,7 @@ std::string g_calWords, g_calVerdict;
 std::string g_calProblem; // why it did not start, or stopped by itself
 double g_picture = -1.0; // how much of it differs from DLSS 5 at its best, as last measured, or worked out by Calibrate
 bool g_pictureReckoned = false;
+double g_pictureNoise = 0.0;
 double g_costQuiet = 0.0; // until then the load and the frame rate are still those of what was tried last
 
 int CostTurn(const Config& cfg)
@@ -4583,6 +4589,36 @@ void CalTick(Config& cfg, double now, int turn, bool building)
     {
     case CalStage::Trying:
     {
+        if (g_cal.freeing)
+        {
+            // Not ticked meanwhile: the step begins again by itself afterwards, as when the game was away.
+            const bool free = g_loadRead >= 0.0 && g_loadRead < 95.0 && g_meterRead.valid && g_meterRead.fps >= g_cal.goal.fps * 0.9;
+
+            if ((free && now - g_cal.freeAt >= 4.0) || now - g_cal.freeAt >= 20.0)
+            {
+                LOG_INFO("DLSS-NR Calibrate: {} after {:.0f} s at x8, GPU {:.0f}%, {:.1f} fps", free ? "free again" : "still full", now - g_cal.freeAt, g_loadRead,
+                         g_meterRead.fps);
+                g_cal.freeing = false;
+            }
+
+            break;
+        }
+
+        // Known before the first try, and a third over it: what a frame takes on the GPU, the heaviest settings included.
+        if (const auto window = g_costStream.Read(turn); window.valid && g_cal.game > 0.0 && g_measure.Still(now) >= 3.2 && !building && g_loadRead >= 97.0 &&
+            g_meterRead.valid && g_meterRead.fps > 1.0 && g_cal.frees < 3 && g_cal.freedStep != (int) g_measure.At() &&
+            1000.0 / g_meterRead.fps > 1.6 * (g_cal.game + window.mean) && g_meterRead.fps < g_cal.goal.fps * 0.8)
+        {
+            LOG_WARN("DLSS-NR Calibrate: the GPU is stuck on \"{}\": {:.0f} ms a frame, {:.0f} of the game and {:.0f} of DLSS 5, {:.1f} GB, {} moved out of it", g_measure.Doing(),
+                     1000.0 / g_meterRead.fps, g_cal.game, window.mean, g_memoryRead.usedGb, g_memoryRead.evictions - g_cal.evictions);
+            DlssNrCalibrate::Set light = g_cal.base;
+            light.pace = 8;
+            CalApply(cfg, light);
+            g_cal.freeing = true, g_cal.freeAt = now, g_cal.freedStep = (int) g_measure.At();
+            ++g_cal.frees;
+            break;
+        }
+
         if (g_measure.Tick(now, turn, building, g_memoryRead.usedGb, g_costStream, g_measurePicturing))
             MeasureApply(cfg, g_measure.Now());
 
@@ -4626,9 +4662,9 @@ void CalTick(Config& cfg, double now, int turn, bool building)
             if ((size_t) t.step < why.size() && why[(size_t) t.step].kept >= 0.0)
             {
                 const auto& w = why[(size_t) t.step];
-                g_cal.compared += std::format("{}{}: {:.0f}% of it (other light {:.0f}, DLSS 5 itself {:.0f}, out of sight {:.0f}, view {:.1f}, way {})",
+                g_cal.compared += std::format("{}{}: {:.0f}% of it (other light {:.0f}, DLSS 5 itself {:.0f}, out of sight {:.0f}, view {:.1f}, whole {:+.2f}, way {})",
                                               g_cal.compared.empty() ? "" : "; ", g_measure.Doing({ t.what, t.value }), w.kept, w.light, w.own, w.out,
-                                              w.shift, w.way);
+                                              w.shift, w.whole, w.way);
             }
 
         CalChoose(cfg, now);
@@ -4745,6 +4781,9 @@ void CalTick(Config& cfg, double now, int turn, bool building)
         else if (g_cal.missing.missing > 0)
             g_cal.verdict += Said(" %d of %d pictures could not be compared here: for those, it goes by the games the fork was made with.", g_cal.missing.missing,
                                   g_cal.missing.all);
+        else if (g_cal.missing.weight < 0.6)
+            g_cal.verdict += Said(" The light of this scene comes and goes, and its pictures say little (give or take %.0f%%): it goes by the games the fork was"
+                                  " made with as well. Calibrate in another place to do without them.", g_cal.known.noise);
 
         g_cal.held = g_meterRead.valid && g_meterRead.fps < g_cal.goal.fps * 1.05;
 
@@ -4765,8 +4804,8 @@ void CalTick(Config& cfg, double now, int turn, bool building)
                 text += std::format("  {:<28} {:+6.2f} ms, longest {:+6.2f}, picture {:.0f}%, detail {:.0f}%\n",
                                     g_measure.Doing({ t.what, t.value }), t.mean - t.yoursMean, t.longest - t.yoursLongest, t.picture, t.detail);
 
-        text += std::format("  the base: picture {:.0f}%, detail {:.0f}%; {} of {} not compared, the usual taken for them\n", g_cal.basePicture, g_cal.baseDetail,
-                            g_cal.missing.missing, g_cal.missing.all);
+        text += std::format("  the base: picture {:.0f}% give or take {:.1f}, detail {:.0f}%; {} of {} not compared, the usual taken for them; weight {:.2f}; freed {} times\n",
+                            g_cal.basePicture, g_cal.known.noise, g_cal.baseDetail, g_cal.missing.missing, g_cal.missing.all, g_cal.missing.weight, g_cal.frees);
 
         if (!g_cal.compared.empty())
             text += "  compared: " + g_cal.compared + "\n";
@@ -4886,7 +4925,7 @@ void CostTick()
     {
         g_measure.Pictures(differs, details);
         const std::string table = DlssNrCosts::PictureTable(g_measure.rows, g_measure.pictureYours, g_measure.pictureSpread);
-        g_picture = g_measure.pictureYours, g_pictureReckoned = false;
+        g_picture = g_measure.pictureYours, g_pictureReckoned = false, g_pictureNoise = g_measure.pictureSpread * 0.5;
         LOG_INFO("DLSS-NR costs:\n{}", table);
 
         try
@@ -4922,8 +4961,10 @@ void CostTick()
             if (g_cal.readingOf != (int) g_measure.At())
             {
                 g_cal.readingOf = (int) g_measure.At();
-                g_cal.readings += std::format("{}{} {:.1f} ms {:.0f}% {:.1f} GB", g_cal.readings.empty() ? "" : ", ",
-                                              g_measure.Now().what == DlssNrCosts::What::Yours ? std::string("base") : g_measure.Doing(), busy, g_loadRead, g_memoryRead.usedGb);
+                g_cal.readings += std::format("{}{} {:.1f} ms {:.0f}% {:.1f} GB +{}", g_cal.readings.empty() ? "" : ", ",
+                                              g_measure.Now().what == DlssNrCosts::What::Yours ? std::string("base") : g_measure.Doing(), busy, g_loadRead, g_memoryRead.usedGb,
+                                              g_memoryRead.evictions - g_cal.evictions);
+                g_cal.evictions = g_memoryRead.evictions;
             }
         }
 
@@ -4951,7 +4992,7 @@ void CalFinish()
     DlssNrCalibrate::Set s;
     std::optional<CalibrationUndo> undo;
     std::string words, verdict;
-    double picture = -1.0;
+    double picture = -1.0, noise = 0.0;
     bool held = false;
 
     {
@@ -4964,6 +5005,7 @@ void CalFinish()
 
         if (g_cal.pictures && g_cal.basePicture >= 0.0 && g_cal.missing.missing == 0)
             picture = std::min(g_cal.known.picture + DlssNrCalibrate::Work(g_cal.known, s).picture, 100.0);
+        noise = g_cal.known.noise;
         g_measureFilmStop = true;
         MeasureEnd(cfg, "Calibrated: the settings are on, and saved");
     }
@@ -5006,7 +5048,7 @@ void CalFinish()
         std::lock_guard<std::mutex> lock(g_costMutex);
         g_calUndo = undo;
         g_calWords = words, g_calVerdict = verdict;
-        g_picture = picture, g_pictureReckoned = true;
+        g_picture = picture, g_pictureReckoned = true, g_pictureNoise = noise;
         g_measure.pictureYours = -1.0; // that was of the settings it began with
     }
 
@@ -8221,7 +8263,10 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
         // change. A line per meaningful change is the point; a line per frame is a different problem.
         const ComposeReport composeNow { true,
                                          // 5% steps in log space: the automatic source moves every frame.
-                                         std::exp2(std::round(std::log2(std::max(resolveParams.WhitePoint, 1e-4f)) * 14.0f) / 14.0f),
+                                         // With the game's live exposure this one is not used (GetWhitePoint in dlssnr.hlsl).
+                                         resolveParams.UseGameExposure != 0
+                                             ? 0.0f
+                                             : std::exp2(std::round(std::log2(std::max(resolveParams.WhitePoint, 1e-4f)) * 14.0f) / 14.0f),
                                          resolveParams.TransferStrength,
                                          resolveParams.ColourStrength,
                                          resolveParams.MaxRatio,
@@ -8242,7 +8287,7 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
             loggedCompose.workH != composeNow.workH)
         {
             loggedCompose = composeNow;
-            LOG_INFO("DLSS-NR composition: paper white {:.2f}x, detail {:.2f}, colour {:.2f}, guard "
+            LOG_INFO("DLSS-NR composition: paper white {:.2f}x (0: live, from the game's exposure), detail {:.2f}, colour {:.2f}, guard "
                      "{:.1f}x, colour transform {}, transfer {}, model {}x{}, debug view {}, compare {}",
                      composeNow.whitePoint, composeNow.transfer, composeNow.colour, composeNow.maxRatio,
                      composeNow.passthrough != 0 ? "off (frame already tone mapped)" : "on (linear HDR)",
@@ -9474,7 +9519,7 @@ CostStatus GetCosts()
     s.undo = g_calUndo.has_value();
     s.problem = g_calProblem;
     s.width = g_nr.width, s.height = g_nr.height;
-    s.picture = g_picture, s.pictureReckoned = g_pictureReckoned;
+    s.picture = g_picture, s.pictureReckoned = g_pictureReckoned, s.pictureNoise = g_pictureNoise;
 
     if (s.measuring)
     {
@@ -9489,6 +9534,8 @@ CostStatus GetCosts()
                 s.step = s.steps - 1, s.doing = "comparing the pictures";
             else if (g_cal.stage == CalStage::Checking)
                 s.step = s.steps, s.doing = "trying the choice";
+            else if (g_cal.freeing)
+                s.doing = "waiting for the GPU to come free";
         }
     }
     else
@@ -9562,6 +9609,7 @@ bool StartCalibration(int passes, double fps, const std::string& notes)
 
     g_cal = {};
     g_cal.seen = g_cal.stepAt = SmoothClock();
+    g_cal.evictions = g_memoryRead.evictions;
     g_cal.game = g_costGame;
     g_cal.goal.passes = std::clamp(passes, 1, 3);
     g_cal.goal.fps = std::clamp(fps, 10.0, 500.0);

@@ -647,6 +647,8 @@ ffxReturnCode_t ffxDispatch_Dx12(ffxContext* context, ffxDispatchDescHeader* des
     params->Set("FSR.cameraFovAngleVertical", dispatchDesc->cameraFovAngleVertical);
     params->Set("FSR.frameTimeDelta", dispatchDesc->frameTimeDelta);
     params->Set("FSR.viewSpaceToMetersFactor", dispatchDesc->viewSpaceToMetersFactor);
+    // For the frame generation that goes by what the upscaler is given.
+    params->Set("FSR.infiniteDepth", _initParams.contains(*context) && (_initParams[*context].flags & FFX_UPSCALE_ENABLE_DEPTH_INFINITE) != 0 ? 1 : 0);
 
     if (dispatchDesc->transparencyAndComposition.description.width >= dispatchDesc->renderSize.width &&
         dispatchDesc->transparencyAndComposition.description.height >= dispatchDesc->renderSize.height)

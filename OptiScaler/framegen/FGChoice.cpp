@@ -5,6 +5,7 @@
 #include <State.h>
 #include <Util.h>
 #include <menu/Language.h>
+#include <dlssnr/DlssNrFeature_Dx12.h>
 #include <proxies/FfxApi_Proxy.h>
 #include <proxies/XeFG_Proxy.h>
 
@@ -173,6 +174,49 @@ bool Running()
     return fg != nullptr && fg->IsActive() && !fg->IsPaused();
 }
 
+// The version of FSR's that is loaded; empty when it is not at work.
+std::string FsrVersion()
+{
+    const auto& state = State::Instance();
+
+    if (state.activeFgOutput != FGOutput::FSRFG || state.currentFG == nullptr || state.ffxFGVersionNames.empty())
+        return "";
+
+    const int at = std::clamp(Config::Instance()->FfxFGIndex.value_or_default(), 0, (int) state.ffxFGVersionNames.size() - 1);
+    const char* name = state.ffxFGVersionNames[(size_t) at];
+    return name != nullptr ? name : "";
+}
+
+// What is worth knowing of the one at work, whichever it is.
+void Health()
+{
+    const ImVec4 orange(1.0f, 0.75f, 0.3f, 1.0f);
+
+    if (const std::string version = FsrVersion(); !version.empty())
+    {
+        int a = 0, b = 0, c = 0;
+        const bool read = sscanf_s(version.c_str(), "%d.%d.%d", &a, &b, &c) == 3;
+        ImGui::Text("FSR frame generation, version %s", version.c_str());
+
+        // The numbers began again at 3.1: 1.1 is the one of FSR 3.1.0 to 3.1.3.
+        if (read && (a < 3 || (a == 3 && b == 1 && c < 4)))
+        {
+            ImGui::PushStyleColor(ImGuiCol_Text, orange);
+            ImGui::TextWrapped("This is an old one, most likely the game's own. Put the three amd_fidelityfx files of OptiScaler (loader, framegeneration, upscaler) beside"
+                               " it: what moves is cleaner with them.");
+            ImGui::PopStyleColor();
+        }
+    }
+
+    if (double draws = 0.0, wanted = 0.0; DlssNr::FrameGenStarved(draws, wanted))
+    {
+        ImGui::PushStyleColor(ImGuiCol_Text, orange);
+        ImGui::TextWrapped(Lang::T("The GPU is full: the game draws %.0f frames and frame generation needs %.0f. The screen repeats some, and what moves trembles."
+                                   " Calibrate here, or lower the game's settings."), draws, wanted);
+        ImGui::PopStyleColor();
+    }
+}
+
 void Begin(Config* config)
 {
     auto& state = State::Instance();
@@ -181,11 +225,14 @@ void Begin(Config* config)
     c.before[0] = keep(config->FGInput), c.before[1] = keep(config->FGOutput);
     c.before[2] = keep(config->FGHUDFix), c.before[3] = keep(config->FGEnabled);
 
-    const auto folder = Util::DllPath().remove_filename();
-    std::error_code error;
-    const bool fsr = FfxApiProxy::IsFGReady(false) || std::filesystem::exists(folder / L"amd_fidelityfx_dx12.dll", error) ||
-                     std::filesystem::exists(folder / L"amd_fidelityfx_framegeneration_dx12.dll", error);
-    const bool xefg = XeFGProxy::Module() != nullptr || std::filesystem::exists(folder / L"libxess_fg.dll", error);
+    // Beside OptiScaler, or in the folder it has for the others.
+    auto there = [folder = Util::DllPath().remove_filename(), main = std::filesystem::path(config->MainDllPath.value_or(L""))](const wchar_t* name)
+    {
+        std::error_code error;
+        return std::filesystem::exists(folder / name, error) || (!main.empty() && std::filesystem::exists(main / name, error));
+    };
+    const bool fsr = FfxApiProxy::IsFGReady(false) || there(L"amd_fidelityfx_dx12.dll") || there(L"amd_fidelityfx_framegeneration_dx12.dll");
+    const bool xefg = XeFGProxy::Module() != nullptr || there(L"libxess_fg.dll");
 
     // The lighter one first. The interface kept apart first: without it, it trembles.
     auto add = [&](FGOutput output, bool hudfix)
@@ -299,9 +346,17 @@ void Tick(Config* config, bool menuOpen)
     config->SaveIni();
 }
 
+static void DrawChoice(Config* config);
+
 void Draw(Config* config)
 {
     std::lock_guard<std::mutex> lock(g_mutex);
+    DrawChoice(config);
+    Health();
+}
+
+static void DrawChoice(Config* config)
+{
     auto& state = State::Instance();
     const ImVec4 green(0.35f, 0.95f, 0.45f, 1.0f), orange(1.0f, 0.75f, 0.3f, 1.0f);
 

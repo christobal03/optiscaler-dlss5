@@ -692,6 +692,23 @@ static int FrameGenFound()
     return std::max(std::clamp(state.dlssgDetectedInterpolationCount, 0, 5) + 1, state.FfxGameFg() ? 2 : 1);
 }
 
+// Frame generation needs the frames it goes between on time. With a GPU that is full and a game that draws fewer than were asked for,
+// the screen repeats one now and then, and everything that moves trembles.
+bool FrameGenStarved(double& draws, double& wanted)
+{
+    const Config* config = Config::Instance();
+    const int asked = config->DlssNrCalibrateScreenFps.value_or_default();
+    const int chosen = config->DlssNrCalibrateFrameGen.value_or_default();
+    const int found = FrameGenFound(), times = found > 1 ? found : chosen > 1 ? chosen : 1;
+    const DlssNr::AutoStatus now = DlssNr::GetAutoStatus();
+
+    if (times < 2 || asked <= 0 || !now.frames.valid || now.load < 97.0)
+        return false;
+
+    draws = now.frames.fps, wanted = (double) asked / times;
+    return draws < wanted * 0.93;
+}
+
 // The Speed that is chosen by hand, or by Calibrate: where Speed starts from and comes back to when it goes up by itself.
 static int UsualPace(Config* config)
 {
@@ -941,14 +958,20 @@ static void SectionCalibrate(Config* config)
 
     if (c.picture >= 0.0)
     {
-        // Green, orange, red.
-        const ImVec4 colour = c.picture <= 15.0   ? ImVec4(0.35f, 0.95f, 0.45f, 1.0f)
+        // Green, orange, red; grey where the pictures say little.
+        const bool vague = c.pictureNoise > 10.0;
+        const ImVec4 colour = vague                ? ImVec4(0.65f, 0.65f, 0.65f, 1.0f)
+                              : c.picture <= 15.0   ? ImVec4(0.35f, 0.95f, 0.45f, 1.0f)
                               : c.picture <= 30.0 ? ImVec4(1.0f, 0.75f, 0.2f, 1.0f)
                                                   : ImVec4(1.0f, 0.4f, 0.3f, 1.0f);
         ImGui::TextColored(colour, c.pictureReckoned ? "Picture: yours differs from DLSS 5 at its best on about %.0f%% of it."
                                                      : "Picture: yours differs from DLSS 5 at its best on %.0f%% of it.",
                            c.picture);
-        HelpMarker("How much of the picture is at least a tenth lighter or darker than with every pass on every frame and nothing saved."
+        if (vague)
+            ImGui::TextDisabled("Not reliable in this place: its light comes and goes (give or take %.0f%%).", c.pictureNoise);
+
+        HelpMarker("How much of the picture is at least a tenth lighter or darker than with every pass on every frame and nothing saved,"
+                   "\nagainst the rest of the picture: all of it a little lighter does not count."
                    "\nDifferent is not always worse: it is mostly another mood, not lost detail."
                    "\n\"About\": worked out by Calibrate from the settings one by one. \"Measure my settings\", with pictures, measures it.");
     }
@@ -5334,6 +5357,12 @@ static void DrawAutoLine(float alpha, bool belowStats)
         {
             ImGui::SameLine();
             ImGui::TextColored(colours[2], " |  longest %.0f of %.1f ms", costs.game + costs.longest, costs.budget);
+        }
+
+        if (double draws = 0.0, wanted = 0.0; FrameGenStarved(draws, wanted))
+        {
+            ImGui::SameLine();
+            ImGui::TextColored(colours[2], " |  too heavy for frame generation");
         }
 
         if (now.memory.Full())

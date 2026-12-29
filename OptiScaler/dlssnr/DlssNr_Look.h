@@ -199,6 +199,7 @@ struct Why
     double kept = -1.0;                         // compared, percent; -1 no pictures
     double light = 0.0, own = 0.0, out = 0.0;   // not: other light in the game, DLSS 5 at its best not agreeing with itself, out of sight
     double shift = 0.0;                         // how far the view had moved, texels
+    double whole = 0.0;                         // how much lighter all of it was, stops: taken off
     int way = 0;                                // 0 the same light, 1 a broad change of it taken off, 2 some more allowed
 };
 
@@ -289,7 +290,8 @@ inline Step Gather(const std::vector<Frame>& frames, Size s, int step, const Fra
 }
 } // namespace detail
 
-// Of every step, the part of the picture that is visibly lighter or darker than at its best, in percent; -1 where it is not known.
+// Of every step, the part of the picture that is visibly lighter or darker than at its best, against the rest of it, in percent; -1
+// where it is not known.
 // best: the steps with nothing saved. A step is compared with the one before it and the one after it, whichever there are: the
 // scene, its light and what DLSS 5 makes of them go on by themselves, and the less time there is between two pictures the better.
 inline std::vector<double> Differs(std::vector<Frame>& frames, Size s, int steps, const std::vector<int>& best, std::vector<Why>* why = nullptr)
@@ -387,9 +389,33 @@ inline std::vector<double> Differs(std::vector<Frame>& frames, Size s, int steps
         }
 
         d = detail::Soft(d, s), g = detail::Soft(g, s);
+
+        // All of it a little lighter or darker at once: DLSS 5 answers to the light of the whole scene, which comes and goes by
+        // itself, and the eye takes no notice of a step that small. What is counted is what became different against the rest.
+        // Silent Hill 2, a room with a lamp that breathes: the same settings gave 41 to 86% with it, and 36 to 43 without.
+        float whole = 0.0f;
+        {
+            std::vector<float> all_;
+            all_.reserve(texels / 2);
+
+            for (size_t k = 0; k < texels; ++k)
+                if (!std::isnan(d[k]) && !std::isnan(g[k]) && std::fabs(g[k]) < 0.25f)
+                    all_.push_back(d[k]);
+
+            if (all_.size() * 10 >= texels)
+            {
+                std::nth_element(all_.begin(), all_.begin() + all_.size() / 2, all_.end());
+                whole = std::clamp(all_[all_.size() / 2], -0.6f, 0.6f);
+            }
+
+            for (float& v : d)
+                v -= whole;
+        }
+
         const std::vector<float> broad = detail::Broad(g, s, 16);
         Why& w = reasons[(size_t) step];
         w.shift = t.shift;
+        w.whole = whole;
 
         // Not where something else stands now, or where DLSS 5 at its best did not agree with itself. The same light in the game is
         // asked for first; where a cloud, a mist or a lamp has changed it broadly, that is taken off; then a little more is let

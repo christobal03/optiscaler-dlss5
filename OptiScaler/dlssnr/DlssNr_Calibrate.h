@@ -99,6 +99,7 @@ struct Known
     double game = 0.0; // ms the game itself takes
     double mean = 0.0, longest = 0.0; // of the base
     double picture = -1.0, detail = -1.0;
+    double noise = 0.0; // half of what lies between the pictures of the base, which should all say the same
     Option periphery[4], first[3], half, whole; // half: the model at 90%; whole: passes that are not cut
     Speed speed[9];
     double passLess = 0.0; // ms saved with one pass less, on average; 0 not known
@@ -133,6 +134,7 @@ inline Known Sort(const Goal& goal, const Set& base, double game, const std::vec
     Known k;
     k.goal = goal, k.base = base, k.game = std::max(game, 0.0);
     double picture = 0.0, detail = 0.0;
+    double low = 1e9, high = -1e9;
     int n = 0, np = 0, nd = 0;
 
     for (const auto& t : tried)
@@ -142,7 +144,7 @@ inline Known Sort(const Goal& goal, const Set& base, double game, const std::vec
             k.mean += t.mean, k.longest += t.longest, ++n;
 
             if (t.picture >= 0.0)
-                picture += t.picture, ++np;
+                picture += t.picture, ++np, low = std::min(low, t.picture), high = std::max(high, t.picture);
 
             if (t.detail >= 0.0)
                 detail += t.detail, ++nd;
@@ -176,6 +178,7 @@ inline Known Sort(const Goal& goal, const Set& base, double game, const std::vec
 
     k.picture = np > 0 ? picture / np : -1.0;
     k.detail = nd > 0 ? detail / nd : -1.0;
+    k.noise = np >= 2 ? (high - low) * 0.5 : 0.0;
     k.speed[std::clamp(base.pace, 1, 8)] = { true, 0.0, 0.0 };
     return k;
 }
@@ -194,7 +197,11 @@ inline void Usual(Known& k)
 struct Missing
 {
     int missing = 0, all = 0;
+    double weight = 1.0; // how much the pictures of this game count, against those
 };
+
+// The same settings, looked at again and again: up to 6% apart they can be told from others, and from 20 on not at all.
+inline double Weight(double noise) { return std::clamp(1.0 - (noise - 6.0) / 14.0, 0.0, 1.0); }
 
 inline Missing Fill(Known& k)
 {
@@ -206,6 +213,7 @@ inline Missing Fill(Known& k)
         k.picture = usual.picture;
 
     const bool detail = k.detail >= 0.0;
+    m.weight = Weight(k.noise);
 
     if (!detail)
         k.detail = usual.detail;
@@ -219,6 +227,8 @@ inline Missing Fill(Known& k)
 
         if (o.picture < 0.0)
             ++m.missing, o.picture = k.picture + u.picture - usual.picture;
+        else
+            o.picture = m.weight * o.picture + (1.0 - m.weight) * (k.picture + u.picture - usual.picture);
 
         if (o.detail < 0.0 || !detail)
             o.detail = k.detail - (u.detail >= 0.0 ? usual.detail - u.detail : 0.0);

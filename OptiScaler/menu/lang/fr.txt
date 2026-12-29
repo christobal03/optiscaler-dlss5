@@ -250,8 +250,8 @@ Annuler|
 Va là où le jeu est lourd et ne bouge plus, deux minutes environ. Chaque réglage est essayé seul : ce qu'il économise, à quel point\nson image s'éloigne de DLSS 5 sans rien d'économisé, combien de détail fin il garde. Puis ceux qui tiennent ton nombre d'images\navec de la réserve, en changeant le moins l'image, sont mis et enregistrés. Annuler ramène ceux d'avant.\nLes contours propres, les traînées et le rendu de DLSS 5 ne changent pas.|
 = Picture: yours differs from DLSS 5 at its best on about %.0f%% of it.|
 Image : la tienne diffère de DLSS 5 au mieux sur environ %.0f %% de sa surface.|
-= How much of the picture is at least a tenth lighter or darker than with every pass on every frame and nothing saved.\nDifferent is not always worse: it is mostly another mood, not lost detail.\n\"About\": worked out by Calibrate from the settings one by one. \"Measure my settings\", with pictures, measures it.|
-La part de l'image qui est au moins un dixième plus claire ou plus sombre qu'avec chaque passe sur chaque image et rien d'économisé.\nDifférent n'est pas toujours moins bien : c'est surtout une autre ambiance, pas du détail perdu.\n\"Environ\" : calculé par Calibrer à partir des réglages un par un. \"Mesurer mes réglages\", avec les images, le mesure.|
+= How much of the picture is at least a tenth lighter or darker than with every pass on every frame and nothing saved,\nagainst the rest of the picture: all of it a little lighter does not count.\nDifferent is not always worse: it is mostly another mood, not lost detail.\n\"About\": worked out by Calibrate from the settings one by one. \"Measure my settings\", with pictures, measures it.|
+La part de l'image qui est au moins un dixième plus claire ou plus sombre qu'avec chaque passe sur chaque image et rien d'économisé,\npar rapport au reste de l'image : si tout devient un peu plus clair, cela ne compte pas.\nDifférent n'est pas toujours moins bien : c'est surtout une autre ambiance, pas du détail perdu.\n\"Environ\" : calculé par Calibrer à partir des réglages un par un. \"Mesurer mes réglages\", avec les images, le mesure.|
 = Silent Hill 2: DLSS 5 and frame generation start a few seconds after a game is loaded.|
 Silent Hill 2 : DLSS 5 et la génération d'images démarrent quelques secondes après le chargement d'une partie.|
 = Vulkan: everything below needs \"DLSS w/Dx12\" as the upscaler.|
@@ -794,3 +794,17 @@ Choisis-en un, c'est tout. Bouger un curseur sous Avancé passe en Personnalisé
  Aucune photo n'a pu être prise : ce que chaque réglage change dans l'image vient des jeux qui ont servi à faire le fork.|
 =  %d of %d pictures could not be compared here: for those, it goes by the games the fork was made with.|
  %d photos sur %d n'ont pas pu être comparées ici : pour celles-là, il se fie aux jeux qui ont servi à faire le fork.|
+=  The light of this scene comes and goes, and its pictures say little (give or take %.0f%%): it goes by the games the fork was made with as well. Calibrate in another place to do without them.|
+ La lumière de cette scène varie, et ses photos disent peu de chose (à %.0f %% près) : il se fie aussi aux jeux qui ont servi à faire le fork. Calibre à un autre endroit pour t'en passer.|
+= Not reliable in this place: its light comes and goes (give or take %.0f%%).|
+Pas fiable à cet endroit : la lumière varie (à %.0f %% près).|
+= waiting for the GPU to come free|
+attente que la carte se libère|
+=  |  too heavy for frame generation|
+ |  trop lourd pour la génération d'images|
+= FSR frame generation, version %s|
+Génération d'images FSR, version %s|
+= This is an old one, most likely the game's own. Put the three amd_fidelityfx files of OptiScaler (loader, framegeneration, upscaler) beside it: what moves is cleaner with them.|
+Elle est ancienne, c'est sans doute celle du jeu. Mets à côté les trois fichiers amd_fidelityfx d'OptiScaler (loader, framegeneration, upscaler) : ce qui bouge est plus propre avec eux.|
+= The GPU is full: the game draws %.0f frames and frame generation needs %.0f. The screen repeats some, and what moves trembles. Calibrate here, or lower the game's settings.|
+La carte est pleine : le jeu dessine %.0f images et la génération d'images en demande %.0f. L'écran en répète certaines, et ce qui bouge tremble. Calibre ici, ou baisse les réglages du jeu.|

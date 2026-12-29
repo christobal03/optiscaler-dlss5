@@ -160,6 +160,7 @@ struct CostStatus
     unsigned int width = 0, height = 0; // of the picture DLSS 5 is given
     bool undo = false;           // the settings from before it can come back
     double picture = -1.0;         // how much of the picture differs from DLSS 5 at its best, percent; -1 not known
+    double pictureNoise = 0.0;     // give or take so much
     bool pictureReckoned = false;  // worked out by Calibrate, not measured with these very settings
     int step = 0, steps = 0;
     std::string doing;
@@ -173,6 +174,8 @@ struct CostStatus
 };
 
 CostStatus GetCosts();
+// A full GPU, and fewer frames drawn than frame generation needs for the rate that was asked for: what moves trembles.
+bool FrameGenStarved(double& draws, double& wanted);
 // Tries the settings one after the other, about a minute, and puts yours back. False: DLSS 5 is not running.
 // notes: written with its pictures, when it takes any.
 // Calibrate: tries every setting, works out which of them hold that frame rate with something in reserve and change the picture
