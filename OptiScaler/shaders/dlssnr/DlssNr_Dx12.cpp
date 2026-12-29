@@ -4248,6 +4248,7 @@ struct Calibration
     std::vector<double> busy;     // how long the GPU worked for a frame of the base, ms
     std::string readings;         // the same for every step, with the video memory: for costs.txt
     int readingOf = -1;
+    bool relief = false, relieved = false; // the choice at Speed x8 for a moment; it has been
     int round = 0;
     bool looking = false, pictures = false;
     bool held = false; // something keeps the frame rate at the one wanted
@@ -4488,6 +4489,7 @@ void CalChoose(Config& cfg, double now)
     g_cal.stage = CalStage::Checking;
     g_cal.at = now;
     g_cal.looking = false;
+    g_cal.relief = g_cal.relieved = false;
     LOG_INFO("DLSS-NR Calibrate: trying {}", DlssNrCalibrate::Words(g_cal.chosen));
 }
 
@@ -4579,10 +4581,44 @@ void CalTick(Config& cfg, double now, int turn, bool building)
         if (now - g_cal.at < 3.0)
             break;
 
-        // Full, and slower than wanted: some of it may still come from what was tried before. It gets the time to pass.
+        // Full, and slower than wanted. With frame generation it can be stuck there: A Plague Tale, once late after the heavy
+        // settings, stayed at 24 frames a second and a full GPU with ones that hold 30 with room to spare, until Speed was at x8
+        // for a moment. So that comes first, and only a choice that is full again after it does not fit.
         const bool full = g_loadRead >= 98.0 && g_meterRead.valid && g_meterRead.fps < g_cal.goal.fps * 0.97;
 
-        if (full && now - g_cal.at < 15.0)
+        if (g_cal.relief)
+        {
+            const bool free = g_loadRead >= 0.0 && g_loadRead < 95.0 && g_meterRead.valid && g_meterRead.fps >= g_cal.goal.fps * 0.97;
+
+            if ((free && now - g_cal.at >= 5.0) || now - g_cal.at >= 15.0)
+            {
+                LOG_INFO("DLSS-NR Calibrate: {} after {:.0f} s at x8, GPU {:.0f}%, {:.1f} fps", free ? "free again" : "still full", now - g_cal.at,
+                         g_loadRead, g_meterRead.fps);
+                CalApply(cfg, g_cal.chosen);
+                g_cal.relief = false, g_cal.relieved = true;
+                g_cal.looking = false;
+                g_cal.at = now;
+            }
+
+            break;
+        }
+
+        if (full && !g_cal.relieved && g_cal.chosen.pace < 8)
+        {
+            if (now - g_cal.at >= 4.0)
+            {
+                Set light = g_cal.chosen;
+                light.pace = 8;
+                LOG_INFO("DLSS-NR Calibrate: GPU {:.0f}%, {:.1f} fps: x8 for a moment", g_loadRead, g_meterRead.fps);
+                CalApply(cfg, light);
+                g_cal.relief = true;
+                g_cal.at = now;
+            }
+
+            break;
+        }
+
+        if (full && now - g_cal.at < 7.0)
             break;
 
         const auto window = g_costStream.Read(turn);
@@ -4649,6 +4685,9 @@ void CalTick(Config& cfg, double now, int turn, bool building)
                                     g_measure.Doing({ t.what, t.value }), t.mean - t.yoursMean, t.longest - t.yoursLongest, t.picture, t.detail);
 
         text += "  the GPU's work for a frame, and the video memory: " + g_cal.readings + "\n";
+        if (g_cal.relieved)
+            text += "  the GPU was stuck at full after the tries: Speed x8 for a moment freed it, then the choice was measured\n";
+
         text += std::format("  chosen after {} more: {}\n  {:.2f} ms, longest {:.2f} (reckoned {:.2f} and {:.2f})\n  {}\n", g_cal.round, g_cal.words,
                             g_cal.found.mean, g_cal.found.longest, guess.mean, guess.longest, g_cal.verdict);
         CalWrite(text);
