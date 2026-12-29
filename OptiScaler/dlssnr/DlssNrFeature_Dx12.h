@@ -157,6 +157,8 @@ struct CostStatus
     bool calibrating = false;
     std::string chosen, verdict; // what Calibrate has put on, until it is undone
     bool undo = false;           // the settings from before it can come back
+    double picture = -1.0;         // how much of the picture differs from DLSS 5 at its best, percent; -1 not known
+    bool pictureReckoned = false;  // worked out by Calibrate, not measured with these very settings
     int step = 0, steps = 0;
     std::string doing;
     std::vector<DlssNrCosts::Row> rows;

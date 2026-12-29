@@ -4320,6 +4320,8 @@ struct CalibrationUndo
 
 std::optional<CalibrationUndo> g_calUndo;
 std::string g_calWords, g_calVerdict;
+double g_picture = -1.0; // how much of it differs from DLSS 5 at its best, as last measured, or worked out by Calibrate
+bool g_pictureReckoned = false;
 double g_costQuiet = 0.0; // until then the load and the frame rate are still those of what was tried last
 
 int CostTurn(const Config& cfg)
@@ -4799,6 +4801,7 @@ void CostTick()
     {
         g_measure.Pictures(differs, details);
         const std::string table = DlssNrCosts::PictureTable(g_measure.rows, g_measure.pictureYours, g_measure.pictureSpread);
+        g_picture = g_measure.pictureYours, g_pictureReckoned = false;
         LOG_INFO("DLSS-NR costs:\n{}", table);
 
         try
@@ -4863,6 +4866,7 @@ void CalFinish()
     DlssNrCalibrate::Set s;
     std::optional<CalibrationUndo> undo;
     std::string words, verdict;
+    double picture = -1.0;
     bool held = false;
 
     {
@@ -4872,6 +4876,9 @@ void CalFinish()
             return;
 
         s = g_cal.chosen, held = g_cal.held, words = g_cal.words, verdict = g_cal.verdict;
+
+        if (g_cal.pictures && g_cal.known.picture >= 0.0)
+            picture = std::min(g_cal.known.picture + DlssNrCalibrate::Work(g_cal.known, s).picture, 100.0);
         g_measureFilmStop = true;
         MeasureEnd(cfg, "Calibrated: the settings are on, and saved");
     }
@@ -4914,6 +4921,8 @@ void CalFinish()
         std::lock_guard<std::mutex> lock(g_costMutex);
         g_calUndo = undo;
         g_calWords = words, g_calVerdict = verdict;
+        g_picture = picture, g_pictureReckoned = true;
+        g_measure.pictureYours = -1.0; // that was of the settings it began with
     }
 
     cfg.SaveIni();
@@ -9378,6 +9387,7 @@ CostStatus GetCosts()
     s.calibrating = g_cal.stage != CalStage::Off;
     s.chosen = g_calWords, s.verdict = g_calVerdict;
     s.undo = g_calUndo.has_value();
+    s.picture = g_picture, s.pictureReckoned = g_pictureReckoned;
 
     if (s.measuring)
     {
@@ -9475,6 +9485,7 @@ void UndoCalibration()
 
         back.swap(g_calUndo);
         g_calWords.clear(), g_calVerdict.clear();
+        g_picture = -1.0;
         g_measureSaid = "Your settings from before are back, and saved";
         g_measureSaidAt = SmoothClock();
         g_costQuiet = g_measureSaidAt + 5.0;

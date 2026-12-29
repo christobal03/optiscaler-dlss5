@@ -795,6 +795,7 @@ static void SectionCalibrate(Config* config)
 {
     ImGui::SeparatorText("Calibrate");
     const auto& c = Costs();
+    ImGui::TextWrapped("Calibrate in a heavy scene. If the game stutters in another one later, calibrate again there, to keep it as smooth as it can be.");
 
     if (c.calibrating)
     {
@@ -910,6 +911,20 @@ static void SectionCalibrate(Config* config)
         ImGui::TextWrapped("%s", c.chosen.c_str());
         ImGui::PopStyleColor();
         ImGui::TextWrapped("%s", c.verdict.c_str());
+    }
+
+    if (c.picture >= 0.0)
+    {
+        // Green, orange, red.
+        const ImVec4 colour = c.picture <= 15.0   ? ImVec4(0.35f, 0.95f, 0.45f, 1.0f)
+                              : c.picture <= 30.0 ? ImVec4(1.0f, 0.75f, 0.2f, 1.0f)
+                                                  : ImVec4(1.0f, 0.4f, 0.3f, 1.0f);
+        ImGui::TextColored(colour, c.pictureReckoned ? "Picture: yours differs from DLSS 5 at its best on about %.0f%% of it."
+                                                     : "Picture: yours differs from DLSS 5 at its best on %.0f%% of it.",
+                           c.picture);
+        HelpMarker("How much of the picture is at least a tenth lighter or darker than with every pass on every frame and nothing saved."
+                   "\nDifferent is not always worse: it is mostly another mood, not lost detail."
+                   "\n\"About\": worked out by Calibrate from the settings one by one. \"Measure my settings\", with pictures, measures it.");
     }
 
     SpeedByItself(config);

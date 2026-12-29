@@ -790,6 +790,13 @@ float ChangeStep() { return 2.0 * max(gHeight / 1080.0, 1.0); }
 
 float2 ChangeCorner(uint3 gid) { return floor((float2(gid.xy) * 8.0 + 0.5 - 3.0 * max(gHeight / 1080.0, 1.0)) / ChangeStep() + 0.5); }
 
+// What a turn holds back of a change of the regional edit: more of the tint, which is seen at once, than of the light.
+float3 HeldBack(float3 change)
+{
+    const float light = dot(change, kLuma);
+    return light * 0.4 + (change - light) * 0.65;
+}
+
 void LoadChanged(uint3 gid, uint3 gtid)
 {
     const float2 size = float2(gWidth, gHeight);
@@ -1851,7 +1858,7 @@ void CSMain(uint3 id : SV_DispatchThreadID, uint3 gtid : SV_GroupThreadID, uint3
                 {
                     // In three frames at most while the view moves: at Speed 4 to 8 the light came that much later than the
                     // scenery it belongs to.
-                    const float share = max(saturate(gCrossfade) * (1.0 - 0.5 * gPan * (1.0 - smoothstep(25.0, 50.0, motionPx * 1080.0 / float(gHeight)))), gTestB < 0.5 ? 0.5 * (1.0 - gPan * (1.0 - smoothstep(25.0, 50.0, motionPx * 1080.0 / float(gHeight)))) * smoothstep(1.5, 6.0, motionPx * 1080.0 / float(gHeight)) : 0.0);
+                    const float share = max(saturate(gCrossfade), gTestB < 0.5 ? 0.5 * (1.0 - gPan) * smoothstep(1.5, 6.0, motionPx * 1080.0 / float(gHeight)) : 0.0);
                     shownEdit = lerp(h.edit, h.target, share);
                     shownConfidence = lerp(h.confidence, h.targetConfidence, share);
                 }
@@ -1944,7 +1951,7 @@ void CSMain(uint3 id : SV_DispatchThreadID, uint3 gtid : SV_GroupThreadID, uint3
                     // the walk toward it, from what was shown before -- where that is still the same
                     // surface; elsewhere there is nothing to walk from, and the answer is shown at once.
                     const bool carry = gHistValid != 0 && h.valid > 0.5 && ok > 0.5 && validity > 0.5;
-                    float a = carry ? saturate(gCrossfade) * (1.0 - 0.5 * gPan * (1.0 - smoothstep(25.0, 50.0, motionPx * 1080.0 / float(gHeight)))) : 1.0;
+                    float a = carry ? saturate(gCrossfade) : 1.0;
                     float3 from = h.edit;
 
                     // Soft refresh. A pixel without a carried edit to walk from -- the fingerprint dropped it, or
@@ -1975,10 +1982,10 @@ void CSMain(uint3 id : SV_DispatchThreadID, uint3 gtid : SV_GroupThreadID, uint3
                         from = gWalkShown == 2 ? gAux1.Load(int3(id.xy, 0)).rgb : h.shown;
 
                     // Even steps while the whole view turns fast.
-                    a = max(a, gTestB < 0.5 ? 0.34 * (1.0 - gPan * (1.0 - smoothstep(25.0, 50.0, motionPx * 1080.0 / float(gHeight)))) * smoothstep(1.5, 6.0, motionPx * 1080.0 / float(gHeight)) : 0.0);
+                    a = max(a, gTestB < 0.5 ? 0.34 * (1.0 - gPan) * smoothstep(1.5, 6.0, motionPx * 1080.0 / float(gHeight)) : 0.0);
                     // But not while the whole view turns fast: next to everything has moved then, and the scenery that has just
                     // come in changed its light in one step with every answer.
-                    a = lerp(a, 1.0, max(swept, shifted) * (1.0 - gPan * smoothstep(1.0, 5.0, motionPx * 1080.0 / float(gHeight)) * (1.0 - smoothstep(25.0, 50.0, motionPx * 1080.0 / float(gHeight)))));
+                    a = lerp(a, 1.0, max(swept, shifted) * (1.0 - gPan * smoothstep(1.0, 5.0, motionPx * 1080.0 / float(gHeight))));
                     gOut6[id.xy] = float4(edit, 1.0);
                     edit = lerp(from, edit, a);
                     gOut0[id.xy] = float4(edit, carry ? lerp(h.confidence, 1.0, a) : 1.0);
@@ -2392,6 +2399,7 @@ void CSMain(uint3 id : SV_DispatchThreadID, uint3 gtid : SV_GroupThreadID, uint3
         const float sigma = sqrt(max(m2 / 9.0 - mu * mu, 0.0));
 
         float3 outEdit = e;
+        float held = 0.0;
         float seen = 1.0; // for how many frames this spot has been in view, lit as it is: see the end of this mode
 
         // The regional light of this frame's edit, for the luminance stability and the anti pop-in below.
@@ -2573,9 +2581,27 @@ void CSMain(uint3 id : SV_DispatchThreadID, uint3 gtid : SV_GroupThreadID, uint3
                             const float fresh = 1.0 - smoothstep(6.0, 14.0, seen);
                             outEdit = lerp(outEdit, lerp(hist, e, max(1.0 / seen, 0.8)), fresh);
                         }
+
+                        // While the whole view turns fast, most of what is on screen has come in since the last answer, or was
+                        // stretched on the way: it wears a guess, and the answer, or the first pass a frame before it, changed the
+                        // light and the tint of half the picture in one frame. So the regional part of all three is walked to.
+                        held = valid * same;
+                        outEdit -= HeldBack(lowNow - lowHist) * gPan * held;
                     }
                 }
             }
+        }
+
+        // What has just come in, and has nothing to walk from, goes with what is next to it: held back as much.
+        [branch] if (gPan > 0.0 && held < 1.0 && split && gRegionalReady != 0 && gTemporalValid != 0)
+        {
+            const float2 q = uv + MotionUvOffset(uv);
+            const float2 inside = clamp(q, 0.02, 0.98);
+            const float2 beside = saturate(uv + inside - q);
+            const float4 was = gRegPrev.SampleLevel(gLinear, inside, 0);
+            const float4 is = gRegNow.SampleLevel(gLinear, beside, 0);
+            const float alike = 1.0 - smoothstep(0.04, 0.16, abs(was.a - is.a));
+            outEdit -= HeldBack(is.rgb - was.rgb) * gPan * (1.0 - held) * alike;
         }
 
         const float eps = Eps();
