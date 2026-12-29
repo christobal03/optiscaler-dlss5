@@ -156,6 +156,8 @@ struct CostStatus
     bool measuring = false;
     bool calibrating = false;
     std::string chosen, verdict; // what Calibrate has put on, until it is undone
+    std::string problem;         // why it did not start, or stopped by itself
+    unsigned int width = 0, height = 0; // of the picture DLSS 5 is given
     bool undo = false;           // the settings from before it can come back
     double picture = -1.0;         // how much of the picture differs from DLSS 5 at its best, percent; -1 not known
     bool pictureReckoned = false;  // worked out by Calibrate, not measured with these very settings

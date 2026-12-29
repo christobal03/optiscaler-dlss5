@@ -12,6 +12,7 @@
 
 #include "ffx_api.h"
 #include "ffx_upscale.h"
+#include "ffx_framegeneration.h"
 #include "dx12/ffx_api_dx12.h"
 #include "FfxApiExe_Dx12.h"
 
@@ -262,6 +263,12 @@ static ffxReturnCode_t ffxConfigure_Dx12(ffxContext* context, ffxConfigureDescHe
 
     if (desc->type == FFX_API_CONFIGURE_DESC_TYPE_UPSCALE_KEYVALUE)
         return FFX_API_RETURN_OK;
+
+    if (desc->type == FFX_API_CONFIGURE_DESC_TYPE_FRAMEGENERATION)
+    {
+        State::Instance().ffxGameFgSeen = true;
+        State::Instance().ffxGameFgOn = ((ffxConfigureDescFrameGeneration*) desc)->frameGenerationEnabled ? GetTickCount64() : 0;
+    }
 
     return _D3D12_Configure(context, desc);
 }

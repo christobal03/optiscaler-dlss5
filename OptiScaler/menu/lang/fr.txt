@@ -1,0 +1,792 @@
+= Synthesises detail in the upscaler's output, before frame generation sees it.\n\nNeeds two similarly named files beside OptiScaler, one character apart:\n  nvngx_dlssnr.dll       NVIDIA's model (~165 MB) -- you supply it\n  nvngx.dll_dlssnr.dll   the forwarder (~13 KB) -- ships in this package\nUndocumented and driven directly, so none of this is officially supported.|
+Ajoute du détail à l'image agrandie, avant que la génération d'images la voie.\n\nIl faut deux fichiers aux noms proches à côté d'OptiScaler :\n  nvngx_dlssnr.dll       le modèle de NVIDIA (~165 Mo) -- à fournir soi-même\n  nvngx.dll_dlssnr.dll   le relais (~13 Ko) -- livré avec ce paquet\nNon documenté et piloté directement : rien de tout cela n'est pris en charge officiellement.|
+= Can be toggled with a key -- bind it under Keybinds, \"Neural Rendering\".|
+Peut s'activer avec une touche : à choisir dans Keybinds, \"Neural Rendering\".|
+= Off. The model stays loaded, so turning this back on is immediate.|
+Désactivé. Le modèle reste chargé : le remettre est immédiat.|
+= Off for this session: %s.|
+Désactivé pour cette session : %s.|
+= Retry|
+Réessayer|
+= Waiting for the upscaler to run.|
+En attente du démarrage de l'upscaler.|
+=   (model running, edit hidden)|
+  (le modèle tourne, sa retouche est cachée)|
+= Running%s - %.2f ms per frame%s|
+En marche%s - %.2f ms par image%s|
+=  natively on Vulkan|
+ directement en Vulkan|
+= Running natively on Vulkan - %llu frames%s|
+En marche directement en Vulkan - %llu images%s|
+= Running.%s|
+En marche.%s|
+= The whole pass: the staging copies and the resolve as well as the\nmodel. Timing only the model would flatter the number.\n\nCompare it against the frame time at the bottom of this window to\nsee what it is costing you.|
+Tout le travail : les copies et la mise en place comme le modèle.\nNe compter que le modèle flatterait le chiffre.\n\nÀ comparer au temps d'image en bas de cette fenêtre\npour voir ce que cela coûte.|
+= +%.1f ms|
++%.1f ms|
+= no difference|
+aucune différence|
+= saves %.1f ms|
+économise %.1f ms|
+= would save %.1f ms|
+économiserait %.1f ms|
+= would cost %.1f ms|
+coûterait %.1f ms|
+= Shared, it would save %.1f ms|
+Partagées, elles économiseraient %.1f ms|
+= Shared, it would cost %.1f ms|
+Partagées, elles coûteraient %.1f ms|
+= Longest frame: about %.0f ms (game %.0f + DLSS 5 %.0f). No limit holds the frame rate.|
+Image la plus longue : environ %.0f ms (jeu %.0f + DLSS 5 %.0f). Aucune limite ne tient le nombre d'images.|
+= %.0f of %.1f ms|
+%.0f sur %.1f ms|
+= Longest frame: too long|
+Image la plus longue : trop longue|
+= Longest frame: fits|
+Image la plus longue : elle tient|
+= What the GPU has to do on the heaviest frames, the game's part (from the GPU's load, so roughly) and DLSS 5's, against\nthe time each frame has at your frame rate. When it is too long, those frames come late even though the average is\nfine, and the picture is less smooth. A higher Speed does not shorten them, it only makes them rarer: Periphery,\nthe first pass at two thirds or one pass less do.|
+Ce que la carte graphique doit faire sur les images les plus lourdes, la part du jeu (d'après la charge, donc à peu près) et celle\nde DLSS 5, face au temps dont dispose chaque image. Quand c'est trop long, ces images arrivent en retard même si la moyenne est\nbonne, et l'image est moins fluide. Une vitesse plus haute ne les raccourcit pas, elle les rend plus rares : Periphery,\nla première passe aux deux tiers ou une passe de moins les raccourcissent.|
+= Measuring what that changed...|
+Mesure de ce que cela a changé...|
+= Last changed: %s|
+Dernier changement : %s|
+= Before / after|
+Avant / après|
+= Goes back and forth between the last setting you changed and what it was before. The key at the bottom of this\npage does the same without the menu, so that you can look at the same place in the game with one and the other.|
+Passe du dernier réglage changé à ce qu'il était avant, et retour. La touche en bas de cette page fait la même chose\nsans le menu, pour regarder le même endroit du jeu avec l'un et avec l'autre.|
+= %d of %d: %s|
+%d sur %d : %s|
+= Stop|
+Arrêter|
+= Measure my settings|
+Mesurer mes réglages|
+= and take pictures|
+et prendre des images|
+= Stand still where the game is heavy. For about two minutes the settings are tried one after the other, each against\nyours: every mode of Periphery, a smaller first pass, a model at 95 and 90%, sharing between passes, one pass less, Clean outlines and every Speed. The picture changes\nand may stop for a moment meanwhile. Then everything is as it was, and nothing is saved.\nThe menu may be closed. The results also go to dlssnr-recordings, costs.txt.\nAnd take pictures: a few frames of each setting are kept as well, and of DLSS 5 at its best (every pass on every frame, nothing\nsaved), in dlssnr-recordings, measure-01.nrclip: what a setting does to the picture can then be compared. Several hundred MB.\nWith a frame limit the GPU slows itself down when it has less to do: the real gain can be a little larger.|
+Ne bouge plus, là où le jeu est lourd. Pendant deux minutes environ, les réglages sont essayés l'un après l'autre, chacun face aux\ntiens : chaque mode de Periphery, une première passe plus petite, un modèle à 95 et 90 %, le partage entre passes, une passe de moins,\nles contours propres et chaque vitesse. L'image change et peut s'arrêter un instant. Ensuite tout redevient comme avant, rien n'est enregistré.\nLe menu peut être fermé. Les résultats vont aussi dans dlssnr-recordings, costs.txt.\nEt prendre des images : quelques images de chaque réglage sont gardées, et de DLSS 5 au mieux (chaque passe sur chaque image, rien\nd'économisé), dans dlssnr-recordings, measure-01.nrclip : on peut alors comparer ce qu'un réglage fait à l'image. Plusieurs centaines de Mo.\nAvec une limite d'images, la carte ralentit d'elle-même quand elle a moins à faire : le vrai gain peut être un peu plus grand.|
+= What it costs|
+Ce que cela coûte|
+= Nothing measured yet.|
+Rien de mesuré pour l'instant.|
+= DLSS 5: %.1f ms a frame on average, %.1f on the longest|
+DLSS 5 : %.1f ms par image en moyenne, %.1f sur la plus longue|
+= ms a frame|
+ms par image|
+= without|
+sans|
+= with|
+avec|
+= difference|
+différence|
+= longest frame|
+image la plus longue|
+= picture|
+image|
+= %s (off)|
+%s (désactivé)|
+= yours %.1f|
+la tienne %.1f|
+= %+.1f GB|
+%+.1f Go|
+= Picture: yours differs from DLSS 5 at its best on %.0f%% of it.|
+Image : la tienne diffère de DLSS 5 au mieux sur %.0f %% de sa surface.|
+= How much of the picture is at least a tenth lighter or darker than with every pass on every frame and nothing saved.\nWithout -> with the setting. Different is not always worse: it is mostly another mood, not lost detail.\nGrey: no more than two pictures of your own settings differ from each other.\nNot said of Speed: its trails only show while something moves.|
+La part de l'image qui est au moins un dixième plus claire ou plus sombre qu'avec chaque passe sur chaque image et rien d'économisé.\nSans -> avec le réglage. Différent n'est pas toujours moins bien : c'est surtout une autre ambiance, pas du détail perdu.\nGris : pas plus que l'écart entre deux images de tes propres réglages.\nPas dit pour la vitesse : ses traînées ne se voient que quand quelque chose bouge.|
+= Shared passes: %s|
+Passes partagées : %s|
+= The corrections, now|
+Les corrections, en ce moment|
+= Clean outlines|
+Contours propres|
+= Smoothing (Trails <> Stability)|
+Lissage (Traînées <> Stabilité)|
+= New scenery filled|
+Décor découvert rempli|
+= People who turn|
+Personnes qui tournent|
+= Passes on frames of their own|
+Une image pour chaque passe|
+= First pass followed|
+Première passe suivie|
+= Moving lights and shadows|
+Lumières et ombres qui bougent|
+= The answer carried|
+Réponse transportée|
+= The answer laid on|
+Réponse posée sur l'image|
+= %5.2f ms  %s|
+%5.2f ms  %s|
+= %5.2f ms  together, on average a frame|
+%5.2f ms  en tout, en moyenne par image|
+= By hand now. |
+À la main maintenant. |
+= Speed |
+Vitesse |
+= Step |
+Cran |
+=  of 5|
+ sur 5|
+=  (no effect at speed 1)|
+ (sans effet en vitesse 1)|
+= GPU full|
+carte graphique pleine|
+= smooth|
+fluide|
+= %s (%.0f / %.0f ms)|
+%s (%.0f / %.0f ms)|
+= slightly uneven|
+un peu irrégulier|
+= choppy|
+saccadé|
+= Some corrections are off in OptiScaler.ini.|
+Certaines corrections sont désactivées dans OptiScaler.ini.|
+= Turn them on|
+Les remettre|
+= Advanced|
+Avancé|
+= Custom|
+Personnalisé|
+= Trails <> Stability|
+Traînées <> Stabilité|
+= Left: fewer trails, more flicker. Right: steadier, more trails. 3 suits most games.\nNothing to do at x1.|
+À gauche : moins de traînées, plus de scintillement. À droite : plus stable, plus de traînées. 3 convient à la plupart des jeux.\nSans effet en x1.|
+= Outline detection|
+Détection des contours|
+= Basic|
+De base|
+= What Clean outlines, and the corrections on people who turn, take for a person. Tick Show affected areas and\nset it so that the pink goes around people down to their legs, and their feet when they walk, without spreading\nover the ground. Basic: only what stands far in front of the scenery. Too high: stones and grass as well.|
+Ce que les contours propres, et les corrections sur les personnes qui tournent, prennent pour une personne. Coche Montrer les\nzones touchées et règle pour que le rose entoure les gens jusqu'aux jambes, et aux pieds quand ils marchent, sans s'étaler\nsur le sol. De base : seulement ce qui est loin devant le décor. Trop haut : les pierres et l'herbe aussi.|
+= Show affected areas|
+Montrer les zones touchées|
+= Turn the picture the right way up|
+Remettre l'image à l'endroit|
+= Some Vulkan games draw upside down and turn the picture over at the very end, so DLSS 5 sees people\nstanding on their heads. On in Detroit: Become Human. Compare the faces with and without; in a game that\ndraws the right way up it does the opposite.|
+Certains jeux Vulkan dessinent à l'envers et retournent l'image tout à la fin : DLSS 5 voit alors les gens\nla tête en bas. Activé dans Detroit: Become Human. Compare les visages avec et sans ; dans un jeu qui\ndessine à l'endroit, cela fait l'inverse.|
+= Not possible here.|
+Impossible ici.|
+= Adjust Speed by itself|
+Ajuster la vitesse tout seul|
+= Speed goes up when the GPU is over Max GPU load, up to x8, and comes back when there is room again.\nIt needs a frame limit: the game's, V-Sync or the driver's. Without one the GPU is always full, and Speed stays high.\nOff: Speed stays where you put it. Direct3D 12, NVIDIA driver.|
+La vitesse monte quand la carte graphique dépasse la charge maximale, jusqu'à x8, et redescend quand il y a de nouveau de la place.\nIl faut une limite d'images : celle du jeu, la V-Sync ou celle du pilote. Sans limite la carte est toujours pleine et la vitesse reste haute.\nDésactivé : la vitesse reste où tu la mets. Direct3D 12, pilote NVIDIA.|
+= Now: GPU %.0f%%|
+En ce moment : carte à %.0f %%|
+= Waiting for Neural Rendering to run.|
+En attente du démarrage de DLSS 5.|
+= Now: x%d, GPU %.0f%%|
+En ce moment : x%d, carte à %.0f %%|
+= Now: x%d|
+En ce moment : x%d|
+= Measuring...|
+Mesure...|
+= Holding.|
+Stable.|
+= GPU load over the limit.|
+Charge au-dessus de la limite.|
+= x%d would put the GPU at about %.0f%%.|
+x%d mettrait la carte à environ %.0f %%.|
+= GPU still full at x8: calibrate here, lower the game's settings, or set a frame limit.|
+Carte encore pleine en x8 : calibre ici, baisse les réglages du jeu, ou mets une limite d'images.|
+= The driver gives no GPU load: Speed stays as it is.|
+Le pilote ne donne pas la charge : la vitesse reste comme elle est.|
+= Frames: %.0f a second, %s|
+Images : %.0f par seconde, %s|
+= Video memory: %.1f of %.1f GB|
+Mémoire vidéo : %.1f sur %.1f Go|
+= Nearly full: this causes stutter. Lower the game's textures, or use 1 model pass.|
+Presque pleine : cela provoque des saccades. Baisse les textures du jeu, ou utilise 1 passe.|
+= Show status on screen|
+Afficher l'état à l'écran|
+= Real speed (frames per model run, counted), rendered frames per second without frame generation,\nGPU load, and whether the frames last equally long. Slightly uneven is hard to see. Choppy is felt\nwhatever the frame rate: a lighter model (1 pass, Periphery, lower resolution) evens it out.|
+Vitesse réelle (images par calcul du modèle, comptées), images dessinées par seconde sans la génération d'images,\ncharge de la carte, et régularité des images. Un peu irrégulier se voit à peine. Saccadé se sent quel que soit\nle nombre d'images : un modèle plus léger (1 passe, Periphery, résolution plus basse) arrange cela.|
+= Calibrate|
+Calibrer|
+= Calibrate in a heavy scene. If the game stutters in another one later, calibrate again there, to keep it as smooth as it can be.|
+Calibre dans une scène lourde. Si le jeu saccade plus tard dans une autre, calibre de nouveau là-bas, pour qu'il reste le plus fluide possible.|
+= Stand still. The menu may be closed.|
+Ne bouge plus. Le menu peut être fermé.|
+= Passes wanted|
+Passes voulues|
+= How strong DLSS 5 is. Calibrate never takes one away: when they do not fit, it says so.|
+La force de DLSS 5. Calibrer n'en retire jamais une : si elles ne tiennent pas, c'est écrit.|
+= FPS wanted on screen|
+Images par seconde voulues à l'écran|
+= What you see on the screen, the frames of frame generation included.\nThe game, V-Sync or the driver has to hold that rate: Calibrate makes room for it, it does not limit anything.|
+Ce que tu vois à l'écran, images générées comprises.\nLe jeu, la V-Sync ou le pilote doit tenir ce nombre : Calibrer fait la place, mais ne limite rien.|
+= Found: on, x%d|
+Trouvée : oui, x%d|
+= Found: off|
+Trouvée : non|
+= Off|
+Désactivé|
+= On, x2|
+Oui, x2|
+= On, x3|
+Oui, x3|
+= On, x4|
+Oui, x4|
+= Frame generation used|
+Génération d'images utilisée|
+= Found by itself for OptiScaler's own, for DLSS frame generation and for FSR 3.1 and later built into the game. Say so here\nwhen what is found is wrong: FSR 3.0, Smooth Motion and other tools are not seen.\nHow many frames there are for each one the game draws: x2 is one drawn, one made up.|
+Trouvée toute seule pour celle d'OptiScaler, pour DLSS Frame Generation et pour FSR 3.1 et plus intégré au jeu. À dire ici\nquand ce qui est trouvé est faux : FSR 3.0, Smooth Motion et d'autres outils ne sont pas vus.\nCombien d'images à l'écran pour chacune que le jeu dessine : x2, c'est une dessinée, une inventée.|
+= %d on screen with frame generation x%d: the game draws %.0f itself.|
+%d à l'écran avec la génération d'images x%d : le jeu en dessine %.0f lui-même.|
+= %d on screen, no frame generation: the game draws all %.0f.|
+%d à l'écran, sans génération d'images : le jeu dessine les %.0f.|
+= Max GPU load|
+Charge maximale de la carte|
+= Calibrate leaves this much free, and Speed goes up when the GPU works harder than this. 95% suits most games.\nLower: more in reserve for heavy scenes and a cooler GPU, but a picture with more saved on it.|
+Calibrer laisse cette part libre, et la vitesse monte quand la carte travaille plus que cela. 95 % convient à la plupart des jeux.\nPlus bas : plus de réserve pour les scènes lourdes et une carte plus fraîche, mais une image où l'on économise davantage.|
+= The game draws %.0f now, not %.0f: check the FPS wanted and frame generation.|
+Le jeu en dessine %.0f en ce moment, pas %.0f : vérifie les images voulues et la génération d'images.|
+= The game draws %.0f now.|
+Le jeu en dessine %.0f en ce moment.|
+= Picture: %u x %u|
+Image : %u x %u|
+= Too heavy for this graphics card: DLSS 5 has %.1f times the work of 2560 x 1440. If you chose less in the game, set Windows to that resolution before starting it.|
+Trop lourd pour cette carte graphique : DLSS 5 a %.1f fois le travail du 2560 x 1440. Si tu as choisi moins dans le jeu, mets Windows à cette résolution avant de le lancer.|
+= Undo|
+Annuler|
+= Go where the game is heavy and stand still, for about two minutes. Every setting is tried by itself: what it saves, how\nfar its picture is from DLSS 5 with nothing saved, how much fine detail it keeps. Then the ones that hold your frame rate\nwith something in reserve, and change the picture the least, are put on and saved. Undo brings back the ones from before.\nClean outlines, Trails and the look of DLSS 5 stay as they are.|
+Va là où le jeu est lourd et ne bouge plus, deux minutes environ. Chaque réglage est essayé seul : ce qu'il économise, à quel point\nson image s'éloigne de DLSS 5 sans rien d'économisé, combien de détail fin il garde. Puis ceux qui tiennent ton nombre d'images\navec de la réserve, en changeant le moins l'image, sont mis et enregistrés. Annuler ramène ceux d'avant.\nLes contours propres, les traînées et le rendu de DLSS 5 ne changent pas.|
+= Picture: yours differs from DLSS 5 at its best on about %.0f%% of it.|
+Image : la tienne diffère de DLSS 5 au mieux sur environ %.0f %% de sa surface.|
+= How much of the picture is at least a tenth lighter or darker than with every pass on every frame and nothing saved.\nDifferent is not always worse: it is mostly another mood, not lost detail.\n\"About\": worked out by Calibrate from the settings one by one. \"Measure my settings\", with pictures, measures it.|
+La part de l'image qui est au moins un dixième plus claire ou plus sombre qu'avec chaque passe sur chaque image et rien d'économisé.\nDifférent n'est pas toujours moins bien : c'est surtout une autre ambiance, pas du détail perdu.\n\"Environ\" : calculé par Calibrer à partir des réglages un par un. \"Mesurer mes réglages\", avec les images, le mesure.|
+= Silent Hill 2: DLSS 5 and frame generation start a few seconds after a game is loaded.|
+Silent Hill 2 : DLSS 5 et la génération d'images démarrent quelques secondes après le chargement d'une partie.|
+= Vulkan: everything below needs \"DLSS w/Dx12\" as the upscaler.|
+Vulkan : tout ce qui suit demande \"DLSS w/Dx12\" comme upscaler.|
+= Change to it|
+Le choisir|
+= Wrong depth direction found and put right (%s).|
+Mauvais sens des distances trouvé et corrigé (%s).|
+= it is reversed|
+il est inversé|
+= it is not reversed|
+il n'est pas inversé|
+= The game, or the mod that adds DLSS to it, tells the upscaler the wrong way round what is near and what is\nfar. People then leave a trail on the ground behind them. Undo leaves it as the game says, for good.|
+Le jeu, ou le mod qui lui ajoute DLSS, dit à l'envers à l'upscaler ce qui est proche et ce qui est loin.\nLes gens laissent alors une traînée au sol derrière eux. Annuler laisse ce que dit le jeu, pour de bon.|
+= Manual|
+À la main|
+= Speed|
+Vitesse|
+= Frames per model run. x1: the model sees every frame, no trails. Higher: cheaper, more trails.\nWith \"Adjust Speed by itself\" this is the one it starts from and comes back to.|
+Images par calcul du modèle. x1 : le modèle voit chaque image, aucune traînée. Plus haut : moins cher, plus de traînées.\nAvec \"Ajuster la vitesse tout seul\", c'est celle dont il part et à laquelle il revient.|
+= Old edits (up to %.2f s): more ghosting likely.|
+Retouches anciennes (jusqu'à %.2f s) : traînées plus probables.|
+= Safe start: Speed and the extra passes wait for the game to load.|
+Démarrage prudent : la vitesse et les passes en plus attendent que le jeu soit chargé.|
+= Safe start: Speed and the extra passes come in after a few seconds.|
+Démarrage prudent : la vitesse et les passes en plus arrivent dans quelques secondes.|
+= Passes|
+Passes|
+= How many times the model runs on its own answer: more detail each time, and one more model's cost and\nvideo memory (about 0.3 GB at 1080p). 1 or 2 for most games; 3 is for fast cards.\n2 passes from x2 and 3 passes from x3 run on a frame each, so that none is much longer than the others.|
+Combien de fois le modèle travaille sur sa propre réponse : plus de détail à chaque fois, et le coût et la mémoire\nvidéo d'un modèle de plus (environ 0,3 Go en 1080p). 1 ou 2 pour la plupart des jeux ; 3 pour les cartes rapides.\n2 passes à partir de x2 et 3 passes à partir de x3 ont chacune leur image, pour qu'aucune ne soit bien plus longue que les autres.|
+= Light|
+Léger|
+= Medium|
+Moyen|
+= Strong|
+Fort|
+= Share between passes|
+Partage entre passes|
+= With 2 or 3 passes: the later passes take the heavy inner part of the work from the first one, on the same frame, and\nonly redo the finer detail. Strong is the cheapest, up to three quarters off a later pass where it was measured.\nLight keeps closest to whole passes. The picture is close, not the same: compare.\nAll passes then run on one frame, from the same moment: nothing is handed from one frame to the next.\nAt Speed 1 every frame gets shorter. From 2 on the average falls but the longest frame grows by a few ms:\nworth it where the average has room to spare, as with frame generation, and better off where it has not.\nIt stands in for the passes on frames of their own and for the first pass at two thirds.\nMethod by wilsjo2.|
+Avec 2 ou 3 passes : les suivantes reprennent la partie lourde du travail de la première, sur la même image, et ne\nrefont que le détail fin. Fort est le moins cher, jusqu'à trois quarts d'une passe en moins là où cela a été mesuré.\nLéger reste au plus près des passes entières. L'image est proche, pas identique : compare.\nToutes les passes se font alors sur une image, du même instant : rien ne passe d'une image à la suivante.\nEn vitesse 1, chaque image raccourcit. À partir de 2, la moyenne baisse mais l'image la plus longue s'allonge de quelques ms :\nutile quand la moyenne a de la place, comme avec la génération d'images, mieux désactivé sinon.\nIl remplace les passes réparties sur plusieurs images et la première passe aux deux tiers.\nMéthode de wilsjo2.|
+= Measure my settings says whether it is worth it here.|
+Mesurer mes réglages dit si cela vaut le coup ici.|
+= Not possible with this nvngx_dlssnr.dll: the passes run as without it.|
+Impossible avec ce nvngx_dlssnr.dll : les passes se font comme sans.|
+= At work: the later passes share the first one's.|
+En marche : les passes suivantes partagent la première.|
+= Starting...|
+Démarrage...|
+= Whole|
+Entière|
+= Two thirds of the size|
+Deux tiers de la taille|
+= Half the size|
+Moitié de la taille|
+= First pass|
+Première passe|
+= With 2 or 3 passes: a smaller first one costs about half as much, less still at half the size, and the last one,\nwhich draws the fine detail, stays whole. Look at faces far away: at half the size they lose the most.\n Compare the picture with and without: it can be a little softer. Takes some more video memory. From x2 with\n2 passes, x3 with 3, and with a model resolution of 100% or less. It adds to that and to Periphery: the sides of the screen are\nthen reduced twice in the first pass. The model is built again when it is switched.|
+Avec 2 ou 3 passes : une première plus petite coûte environ moitié moins, encore moins à la moitié, et la dernière, qui dessine\nle détail fin, reste entière. Regarde les visages au loin : à la moitié de la taille, ce sont eux qui perdent le plus.\nCompare l'image avec et sans : elle peut être un peu plus douce. Prend un peu plus de mémoire vidéo. À partir de x2 avec\n2 passes, x3 avec 3, et avec une résolution du modèle de 100 % ou moins. S'ajoute à celle-ci et à Periphery : les côtés de l'écran\nsont alors réduits deux fois dans la première passe. Le modèle est reconstruit à chaque changement.|
+= Cut passes in two|
+Couper les passes en deux|
+= With 2 passes from x4, or 3 from x6: each pass does one half on a frame and the other half on the next, so that\nno frame is much longer than the others. The average stays about the same: it is for smoothness, not for more\nframes. Where to cut is found by itself, in the first seconds.\nThe answer comes one frame later: a little more ghosting, on shadows that move above all. Compare with F4.\nNot together with Share between passes.|
+Avec 2 passes à partir de x4, ou 3 à partir de x6 : chaque passe fait une moitié sur une image et l'autre sur la suivante, pour\nqu'aucune image ne soit bien plus longue que les autres. La moyenne ne change presque pas : c'est pour la fluidité, pas pour plus\nd'images. L'endroit de la coupe est trouvé tout seul, dans les premières secondes.\nLa réponse arrive une image plus tard : un peu plus de traînées, surtout sur les ombres qui bougent. Compare avec F4.\nPas en même temps que le partage entre passes.|
+= longest frame %.1f -> %.1f ms|
+image la plus longue %.1f -> %.1f ms|
+= Not possible with this nvngx_dlssnr.dll: the passes run whole.|
+Impossible avec ce nvngx_dlssnr.dll : les passes se font entières.|
+= At work, half a pass a frame: %s.|
+En marche, une demi-passe par image : %s.|
+= Not at work: it needs Speed x%d or more.|
+Pas en marche : il faut la vitesse x%d ou plus.|
+= One pass per frame: %.0f, %.0f and %.0f ms.|
+Une passe par image : %.0f, %.0f et %.0f ms.|
+= One pass per frame: first %.0f ms, second %.0f ms.|
+Une passe par image : première %.0f ms, seconde %.0f ms.|
+= All passes on one frame now. Evener from x%d, after the upscaler.|
+Toutes les passes sur une image en ce moment. Plus régulier à partir de x%d, après l'upscaler.|
+= Against the light rim DLSS 5 draws around characters and close objects.\nThe light it adds to the scenery beside them is taken off, the detail stays. The character is not touched.|
+Contre le liseré clair que DLSS 5 dessine autour des personnages et des objets proches.\nLa lumière qu'il ajoute au décor à côté d'eux est enlevée, le détail reste. Le personnage n'est pas touché.|
+= Loaded. Save Settings keeps it in this game.|
+Chargé. Enregistrer les réglages le garde dans ce jeu.|
+= The profile could not be read.|
+Le profil n'a pas pu être lu.|
+= (empty)|
+(vide)|
+= its key|
+sa touche|
+= Film what I see:|
+Filmer ce que je vois :|
+= Choose the area|
+Choisir la zone|
+= Whole screen|
+Tout l'écran|
+= For a defect that shows at Speed 2 and above: films the area at its full size, at the speed of the game and with\nyour settings, beside the picture DLSS 5 was given on the same frame. Close the menu and press the key: a\nsound when it begins. The key again ends it sooner. Another sound when it is saved, in dlssnr-recordings.\nA smaller area makes a longer film, of up to 1.5 GB of memory and some hundreds of MB on the disk.|
+Pour un défaut qui se voit en vitesse 2 et plus : filme la zone en taille réelle, à la vitesse du jeu et avec tes réglages,\nà côté de l'image que DLSS 5 a reçue au même moment. Ferme le menu et appuie sur la touche : un son au début.\nLa touche de nouveau pour finir plus tôt. Un autre son quand c'est enregistré, dans dlssnr-recordings.\nUne zone plus petite donne un film plus long, jusqu'à 1,5 Go de mémoire et quelques centaines de Mo sur le disque.|
+= %d s at most|
+%d s au plus|
+= Filming...|
+En train de filmer...|
+= Saving the last one...|
+Enregistrement du dernier...|
+= %s starts it. This area: %.1f s.|
+%s le lance. Cette zone : %.1f s.|
+= %s starts it.|
+%s le lance.|
+= Test tools|
+Outils de test|
+= Record a few frames|
+Enregistrer quelques images|
+= Records a few frames after a countdown: close the menu and move the view, or stand still.\nOne sound when it starts, another when it is done. Each one gets its own folder in\ndlssnr-recordings, beside OptiScaler, with the settings: zip that folder and send it.\nThe game stutters while it writes, and what every pass was given and made is in it.|
+Enregistre quelques images après un compte à rebours : ferme le menu et bouge la vue, ou ne bouge pas.\nUn son au début, un autre à la fin. Chaque enregistrement a son dossier dans\ndlssnr-recordings, à côté d'OptiScaler, avec les réglages : zippe ce dossier et envoie-le.\nLe jeu saccade pendant l'écriture ; tout ce que chaque passe a reçu et fait est dedans.|
+= Record a reference|
+Enregistrer une référence|
+= 60 frames with DLSS 5 on every one of them, to try Speed 2, 3 and 4 against afterwards. Leave your settings\nas they are: it runs at Speed 1 by itself, with as many passes as you have set, then gives Speed back. The game\nis slow meanwhile, more so with 2 or 3 passes. Keep playing until the second sound.\nThe same countdown and folder; the key below starts one at once, without the menu.\nIt is written beside the game, in one file of 150 MB or so, and takes 0.5 GB of memory meanwhile.|
+60 images avec DLSS 5 sur chacune, pour y essayer ensuite les vitesses 2, 3 et 4. Laisse tes réglages comme\nils sont : cela passe en vitesse 1 tout seul, avec autant de passes que tu en as mis, puis rend la vitesse. Le jeu\nest lent pendant ce temps, davantage avec 2 ou 3 passes. Continue de jouer jusqu'au second son.\nMême compte à rebours et même dossier ; la touche plus bas en lance une tout de suite, sans le menu.\nUn seul fichier de 150 Mo environ, à côté du jeu, et 0,5 Go de mémoire pendant ce temps.|
+= after %d s|
+après %d s|
+= Stop hunting|
+Arrêter la chasse|
+= %d of %d so far: close the menu and play.|
+%d sur %d pour l'instant : ferme le menu et joue.|
+= Hunt for defects|
+Chasser les défauts|
+= Play as usual: at the moments that are hard to get right -- scenery uncovered at once, light that moves, a fast\nview -- it records a reference of 120 frames by itself, 8 of them at most and never two within 25 seconds.\nEach shows for every Speed what goes wrong there. The game is slower for those four seconds or so. Sound at\nthe end. About 350 MB each in dlssnr-recordings, and 1 GB of memory while one is taken.|
+Joue normalement : aux moments difficiles à réussir -- décor découvert d'un coup, lumière qui bouge, vue\nrapide -- une référence de 120 images est enregistrée toute seule, 8 au plus et jamais deux en moins de 25 secondes.\nChacune montre pour chaque vitesse ce qui ne va pas à cet endroit. Le jeu est plus lent pendant ces quatre secondes. Son à la\nfin. Environ 350 Mo chacune dans dlssnr-recordings, et 1 Go de mémoire pendant l'enregistrement.|
+= Start when the view moves|
+Commencer quand la vue bouge|
+= For what only shows while turning: after the countdown it waits for the view to move. Keep turning the\nsame way until the second sound.|
+Pour ce qui ne se voit qu'en tournant : après le compte à rebours, il attend que la vue bouge. Continue de tourner\ndans le même sens jusqu'au second son.|
+= whole cycle|
+cycle entier|
+= %d frames|
+%d images|
+= How many frames it keeps. Whole cycle: from one run of the model to the next, whatever the Speed (4 frames at\nx3, 5 at x4, 9 at x8). Each one is about 100 MB on the disk at 1080p, before it is zipped.|
+Combien d'images sont gardées. Cycle entier : d'un calcul du modèle au suivant, quelle que soit la vitesse (4 images en\nx3, 5 en x4, 9 en x8). Chacune fait environ 100 Mo sur le disque en 1080p, avant d'être zippée.|
+= Needs DLSS 5 on and Speed above 1.|
+Il faut DLSS 5 activé et une vitesse supérieure à 1.|
+= Recording...|
+Enregistrement...|
+= Waiting for the view to move: close the menu and turn.|
+Attend que la vue bouge : ferme le menu et tourne.|
+= Starts in %.0f s: close the menu.|
+Commence dans %.0f s : ferme le menu.|
+= Stop measuring|
+Arrêter la mesure|
+= %.0f s left: play as usual.|
+Encore %.0f s : joue normalement.|
+= Measure smoothness|
+Mesurer la fluidité|
+= for %d min|
+pendant %d min|
+= Looks at every frame while you play: how even they are, every hitch, how long, when, and what was going on\nat that moment: Speed changing, a pass that took longer, our own code, the disk, the video memory. It\nworks with DLSS 5 off too: measure once with and once without, at the same place, to compare.\nOne sound at the start, another at the end; the key below starts and stops it. Close the menu meanwhile.\nIt is saved in dlssnr-recordings, beside OptiScaler.|
+Regarde chaque image pendant que tu joues : leur régularité, chaque accroc, sa durée, son moment, et ce qui se passait\nalors : changement de vitesse, passe plus longue, notre propre code, le disque, la mémoire vidéo. Marche aussi\navec DLSS 5 désactivé : mesure une fois avec et une fois sans, au même endroit, pour comparer.\nUn son au début, un autre à la fin ; la touche plus bas le lance et l'arrête. Ferme le menu pendant ce temps.\nEnregistré dans dlssnr-recordings, à côté d'OptiScaler.|
+= Copy smoothness report|
+Copier le rapport de fluidité|
+= Moving light corrections|
+Corrections des lumières qui bougent|
+= Off: as v7.27, to compare the two while playing. Moving shadows and lamps, scenery that has just come into\nview, and the light while the view moves. Not saved: on again at the next start.|
+Désactivé : comme la v7.27, pour comparer les deux en jouant. Ombres et lampes qui bougent, décor qui vient d'apparaître,\net lumière quand la vue bouge. Pas enregistré : réactivé au prochain démarrage.|
+= Reload effects|
+Recharger les effets|
+= Reads the effects again from the folder dlssnr-effects, beside OptiScaler, without restarting the game.\nThe picture stops for a few seconds. Without such a file the built in ones are used.|
+Relit les effets dans le dossier dlssnr-effects, à côté d'OptiScaler, sans redémarrer le jeu.\nL'image s'arrête quelques secondes. Sans un tel fichier, ceux d'origine sont utilisés.|
+= Effects: %s|
+Effets : %s|
+= GPU, ms a frame: outlines %.2f, fill %.2f, turns %.2f,\nspread %.2f, smoothing %.2f, light %.2f, carry %.2f, apply %.2f|
+Carte graphique, ms par image : contours %.2f, remplissage %.2f, rotations %.2f,\nétalement %.2f, lissage %.2f, lumière %.2f, transport %.2f, pose %.2f|
+= Clean outlines (not saved):|
+Contours propres (pas enregistré) :|
+= Edge width|
+Largeur du bord|
+= The last pixels around a character, where the game's own picture takes over. Wider: less rim, softer.|
+Les derniers pixels autour d'un personnage, où l'image du jeu prend le relais. Plus large : moins de liseré, plus doux.|
+= Light reach|
+Portée de la lumière|
+= How far from the character its light is taken off. 100% is about 60 pixels at 1080p.|
+Jusqu'où sa lumière est enlevée autour du personnage. 100 % fait environ 60 pixels en 1080p.|
+= Edge detail|
+Détail du bord|
+= How sharp the scenery is in those last few pixels. Higher: sharper, but it shimmers more.|
+Netteté du décor dans ces derniers pixels. Plus haut : plus net, mais cela scintille davantage.|
+= Test A|
+Test A|
+= Test B|
+Test B|
+= Test C|
+Test C|
+= Test D|
+Test D|
+= For effects from a file (they do nothing otherwise):|
+Pour des effets lus dans un fichier (sans effet sinon) :|
+= Reset the sliders|
+Remettre les curseurs à zéro|
+= DLSS 5 computes about %.0f%% of the pixels|
+DLSS 5 calcule environ %.0f %% des pixels|
+= Off: DLSS 5 computes the whole screen|
+Désactivé : DLSS 5 calcule tout l'écran|
+= Show detail map|
+Montrer la carte du détail|
+= Over the game: how much of the screen's detail DLSS 5 works at. Green in the middle, where it is all of it,\nthen yellow and orange towards the edges. Close the menu to see it whole.\nIt also appears by itself while an Advanced slider is being moved, and follows it.|
+Par-dessus le jeu : la part du détail de l'écran à laquelle DLSS 5 travaille. Vert au milieu, où elle est entière,\npuis jaune et orange vers les bords. Ferme le menu pour la voir en entier.\nElle apparaît aussi toute seule quand un curseur avancé est déplacé, et le suit.|
+= Middle of the screen where DLSS 5 runs at full quality. From there it eases off to the edge: a smaller middle makes the change softer, a larger one steeper.|
+Le milieu de l'écran, où DLSS 5 travaille en pleine qualité. De là il s'allège jusqu'au bord : un milieu plus petit adoucit le changement, un plus grand le rend plus brusque.|
+= How far DLSS 5 reaches. Beyond it the picture is the game's own. 100%: everywhere.|
+Jusqu'où va DLSS 5. Au-delà, l'image est celle du jeu. 100 % : partout.|
+= Quality kept at the edges. Higher: better looking. Lower: more FPS.|
+Qualité gardée sur les bords. Plus haut : plus beau. Plus bas : plus d'images par seconde.|
+= Horizontal|
+Horizontal|
+= Full quality area|
+Zone en pleine qualité|
+= DLSS 5 coverage|
+Zone couverte par DLSS 5|
+= Edge quality|
+Qualité des bords|
+= Vertical|
+Vertical|
+= Transition|
+Transition|
+= Fade|
+Fondu|
+= Width of the blend inside the orange border. Larger: less visible.|
+Largeur du fondu à l'intérieur du bord orange. Plus grand : moins visible.|
+= Edge colour match|
+Couleur des bords accordée|
+= Carries DLSS 5's light and colour shift to the area it does not cover. An estimate: lower it if colours bleed. 0%: off.|
+Prolonge la lumière et la couleur de DLSS 5 dans la zone qu'il ne couvre pas. Une estimation : baisse-la si les couleurs débordent. 0 % : désactivé.|
+= Reset|
+Réinitialiser|
+= Back to the Balanced settings.|
+Revient aux réglages Équilibré.|
+= DLSS Neural Rendering|
+DLSS Neural Rendering|
+= Expert|
+Expert|
+= Show Test tools|
+Montrer les outils de test|
+= Recordings, what each effect costs, and switches to compare with, above. For tracking a defect down: nothing\nin there is needed to play. The recording key works only while this is on.|
+Enregistrements, coût de chaque effet et interrupteurs pour comparer, plus haut. Pour trouver l'origine d'un défaut :\nrien là-dedans n'est utile pour jouer. La touche d'enregistrement ne marche que si c'est coché.|
+= Quick setup|
+Réglage rapide|
+= Look|
+Rendu|
+= Frame generation|
+Génération d'images|
+= Frame rate check|
+Contrôle du nombre d'images|
+= More settings|
+Autres réglages|
+= Optional: a preset already sets all of these.|
+Facultatif : un préréglage s'occupe déjà de tout cela.|
+= Performance (model resolution, passes, background model)|
+Performances (résolution du modèle, passes, modèle en arrière-plan)|
+= Image stability (flicker, pulsing, light pop-in)|
+Stabilité de l'image (scintillement, pulsations, lumière qui saute)|
+= Anti-ghosting|
+Contre les traînées|
+= Model cadence (how often it runs)|
+Cadence du modèle (à quel rythme il travaille)|
+= Model tuning (intensity, structure, skin)|
+Réglage du modèle (intensité, structure, peau)|
+= Colour and white point|
+Couleur et point blanc|
+= Benchmark|
+Test de performance|
+= Compare and debug|
+Comparer et déboguer|
+= Advanced cache settings|
+Réglages avancés du cache|
+= Developer tools|
+Outils de développement|
+= %s x%g  |  %.0f fps|
+%s x%g  |  %.0f ips|
+= DLSS 5:|
+DLSS 5 :|
+=  |  GPU %.0f%%|
+ |  carte %.0f %%|
+=  |  longest %.0f of %.1f ms|
+ |  plus longue %.0f sur %.1f ms|
+=  |  VRAM full|
+ |  mémoire vidéo pleine|
+= Measuring %d of %d: %s. Stand still.|
+Mesure %d sur %d : %s. Ne bouge plus.|
+= Filming %.1f s|
+En train de filmer %.1f s|
+= About to film...|
+Le film va commencer...|
+= Saving the film...|
+Enregistrement du film...|
+= Measuring in %.0f|
+Mesure dans %.0f|
+= Measuring: play as usual|
+Mesure : joue normalement|
+= Recording... keep playing|
+Enregistrement... continue de jouer|
+= Turn the view|
+Tourne la vue|
+= Recording in %.0f|
+Enregistrement dans %.0f|
+= Speed x|
+Vitesse x|
+=  passes|
+ passes|
+=  pass|
+ passe|
+=  cut in two|
+ coupées en deux|
+= , first pass at two thirds|
+, première passe aux deux tiers|
+= , first pass at half|
+, première passe à la moitié|
+= , no Periphery|
+, sans Periphery|
+= , Periphery Quality|
+, Periphery Qualité|
+= , Periphery Balanced|
+, Periphery Équilibré|
+= , Periphery Performance|
+, Periphery Performance|
+= , model at |
+, modèle à |
+= This is the closest there is, and it does not quite fit: the longest frames take about %.1f ms and have %.1f.|
+C'est le plus proche possible, et cela ne tient pas tout à fait : les images les plus longues prennent environ %.1f ms et en ont %.1f.|
+=  One pass less would save about %.1f ms a frame.|
+ Une passe de moins économiserait environ %.1f ms par image.|
+=  Otherwise lower the game's own settings, or aim for fewer frames.|
+ Sinon, baisse les réglages du jeu, ou vise moins d'images.|
+= The longest frames take about %.1f of the %.1f ms they have: %.0f%% in reserve%s|
+Les images les plus longues prennent environ %.1f des %.1f ms qu'elles ont : %.0f %% de réserve%s|
+= , less than wanted. A much heavier scene will not hold.|
+, moins que voulu. Une scène bien plus lourde ne tiendra pas.|
+= XeFG, with the interface kept apart|
+XeFG, avec l'interface à part|
+= FSR FG, with the interface kept apart|
+FSR FG, avec l'interface à part|
+= Next: %s. Close the game and start it again.|
+Ensuite : %s. Ferme le jeu et relance-le.|
+= Then play for a minute with this menu closed, and come back here. If the game closes by itself, just start it again.|
+Puis joue une minute avec ce menu fermé, et reviens ici. Si le jeu se ferme tout seul, relance-le simplement.|
+= Cancel|
+Annuler|
+= Trying: %s|
+À l'essai : %s|
+= Its frames are coming: a few more seconds.|
+Ses images arrivent : encore quelques secondes.|
+= Play for a minute with this menu closed, then come back here.|
+Joue une minute avec ce menu fermé, puis reviens ici.|
+= At work: %s|
+En marche : %s|
+= Turn the view and look at the interface and at the edges of people. If they tremble, try the next one.|
+Tourne la vue et regarde l'interface et les bords des gens. S'ils tremblent, essaie la suivante.|
+= Keep it|
+La garder|
+= Try the next one|
+Essayer la suivante|
+= Back to before|
+Revenir à avant|
+= None of them made frames here. Your settings from before are back: start the game again.|
+Aucune n'a donné d'images ici. Tes réglages d'avant sont remis : relance le jeu.|
+= All right|
+D'accord|
+= For Direct3D 12 games only.|
+Seulement pour les jeux Direct3D 12.|
+= The game's own frame generation is on: nothing to change.|
+La génération d'images du jeu est activée : rien à changer.|
+= At work, from the game's own frame generation: nothing to change.|
+En marche, à partir de celle du jeu : rien à changer.|
+= Turn frame generation on in the game's settings: OptiScaler then takes it over.|
+Active la génération d'images dans les réglages du jeu : OptiScaler prend ensuite le relais.|
+= This game has its own frame generation. Turn it on in the game's settings first: it knows the game's interface.|
+Ce jeu a sa propre génération d'images. Active d'abord celle-là dans ses réglages : elle connaît l'interface du jeu.|
+= If the game's settings have frame generation, turn it on there. If not, or if it cannot be chosen, this finds one that works.|
+Si les réglages du jeu proposent une génération d'images, active-la là-bas. Sinon, ou si on ne peut pas la choisir, ceci en trouve une qui marche.|
+= At work now: %s|
+En marche : %s|
+= Try another one|
+En essayer une autre|
+= Find one for this game|
+En trouver une pour ce jeu|
+= One try per start of the game: FSR FG, then XeFG, which is heavier and often cleaner on the interface.\nOne that makes no frames, or closes the game twice, is left out by itself.\nThe settings are saved at every step.|
+Un essai par démarrage du jeu : FSR FG, puis XeFG, plus lourd et souvent plus propre sur l'interface.\nCelle qui ne donne pas d'images, ou qui ferme le jeu deux fois, est écartée toute seule.\nLes réglages sont enregistrés à chaque étape.|
+= the choice|
+le choix final|
+= Stopped by itself: the game hardly moved any more while trying \"%s\", and your settings are back. At %u x %u this is too much for the graphics card: lower the game's resolution, or its textures.|
+Arrêté tout seul : le jeu n'avançait presque plus pendant l'essai « %s », et tes réglages sont remis. En %u x %u, c'est trop pour la carte graphique : baisse la résolution du jeu, ou ses textures.|
+= Stopped: your settings are back|
+Arrêté : tes réglages sont remis|
+=  Video memory is nearly full (%.1f of %.1f GB), and that alone makes a game stutter: lower its textures.|
+ La mémoire vidéo est presque pleine (%.1f sur %.1f Go), et cela seul fait saccader un jeu : baisse ses textures.|
+=  Nothing holds the game at %.0f drawn frames a second: set a limit, or the GPU will be full all the same.|
+ Rien ne tient le jeu à %.0f images dessinées par seconde : mets une limite, sinon la carte sera pleine quand même.|
+=  In a heavier scene Speed goes up by itself, from x%d to x%d at most, and comes back.|
+ Dans une scène plus lourde, la vitesse monte toute seule, de x%d à x%d au plus, puis revient.|
+= Measured: the results are in the menu|
+Mesuré : les résultats sont dans le menu|
+= Calibrated: the settings are on, and saved|
+Calibré : les réglages sont mis et enregistrés|
+= comparing the pictures|
+comparaison des images|
+= trying the choice|
+essai du choix final|
+= Not started: the video memory is full (%.1f of %.1f GB), and the tries need some. Lower the game's resolution or its textures first.|
+Pas démarré : la mémoire vidéo est pleine (%.1f sur %.1f Go), et les essais en demandent. Baisse d'abord la résolution du jeu ou ses textures.|
+= Not started: the game draws only %.0f frames a second. Lower its resolution first, or raise Speed.|
+Pas démarré : le jeu ne dessine que %.0f images par seconde. Baisse d'abord sa résolution, ou monte la vitesse.|
+= without Periphery|
+sans Periphery|
+= DLSS 5 at its best, to compare with|
+DLSS 5 au mieux, pour comparer|
+= first pass at half|
+première passe à la moitié|
+= first pass at two thirds|
+première passe aux deux tiers|
+= first pass whole|
+première passe entière|
+= model at %d%%|
+modèle à %d %%|
+= passes that share their work|
+passes qui partagent leur travail|
+= passes that share nothing|
+passes qui ne partagent rien|
+= passes cut in two|
+passes coupées en deux|
+= whole passes|
+passes entières|
+= without Clean outlines|
+sans les contours propres|
+= every step by itself|
+chaque étape seule|
+= Speed x%d|
+Vitesse x%d|
+= your settings|
+tes réglages|
+= Quality|
+Qualité|
+= Balanced|
+Équilibré|
+= Performance|
+Performance|
+= Upscaling|
+Upscaling|
+= Frame Gen|
+Génération|
+= Latency & FPS|
+Latence et FPS|
+= Textures|
+Textures|
+= Compatibility|
+Compatibilité|
+= Menu|
+Menu|
+= Help / Status|
+Aide / État|
+= Language|
+Langue|
+= MAIN|
+PRINCIPAL|
+= SYSTEM|
+SYSTÈME|
+= ADVANCED|
+AVANCÉ|
+= Open Wiki|
+Ouvrir le wiki|
+= Save Settings|
+Enregistrer les réglages|
+= Close|
+Fermer|
+= Frame time: %.2f ms / %.1f fps|
+Temps d'image : %.2f ms / %.1f ips|
+= Upscaler GPU time: %.2f ms|
+Temps de l'upscaler : %.2f ms|
+= Menu language|
+Langue du menu|
+= DLSS 5, Periphery and the frame generation choice are translated. The rest stays in English. Save Settings keeps it.|
+DLSS 5, Periphery et le choix de la génération d'images sont traduits. Le reste demeure en anglais. Enregistrer les réglages la garde.|
+= Find one that works|
+En trouver une qui marche|
+= Frame Generation|
+Génération d'images|
+= FG Input|
+Entrée FG|
+= FG Output|
+Sortie FG|
+= None|
+Aucune|
+= Save Settings and restart to apply the changes|
+Enregistre les réglages et relance le jeu pour appliquer|
+= DLSS 5 Neural Rendering|
+DLSS 5 Neural Rendering|
+= The data source to be used for FG\nThe native FG which the game supports|
+D'où viennent les données pour la génération d'images :\ncelle que le jeu propose lui-même|
+= The FG that you will actually be using|
+La génération d'images réellement utilisée|
+= Show Detected UI|
+Montrer l'interface détectée|
+= DLSS 5 detail: %d%% at its edge, none beyond|
+Détail de DLSS 5 : %d %% à son bord, rien au-delà|
+= DLSS 5 detail: %d%% at the edge|
+Détail de DLSS 5 : %d %% au bord|
+= These belong to the edit cache -- turn it on under Quick setup (any preset does).|
+Cela fait partie du cache de retouches : à activer dans Réglage rapide (n'importe quel préréglage le fait).|
+= Enable Neural Rendering|
+Activer DLSS 5|
+= Profiles (shared between games)|
+Profils (partagés entre les jeux)|
+= Keeps DLSS 5's look and speed settings to use in another game. Exposure, keys and region distances\nstay each game's own. After Load, use Save Settings to keep them in this game.|
+Garde le rendu et la vitesse de DLSS 5 pour un autre jeu. L'exposition, les touches et les distances\nrestent propres à chaque jeu. Après Charger, utilise Enregistrer les réglages pour les garder dans ce jeu.|
+= Replace it?|
+Le remplacer ?|
+= Save|
+Enregistrer|
+= Saved.|
+Enregistré.|
+= The profile could not be written.|
+Le profil n'a pas pu être écrit.|
+= Load|
+Charger|
+= Copy report|
+Copier le rapport|
+= Copies this game's DLSS 5 settings and measurements as text, to paste in a message.\nAfter a crash, start the game again and copy it: what happened last is in there.|
+Copie les réglages et les mesures de DLSS 5 pour ce jeu, en texte, à coller dans un message.\nAprès un plantage, relance le jeu et copie-le de nouveau : ce qui s'est passé en dernier est dedans.|
+= Copied.|
+Copié.|
+= Drag a rectangle around what is to be filmed. Right click: leave it as it was.|
+Trace un rectangle autour de ce qu'il faut filmer. Clic droit : laisser comme avant.|
+= Green: all the detail|
+Vert : tout le détail|
+= Yellow to orange: less, %.0f%% at the edge|
+Jaune à orange : moins, %.0f %% au bord|
+= Grey: no DLSS 5|
+Gris : pas de DLSS 5|
+= Make DLSS 5 cheaper by treating the screen edges differently. DX12 only.|
+Rend DLSS 5 moins cher en traitant autrement les bords de l'écran. DX12 seulement.|
+= Inactive while the proxy path is in use.|
+Inactif tant que le chemin par proxy est utilisé.|
+= Mode|
+Mode|
+= Pick one and you are done. Moving a slider under Advanced switches to Custom.|
+Choisis-en un, c'est tout. Bouger un curseur sous Avancé passe en Personnalisé.|

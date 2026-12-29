@@ -225,6 +225,8 @@ class MenuCommon
     static void RenderDetectedInfo(RenderMenuContext& ctx);
     static void RenderDetectedCard(RenderMenuContext& ctx);
     static void RenderMenuScaleSettings(RenderMenuContext& ctx);
+    static void RenderLanguageSettings(RenderMenuContext& ctx);
+    static void RenderFindFrameGeneration(RenderMenuContext& ctx);
     static void RenderActiveUpscalerSettings(RenderMenuContext& ctx);
     static void RenderFrameGenerationSelection(RenderMenuContext& ctx);
     static void RenderFrameGenerationRuntimeSettings(RenderMenuContext& ctx);

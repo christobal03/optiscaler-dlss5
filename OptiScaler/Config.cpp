@@ -643,6 +643,7 @@ bool Config::Reload(std::filesystem::path iniPath)
             ExtendedLimits.set_from_config(readBool("Menu", "ExtendedLimits"));
             ShowFps.set_from_config(readBool("Menu", "ShowFps"));
             UseHQFont.set_from_config(readBool("Menu", "UseHQFont"));
+            MenuLanguage.set_from_config(readInt("Menu", "Language"));
             DisableSplash.set_from_config(readBool("Menu", "DisableSplash"));
 
             if (auto setting = readUInt("Menu", "FpsOverlayPos"); setting.has_value())
@@ -1659,6 +1660,7 @@ bool Config::SaveIni()
         ini.SetValue("Menu", "ExtendedLimits", GetBoolValue(Instance()->ExtendedLimits.value_for_config()).c_str());
         ini.SetValue("Menu", "ShowFps", GetBoolValue(Instance()->ShowFps.value_for_config()).c_str());
         ini.SetValue("Menu", "UseHQFont", GetBoolValue(Instance()->UseHQFont.value_for_config()).c_str());
+        ini.SetValue("Menu", "Language", GetIntValue(Instance()->MenuLanguage.value_for_config()).c_str());
         ini.SetValue("Menu", "DisableSplash", GetBoolValue(Instance()->DisableSplash.value_for_config()).c_str());
 
         setting = Instance()->FGShortcutKey.value_for_config();

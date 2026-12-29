@@ -304,6 +304,11 @@ class State
     sl::DLSSGMode dlssgLastSetMode = sl::DLSSGMode::eOff;
     int dlssgDetectedInterpolationCount = 0;
 
+    // AMD's frame generation inside the game (FidelityFX 3.1 and later), left to itself.
+    bool ffxGameFgSeen = false;           // the game has made one
+    std::atomic<ULONGLONG> ffxGameFgOn = 0; // GetTickCount64 of the last frame it was asked for one more
+    bool FfxGameFg() const { const auto at = ffxGameFgOn.load(); return at != 0 && GetTickCount64() - at < 2000; }
+
     // DLSS
     bool dlssPresetsOverriddenExternally = false;
     bool dlssPresetsOverridenByOpti = false;

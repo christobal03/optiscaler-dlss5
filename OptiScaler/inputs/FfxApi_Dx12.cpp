@@ -11,6 +11,7 @@
 #include "FG/FfxApi_Dx12_FG.h"
 
 #include "ffx_upscale.h"
+#include "ffx_framegeneration.h"
 #include "dx12/ffx_api_dx12.h"
 
 #include <magic_enum.hpp>
@@ -214,6 +215,9 @@ ffxReturnCode_t ffxCreateContext_Dx12(ffxContext* context, ffxCreateContextDescH
     const bool unaffectedOutput = state.activeFgOutput == FGOutput::NoFG || state.activeFgInput == FGInput::NvngxFG;
     const bool shouldCaptureGamesSwapchain = Config::Instance()->FGAlwaysCaptureFSRFGSwapchain.value_or_default() &&
                                              !unaffectedOutput && swapchainCreationType;
+    if (isFgType)
+        state.ffxGameFgSeen = true;
+
     if (isFgType && (state.activeFgInput == FGInput::FSRFG || shouldCaptureGamesSwapchain))
     {
         auto result = ffxCreateContext_Dx12FG(context, desc, memCb);
@@ -369,6 +373,9 @@ ffxReturnCode_t ffxConfigure_Dx12(ffxContext* context, ffxConfigureDescHeader* d
 
         if (State::Instance().activeFgInput == FGInput::FSRFG)
             result = ffxConfigure_Dx12FG(context, desc);
+        // For the menu: how many frames the game puts on the screen for each one it draws.
+        else if (desc->type == FFX_API_CONFIGURE_DESC_TYPE_FRAMEGENERATION)
+            State::Instance().ffxGameFgOn = ((ffxConfigureDescFrameGeneration*) desc)->frameGenerationEnabled ? GetTickCount64() : 0;
 
         if (result == PASSTHRU_RETURN_CODE)
             return FfxApiProxy::D3D12_Configure(context, desc);

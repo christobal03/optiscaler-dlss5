@@ -1,4 +1,5 @@
 #include "pch.h"
+#include <menu/Language.h>
 #include "DlssNrFeature_Vk.h"
 #include "DlssNr_ModelFile.h"
 #include "DlssNr_SmoothHook.h"
@@ -377,7 +378,7 @@ static void FrameGauge()
         return;
     }
 
-    snprintf(text, sizeof(text), "%.0f of %.1f ms", longest, c.budget);
+    snprintf(text, sizeof(text), Lang::T("%.0f of %.1f ms"), longest, c.budget);
     ImGui::PushStyleColor(ImGuiCol_PlotHistogram, c.TooLong() ? ImVec4(0.8f, 0.4f, 0.2f, 1.0f) : ImVec4(0.25f, 0.6f, 0.35f, 1.0f));
     ImGui::ProgressBar((float) std::min(longest / c.budget, 1.0), ImVec2(ImGui::GetFontSize() * 13.0f, 0.0f), text);
     ImGui::PopStyleColor();
@@ -427,7 +428,7 @@ static void MeasureButton()
     if (c.measuring)
     {
         char text[96];
-        snprintf(text, sizeof(text), "%d of %d: %s", c.step, c.steps, c.doing.c_str());
+        snprintf(text, sizeof(text), Lang::T("%d of %d: %s"), c.step, c.steps, Lang::T(c.doing.c_str()));
         ImGui::ProgressBar((float) c.step / (float) std::max(c.steps, 1), ImVec2(ImGui::GetFontSize() * 20.0f, 0.0f), text);
         ImGui::SameLine();
 
@@ -593,10 +594,10 @@ static std::string EvennessText(const DlssNrAuto::FrameMeter::Reading& frames, d
 {
     // Even frames, but as many as the GPU can make and no more: under the frame rate wanted, and it is felt.
     if (frames.uneven == 0)
-        return load >= 98.0 ? "GPU full" : "smooth";
+        return Lang::T(load >= 98.0 ? "GPU full" : "smooth");
 
     char text[48];
-    snprintf(text, sizeof(text), "%s (%.0f / %.0f ms)", frames.uneven == 1 ? "slightly uneven" : "choppy",
+    snprintf(text, sizeof(text), "%s (%.0f / %.0f ms)", Lang::T(frames.uneven == 1 ? "slightly uneven" : "choppy"),
              frames.slowMs, frames.fastMs);
     return text;
 }
@@ -672,8 +673,8 @@ static void SectionAdvanced(Config* config)
     ImGui::TreePop();
 }
 
-// Frames on the screen for each one the game draws, as far as OptiScaler can tell: its own frame generation, or the game's
-// DLSS-G. 1: none found.
+// Frames on the screen for each one the game draws, as far as OptiScaler can tell: its own frame generation, the game's DLSS-G or
+// the game's FSR (FidelityFX 3.1 and later). 1: none found.
 static int FrameGenFound()
 {
     auto& state = State::Instance();
@@ -687,7 +688,8 @@ static int FrameGenFound()
         return std::clamp(std::max(made, state.dlssgDetectedInterpolationCount), 1, 5) + 1;
     }
 
-    return std::clamp(state.dlssgDetectedInterpolationCount, 0, 5) + 1;
+    // AMD's in the game makes one frame, no more.
+    return std::max(std::clamp(state.dlssgDetectedInterpolationCount, 0, 5) + 1, state.FfxGameFg() ? 2 : 1);
 }
 
 // The Speed that is chosen by hand, or by Calibrate: where Speed starts from and comes back to when it goes up by itself.
@@ -744,7 +746,7 @@ static void SpeedByItself(Config* config)
     else
         ImGui::Text("Now: x%d", now.pace);
 
-    char room[96];
+    char room[160];
     const char* note = "Measuring...";
 
     switch (now.state)
@@ -753,7 +755,7 @@ static void SpeedByItself(Config* config)
     case DlssNrAuto::State::Holding: note = "Holding."; break;
     case DlssNrAuto::State::TooHigh: note = "GPU load over the limit."; break;
     case DlssNrAuto::State::WaitingRoom:
-        snprintf(room, sizeof(room), "x%d would put the GPU at about %.0f%%.", now.slower, now.expected);
+        snprintf(room, sizeof(room), Lang::T("x%d would put the GPU at about %.0f%%."), now.slower, now.expected);
         note = now.expected > 0.0 ? room : "Measuring...";
         break;
     case DlssNrAuto::State::AtLimit: note = "GPU still full at x8: calibrate here, lower the game's settings, or set a frame limit."; break;
@@ -800,7 +802,7 @@ static void SectionCalibrate(Config* config)
     if (c.calibrating)
     {
         char text[128];
-        snprintf(text, sizeof(text), "%d of %d: %s", c.step, c.steps, c.doing.c_str());
+        snprintf(text, sizeof(text), Lang::T("%d of %d: %s"), c.step, c.steps, Lang::T(c.doing.c_str()));
         ImGui::ProgressBar((float) c.step / (float) std::max(c.steps, 1), ImVec2(ImGui::GetFontSize() * 24.0f, 0.0f), text);
         ImGui::SameLine();
 
@@ -849,14 +851,14 @@ static void SectionCalibrate(Config* config)
                "\nThe game, V-Sync or the driver has to hold that rate: Calibrate makes room for it, it does not limit anything.");
 
     char asFound[48];
-    snprintf(asFound, sizeof(asFound), found > 1 ? "Found: on, x%d" : "Found: off", found);
+    snprintf(asFound, sizeof(asFound), Lang::T(found > 1 ? "Found: on, x%d" : "Found: off"), found);
     const char* const kGen[] = { asFound, "Off", "On, x2", "On, x3", "On, x4" };
 
     if (ImGui::Combo("Frame generation used", &chosen, kGen, IM_ARRAYSIZE(kGen)))
         config->DlssNrCalibrateFrameGen = chosen;
 
-    HelpMarker("Found by itself for DLSS frame generation and for OptiScaler's own. Say so here when what is found is wrong: FSR frame"
-               "\ngeneration built into the game, Smooth Motion and other tools are not seen."
+    HelpMarker("Found by itself for OptiScaler's own, for DLSS frame generation and for FSR 3.1 and later built into the game. Say so here"
+               "\nwhen what is found is wrong: FSR 3.0, Smooth Motion and other tools are not seen."
                "\nHow many frames there are for each one the game draws: x2 is one drawn, one made up.");
 
     const double drawn = (double) kFps[std::clamp(at, 0, kFpsCount - 1)] / times;
@@ -885,6 +887,23 @@ static void SectionCalibrate(Config* config)
             ImGui::TextDisabled("The game draws %.0f now.", frames.fps);
     }
 
+    if (c.width > 0)
+    {
+        ImGui::Text("Picture: %u x %u", c.width, c.height);
+
+        // Not always the one chosen in the game: in a borderless window many games take the one Windows has.
+        const double times = (double) c.width * c.height / (2560.0 * 1440.0);
+        const auto memory = DlssNr::GetAutoStatus().memory;
+
+        if (times > 1.3 && (memory.Full() || (frames.valid && frames.fps < drawn * 0.65)))
+        {
+            ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 0.55f, 0.3f, 1.0f));
+            ImGui::TextWrapped(Lang::T("Too heavy for this graphics card: DLSS 5 has %.1f times the work of 2560 x 1440. If you chose less in the game,"
+                                       " set Windows to that resolution before starting it."), times);
+            ImGui::PopStyleColor();
+        }
+    }
+
     ImGui::BeginDisabled(!c.valid);
 
     if (ImGui::Button("Calibrate"))
@@ -904,6 +923,13 @@ static void SectionCalibrate(Config* config)
                "\nfar its picture is from DLSS 5 with nothing saved, how much fine detail it keeps. Then the ones that hold your frame rate"
                "\nwith something in reserve, and change the picture the least, are put on and saved. Undo brings back the ones from before."
                "\nClean outlines, Trails and the look of DLSS 5 stay as they are.");
+
+    if (!c.problem.empty())
+    {
+        ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 0.55f, 0.3f, 1.0f));
+        ImGui::TextWrapped("%s", c.problem.c_str());
+        ImGui::PopStyleColor();
+    }
 
     if (!c.chosen.empty())
     {
@@ -4958,7 +4984,7 @@ static void DrawDetailMap(Config* config)
                       0.0f, 0, 3.0f);
     }
 
-    snprintf(words, sizeof(words), partly ? "DLSS 5 detail: %d%% at its edge, none beyond" : "DLSS 5 detail: %d%% at the edge",
+    snprintf(words, sizeof(words), Lang::T(partly ? "DLSS 5 detail: %d%% at its edge, none beyond" : "DLSS 5 detail: %d%% at the edge"),
              (int) lroundf(rim * 100.0f));
     text(ImVec2(size.x - font->CalcTextSizeA(letters, FLT_MAX, 0.0f, words).x - letters, size.y - letters * 2.0f), words);
 }

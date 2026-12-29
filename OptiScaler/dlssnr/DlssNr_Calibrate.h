@@ -13,6 +13,14 @@
 #include <string>
 #include <vector>
 
+// What is shown, in the language of the menu. DLSSNR_ALONE: for a test of this file by itself.
+#ifdef DLSSNR_ALONE
+#define DLSSNR_TR(text) text
+#else
+#include <menu/Language.h>
+#define DLSSNR_TR(text) Lang::T(text)
+#endif
+
 namespace DlssNrCalibrate
 {
 using DlssNrCosts::What;
@@ -40,20 +48,22 @@ struct Set
     }
 };
 
-inline std::string Words(const Set& s)
+// shown: for the menu, in its language.
+inline std::string Words(const Set& s, bool shown = false)
 {
-    std::string t = "Speed x" + std::to_string(s.pace) + ", " + std::to_string(s.passes) + (s.passes > 1 ? " passes" : " pass");
+    auto tr = [shown](const char* text) { return std::string(shown ? DLSSNR_TR(text) : text); };
+    std::string t = tr("Speed x") + std::to_string(s.pace) + ", " + std::to_string(s.passes) + tr(s.passes > 1 ? " passes" : " pass");
 
     if (s.cut)
-        t += " cut in two";
+        t += tr(" cut in two");
 
     if (s.first > 0)
-        t += s.first == 1 ? ", first pass at two thirds" : ", first pass at half";
+        t += tr(s.first == 1 ? ", first pass at two thirds" : ", first pass at half");
 
-    t += s.periphery == 0 ? ", no Periphery" : s.periphery == 1 ? ", Periphery Quality" : s.periphery == 2 ? ", Periphery Balanced" : ", Periphery Performance";
+    t += tr(s.periphery == 0 ? ", no Periphery" : s.periphery == 1 ? ", Periphery Quality" : s.periphery == 2 ? ", Periphery Balanced" : ", Periphery Performance");
 
     if (s.scale != 100)
-        t += ", model at " + std::to_string(s.scale) + "%";
+        t += tr(", model at ") + std::to_string(s.scale) + "%";
 
     return t;
 }
@@ -328,20 +338,20 @@ inline std::string Verdict(const Known& k, double longest)
 
     if (total > budget)
     {
-        snprintf(text, sizeof(text), "This is the closest there is, and it does not quite fit: the longest frames take about %.1f ms and have %.1f.", total, budget);
+        snprintf(text, sizeof(text), DLSSNR_TR("This is the closest there is, and it does not quite fit: the longest frames take about %.1f ms and have %.1f."), total, budget);
         std::string t = text;
 
         if (k.goal.passes >= 2 && k.passLess > 0.2)
         {
-            snprintf(text, sizeof(text), " One pass less would save about %.1f ms a frame.", k.passLess);
+            snprintf(text, sizeof(text), DLSSNR_TR(" One pass less would save about %.1f ms a frame."), k.passLess);
             t += text;
         }
 
-        return t + " Otherwise lower the game's own settings, or aim for fewer frames.";
+        return t + DLSSNR_TR(" Otherwise lower the game's own settings, or aim for fewer frames.");
     }
 
-    snprintf(text, sizeof(text), "The longest frames take about %.1f of the %.1f ms they have: %.0f%% in reserve%s", total, budget, left,
-             left + 0.5 >= 100.0 * k.goal.reserve ? "." : ", less than wanted. A much heavier scene will not hold.");
+    snprintf(text, sizeof(text), DLSSNR_TR("The longest frames take about %.1f of the %.1f ms they have: %.0f%% in reserve%s"), total, budget, left,
+             left + 0.5 >= 100.0 * k.goal.reserve ? "." : DLSSNR_TR(", less than wanted. A much heavier scene will not hold."));
     return text;
 }
 } // namespace DlssNrCalibrate

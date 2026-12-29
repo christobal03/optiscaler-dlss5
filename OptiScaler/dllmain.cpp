@@ -3,6 +3,7 @@
 
 #include "Util.h"
 #include "Config.h"
+#include <framegen/FGChoice.h>
 #include "Logger.h"
 #include "resource.h"
 #include "DllNames.h"
@@ -1558,6 +1559,9 @@ BOOL APIENTRY DllMain(HMODULE hModule, DWORD ul_reason_for_call, LPVOID lpReserv
         spdlog::info("Pre-release build, disabling update checks");
         Config::Instance()->CheckForUpdate.set_volatile_value(false);
 #endif
+
+        // A frame generation that is being tried, one per start of the game
+        FGChoice::AtStart(Config::Instance());
 
         // Initial state of FG
         State::Instance().activeFgInput = Config::Instance()->FGInput.value_or_default();

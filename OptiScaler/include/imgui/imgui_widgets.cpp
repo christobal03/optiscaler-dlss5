@@ -157,6 +157,8 @@ static ImVec2   InputTextCalcTextSize(ImGuiContext* ctx, const char* text_begin,
 // - BulletTextV()
 //-------------------------------------------------------------------------
 
+extern const char* (*GImTranslate)(const char* begin, const char* end); // [OptiScaler] imgui.cpp
+
 void ImGui::TextEx(const char* text, const char* text_end, ImGuiTextFlags flags)
 {
     ImGuiWindow* window = GetCurrentWindow();
@@ -167,6 +169,10 @@ void ImGui::TextEx(const char* text, const char* text_end, ImGuiTextFlags flags)
     // Accept null ranges
     if (text == text_end)
         text = text_end = "";
+    // [OptiScaler] The menu in another language
+    else if (GImTranslate != nullptr)
+        if (const char* other = GImTranslate(text, text_end))
+            text = other, text_end = NULL;
 
     // Calculate length
     const char* text_begin = text;
@@ -283,6 +289,10 @@ void ImGui::TextV(const char* fmt, va_list args)
     ImGuiWindow* window = GetCurrentWindow();
     if (window->SkipItems)
         return;
+
+    if (GImTranslate != nullptr)
+        if (const char* other = GImTranslate(fmt, NULL))
+            fmt = other;
 
     const char* text, *text_end;
     ImFormatStringToTempBufferV(&text, &text_end, fmt, args);

@@ -48,6 +48,7 @@
 #include <dlssnr/DlssNr_Smooth.h>
 #include <dlssnr/DlssNr_SmoothHook.h>
 #include <menu/menu_overlay_base.h>
+#include <menu/Language.h>
 #include <dlssnr/DlssNr_Journal.h>
 #include <dlssnr/DlssNr_GpuTrace.h>
 #include <dlssnr/NrPassBorrow.h>
@@ -4253,6 +4254,8 @@ struct Calibration
     bool looking = false, pictures = false;
     bool held = false; // something keeps the frame rate at the one wanted
     std::string words, verdict;
+    double seen = 0.0, stepAt = 0.0; // the last frame, and when this step began
+    int slow = 0, step = -1;         // frames in a row that took far too long
 };
 
 Calibration g_cal;
@@ -4320,6 +4323,7 @@ struct CalibrationUndo
 
 std::optional<CalibrationUndo> g_calUndo;
 std::string g_calWords, g_calVerdict;
+std::string g_calProblem; // why it did not start, or stopped by itself
 double g_picture = -1.0; // how much of it differs from DLSS 5 at its best, as last measured, or worked out by Calibrate
 bool g_pictureReckoned = false;
 double g_costQuiet = 0.0; // until then the load and the frame rate are still those of what was tried last
@@ -4495,6 +4499,14 @@ void CalChoose(Config& cfg, double now)
     LOG_INFO("DLSS-NR Calibrate: trying {}", DlssNrCalibrate::Words(g_cal.chosen));
 }
 
+// A sentence for the menu, in its language.
+template <typename... A> std::string Said(const char* format, A... a)
+{
+    char text[400];
+    snprintf(text, sizeof(text), Lang::T(format), a...);
+    return text;
+}
+
 void CalWrite(const std::string& text)
 {
     LOG_INFO("DLSS-NR Calibrate:\n{}", text);
@@ -4514,9 +4526,55 @@ void CalWrite(const std::string& text)
     }
 }
 
+// A game that hardly moves any more, for want of video memory most often: nothing can be measured there, and the menu can hardly be
+// reached to stop it. True: it has stopped, and yours are back.
+bool CalGivesUp(Config& cfg, double now)
+{
+    const double span = now - g_cal.seen;
+    g_cal.seen = now;
+
+    DWORD foreground = 0;
+    GetWindowThreadProcessId(GetForegroundWindow(), &foreground);
+    const int step = g_measure.active ? g_measure.At() : 1000 + (int) g_cal.stage + 10 * g_cal.round;
+
+    // In the background many games slow themselves down.
+    if (foreground != GetCurrentProcessId() || step != g_cal.step || span > 20.0)
+    {
+        g_cal.step = step;
+        g_cal.stepAt = now;
+    }
+
+    if (foreground != GetCurrentProcessId())
+    {
+        g_cal.slow = 0;
+        return false;
+    }
+
+    g_cal.slow = span > 0.2 && span <= 20.0 ? g_cal.slow + 1 : 0;
+
+    if (g_cal.slow < 6 && now - g_cal.stepAt < 75.0)
+        return false;
+
+    const std::string at = g_measure.active ? g_measure.Doing() : std::string("the choice");
+    LOG_WARN("DLSS-NR Calibrate: stopped by itself on \"{}\", {} slow frames, {:.0f} s on it, {}x{}, {:.1f} of {:.1f} GB", at, g_cal.slow,
+             now - g_cal.stepAt, g_nr.width, g_nr.height, g_memoryRead.usedGb, g_memoryRead.totalGb);
+    char text[400];
+    snprintf(text, sizeof(text),
+             Lang::T("Stopped by itself: the game hardly moved any more while trying \"%s\", and your settings are back. At %u x %u this is too"
+                     " much for the graphics card: lower the game's resolution, or its textures."),
+             Lang::T(at.c_str()), g_nr.width, g_nr.height);
+    g_calProblem = text;
+    g_measureFilmStop = true;
+    MeasureEnd(cfg, "Stopped: your settings are back");
+    return true;
+}
+
 void CalTick(Config& cfg, double now, int turn, bool building)
 {
     using namespace DlssNrCalibrate;
+
+    if (CalGivesUp(cfg, now))
+        return;
 
     switch (g_cal.stage)
     {
@@ -4662,20 +4720,21 @@ void CalTick(Config& cfg, double now, int turn, bool building)
         }
 
         g_cal.stage = CalStage::Ready;
-        g_cal.words = Words(g_cal.chosen);
+        g_cal.words = Words(g_cal.chosen, true);
         g_cal.verdict = Verdict(g_cal.known, takes - g_cal.known.game);
 
         if (g_memoryRead.totalGb > 0.0 && g_memoryRead.usedGb > g_memoryRead.totalGb - 0.35)
-            g_cal.verdict += std::format(" Video memory is nearly full ({:.1f} of {:.1f} GB), and that alone makes a game stutter: lower its textures.",
-                                         g_memoryRead.usedGb, g_memoryRead.totalGb);
+            g_cal.verdict += Said(" Video memory is nearly full (%.1f of %.1f GB), and that alone makes a game stutter: lower its textures.",
+                                  g_memoryRead.usedGb, g_memoryRead.totalGb);
         g_cal.held = g_meterRead.valid && g_meterRead.fps < g_cal.goal.fps * 1.05;
 
         if (!g_cal.held)
-            g_cal.verdict += std::format(" Nothing holds the game at {:.0f} drawn frames a second: set a limit, or the GPU will be full all the same.", g_cal.goal.fps);
+            g_cal.verdict += Said(" Nothing holds the game at %.0f drawn frames a second: set a limit, or the GPU will be full all the same.", g_cal.goal.fps);
         else if (g_cal.chosen.pace < g_cal.goal.maxPace)
-            g_cal.verdict += std::format(" In a heavier scene Speed goes up by itself, from x{} to x{} at most, and comes back.", g_cal.chosen.pace, g_cal.goal.maxPace);
+            g_cal.verdict += Said(" In a heavier scene Speed goes up by itself, from x%d to x%d at most, and comes back.", g_cal.chosen.pace, g_cal.goal.maxPace);
 
-        std::string text = std::format("  wanted: {} passes, {:.0f} frames a second, {:.0f}% in reserve; the game takes {:.1f} ms of {:.1f} ({} readings, {:.1f} before)\n"
+        std::string text = std::format("  at {}x{}\n", g_nr.width, g_nr.height) +
+                           std::format("  wanted: {} passes, {:.0f} frames a second, {:.0f}% in reserve; the game takes {:.1f} ms of {:.1f} ({} readings, {:.1f} before)\n"
                                        "  from: {}, {:.2f} ms, longest {:.2f}\n",
                                        g_cal.goal.passes, g_cal.goal.fps, g_cal.goal.reserve * 100.0, g_cal.known.game, budget,
                                        g_cal.busy.size(), g_cal.game, Words(g_cal.base),
@@ -9387,6 +9446,8 @@ CostStatus GetCosts()
     s.calibrating = g_cal.stage != CalStage::Off;
     s.chosen = g_calWords, s.verdict = g_calVerdict;
     s.undo = g_calUndo.has_value();
+    s.problem = g_calProblem;
+    s.width = g_nr.width, s.height = g_nr.height;
     s.picture = g_picture, s.pictureReckoned = g_pictureReckoned;
 
     if (s.measuring)
@@ -9449,10 +9510,32 @@ bool StartCalibration(int passes, double fps, const std::string& notes)
     Config& cfg = *Config::Instance();
     std::lock_guard<std::mutex> lock(g_costMutex);
 
+    if (g_measure.active || g_cal.stage != CalStage::Off)
+        return false;
+
+    g_calProblem.clear();
+
+    // The tries build the model again and again, larger ones among them: with no memory left the game goes down to a frame or two a
+    // second, and they never end.
+    if (g_memoryRead.totalGb > 0.0 && g_memoryRead.totalGb - g_memoryRead.usedGb < 0.2)
+    {
+        g_calProblem = Said("Not started: the video memory is full (%.1f of %.1f GB), and the tries need some. Lower the game's resolution or its"
+                            " textures first.", g_memoryRead.usedGb, g_memoryRead.totalGb);
+        LOG_WARN("DLSS-NR Calibrate: not started, {:.2f} of {:.2f} GB, {}x{}", g_memoryRead.usedGb, g_memoryRead.totalGb, g_nr.width, g_nr.height);
+        return false;
+    }
+
+    if (g_meterRead.valid && g_meterRead.fps < 8.0)
+    {
+        g_calProblem = Said("Not started: the game draws only %.0f frames a second. Lower its resolution first, or raise Speed.", g_meterRead.fps);
+        return false;
+    }
+
     if (!MeasureKeep(cfg))
         return false;
 
     g_cal = {};
+    g_cal.seen = g_cal.stepAt = SmoothClock();
     g_cal.game = g_costGame;
     g_cal.goal.passes = std::clamp(passes, 1, 3);
     g_cal.goal.fps = std::clamp(fps, 10.0, 500.0);

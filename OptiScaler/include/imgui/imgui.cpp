@@ -3694,6 +3694,10 @@ const char* ImGui::FindRenderedTextEnd(const char* text, const char* text_end)
     return text_display_end;
 }
 
+// [OptiScaler] The menu in another language (menu/Language.h): the text for this one, nullptr when it stays as it is.
+extern const char* (*GImTranslate)(const char* begin, const char* end);
+const char* (*GImTranslate)(const char* begin, const char* end) = nullptr;
+
 // Internal ImGui functions to render text
 // RenderText***() functions calls ImDrawList::AddText() calls ImBitmapFont::RenderText()
 void ImGui::RenderText(ImVec2 pos, const char* text, const char* text_end, bool hide_text_after_hash)
@@ -3713,6 +3717,10 @@ void ImGui::RenderText(ImVec2 pos, const char* text, const char* text_end, bool 
             text_end = text + ImStrlen(text); // FIXME-OPT
         text_display_end = text_end;
     }
+
+    if (GImTranslate != nullptr)
+        if (const char* other = GImTranslate(text, text_display_end))
+            text = other, text_display_end = other + ImStrlen(other);
 
     if (text != text_display_end)
     {
@@ -3775,6 +3783,9 @@ void ImGui::RenderTextClipped(const ImVec2& pos_min, const ImVec2& pos_max, cons
 {
     // Hide anything after a '##' string
     const char* text_display_end = FindRenderedTextEnd(text, text_end);
+    if (GImTranslate != nullptr)
+        if (const char* other = GImTranslate(text, text_display_end))
+            text = other, text_display_end = other + ImStrlen(other);
     const int text_len = (int)(text_display_end - text);
     if (text_len == 0)
         return;
@@ -3794,6 +3805,9 @@ void ImGui::RenderTextEllipsis(ImDrawList* draw_list, const ImVec2& pos_min, con
     ImGuiContext& g = *GImGui;
     if (text_end_full == NULL)
         text_end_full = FindRenderedTextEnd(text);
+    if (GImTranslate != nullptr)
+        if (const char* other = GImTranslate(text, text_end_full))
+            text = other, text_end_full = other + ImStrlen(other);
     const ImVec2 text_size = text_size_if_known ? *text_size_if_known : CalcTextSize(text, text_end_full, false, 0.0f);
 
     //draw_list->AddLine(ImVec2(pos_max.x, pos_min.y - 4), ImVec2(pos_max.x, pos_max.y + 6), IM_COL32(0, 0, 255, 255));
@@ -6157,6 +6171,11 @@ ImVec2 ImGui::CalcTextSize(const char* text, const char* text_end, bool hide_tex
         text_display_end = FindRenderedTextEnd(text, text_end);      // Hide anything after a '##' string
     else
         text_display_end = text_end;
+
+    // Measured as it will be drawn.
+    if (GImTranslate != nullptr && text != text_display_end)
+        if (const char* other = GImTranslate(text, text_display_end))
+            text = other, text_display_end = other + ImStrlen(other);
 
     ImFont* font = g.Font;
     const float font_size = g.FontSize;

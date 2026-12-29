@@ -1,5 +1,7 @@
 #include "pch.h"
 #include "menu_common.h"
+#include "Language.h"
+#include <framegen/FGChoice.h>
 #include <dlssnr/DlssNr_ExposureScan.h>
 
 #include <algorithm>
@@ -7691,6 +7693,24 @@ void MenuCommon::RenderKeybindSettings(RenderMenuContext& ctx)
     }
 }
 
+void MenuCommon::RenderLanguageSettings(RenderMenuContext& ctx)
+{
+    SectionTitle("Language");
+    int language = Lang::Get();
+    ImGui::SetNextItemWidth(160.0f * ctx.menuResScale);
+
+    if (ImGui::Combo("Menu language", &language, Lang::kNames, Lang::Count))
+        ctx.config->MenuLanguage = language;
+
+    ImGui::TextWrapped("DLSS 5, Periphery and the frame generation choice are translated. The rest stays in English. Save Settings keeps it.");
+}
+
+void MenuCommon::RenderFindFrameGeneration(RenderMenuContext& ctx)
+{
+    SectionTitle("Find one that works");
+    FGChoice::Draw(ctx.config);
+}
+
 void MenuCommon::RenderMenuScaleSettings(RenderMenuContext& ctx)
 {
     auto config = ctx.config;
@@ -8069,6 +8089,7 @@ const MenuCommon::MenuBox* MenuCommon::GetMenuBoxes(size_t& count)
         { "dlss5", "DLSS 5", "DLSS 5 Neural Rendering", [](RenderMenuContext& c) { RenderCard(c, RenderDlssNrSettings); } },
         { "periphery", "Periphery", "Periphery", [](RenderMenuContext& c) { RenderCard(c, RenderPeripherySettings); } },
 
+        { "fg_find", "Frame Gen", "Find one that works", [](RenderMenuContext& c) { RenderCard(c, RenderFindFrameGeneration); } },
         { "fg_selection", "Frame Gen", "Frame Generation", [](RenderMenuContext& c) { RenderCard(c, RenderFrameGenerationSelection); } },
         { "fg_fsrfg", "Frame Gen", "FSR FG Settings", nullptr, RenderFrameGenerationRuntimeSettings },
         { "fg_xefg", "Frame Gen", "XeFG Settings", nullptr, RenderFrameGenerationRuntimeSettings },
@@ -8110,6 +8131,7 @@ const MenuCommon::MenuBox* MenuCommon::GetMenuBoxes(size_t& count)
         { "status_detected", "Help / Status", "Detected", nullptr, RenderStatusInfo },
         { "status_hooks", "Help / Status", "Hooks / Config", nullptr, RenderStatusInfo },
         { "status_init", "Help / Status", "Init Flags (active)", nullptr, RenderStatusInfo },
+        { "language", "Language", "Language", [](RenderMenuContext& c) { RenderCard(c, RenderLanguageSettings); } },
         { "logging", "Help / Status", "Logging", [](RenderMenuContext& c) { RenderCard(c, RenderLoggingSettings); } },
     };
     // clang-format on
@@ -8282,6 +8304,7 @@ void MenuCommon::RenderMainMenuTabs(RenderMenuContext& ctx)
         { "SYSTEM", "Compatibility", "Init flags, hooks, plugins and game specific workarounds." },
         { "ADVANCED", "Menu", "Menu scale, theme, FPS overlay and keybinds." },
         { "ADVANCED", "Help / Status", "Support info. Filled dot: on or found, hollow dot: off or missing.", nullptr, true },
+        { "ADVANCED", "Language", "The language of this menu." },
     };
     // clang-format on
 
@@ -8339,7 +8362,7 @@ void MenuCommon::RenderMainMenuTabs(RenderMenuContext& ctx)
 
             drawList->AddText(
                 ImVec2(rectMin.x + 10.0f * menuResScale, rectMin.y + (tabHeight - ImGui::GetTextLineHeight()) * 0.5f),
-                ImGui::GetColorU32(ImGuiCol_Text), tabs[i].label);
+                ImGui::GetColorU32(ImGuiCol_Text), Lang::T(tabs[i].label));
         }
 
         // Compact state of the upscaler and FG pinned to the bottom of the sidebar
@@ -9126,6 +9149,8 @@ bool MenuCommon::RenderMenu()
     RenderMenuContext ctx { State::Instance(), Config::Instance(), ImGui::GetIO() };
     ctx.now = Util::MillisecondsNow();
     ctx.currentFeature = ctx.state.currentFeature;
+    Lang::Set(ctx.config->MenuLanguage.value_or_default());
+    FGChoice::Tick(ctx.config, _isVisible);
 
     // 1) Collect timing and input state before any ImGui drawing.
     UpdateRenderTiming(ctx);
