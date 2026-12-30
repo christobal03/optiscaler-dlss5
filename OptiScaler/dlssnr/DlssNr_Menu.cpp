@@ -5151,6 +5151,13 @@ static std::string LabName(const DlssNrLab::Step& s)
     snprintf(text, sizeof(text), s.again ? Lang::T("%d%%, once more") : "%d%%", s.size);
     std::string name = text;
 
+    if (s.passes > 0)
+    {
+        char passes[64];
+        snprintf(passes, sizeof(passes), Lang::T(s.passes < 2 ? "%d pass" : "%d passes"), s.passes);
+        name = std::string(passes) + ", " + name;
+    }
+
     if (s.first != s.size)
         snprintf(text, sizeof(text), Lang::T(", first pass at %d%%"), s.first), name += text;
 
@@ -5361,7 +5368,183 @@ static bool LabGamepad(XINPUT_GAMEPAD& pad)
     return g_labPad = OptiInput::ReadGamepad(pad);
 }
 
-bool LabLooking() { return g_labAt >= 0; }
+// ---- "Help me choose" (DlssNr_Choose.h has the rounds) ----
+
+struct Choosing
+{
+    enum class At
+    {
+        Off,
+        Pictures, // are being made
+        Ready,    // what to press is said
+        Round,    // two pictures, and not a word
+        Result
+    };
+    At at = At::Off;
+    DlssNrChoose::Duels duels;
+    bool second = false;                // which of the two is on the screen
+    bool seen[2] {};
+    bool turned = false;                // the first of the two is not always the one on the left
+    double since = 0.0;
+    std::vector<DlssNrChoose::Combo> chosen; // at every place
+    DlssNrChoose::Combo best, other;    // the two that are left
+    bool two = false;
+};
+
+static Choosing g_choosing;
+
+bool LabLooking() { return g_labAt >= 0 || g_choosing.at != Choosing::At::Off; }
+
+static DlssNrLab::Step ChooseStep(const DlssNrChoose::Combo& c)
+{
+    DlssNrLab::Step s;
+    s.size = c.size, s.first = c.passes < 2 ? c.size : c.first, s.passes = c.passes;
+    return s;
+}
+
+static int ChoosePicture(const LabStatus& lab, const DlssNrChoose::Combo& c)
+{
+    const auto s = ChooseStep(c);
+
+    for (size_t i = 0; i < lab.pictures.size(); ++i)
+        if (lab.pictures[i].passes == s.passes && lab.pictures[i].size == s.size && lab.pictures[i].first == s.first)
+            return (int) i;
+
+    return -1;
+}
+
+// What the game is to draw itself, a second: as Calibrate is told to.
+static double DrawnWanted(Config* config)
+{
+    const int chosen = std::clamp(config->DlssNrCalibrateFrameGen.value_or_default(), 0, 4);
+    const int times = chosen == 0 ? FrameGenFound() : chosen;
+    const auto frames = DlssNr::GetAutoStatus().frames;
+
+    if (const int screen = config->DlssNrCalibrateScreenFps.value_or_default(); screen > 0)
+        return (double) screen / std::max(times, 1);
+
+    return frames.valid ? frames.fps : 60.0;
+}
+
+static void ChooseRound()
+{
+    auto& c = g_choosing;
+    c.at = Choosing::At::Round;
+    c.second = false;
+    c.seen[0] = true, c.seen[1] = false;
+    c.turned = (GetTickCount64() / 7 + (unsigned long long) c.duels.Round() * 3) % 2 == 1;
+    c.since = ImGui::GetTime();
+}
+
+static void ChooseDone()
+{
+    auto& c = g_choosing;
+    c.at = Choosing::At::Result;
+    c.chosen.push_back(c.duels.Best());
+    const auto before = c.best, beforeOther = c.other;
+    const bool had = c.two;
+    c.best = DlssNrChoose::Most(c.chosen);
+    c.two = c.duels.HasOther() || had;
+
+    // The one it is to meet at the next place.
+    if (c.duels.HasOther() && !(c.duels.Other() == c.best))
+        c.other = c.duels.Other();
+    else if (!(c.duels.Best() == c.best))
+        c.other = c.duels.Best();
+    else if (had && !(before == c.best))
+        c.other = before;
+    else if (had)
+        c.other = beforeOther;
+
+    c.two = c.two && !(c.other == c.best);
+    c.since = ImGui::GetTime();
+    LOG_INFO("DLSS 5 Lab: chosen after {} rounds: passes {}, last {}%, first {}%, {:.1f} ms", c.duels.Round(), c.duels.Best().passes, c.duels.Best().size,
+             c.duels.Best().first, c.duels.Best().ms);
+}
+
+// hit: left, right, this one, no difference, back.
+static void ChooseTick(const LabStatus& lab, const bool (&hit)[5])
+{
+    auto& c = g_choosing;
+
+    if (c.at == Choosing::At::Pictures)
+    {
+        if (lab.on)
+            return;
+
+        // It did not come to anything: the menu comes back and says why.
+        if (lab.combos.empty())
+        {
+            c.at = Choosing::At::Off;
+            return;
+        }
+
+        if (c.chosen.empty())
+            c.duels.Start(lab.combos);
+        else
+            c.duels.Again(c.best, c.other);
+
+        c.at = Choosing::At::Ready;
+        return;
+    }
+
+    if (hit[4])
+    {
+        ShowLab(-1);
+        c.at = Choosing::At::Off;
+        return;
+    }
+
+    if (c.at == Choosing::At::Ready)
+    {
+        if (!c.duels.On())
+            ChooseDone();
+        else if (hit[2])
+            ChooseRound();
+
+        return;
+    }
+
+    if (c.at == Choosing::At::Result)
+    {
+        ShowLab(ChoosePicture(lab, c.duels.Best()));
+
+        if (hit[2] || hit[3])
+        {
+            ShowLab(-1);
+            c.at = Choosing::At::Off;
+        }
+
+        return;
+    }
+
+    if (hit[0] || hit[1])
+        c.second = !c.second, c.seen[c.second] = true;
+
+    // Only once both were looked at.
+    if (hit[2] && !c.seen[1])
+        c.second = c.seen[1] = true;
+    else if (hit[2] || hit[3])
+    {
+        c.duels.Say(hit[3] ? DlssNrChoose::Answer::Same : c.second != c.turned ? DlssNrChoose::Answer::Two : DlssNrChoose::Answer::One);
+
+        if (c.duels.On())
+            ChooseRound();
+        else
+        {
+            ChooseDone();
+            return;
+        }
+    }
+
+    const int picture = ChoosePicture(lab, c.second != c.turned ? c.duels.Two() : c.duels.One());
+
+    // One that is not there: nothing can be asked about it.
+    if (picture < 0)
+        c.duels.Say(ChoosePicture(lab, c.duels.One()) >= 0 ? DlssNrChoose::Answer::One : DlssNrChoose::Answer::Two), c.duels.On() ? ChooseRound() : ChooseDone();
+    else
+        ShowLab(picture);
+}
 
 static void LabLook(const LabStatus& lab)
 {
@@ -5375,7 +5558,9 @@ void LabKeys(bool menuOpen)
     static bool closed = false;  // the menu, since they are looked at
     static bool letting = false; // the button that ended it is not for the game
 
-    if (g_labAt < 0)
+    const bool choosing = g_choosing.at != Choosing::At::Off;
+
+    if (g_labAt < 0 && !choosing)
     {
         closed = false;
 
@@ -5393,9 +5578,18 @@ void LabKeys(bool menuOpen)
     const auto lab = GetLab();
     closed = closed || !menuOpen;
 
+    // While its pictures are made it is Calibrate's: opened to be stopped.
+    if (choosing && g_choosing.at == Choosing::At::Pictures)
+    {
+        const bool nothing[5] {};
+        ChooseTick(lab, nothing);
+        return;
+    }
+
     // Opened again: that is the end of it too.
     if (lab.on || lab.pictures.empty() || (menuOpen && closed))
     {
+        g_choosing.at = Choosing::At::Off;
         g_labAt = -1;
         ShowLab(-1);
         letting = true;
@@ -5404,7 +5598,10 @@ void LabKeys(bool menuOpen)
 
     OptiInput::HoldGamepad(true);
     const int last = (int) lab.pictures.size() - 1, whole = LabWhole(lab);
-    g_labAt = std::min(g_labAt, last);
+
+    if (!choosing)
+        g_labAt = std::min(g_labAt, last);
+
     DWORD foreground = 0;
     GetWindowThreadProcessId(GetForegroundWindow(), &foreground);
     const bool ours = !menuOpen && foreground == GetCurrentProcessId();
@@ -5416,12 +5613,19 @@ void LabKeys(bool menuOpen)
     const bool down[5] = { key(VK_LEFT) || button(XINPUT_GAMEPAD_DPAD_LEFT | XINPUT_GAMEPAD_LEFT_SHOULDER) || (ours && pad.sThumbLX < -kStick),
                            key(VK_RIGHT) || button(XINPUT_GAMEPAD_DPAD_RIGHT | XINPUT_GAMEPAD_RIGHT_SHOULDER) || (ours && pad.sThumbLX > kStick),
                            key(VK_UP) || button(XINPUT_GAMEPAD_A | XINPUT_GAMEPAD_DPAD_UP),
-                           key(VK_DOWN) || button(XINPUT_GAMEPAD_X | XINPUT_GAMEPAD_DPAD_DOWN), key(VK_BACK) || button(XINPUT_GAMEPAD_B) };
+                           key(VK_DOWN) || button((choosing ? XINPUT_GAMEPAD_Y : XINPUT_GAMEPAD_X) | XINPUT_GAMEPAD_DPAD_DOWN), key(VK_BACK) || button(XINPUT_GAMEPAD_B) };
     static bool before[5] {};
     bool hit[5] {};
 
     for (int i = 0; i < 5; ++i)
         hit[i] = down[i] && !before[i], before[i] = down[i];
+
+    if (choosing)
+    {
+        ChooseTick(lab, hit);
+        letting = g_choosing.at == Choosing::At::Off;
+        return;
+    }
 
     if (hit[4])
     {
@@ -5449,8 +5653,9 @@ static void DrawLabLabel()
     // To be read from a sofa.
     const ImGuiViewport* vp = ImGui::GetMainViewport();
     const float high = std::max(vp->WorkSize.y * 0.032f, 20.0f);
-    const char* const keys = Lang::T("Left, Right: another size    Up: hold for 100%    Down: back and forth    Backspace: back to the menu");
-    const char* const pad = Lang::T("Gamepad    Left, Right: another size    A: hold for 100%    X: back and forth    B: back to the menu");
+    const bool whole = LabWhole(lab) >= 0;
+    const char* const keys = !whole ? Lang::T("Left, Right: another picture    Backspace: back to the menu") : Lang::T("Left, Right: another size    Up: hold for 100%    Down: back and forth    Backspace: back to the menu");
+    const char* const pad = !whole ? Lang::T("Gamepad    Left, Right: another picture    B: back to the menu") : Lang::T("Gamepad    Left, Right: another size    A: hold for 100%    X: back and forth    B: back to the menu");
     ImGui::PushFontSize(high * 0.68f);
     const float wide = std::max(ImGui::CalcTextSize(keys).x, g_labPad ? ImGui::CalcTextSize(pad).x : 0.0f);
     ImGui::PopFontSize();
@@ -5487,6 +5692,146 @@ static void DrawLabLabel()
     ImGui::End();
 }
 
+// Before the first two pictures and after the last. In between nothing: a name would be chosen, and not a picture.
+static void DrawChoosing()
+{
+    const auto& c = g_choosing;
+    const ImGuiViewport* vp = ImGui::GetMainViewport();
+    const float high = std::max(vp->WorkSize.y * 0.032f, 20.0f);
+
+    if (c.at == Choosing::At::Off || c.at == Choosing::At::Pictures)
+        return;
+
+    // Two new ones: said for a moment.
+    const bool round = c.at == Choosing::At::Round;
+
+    if (round && ImGui::GetTime() - c.since > 1.0)
+        return;
+
+    ImGui::SetNextWindowPos(ImVec2(vp->WorkPos.x + vp->WorkSize.x * 0.5f, vp->WorkPos.y + vp->WorkSize.y * (round ? 0.96f : 0.5f)), ImGuiCond_Always,
+                            ImVec2(0.5f, round ? 1.0f : 0.5f));
+    ImGui::SetNextWindowBgAlpha(round ? 0.6f : 0.85f);
+
+    if (c.at == Choosing::At::Result)
+        ImGui::SetNextWindowPos(ImVec2(vp->WorkPos.x + vp->WorkSize.x * 0.5f, vp->WorkPos.y + vp->WorkSize.y - 14.0f), ImGuiCond_Always, ImVec2(0.5f, 1.0f));
+
+    if (ImGui::Begin("DlssNrChoosing", nullptr,
+                     ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoFocusOnAppearing |
+                         ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoMove))
+    {
+        ImGui::PushFontSize(high);
+
+        if (round)
+            ImGui::Text("Choice %d", c.duels.Round() + 1);
+        else if (c.at == Choosing::At::Ready)
+        {
+            ImGui::TextUnformatted("Two pictures at a time: which one do you like better?");
+            ImGui::PopFontSize();
+            ImGui::PushFontSize(high * 0.8f);
+            ImGui::Spacing();
+
+            if (g_labPad)
+            {
+                ImGui::TextUnformatted("Left, Right: from one to the other");
+                ImGui::TextUnformatted("A: the one on the screen");
+                ImGui::TextUnformatted("Y: no difference");
+                ImGui::TextUnformatted("B: stop");
+            }
+            else
+            {
+                ImGui::TextUnformatted("Left, Right: from one to the other");
+                ImGui::TextUnformatted("Up: the one on the screen");
+                ImGui::TextUnformatted("Down: no difference");
+                ImGui::TextUnformatted("Backspace: stop");
+            }
+
+            ImGui::Spacing();
+            ImGui::TextColored(ImVec4(0.45f, 0.95f, 0.5f, 1.0f), "%s", Lang::T(g_labPad ? "A to begin" : "Up to begin"));
+        }
+        else
+        {
+            const auto& best = c.duels.Best();
+            ImGui::TextColored(ImVec4(0.45f, 0.95f, 0.5f, 1.0f), Lang::T("Your choice: %s"), LabName(ChooseStep(best)).c_str());
+            ImGui::PopFontSize();
+            ImGui::PushFontSize(high * 0.68f);
+            ImGui::TextUnformatted(Lang::T(g_labPad ? "A: back to the menu" : "Up: back to the menu"));
+        }
+
+        ImGui::PopFontSize();
+    }
+
+    ImGui::End();
+}
+
+static void ChooseMenu(Config* config, const CostStatus& costs)
+{
+    auto& c = g_choosing;
+    static constexpr int kPace[] = { 1, 2, 3, 4, 6, 8 };
+    static const char* const kPaceName[] = { "x1", "x2", "x3", "x4", "x6", "x8" };
+    static int pace = 2;
+    ImGui::SeparatorText("Help me choose");
+    ImGui::TextWrapped("%s", Lang::T("Two pictures at a time, on the whole screen, without a word of what they are: you say which one you like better. Four or five times,"
+                                     " and only of what your graphics card can carry."));
+    auto begin = [&](const std::vector<DlssNrChoose::Combo>& only)
+    {
+        g_labAt = -1;
+        ShowLab(-1);
+
+        if (StartLabChoose(kPace[pace], DrawnWanted(config), only))
+            c.at = Choosing::At::Pictures;
+    };
+
+    if (c.chosen.empty())
+    {
+        ImGui::Combo("Speed, at most##choose", &pace, kPaceName, IM_ARRAYSIZE(kPaceName));
+        HelpMarker("DLSS 5 on every second, third... frame leaves room for more of it, and shows more faults where things move. x2 or x3 is a good start."
+                   "\nThe pictures stand still: what a high Speed does is only seen while playing.");
+        ImGui::BeginDisabled(costs.measuring || !costs.valid);
+
+        if (ImGui::Button("Help me choose##go"))
+            begin({});
+
+        ImGui::EndDisabled();
+        HelpMarker("About a minute for the pictures, standing still, then the choice. Best in front of a face, in daylight."
+                   "\nHow many frames the game is to draw is taken from Calibrate, in the DLSS 5 tab.");
+        return;
+    }
+
+    ImGui::TextColored(ImVec4(0.45f, 0.95f, 0.5f, 1.0f), Lang::T("Your choice: %s"), LabName(ChooseStep(c.best)).c_str());
+    const int same = (int) std::count(c.chosen.begin(), c.chosen.end(), c.best);
+    ImGui::Text(Lang::T("%.1f ms a time. Chosen at %d of %d places."), c.best.ms, same, (int) c.chosen.size());
+
+    if (c.two && c.chosen.size() < 3)
+    {
+        ImGui::TextWrapped("%s", Lang::T(c.chosen.size() == 1 ? "Go somewhere dark now: only the last two meet again, in half a minute."
+                                                             : "One more, where there is much detail: plants, a crowd, a far view."));
+        ImGui::BeginDisabled(costs.measuring || !costs.valid);
+
+        if (ImGui::Button("At another place"))
+            begin({ c.best, c.other });
+
+        ImGui::EndDisabled();
+        ImGui::SameLine();
+    }
+
+    const bool used = config->DlssNrCalibrateScale.value_or_default() == c.best.size && config->DlssNrCalibratePasses.value_or_default() == c.best.passes &&
+                      (c.best.passes < 2 || config->DlssNrCalibrateFirst.value_or_default() == c.best.first);
+
+    if (used)
+        ImGui::TextColored(ImVec4(0.45f, 0.95f, 0.5f, 1.0f), "Calibrate starts from this one.");
+    else if (ImGui::Button("Use for Calibrate##choose"))
+    {
+        config->DlssNrCalibrateScale = c.best.size;
+        config->DlssNrCalibrateFirst = c.best.passes < 2 ? c.best.size : c.best.first;
+        config->DlssNrCalibratePasses = c.best.passes;
+    }
+
+    ImGui::SameLine();
+
+    if (ImGui::Button("Start over##choose"))
+        c = {};
+}
+
 void RenderLabMenu(Config* config, float menuResScale)
 {
     const auto lab = GetLab();
@@ -5510,6 +5855,8 @@ void RenderLabMenu(Config* config, float menuResScale)
         return;
     }
 
+    ChooseMenu(config, c);
+    ImGui::SeparatorText("Every size, measured");
     static int passes = 1, which = 1, other = 75;
     ImGui::SliderInt("Passes##lab", &passes, 1, 3);
     HelpMarker("One is DLSS 5 by itself. With more of them each works on what the one before has made.");
@@ -6098,10 +6445,17 @@ static void DrawCountdown()
     ImGui::End();
 }
 
-bool OverlayWanted() { return g_labAt >= 0 || OutlineWanted() || StatsWanted() || AutoLineWanted() || CountdownWanted(); }
+bool OverlayWanted() { return LabLooking() || OutlineWanted() || StatsWanted() || AutoLineWanted() || CountdownWanted(); }
 
 void RenderOverlay(float alpha)
 {
+    // Nothing else on the pictures one is to choose from.
+    if (g_choosing.at != Choosing::At::Off && g_choosing.at != Choosing::At::Pictures)
+    {
+        DrawChoosing();
+        return;
+    }
+
     if (OutlineWanted())
         DrawDetailMap(Config::Instance());
 

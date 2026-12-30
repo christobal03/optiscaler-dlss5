@@ -21,6 +21,8 @@ class DlssNrLab_Dx12
 
     // The first one is without DLSS 5, the second one everything whole. False: no memory, or a picture that cannot be read.
     bool Begin(ID3D12Resource* target, const std::vector<DlssNrLab::Step>& sizes, const DlssNrLab::Run& about, const std::filesystem::path& folder);
+    // Without a folder they are only kept to be shown. Others from here on, no more than Begin was given: those before stay the same.
+    void Steps(const std::vector<DlssNrLab::Step>& sizes);
     // The pictures of this one are taken from the next moment played.
     void Want(int step);
     bool Busy() const { return _want >= 0 || _wait > 0 || (_shared != nullptr && _shared->working); }

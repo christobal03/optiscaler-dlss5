@@ -234,6 +234,14 @@ void DlssNrLab_Dx12::Look(int step)
     if (step < 0 || step >= (int) _pictures.size() || _shared == nullptr)
         return;
 
+    // Only to be shown.
+    if (_folder.empty())
+    {
+        std::lock_guard<std::mutex> lock(_shared->mutex);
+        _shared->there[(size_t) step] = 1;
+        return;
+    }
+
     std::vector<ID3D12Resource*> frames;
 
     for (Buffer& b : _series)
@@ -340,6 +348,17 @@ void DlssNrLab_Dx12::Look(int step)
             shared->working = false;
         })
         .detach();
+}
+
+void DlssNrLab_Dx12::Steps(const std::vector<DlssNrLab::Step>& sizes)
+{
+    if (_shared == nullptr)
+        return;
+
+    std::lock_guard<std::mutex> lock(_shared->mutex);
+
+    for (size_t i = 0; i < sizes.size() && i < _sizes.size(); ++i)
+        _sizes[i] = sizes[i];
 }
 
 void DlssNrLab_Dx12::Cost(int step, double ms, double memory)

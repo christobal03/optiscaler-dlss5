@@ -18,6 +18,7 @@ struct Step
     int size = 100;     // percent of the picture's width and height, of the last pass; 0: without DLSS 5
     int first = 100;    // of the first one
     bool again = false; // everything whole, measured once more at the end
+    int passes = 0;     // 0: as many as the whole measure has
 };
 
 struct Row : Step
@@ -39,7 +40,7 @@ struct Run
     std::vector<Row> rows;
 };
 
-inline bool Whole(const Step& s) { return s.size == 100 && s.first == 100 && !s.again; }
+inline bool Whole(const Step& s) { return s.size == 100 && s.first == 100 && !s.again && s.passes == 0; }
 
 // which: 0 every pass gets smaller, 1 the last one, 2 the first one. other: where the other one stays. The whole size comes first and
 // once more at the end.

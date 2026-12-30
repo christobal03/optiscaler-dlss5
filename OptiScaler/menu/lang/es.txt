@@ -3944,3 +3944,67 @@ alternando|
 Verlas a pantalla completa|
 = Every one is of the very same frame. The menu closes, and comes back when you are done.\nKeyboard: Left and Right for another size, Up held for the whole size, Down for back and forth between the two every second, Backspace to come back.\nGamepad: Left and Right, A held, X, and B to come back. The game is not given the gamepad meanwhile.\nThe game goes on behind them: stand still.|
 Todas son de la misma imagen. El menú se cierra y vuelve cuando terminas.\nTeclado: Izquierda y Derecha para otro tamaño, Arriba mantenida para el completo, Abajo para alternar cada segundo, Retroceso para volver.\nMando: Izquierda y Derecha, A mantenido, X, y B para volver. El juego no recibe el mando mientras tanto.\nEl juego sigue detrás: no te muevas.|
+= Left, Right: another picture    Backspace: back to the menu|
+Izquierda, Derecha: otra imagen    Retroceso: volver al menú|
+= Gamepad    Left, Right: another picture    B: back to the menu|
+Mando    Izquierda, Derecha: otra imagen    B: volver al menú|
+= Choice %d|
+Elección %d|
+= Two pictures at a time: which one do you like better?|
+Dos imágenes cada vez: ¿cuál te gusta más?|
+= Left, Right: from one to the other|
+Izquierda, Derecha: pasar de una a otra|
+= A: the one on the screen|
+A: prefiero la que se ve|
+= Y: no difference|
+Y: sin diferencia|
+= B: stop|
+B: parar|
+= Up: the one on the screen|
+Arriba: prefiero la que se ve|
+= Down: no difference|
+Abajo: sin diferencia|
+= Backspace: stop|
+Retroceso: parar|
+= A to begin|
+A para empezar|
+= Up to begin|
+Arriba para empezar|
+= Your choice: %s|
+Tu elección: %s|
+= A: back to the menu|
+A: volver al menú|
+= Up: back to the menu|
+Arriba: volver al menú|
+= Help me choose|
+Ayúdame a elegir|
+= Two pictures at a time, on the whole screen, without a word of what they are: you say which one you like better. Four or five times, and only of what your graphics card can carry.|
+Dos imágenes cada vez, a pantalla completa, sin decir qué son: dices cuál te gusta más. Cuatro o cinco veces, y solo entre lo que tu tarjeta gráfica puede con ello.|
+= Speed, at most|
+Velocidad, como máximo|
+= DLSS 5 on every second, third... frame leaves room for more of it, and shows more faults where things move. x2 or x3 is a good start.\nThe pictures stand still: what a high Speed does is only seen while playing.|
+DLSS 5 en una de cada dos, tres... imágenes deja sitio para más, y muestra más fallos cuando hay movimiento. x2 o x3 es un buen comienzo.\nLas imágenes están quietas: lo que hace una velocidad alta solo se ve jugando.|
+= About a minute for the pictures, standing still, then the choice. Best in front of a face, in daylight.\nHow many frames the game is to draw is taken from Calibrate, in the DLSS 5 tab.|
+Alrededor de un minuto para las imágenes, sin moverse, y luego la elección. Mejor ante una cara, de día.\nCuántas imágenes debe dibujar el juego se toma de Calibrate, en la pestaña DLSS 5.|
+= %.1f ms a time. Chosen at %d of %d places.|
+%.1f ms cada vez. Elegido en %d de %d sitios.|
+= Go somewhere dark now: only the last two meet again, in half a minute.|
+Ve ahora a un sitio oscuro: solo se enfrentan otra vez las dos últimas, en medio minuto.|
+= One more, where there is much detail: plants, a crowd, a far view.|
+Uno más, donde haya mucho detalle: plantas, gente, un paisaje lejano.|
+= At another place|
+En otro sitio|
+= Start over|
+Empezar de nuevo|
+= Every size, measured|
+Todos los tamaños, medidos|
+= the pictures to choose from|
+las imágenes para elegir|
+= Nothing to choose from: only one of them fits. Allow a higher Speed, or lower the FPS wanted.|
+Nada que elegir: solo cabe uno. Permite más velocidad o pide menos FPS.|
+= Nothing to choose from: DLSS 5 does not fit. Allow a higher Speed, or lower the FPS wanted.|
+Nada que elegir: DLSS 5 no cabe. Permite más velocidad o pide menos FPS.|
+= Stopped: what DLSS 5 costs could not be measured|
+Parado: no se pudo medir lo que cuesta DLSS 5|
+= Not yet: how heavy the game is is not known. Close the menu, wait a few seconds and try again.|
+Aún no: no se sabe cuánto pesa el juego. Cierra el menú, espera unos segundos y prueba otra vez.|

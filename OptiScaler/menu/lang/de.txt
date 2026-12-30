@@ -3944,3 +3944,67 @@ hin und her|
 Auf dem ganzen Bildschirm ansehen|
 = Every one is of the very same frame. The menu closes, and comes back when you are done.\nKeyboard: Left and Right for another size, Up held for the whole size, Down for back and forth between the two every second, Backspace to come back.\nGamepad: Left and Right, A held, X, and B to come back. The game is not given the gamepad meanwhile.\nThe game goes on behind them: stand still.|
 Alle zeigen genau dasselbe Bild. Das Menü schließt sich und kommt zurück, wenn du fertig bist.\nTastatur: Links und Rechts für eine andere Größe, Hoch gehalten für die volle, Runter für hin und her jede Sekunde, Rücktaste zum Zurückkehren.\nGamepad: Links und Rechts, A gehalten, X, und B zum Zurückkehren. Das Spiel bekommt das Gamepad so lange nicht.\nDas Spiel läuft dahinter weiter: nicht bewegen.|
+= Left, Right: another picture    Backspace: back to the menu|
+Links, Rechts: anderes Bild    Rücktaste: zurück zum Menü|
+= Gamepad    Left, Right: another picture    B: back to the menu|
+Gamepad    Links, Rechts: anderes Bild    B: zurück zum Menü|
+= Choice %d|
+Wahl %d|
+= Two pictures at a time: which one do you like better?|
+Immer zwei Bilder: welches gefällt dir besser?|
+= Left, Right: from one to the other|
+Links, Rechts: vom einen zum anderen|
+= A: the one on the screen|
+A: das gezeigte gefällt mir besser|
+= Y: no difference|
+Y: kein Unterschied|
+= B: stop|
+B: aufhören|
+= Up: the one on the screen|
+Hoch: das gezeigte gefällt mir besser|
+= Down: no difference|
+Runter: kein Unterschied|
+= Backspace: stop|
+Rücktaste: aufhören|
+= A to begin|
+A zum Anfangen|
+= Up to begin|
+Hoch zum Anfangen|
+= Your choice: %s|
+Deine Wahl: %s|
+= A: back to the menu|
+A: zurück zum Menü|
+= Up: back to the menu|
+Hoch: zurück zum Menü|
+= Help me choose|
+Hilf mir wählen|
+= Two pictures at a time, on the whole screen, without a word of what they are: you say which one you like better. Four or five times, and only of what your graphics card can carry.|
+Immer zwei Bilder auf dem ganzen Bildschirm, ohne ein Wort dazu, was sie sind: du sagst, welches dir besser gefällt. Vier- oder fünfmal, und nur von dem, was deine Grafikkarte schafft.|
+= Speed, at most|
+Tempo, höchstens|
+= DLSS 5 on every second, third... frame leaves room for more of it, and shows more faults where things move. x2 or x3 is a good start.\nThe pictures stand still: what a high Speed does is only seen while playing.|
+DLSS 5 in jedem zweiten, dritten... Bild lässt Platz für mehr davon und zeigt mehr Fehler, wo sich etwas bewegt. x2 oder x3 ist ein guter Anfang.\nDie Bilder stehen still: was ein hohes Tempo macht, sieht man nur beim Spielen.|
+= About a minute for the pictures, standing still, then the choice. Best in front of a face, in daylight.\nHow many frames the game is to draw is taken from Calibrate, in the DLSS 5 tab.|
+Etwa eine Minute für die Bilder, ohne Bewegung, dann die Wahl. Am besten vor einem Gesicht, bei Tageslicht.\nWie viele Bilder das Spiel zeichnen soll, kommt von Calibrate im Tab DLSS 5.|
+= %.1f ms a time. Chosen at %d of %d places.|
+%.1f ms jedes Mal. An %d von %d Orten gewählt.|
+= Go somewhere dark now: only the last two meet again, in half a minute.|
+Geh jetzt an einen dunklen Ort: nur die letzten zwei treffen wieder aufeinander, in einer halben Minute.|
+= One more, where there is much detail: plants, a crowd, a far view.|
+Noch einer, wo es viel Detail gibt: Pflanzen, eine Menge, weite Sicht.|
+= At another place|
+An einem anderen Ort|
+= Start over|
+Von vorn|
+= Every size, measured|
+Jede Größe, gemessen|
+= the pictures to choose from|
+die Bilder zur Auswahl|
+= Nothing to choose from: only one of them fits. Allow a higher Speed, or lower the FPS wanted.|
+Nichts zu wählen: nur eines passt. Erlaube ein höheres Tempo oder weniger FPS.|
+= Nothing to choose from: DLSS 5 does not fit. Allow a higher Speed, or lower the FPS wanted.|
+Nichts zu wählen: DLSS 5 passt nicht. Erlaube ein höheres Tempo oder weniger FPS.|
+= Stopped: what DLSS 5 costs could not be measured|
+Beendet: die Kosten von DLSS 5 ließen sich nicht messen|
+= Not yet: how heavy the game is is not known. Close the menu, wait a few seconds and try again.|
+Noch nicht: wie schwer das Spiel ist, ist nicht bekannt. Menü schließen, einige Sekunden warten, noch einmal.|
