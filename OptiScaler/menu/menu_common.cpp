@@ -3068,6 +3068,17 @@ void MenuCommon::BeginMenuFrameIfNeeded(RenderMenuContext& ctx)
         if (!_isUWP)
         {
             ImGui_ImplWin32_NewFrame();
+
+            // All of it is counted in the window's pixels, as the mouse is, and drawn as large as what it is drawn into.
+            const bool known = _targetWidth > 0.0f && _targetHeight > 0.0f && io.DisplaySize.x > 0.0f && io.DisplaySize.y > 0.0f;
+            io.DisplayFramebufferScale = known ? ImVec2(_targetWidth / io.DisplaySize.x, _targetHeight / io.DisplaySize.y) : ImVec2(1.0f, 1.0f);
+            static ImVec2 said(1.0f, 1.0f);
+
+            if (known && (std::fabs(said.x - io.DisplayFramebufferScale.x) > 0.01f || std::fabs(said.y - io.DisplayFramebufferScale.y) > 0.01f))
+            {
+                said = io.DisplayFramebufferScale;
+                LOG_INFO("The menu: a window of {}x{}, drawn into {}x{}", io.DisplaySize.x, io.DisplaySize.y, _targetWidth, _targetHeight);
+            }
         }
         else
         {

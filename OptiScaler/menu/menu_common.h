@@ -301,6 +301,11 @@ class MenuCommon
     // True if the last RenderMenu call drew the blur texture, so the renderer needs to update it
     static bool BackgroundBlurUsed() { return _bgBlurUsed; }
 
+    inline static float _targetWidth = 0.0f, _targetHeight = 0.0f;
+
+    // What the next RenderMenu is drawn into. The window may be larger: a game that draws 1440p on a 4K screen without a border.
+    static void SetTargetSize(float width, float height) { _targetWidth = width, _targetHeight = height; }
+
     static bool RenderMenu();
     static void Init(HWND InHwnd, bool isUWP);
     static void Shutdown();

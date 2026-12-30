@@ -362,6 +362,9 @@ static void RenderImGui_DX11(IDXGISwapChain* pSwapChain)
             else
                 MenuCommon::SetBackgroundBlur(ImTextureID_Invalid);
 
+            if (D3D11_TEXTURE2D_DESC size {}; backBuffer != nullptr)
+                backBuffer->GetDesc(&size), MenuCommon::SetTargetSize((float) size.Width, (float) size.Height);
+
             if (MenuOverlayBase::RenderMenu())
             {
                 ImGui::Render();
@@ -616,6 +619,9 @@ static void RenderImGui_DX12(IDXGISwapChain* pSwapChainPlain)
                 MenuCommon::SetBackgroundBlur(g_menuBlur->TextureId(), g_menuBlur->UVScale());
             else
                 MenuCommon::SetBackgroundBlur(ImTextureID_Invalid);
+
+            const auto size = g_mainRenderTargetResource[backBufferIdx]->GetDesc();
+            MenuCommon::SetTargetSize((float) size.Width, (float) size.Height);
 
             if (MenuOverlayBase::RenderMenu())
             {
