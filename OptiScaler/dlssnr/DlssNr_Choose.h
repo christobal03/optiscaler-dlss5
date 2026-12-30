@@ -46,10 +46,16 @@ struct Room
     // passes some 4, 6.5 and 8 ms where a whole pass is 16.
     static double Around(int passes, const Cost& cost) { return (0.12 + 0.13 * passes) * cost.One(100); }
 
-    // On average, and on a frame that has a pass on it. The highest Speed is not counted on: it is for the heavier scenes.
-    bool Fits(const Combo& c, const Cost& cost) const
+    // The highest Speed is not counted on: it is for the heavier scenes.
+    bool Fits(const Combo& c, const Cost& cost) const { return FitsAt(c, cost, std::min(pace, 6)); }
+
+    // On average, and on a frame that has a pass on it.
+    bool FitsAt(const Combo& c, const Cost& cost, int pace) const
     {
-        const int pace = std::min(this->pace, 6);
+        // A first pass of a size of its own needs a frame of its own.
+        if (c.passes > 1 && c.first != c.size && pace < c.passes)
+            return false;
+
         const double spare = frame - game - (pace > 1 ? Around(c.passes, cost) : 0.0);
 
         if (spare <= 0.0)
@@ -324,20 +330,32 @@ class Duels
     bool _on = false, _hasOther = false, _hasLoser = false, _first = false, _thorough = false;
 };
 
-// How high Speed may go: the same short film of a turning view, with DLSS 5 on every frame and with DLSS 5 on every so many. The highest
-// one that is not worse to the eye.
-inline constexpr int kSpeeds[] = { 1, 2, 3, 4, 6, 8 };
-
+// How high Speed may go, seen while playing: the lowest one that fits against a higher one, until the highest is found that is not worse.
 class Speeds
 {
   public:
-    void Start() { *this = {}, _on = true, _at = 3; }
+    // The Speeds that fit, the lowest first.
+    void Start(const std::vector<int>& fit)
+    {
+        *this = {};
+        _fit = fit;
+        _bad = _fit.size();
+
+        // x4 first: a good reserve is left above it.
+        for (size_t i = 1; i < _fit.size(); ++i)
+            if (_at == 0 || _fit[i] <= 4)
+                _at = i;
+
+        _on = _fit.size() > 1;
+    }
+
     bool On() const { return _on; }
     int Round() const { return _round; }
-    int Asked() const { return kSpeeds[_at]; } // against x1
-    int Best() const { return kSpeeds[_ok]; }
+    int Low() const { return _fit.empty() ? 8 : _fit[0]; }
+    int High() const { return _on ? _fit[_at] : Best(); }
+    int Best() const { return _fit.empty() ? 8 : _fit[_ok]; }
 
-    // worse: it looks worse than DLSS 5 on every frame does.
+    // worse: the higher one is, to the eye.
     void Say(bool worse)
     {
         if (!_on)
@@ -350,9 +368,23 @@ class Speeds
     }
 
   private:
-    int _ok = 1, _bad = 6, _at = 3, _round = 0; // x2 is the least there is to choose
+    std::vector<int> _fit;
+    size_t _ok = 0, _bad = 0, _at = 0;
+    int _round = 0;
     bool _on = false;
 };
+
+// Of this one, those that fit.
+inline std::vector<int> SpeedsOf(const Combo& c, const Cost& cost, const Room& room)
+{
+    std::vector<int> fit;
+
+    for (int pace : { 2, 3, 4, 6, 8 })
+        if (room.FitsAt(c, cost, pace))
+            fit.push_back(pace);
+
+    return fit;
+}
 
 // Of what was chosen at every place: the one chosen most often, the lighter one where that is even.
 inline Combo Most(const std::vector<Combo>& chosen)

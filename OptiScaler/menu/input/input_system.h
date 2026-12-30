@@ -228,7 +228,19 @@ bool ShouldBlockCursor();
 bool ShouldBlockVirtualKey(int vk);
 
 // The gamepad is kept from the game with the menu closed, for something of ours that is steered with it.
-void HoldGamepad(bool hold);
+enum class Hold
+{
+    None,
+    All,
+    Buttons // it still walks and looks around
+};
+void HoldGamepad(Hold hold);
+
+// The arrow keys and Backspace are kept from the game with the menu closed; all its other keys and the mouse stay its own.
+void HoldArrows(bool hold);
+
+// As it really is, whatever the game is given of it.
+bool KeyDown(int vk);
 
 // The first gamepad there is, whatever the game is given of it. False: none.
 bool ReadGamepad(XINPUT_GAMEPAD& pad);

@@ -256,10 +256,10 @@ void ResetRawInputSanitizeCacheLocked()
 
 RawSanitizeAction GetRawKeyboardSanitizeActionLocked(const RAWKEYBOARD& keyboard)
 {
-    if (!ShouldBlockKeyboardInputLocked())
-        return RawSanitizeAction::Pass;
-
     const int vk = NormalizeRawKeyboardVirtualKey(keyboard);
+
+    if (!ShouldBlockKeyLocked(vk))
+        return RawSanitizeAction::Pass;
 
     // Unknown key while menu is open: safest is to hide it from the game.
     if (vk <= 0 || vk >= 256)
@@ -627,7 +627,7 @@ void UpdateStateFromRawKeyboardLocked(const RAWKEYBOARD& keyboard)
     if (released)
         SetKeyUpStateOnly(vk, GetTickCount());
     else
-        SetKeyDown(vk, GetTickCount(), ShouldBlockKeyboardInputLocked());
+        SetKeyDown(vk, GetTickCount(), ShouldBlockKeyLocked(vk));
 }
 
 void UpdateStateFromRawInputLocked(const RAWINPUT& input)

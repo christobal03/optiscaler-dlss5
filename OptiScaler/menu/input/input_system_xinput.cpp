@@ -100,7 +100,7 @@ bool IsOwedXInputReleaseLocked(const XINPUT_KEYSTROKE& keystroke)
 
 bool ShouldBlockXInputLocked()
 {
-    return _state.Initialized && (ShouldBlockKeyboardInputLocked() || ShouldBlockMouseInputLocked() || ShouldHoldGamepadLocked());
+    return _state.Initialized && (ShouldBlockKeyboardInputLocked() || ShouldBlockMouseInputLocked() || HeldGamepadLocked() != Hold::None);
 }
 
 void RefreshXInputHookStateLocked()
@@ -207,12 +207,13 @@ DWORD CallXInputGetState(XInputGetState_t original, DWORD userIndex, XINPUT_STAT
         return original(userIndex, state);
     }
 
-    bool shouldBlock = false;
+    bool shouldBlock = false, onlyButtons = false;
 
     {
         std::unique_lock lock(_state.Mutex);
         _state.XInputGetStateCallCount++;
         shouldBlock = ShouldBlockXInputLocked();
+        onlyButtons = HeldGamepadLocked() == Hold::Buttons && !ShouldBlockKeyboardInputLocked() && !ShouldBlockMouseInputLocked();
 
         if (!shouldBlock)
             _state.XInputGetStatePassedCount++;
@@ -248,6 +249,13 @@ DWORD CallXInputGetState(XInputGetState_t original, DWORD userIndex, XINPUT_STAT
     }
 
     *state = realState;
+
+    if (onlyButtons)
+    {
+        state->Gamepad.wButtons = 0;
+        return ERROR_SUCCESS;
+    }
+
     state->Gamepad = {}; // neutral connected controller only if it really exists
 
     return ERROR_SUCCESS;

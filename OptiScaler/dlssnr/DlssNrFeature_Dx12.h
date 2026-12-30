@@ -203,7 +203,10 @@ struct LabStatus
     std::string said;           // how it ended, or why it did not begin
     std::vector<DlssNrLab::Step> pictures;
     int shown = -1;             // which of them is on the screen
-    bool films = false;                      // of the Speeds are there, and no pictures
+    bool live = false;                       // what was chosen is on, while playing
+    bool liveReady = false;                  // nothing of it is being built any more
+    DlssNrChoose::Cost cost;                 // of one pass, and the room there is for it
+    DlssNrChoose::Room room;
     std::vector<DlssNrChoose::Combo> combos; // what of them is there to choose from
     std::vector<DlssNrLab::Run> runs; // the newest first
 };
@@ -212,9 +215,9 @@ bool StartLab(int passes, int which, int other, const std::string& model); // Dl
 // Pictures to choose from, of what fits: pace, the highest Speed wanted; fps, the frames the game is to draw itself. only: those, at
 // another place.
 bool StartLabChoose(int pace, double fps, bool thorough, const std::vector<DlssNrChoose::Combo>& only);
-// Half a second of a view that turns, at every one of DlssNrChoose::kSpeeds.
-bool StartLabFilms();
-void ShowLabFilm(int speed, int frame);
+// This one in the game itself, at that Speed; again for another Speed. Your own settings come back with EndLabLive.
+bool LabLive(const DlssNrChoose::Combo& c, int pace);
+void EndLabLive();
 void LeaveOutLab(const std::string& folder, bool out);
 LabStatus GetLab();
 void ShowLab(int picture); // of LabStatus::pictures; -1: the game

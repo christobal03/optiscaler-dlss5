@@ -3982,8 +3982,6 @@ Ajuda-me a escolher|
 Duas imagens de cada vez, em ecrã inteiro, sem dizer o que são: dizes de qual gostas mais. Quatro ou cinco vezes, e só entre o que a tua placa gráfica aguenta.|
 = Speed, at most|
 Velocidade, no máximo|
-= DLSS 5 on every second, third... frame leaves room for more of it, and shows more faults where things move. x2 or x3 is a good start.\nThe pictures stand still: what a high Speed does is only seen while playing.|
-DLSS 5 em cada segunda, terceira... imagem deixa espaço para mais, e mostra mais falhas quando há movimento. x2 ou x3 é um bom começo.\nAs imagens estão paradas: o que faz uma velocidade alta só se vê a jogar.|
 = About a minute for the pictures, standing still, then the choice. Best in front of a face, in daylight.\nHow many frames the game is to draw is taken from Calibrate, in the DLSS 5 tab.|
 Cerca de um minuto para as imagens, sem mexer, e depois a escolha. O melhor é diante de um rosto, de dia.\nQuantas imagens o jogo deve desenhar vem do Calibrate, no separador DLSS 5.|
 = %.1f ms a time. Chosen at %d of %d places.|
@@ -4056,28 +4054,12 @@ O DLSS 5 a %d%% caberia. Ou baixa a resolução do jogo.|
 Baixa a resolução do jogo.|
 =  |  VRAM too short|
  |  VRAM insuficiente|
-= Turn the view slowly, left and right, and go on|
-Roda a vista devagar, à esquerda e à direita, sem parar|
-= A little faster|
-Um pouco mais depressa|
 = Speed: x%d at most|
 Velocidade: x%d no máximo|
-= Now the picture. Go in front of a face, in daylight, and stand still.|
-Agora a imagem. Põe-te diante de um rosto, de dia, e não te mexas.|
 = Go somewhere dark, and stand still.|
 Vai para um sítio escuro e não te mexas.|
 = Go where there is much detail, plants or a crowd, and stand still.|
 Vai para onde haja muito detalhe, plantas ou multidão, e não te mexas.|
-= Then press both sticks in.|
-Depois carrega nos dois sticks ao mesmo tempo.|
-= Then press Enter.|
-Depois carrega em Enter.|
-= Two films at a time: which one is cleaner where it moves?|
-Dois filmes de cada vez: qual é mais limpo em movimento?|
-= A: calibrate with it now|
-A: calibrar com isto agora|
-= Up: calibrate with it now|
-Cima: calibrar com isto agora|
 = Y: see at another place first|
 Y: ver primeiro noutro sítio|
 = Down: see at another place first|
@@ -4088,10 +4070,6 @@ B: voltar ao menu|
 Retrocesso: voltar ao menu|
 = Two at a time, on the whole screen, without a word of what they are: you say which one you like better, and Calibrate does the rest. Only what your graphics card can carry is shown.|
 Duas de cada vez, em ecrã inteiro, sem dizer o que são: dizes de qual gostas mais e o Calibrate faz o resto. Só é mostrado o que a tua placa gráfica aguenta.|
-= Speed too, on films of my game|
-A velocidade também, com filmes do meu jogo|
-= How high Speed may go is a matter of taste as well: more of DLSS 5 fits, and more faults are seen where things move.\nFirst you turn the view for a moment. Then two or three films are held against DLSS 5 on every frame.\nThey take one to two gigabytes of the computer's memory for as long.|
-Até onde pode ir a velocidade também é uma questão de gosto: cabe mais DLSS 5 e veem-se mais falhas em movimento.\nPrimeiro rodas a vista por um momento. Depois dois ou três filmes são comparados com o DLSS 5 em cada imagem.\nOcupam um a dois gigabytes da memória do computador entretanto.|
 = How long|
 Duração|
 = Quick: 4 or 5 choices|
@@ -4104,16 +4082,10 @@ Tudo é explicado no ecrã e faz-se com o comando ou as setas: o menu fecha e vo
 Calibrar com isto|
 = Calibrate has put on: %s|
 O Calibrate aplicou: %s|
-= DLSS 5 on every second, third... frame leaves room for more of it, and shows more faults where things move.\nCalibrate stays below this, and Auto too, in heavy scenes as well. DLSS 5 Lab helps to choose it.|
-DLSS 5 em cada segunda, terceira... imagem deixa espaço para mais, e mostra mais falhas em movimento.\nO Calibrate não passa disto, e o Auto também não, nem em cenas pesadas. O DLSS 5 Lab ajuda a escolher.|
-= the films of the Speeds|
-os filmes das velocidades|
 = Speed to aim for, at most|
 Velocidade desejada, no máximo|
-= DLSS 5 on every second, third... frame leaves room for more of it, and shows more faults where things move.\nCalibrate goes above this only where nothing else is smooth. What is above is the reserve: Auto goes there in heavier scenes, and comes back.\nx4 leaves a good one. x8 leaves none. DLSS 5 Lab shows them on films of your game.|
-DLSS 5 em cada segunda, terceira... imagem deixa espaço para mais, e mostra mais falhas em movimento.\nO Calibrate só passa disto se nada mais for fluido. O que está acima é a reserva: o Auto sobe até lá em cenas pesadas e volta.\nx4 deixa uma boa. x8 não deixa nenhuma. O DLSS 5 Lab mostra-as em filmes do teu jogo.|
-= What is shown now fits at x6 too: a reserve is kept for heavier scenes.|
-O que é mostrado agora também cabe a x6: fica uma reserva para cenas pesadas.|
+= DLSS 5 on every second, third... frame leaves room for more of it, and shows more faults where things move.\nCalibrate goes above this only where nothing else is smooth. What is above is the reserve: Auto goes there in heavier scenes, and comes back.\nx4 leaves a good one. x8 leaves none. DLSS 5 Lab lets you see it while you play.|
+DLSS 5 em cada segunda, terceira... imagem deixa espaço para mais, e mostra mais falhas em movimento.\nO Calibrate só passa disto se nada mais for fluido. O que está acima é a reserva: o Auto sobe até lá em cenas pesadas e volta.\nx4 deixa uma boa. x8 não deixa nenhuma. DLSS 5 Lab mostra-to enquanto jogas.|
 =  Speed is at its highest already, with nothing in reserve for a heavier scene: something lighter is safer, a pass less or a smaller size.|
  A velocidade já está no máximo, sem reserva para uma cena mais pesada: algo mais leve é mais seguro, uma passagem a menos ou um tamanho menor.|
 =  Nothing was smooth up to the x%d you aim for.|
@@ -4126,3 +4098,57 @@ A que escolheste. A outra custa %.0f%% menos.|
 A: ficar com a que está no ecrã|
 = Up: keep the one on the screen|
 Cima: ficar com a que está no ecrã|
+= Let go of the gamepad: it begins by itself.|
+Solta o comando: começa sozinho.|
+= Let go of the keyboard and the mouse: it begins by itself.|
+Larga o teclado e o rato: começa sozinho.|
+= Opening the menu stops it.|
+Abrir o menu para tudo.|
+= Go in front of a face, in daylight, and stand still.|
+Fica à frente de um rosto, à luz do dia, e não te mexas.|
+= Now Calibrate. Go to a busy place, a town or a crowd: what is smooth there is smooth everywhere.|
+Agora o Calibrate. Vai a um sítio cheio, uma cidade ou uma multidão: o que é fluido aí é fluido em todo o lado.|
+= The pictures are being made|
+As imagens estão a ser preparadas|
+= The game does not get your gamepad meanwhile. B: stop|
+O jogo não recebe o teu comando entretanto. B: parar|
+= Leave the mouse and the keyboard alone. Backspace: stop|
+Não toques no rato nem no teclado. Backspace: parar|
+= Now the Speed, in the game itself: walk, and turn the view.|
+Agora a velocidade, no próprio jogo: anda e roda a câmara.|
+= Which one is cleaner where it moves?|
+Qual fica mais limpa quando há movimento?|
+= LB, RB: from one to the other|
+LB, RB: de uma para a outra|
+= Left arrow, right arrow: from one to the other|
+Seta esquerda, seta direita: de uma para a outra|
+= A: the one that is on|
+A: a que estou a ver|
+= Up arrow: the one that is on|
+Seta para cima: a que estou a ver|
+= Down arrow: no difference|
+Seta para baixo: sem diferença|
+= The sticks and triggers stay with the game, its buttons do not.|
+O jogo fica com os sticks e os gatilhos, mas não com os botões.|
+= The mouse and all other keys stay with the game.|
+O jogo fica com o rato e todas as outras teclas.|
+= One moment...|
+Um momento...|
+= Move, and look...|
+Mexe-te e olha...|
+= LB, RB: now the other one|
+LB, RB: agora a outra|
+= Left, right arrow: now the other one|
+Seta esquerda, direita: agora a outra|
+= LB, RB: the other one    A: this one    Y: no difference    B: stop|
+LB, RB: a outra    A: esta    Y: sem diferença    B: parar|
+= Left, right arrow: the other one    Up: this one    Down: no difference    Backspace: stop|
+Seta esquerda, direita: a outra    Cima: esta    Baixo: sem diferença    Backspace: parar|
+= A: on to Calibrate|
+A: passar ao Calibrate|
+= Up: on to Calibrate|
+Cima: passar ao Calibrate|
+= The Speed too, while playing|
+A velocidade também, a jogar|
+= How high Speed may go is a matter of taste as well: more of DLSS 5 fits, and more faults are seen where things move.\nAfter the pictures you walk around in your game with what you chose, and a button goes from one Speed to another.|
+A velocidade máxima também é uma questão de gosto: cabe mais DLSS 5, mas veem-se mais defeitos quando há movimento.\nDepois das imagens passeias no teu jogo com o que escolheste, e um botão passa de uma velocidade para outra.|

@@ -570,10 +570,11 @@ bool HandleWindowMessage(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam, Inpu
     case WM_SYSKEYDOWN:
     {
         const int vk = NormalizeModifierVirtualKey(static_cast<int>(wParam), lParam);
-        SetKeyDown(vk, GetMessageTime(), blockKeyboard);
-        OPTIINPUT_LOG_VERBOSE("key down vk:{} blocked:{}", vk, blockKeyboard ? 1 : 0);
+        const bool blockKey = blockKeyboard || ShouldBlockKeyLocked(vk);
+        SetKeyDown(vk, GetMessageTime(), blockKey);
+        OPTIINPUT_LOG_VERBOSE("key down vk:{} blocked:{}", vk, blockKey ? 1 : 0);
 
-        shouldBlock = blockKeyboard;
+        shouldBlock = blockKey;
         break;
     }
 
@@ -1103,6 +1104,10 @@ BOOL WINAPI hkGetKeyboardState(PBYTE keyState)
 
     const bool shouldBlockKeyboard = ShouldBlockKeyboardInputLocked();
     const bool shouldBlockMouse = ShouldBlockMouseInputLocked();
+
+    for (int vk : { VK_LEFT, VK_RIGHT, VK_UP, VK_DOWN, VK_BACK })
+        if (ShouldBlockKeyLocked(vk))
+            keyState[vk] = 0;
 
     if (!shouldBlockKeyboard && !shouldBlockMouse)
         return result;

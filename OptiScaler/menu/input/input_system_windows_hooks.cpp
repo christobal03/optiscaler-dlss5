@@ -303,8 +303,10 @@ int WindowsHookMouseMessageToButton(int hookType, WPARAM wParam, LPARAM lParam)
 
 bool ShouldBlockWindowsKeyboardHookCallbackLocked(WindowsHookSlot& slot, int code, WPARAM wParam, LPARAM lParam)
 {
-    if (code < 0 || !ShouldBlockKeyboardInputLocked())
+    if (code < 0)
         return false;
+
+    const bool all = ShouldBlockKeyboardInputLocked();
 
     int vk = 0;
     bool released = false;
@@ -314,7 +316,7 @@ bool ShouldBlockWindowsKeyboardHookCallbackLocked(WindowsHookSlot& slot, int cod
         const KBDLLHOOKSTRUCT* keyboard = reinterpret_cast<const KBDLLHOOKSTRUCT*>(lParam);
 
         if (keyboard == nullptr)
-            return true;
+            return all;
 
         vk = static_cast<int>(keyboard->vkCode);
         released = (keyboard->flags & LLKHF_UP) != 0;
@@ -326,7 +328,10 @@ bool ShouldBlockWindowsKeyboardHookCallbackLocked(WindowsHookSlot& slot, int cod
     }
 
     if (vk <= 0 || vk >= 256)
-        return true;
+        return all;
+
+    if (!all && !ShouldBlockKeyLocked(vk))
+        return false;
 
     if (!released)
     {

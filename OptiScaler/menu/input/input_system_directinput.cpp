@@ -113,7 +113,7 @@ bool ShouldBlockDirectInputMouseLocked()
 
 bool ShouldBlockDirectInputOtherLocked()
 {
-    return _state.Initialized && (ShouldBlockKeyboardInputLocked() || ShouldBlockMouseInputLocked() || ShouldHoldGamepadLocked());
+    return _state.Initialized && (ShouldBlockKeyboardInputLocked() || ShouldBlockMouseInputLocked() || HeldGamepadLocked() == Hold::All);
 }
 
 bool ShouldBlockDirectInputDeviceLocked(DirectInputDeviceKind kind)
@@ -1137,6 +1137,16 @@ template <std::size_t Slot> HRESULT WINAPI hkDirectInputGetDeviceState(void* dev
     {
         ScopedHookBypass bypass;
         result = original(device, dataSize, data);
+    }
+
+    if (SUCCEEDED(result) && data != nullptr && dataSize == 256 && kind == DirectInputDeviceKind::Keyboard)
+    {
+        std::unique_lock lock(_state.Mutex);
+        constexpr std::pair<int, int> kKeys[] = { { VK_LEFT, DIK_LEFT }, { VK_RIGHT, DIK_RIGHT }, { VK_UP, DIK_UP }, { VK_DOWN, DIK_DOWN }, { VK_BACK, DIK_BACK } };
+
+        for (const auto& [vk, dik] : kKeys)
+            if (ShouldBlockKeyLocked(vk))
+                static_cast<BYTE*>(data)[dik] = 0;
     }
 
     if (SUCCEEDED(result) && data != nullptr && dataSize > 0 && kind == DirectInputDeviceKind::Other)

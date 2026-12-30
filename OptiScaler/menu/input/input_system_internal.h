@@ -535,7 +535,8 @@ void ResetRawInputSanitizeCacheLocked();
 bool ShouldApplyBlockingPolicyLocked();
 bool ShouldBlockKeyboardInputLocked();
 bool ShouldBlockMouseInputLocked();
-bool ShouldHoldGamepadLocked();
+Hold HeldGamepadLocked();
+bool ShouldBlockKeyLocked(int vk); // the whole keyboard, or this one of it
 bool ShouldBlockCursorInputLocked();
 void HandleBlockingFocusGainLocked();
 void HandleBlockingFocusLossLocked();
