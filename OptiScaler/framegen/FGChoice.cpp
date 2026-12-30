@@ -377,10 +377,10 @@ void LookForFiles()
             // OptiScaler brings the same files, beside it and in folders of its own.
             if (at->is_directory(error))
             {
-                std::wstring small = name;
-                std::ranges::transform(small, small.begin(), ::towlower);
+                std::wstring folder = name;
+                std::ranges::transform(folder, folder.begin(), ::towlower);
 
-                if (small.contains(L"optiscaler") || small == L"_storage_" || at->path() == main)
+                if (folder.contains(L"optiscaler") || folder == L"_storage_" || at->path() == main)
                     at.disable_recursion_pending();
 
                 error.clear();
