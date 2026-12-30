@@ -4348,3 +4348,29 @@ Vídeos, medidas y grabaciones, para buscar un defecto. Nada de esto hace falta 
 Calmar el centelleo a velocidad 1|
 = At Speed 1 DLSS 5 answers anew on every frame, and on bright things behind leaves its answers do not agree: patches of them\ngo dark and light again. Where the game's own picture stands still, the light DLSS 5 adds is eased from one frame to the next.\nThe detail is not touched. From Speed 2 on it is done anyway.|
 A velocidad 1, DLSS 5 responde de nuevo en cada imagen, y en cosas claras detrás de hojas cambia de idea: hay manchas\nque se oscurecen y se aclaran. Donde la imagen del juego está quieta, la luz que añade DLSS 5 cambia con suavidad.\nEl detalle no se toca. Desde la velocidad 2 ya se hace.|
+= the relief: folds, pores, stone, bark|
+el relieve: pliegues, poros, piedra, corteza|
+= Everything|
+Todo|
+= How much DLSS 5 changes|
+Cuánto cambia DLSS 5|
+= Light and shade|
+Luces y sombras|
+= The colours|
+Los colores|
+= The relief: folds, pores, stone|
+El relieve: pliegues, poros, piedra|
+= The skin|
+La piel|
+= What|
+Qué|
+= How finely|
+Con qué finura|
+= Large steps: 2 or 3 pairs each|
+A pasos grandes: 2 o 3 pares cada uno|
+= Fine: up to 5 pairs each|
+Fino: hasta 5 pares cada uno|
+= Fine: around what you like the steps get smaller and smaller, down to a few percent. For everything that is some twenty-five pairs, a few minutes;\nfor one thing alone, less than one.|
+Fino: alrededor de lo que te gusta los pasos son cada vez más pequeños. Para todo son unos veinticinco pares, unos minutos;\npara una sola cosa, menos de uno.|
+= Go in front of what you want to look at, and stand still.|
+Ponte delante de lo que quieras mirar, y no te muevas.|

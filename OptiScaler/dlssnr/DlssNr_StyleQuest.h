@@ -61,11 +61,14 @@ constexpr double kSeen = 0.3;
 class Quest
 {
   public:
-    void Start(const Look& yours)
+    // only: that alone, Done: all of it. fine: up to five pairs for each slider, in smaller and smaller steps around what is liked, and
+    // not two or three in one large step.
+    void Start(const Look& yours, Ask only = Ask::Done, bool fine = false)
     {
         *this = {};
         _yours = _kept = yours;
-        _ask = Ask::Style;
+        _only = only, _fine = fine;
+        _ask = only == Ask::Done ? Ask::Style : only;
         Begin();
     }
 
@@ -115,6 +118,22 @@ class Quest
         }
 
         const bool won = a == Answer::Other;
+
+        if (_fine && _ask > Ask::Style && _ask < Ask::Outlines)
+        {
+            // What was not liked is not asked for again, and what was there before neither.
+            const float there = Value(_kept), tried = Value(_other);
+            _tried.push_back(won ? there : tried);
+            _asked += a != Answer::Unseen ? 1 : 0;
+
+            if (won)
+                _kept = _other, _way = tried > there ? 1 : -1;
+
+            if (_asked >= kFine || !Seek())
+                Leave();
+
+            return;
+        }
 
         if (won)
             _kept = _other, ++_steps;
@@ -176,17 +195,19 @@ class Quest
     }
 
     static constexpr size_t kMost = 6; // Wants() has no more
+    static constexpr int kFine = 5;
 
   private:
     void Begin()
     {
         _way = 1, _steps = 0, _at = 0;
+        _tried.clear(), _asked = 0, _part = 1.0f;
         Next();
     }
 
     void Leave()
     {
-        _ask = (Ask) ((int) _ask + 1);
+        _ask = _only != Ask::Done ? Ask::Whole : (Ask) ((int) _ask + 1);
         Begin();
     }
 
@@ -221,6 +242,11 @@ class Quest
             _other.outlines = _kept.outlines > 0.0f ? 0.0f : 1.0f;
             _way = -1; // and that is all of it
         }
+        else if (_fine)
+        {
+            if (!Seek())
+                Leave();
+        }
         else if (!Step(1))
         {
             _way = -1;
@@ -230,17 +256,47 @@ class Quest
         }
     }
 
-    bool Step(int way)
+    // Of the slider that is asked about. The skin goes with the rest until it is set.
+    float Value(const Look& l) const
     {
+        switch (_ask)
+        {
+        case Ask::Strength: return l.strength;
+        case Ask::Tone: return l.tone;
+        case Ask::Colour: return l.colour;
+        case Ask::Structure: return l.structure;
+        default: return l.skin < 0.0f ? l.structure : l.skin;
+        }
+    }
+
+    // The next one worth looking at: on one side of what is liked, then on the other, then both at half the distance.
+    bool Seek()
+    {
+        for (; _part > 0.2f; _part *= 0.5f)
+            for (int way : { _way, -_way })
+                if (Step(way, _part))
+                {
+                    const float v = Value(_other);
+
+                    if (std::none_of(_tried.begin(), _tried.end(), [&](float t) { return std::fabs(t - v) < 0.03f; }))
+                        return true;
+                }
+
+        return false;
+    }
+
+    bool Step(int way, float part = 1.0f)
+    {
+        const float by = part * (float) way;
         _other = _kept;
 
         switch (_ask)
         {
-        case Ask::Strength: return Move(_other.strength, _kept.strength, 0.3f * way, 0.4f, 2.0f);
-        case Ask::Tone: return Move(_other.tone, _kept.tone, 0.4f * way, 0.0f, 2.0f);
-        case Ask::Colour: return Move(_other.colour, _kept.colour, 0.4f * way, 0.0f, 2.2f);
-        case Ask::Structure: return Move(_other.structure, _kept.structure, 0.4f * way, 0.0f, 2.0f);
-        case Ask::Skin: return Move(_other.skin, _kept.skin < 0.0f ? _kept.structure : _kept.skin, 0.5f * way, 0.0f, 2.0f);
+        case Ask::Strength: return Move(_other.strength, _kept.strength, 0.3f * by, 0.4f, 2.0f);
+        case Ask::Tone: return Move(_other.tone, _kept.tone, 0.4f * by, 0.0f, 2.0f);
+        case Ask::Colour: return Move(_other.colour, _kept.colour, 0.4f * by, 0.0f, 2.2f);
+        case Ask::Structure: return Move(_other.structure, _kept.structure, 0.4f * by, 0.0f, 2.0f);
+        case Ask::Skin: return Move(_other.skin, _kept.skin < 0.0f ? _kept.structure : _kept.skin, 0.5f * by, 0.0f, 2.0f);
         default: return false;
         }
     }
@@ -255,6 +311,11 @@ class Quest
     Look _yours, _kept, _other;
     Ask _ask = Ask::Done;
     int _way = 1, _steps = 0, _at = 0, _round = 0;
+    Ask _only = Ask::Done;
+    bool _fine = false;
+    std::vector<float> _tried; // of this slider
+    int _asked = 0;
+    float _part = 1.0f;        // of the large step
     bool _seen[(int) Ask::Done + 1] {};
 };
 } // namespace DlssNrStyle

@@ -4348,3 +4348,29 @@ Filmes, medições e gravações, para procurar um defeito. Nada disto é precis
 Acalmar a cintilação na velocidade 1|
 = At Speed 1 DLSS 5 answers anew on every frame, and on bright things behind leaves its answers do not agree: patches of them\ngo dark and light again. Where the game's own picture stands still, the light DLSS 5 adds is eased from one frame to the next.\nThe detail is not touched. From Speed 2 on it is done anyway.|
 Na velocidade 1, o DLSS 5 responde de novo em cada imagem, e em coisas claras atrás de folhas muda de ideias: há manchas\nque escurecem e voltam a clarear. Onde a imagem do jogo está parada, a luz que o DLSS 5 acrescenta muda com suavidade.\nO detalhe não é tocado. A partir da velocidade 2 já é feito.|
+= the relief: folds, pores, stone, bark|
+o relevo: pregas, poros, pedra, casca|
+= Everything|
+Tudo|
+= How much DLSS 5 changes|
+Quanto o DLSS 5 muda|
+= Light and shade|
+Luz e sombra|
+= The colours|
+As cores|
+= The relief: folds, pores, stone|
+O relevo: pregas, poros, pedra|
+= The skin|
+A pele|
+= What|
+O quê|
+= How finely|
+Com que detalhe|
+= Large steps: 2 or 3 pairs each|
+A passos largos: 2 ou 3 pares cada|
+= Fine: up to 5 pairs each|
+Fino: até 5 pares cada|
+= Fine: around what you like the steps get smaller and smaller, down to a few percent. For everything that is some twenty-five pairs, a few minutes;\nfor one thing alone, less than one.|
+Fino: à volta do que gostas os passos são cada vez mais pequenos. Para tudo são uns vinte e cinco pares, alguns minutos;\npara uma só coisa, menos de um.|
+= Go in front of what you want to look at, and stand still.|
+Põe-te em frente do que queres ver, e não te mexas.|

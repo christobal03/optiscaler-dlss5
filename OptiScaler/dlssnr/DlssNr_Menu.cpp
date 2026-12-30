@@ -5871,6 +5871,10 @@ struct Styling
 
 static Styling g_styling;
 static bool g_styleThorough = true;
+static bool g_styleFine = false;
+static int g_styleOnly = 0; // of kStyleAsks
+static constexpr DlssNrStyle::Ask kStyleAsks[] = { DlssNrStyle::Ask::Done, DlssNrStyle::Ask::Strength, DlssNrStyle::Ask::Tone, DlssNrStyle::Ask::Colour, DlssNrStyle::Ask::Structure,
+                                                   DlssNrStyle::Ask::Skin };
 static std::optional<DlssNrStyle::Look> g_styleBefore; // what the last choice has replaced
 static std::optional<DlssNrStyle::Look> g_styleFound;  // and not decided on: it was stopped before the end
 
@@ -5999,7 +6003,7 @@ static void StyleTick(const LabStatus& lab, const bool (&hit)[5])
             return;
 
         if (s.place == 0)
-            s.quest.Start(s.yours);
+            s.quest.Start(s.yours, kStyleAsks[std::clamp(g_styleOnly, 0, (int) std::size(kStyleAsks) - 1)], g_styleFine);
         else
             s.quest.Again(s.found, s.yours);
 
@@ -6156,7 +6160,7 @@ static void DrawStyling()
         else if (s.at == At::Round)
         {
             // Where to look, and nothing of what they are.
-            static const char* const kWhere[] = { "the character of the picture", "how much DLSS 5 changes", "light and shade", "the colours",      "the relief of things",
+            static const char* const kWhere[] = { "the character of the picture", "how much DLSS 5 changes", "light and shade", "the colours",      "the relief: folds, pores, stone, bark",
                                                   "the skin: come closer to the face", "the edges of the characters", "the whole picture" };
             ImGui::Text("Choice %d", s.choice);
             ImGui::SameLine(0.0f, high);
@@ -6164,7 +6168,9 @@ static void DrawStyling()
         }
         else if (s.at == At::Walk)
         {
-            line(s.place == 0 ? "Go in front of a face, in daylight, and stand still." : "Now an open scene: go where you can see far, some pretty scenery, and stand still.");
+            const auto only = kStyleAsks[std::clamp(g_styleOnly, 0, (int) std::size(kStyleAsks) - 1)];
+            line(s.place == 0 && only != Ask::Done && only != Ask::Skin ? "Go in front of what you want to look at, and stand still."
+                 : s.place == 0 ? "Go in front of a face, in daylight, and stand still." : "Now an open scene: go where you can see far, some pretty scenery, and stand still.");
             const double left = LeftToBegin(s.place > 0);
             smaller(0.75f);
 
@@ -6243,6 +6249,23 @@ static void StyleHelp(Config* config, const CostStatus& costs, const LabStatus& 
 {
     auto& s = g_styling;
     ImGui::TextWrapped("%s", Lang::T("Two pictures at a time, on the whole screen: you say which one you like better, and the sliders below are set for you."));
+
+    const char* const kWhat[] = { "Everything", "How much DLSS 5 changes", "Light and shade", "The colours", "The relief: folds, pores, stone", "The skin" };
+    ImGui::SetNextItemWidth(ComboWide(kWhat, IM_ARRAYSIZE(kWhat)));
+
+    // One thing alone is chosen to go into it.
+    if (ImGui::Combo("What##style", &g_styleOnly, kWhat, IM_ARRAYSIZE(kWhat)))
+        g_styleFine = g_styleOnly > 0;
+
+    const char* const kFinely[] = { "Large steps: 2 or 3 pairs each", "Fine: up to 5 pairs each" };
+    int finely = g_styleFine ? 1 : 0;
+    ImGui::SetNextItemWidth(ComboWide(kFinely, 2));
+
+    if (ImGui::Combo("How finely##style", &finely, kFinely, 2))
+        g_styleFine = finely == 1;
+
+    HelpMarker("Fine: around what you like the steps get smaller and smaller, down to a few percent. For everything that is some twenty-five pairs, a few minutes;"
+               "\nfor one thing alone, less than one.");
 
     int length = g_styleThorough ? 1 : 0;
     const char* const kLength[] = { "Quick: a face only", "Thorough: a face, then an open scene" };
