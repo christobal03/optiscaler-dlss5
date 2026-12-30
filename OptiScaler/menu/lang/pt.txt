@@ -2113,7 +2113,7 @@ Quantas atualizações do ecrã cada quadro espera.\n\n0  = logo, sem V-Sync.\n1
 = Force V-Sync On/Off & Sync Interval options|
 Força a V-Sync e o intervalo|
 = Mipmap Bias|
-Detalhe das texturas (mipmap)|
+Detalhe mipmap|
 = Can help with blurry textures in broken games\nNegative values will make textures sharper\nPositive values will make textures more blurry\n\nHas a small performance impact|
 Pode ajudar com texturas desfocadas\nNegativo: mais nítidas\nPositivo: mais desfocadas\n\nCusta um pouco de desempenho|
 = MB Fixed Override|
@@ -2179,11 +2179,11 @@ Detetado|
 = nvngx replacement|
 substituto do nvngx|
 = FSR hooks|
-Interceções FSR|
+Hooks FSR|
 = DLSS capable GPU|
-Placa compatível com DLSS|
+Placa DLSS|
 = FSR4 capable GPU|
-Placa compatível com FSR4|
+Placa FSR4|
 = System|
 Sistema|
 = Game|
@@ -2195,7 +2195,7 @@ Todos %.2f|
 = Per preset|
 Por modo|
 = Swapchain|
-Cadeia de imagem|
+Swapchain|
 = Upscaler|
 Upscaler|
 = Render|
@@ -2213,29 +2213,29 @@ Anisotropia|
 = Hooks / Config|
 Interceções / opções|
 = DXGI spoofing|
-Simulação DXGI|
+DXGI falso|
 = VLK spoofing|
-Simulação Vulkan|
+Vulkan falso|
 = VLK ext. spoofing|
-Simulação ext. Vulkan|
+Ext. Vulkan|
 = Ntdll hooks|
-Interceções Ntdll|
+Hooks Ntdll|
 = Disable overlays|
-Sem sobreposições|
+Sem overlays|
 = ASI plugins|
 Plugins ASI|
 = Precomp. shaders|
-Shaders pré-comp.|
+Shaders prontos|
 = Extended limits|
-Limites alargados|
+Limites +|
 = DRS min override|
-Mínimo DRS forçado|
+DRS mín.|
 = DRS max override|
-Máximo DRS forçado|
+DRS máx.|
 = Compute root sig.|
-Assinatura de cálculo|
+Root cálculo|
 = Graphic root sig.|
-Assinatura gráfica|
+Root gráfica|
 = Barriers overridden|
 Estados forçados|
 = Auto exposure|
@@ -2327,9 +2327,9 @@ Limpar|
 = Synthesises detail in the upscaler's output, before frame generation sees it.\n\nNeeds two similarly named files beside OptiScaler, one character apart:\n  nvngx_dlssnr.dll       NVIDIA's model (~165 MB) -- you supply it\n  nvngx.dll_dlssnr.dll   the forwarder (~13 KB) -- ships in this package\nUndocumented and driven directly, so none of this is officially supported.|
 Acrescenta detalhe à imagem ampliada, antes de a geração de quadros a ver.\n\nSão precisos dois ficheiros de nome parecido junto do OptiScaler:\n  nvngx_dlssnr.dll       o modelo da NVIDIA (~165 MB), a fornecer por si\n  nvngx.dll_dlssnr.dll   o intermediário (~13 KB), vem incluído\nNão documentado e usado diretamente: nada disto tem suporte oficial.|
 = Can be toggled with a key -- bind it under Keybinds, \"Neural Rendering\".|
-Pode ser ligado com uma tecla: escolha-a em Keybinds, \"Neural Rendering\".|
+Uma tecla pode ligá-lo: Menu, depois Teclas.|
 = Off. The model stays loaded, so turning this back on is immediate.|
-Desligado. O modelo continua carregado: voltar a ligar é imediato.|
+Desligado. O modelo fica carregado: ligar é imediato.|
 = Off for this session: %s.|
 Desligado nesta sessão: %s.|
 = Retry|
@@ -2541,7 +2541,7 @@ Deteta-se sozinha a do OptiScaler, DLSS Frame Generation e FSR 3.1 ou posterior 
 = %d on screen with frame generation x%d: the game draws %.0f itself.|
 %d no ecrã com geração de quadros x%d: o jogo desenha %.0f.|
 = %d on screen, no frame generation: the game draws all %.0f.|
-%d no ecrã, sem geração de quadros: o jogo desenha os %.0f.|
+%d no ecrã, sem geração: o jogo desenha os %.0f.|
 = Max GPU load|
 Carga máxima da GPU|
 = Calibrate leaves this much free, and Speed goes up when the GPU works harder than this. 95% suits most games.\nLower: more in reserve for heavy scenes and a cooler GPU, but a picture with more saved on it.|
@@ -3053,7 +3053,7 @@ De amarelo a laranja: menos, %.0f%% na margem|
 = Grey: no DLSS 5|
 Cinzento: sem DLSS 5|
 = Make DLSS 5 cheaper by treating the screen edges differently. DX12 only.|
-Torna o DLSS 5 mais barato tratando as margens do ecrã de outra forma. Só DX12.|
+DLSS 5 mais barato, aliviando as margens. Só DX12.|
 = Inactive while the proxy path is in use.|
 Inativo enquanto a via por proxy é usada.|
 = Mode|

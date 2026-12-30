@@ -2103,9 +2103,9 @@ Reemplazar V-Sync|
 = Force override the game's V-Sync settings.\n\nUseful for example when XeFG is locked to V-sync\nframe cap despite toggling Vsync off (e.g. Nioh 3)\n\nAfter changing, please Save Settings and restart.|
 Reemplaza la V-Sync del juego.\n\nÚtil por ejemplo cuando XeFG sigue limitado por la V-Sync\naunque esté quitada (Nioh 3)\n\nLuego guarda y reinicia.|
 = V-Sync On|
-V-Sync activada|
+V-Sync sí|
 = V-Sync Off|
-V-Sync desactivada|
+V-Sync no|
 = Sync Int.|
 Intervalo|
 = Controls the DXGI Present sync interval, which determines how\nthe swap chain waits for vertical refresh.\n\n0  = Present immediately, no VSync wait.\n1  = Sync to every refresh, normal VSync.\n2+ = Present every N refreshes, reducing effective frame rate.\n\nHigher values can reduce tearing but may increase latency and cap FPS.\nFor most games, use 0 for lowest latency or 1 for normal VSync.|
@@ -2113,7 +2113,7 @@ Cuántos refrescos de pantalla espera cada fotograma.\n\n0  = enseguida, sin V-S
 = Force V-Sync On/Off & Sync Interval options|
 Fuerza la V-Sync y el intervalo|
 = Mipmap Bias|
-Finura de texturas (mipmap)|
+Finura mipmap|
 = Can help with blurry textures in broken games\nNegative values will make textures sharper\nPositive values will make textures more blurry\n\nHas a small performance impact|
 Puede ayudar con texturas borrosas\nNegativo: más nítidas\nPositivo: más borrosas\n\nCuesta algo de rendimiento|
 = MB Fixed Override|
@@ -2179,11 +2179,11 @@ Detectado|
 = nvngx replacement|
 sustituto de nvngx|
 = FSR hooks|
-Enganches FSR|
+Hooks FSR|
 = DLSS capable GPU|
-Tarjeta compatible con DLSS|
+Tarjeta DLSS|
 = FSR4 capable GPU|
-Tarjeta compatible con FSR4|
+Tarjeta FSR4|
 = System|
 Sistema|
 = Game|
@@ -2195,7 +2195,7 @@ Todos %.2f|
 = Per preset|
 Por modo|
 = Swapchain|
-Cadena de imagen|
+Swapchain|
 = Upscaler|
 Escalador|
 = Render|
@@ -2213,29 +2213,29 @@ Anisotropía|
 = Hooks / Config|
 Enganches / ajustes|
 = DXGI spoofing|
-Simulación DXGI|
+DXGI falso|
 = VLK spoofing|
-Simulación Vulkan|
+Vulkan falso|
 = VLK ext. spoofing|
-Simulación ext. Vulkan|
+Ext. Vulkan|
 = Ntdll hooks|
-Enganches Ntdll|
+Hooks Ntdll|
 = Disable overlays|
-Sin superposiciones|
+Sin overlays|
 = ASI plugins|
 Complementos ASI|
 = Precomp. shaders|
-Shaders precomp.|
+Shaders listos|
 = Extended limits|
-Límites ampliados|
+Límites +|
 = DRS min override|
-Mínimo DRS forzado|
+DRS mín.|
 = DRS max override|
-Máximo DRS forzado|
+DRS máx.|
 = Compute root sig.|
-Firma de cálculo|
+Root cálculo|
 = Graphic root sig.|
-Firma gráfica|
+Root gráfica|
 = Barriers overridden|
 Estados forzados|
 = Auto exposure|
@@ -2327,9 +2327,9 @@ Vaciar|
 = Synthesises detail in the upscaler's output, before frame generation sees it.\n\nNeeds two similarly named files beside OptiScaler, one character apart:\n  nvngx_dlssnr.dll       NVIDIA's model (~165 MB) -- you supply it\n  nvngx.dll_dlssnr.dll   the forwarder (~13 KB) -- ships in this package\nUndocumented and driven directly, so none of this is officially supported.|
 Añade detalle a la imagen ampliada, antes de que la vea la generación de fotogramas.\n\nHacen falta dos archivos de nombre parecido junto a OptiScaler:\n  nvngx_dlssnr.dll       el modelo de NVIDIA (~165 MB), lo pones tú\n  nvngx.dll_dlssnr.dll   el intermediario (~13 KB), viene incluido\nSin documentar y manejado directamente: nada de esto tiene soporte oficial.|
 = Can be toggled with a key -- bind it under Keybinds, \"Neural Rendering\".|
-Se puede activar con una tecla: elígela en Keybinds, \"Neural Rendering\".|
+Una tecla puede activarlo: Menú, luego Teclas.|
 = Off. The model stays loaded, so turning this back on is immediate.|
-Desactivado. El modelo sigue cargado: volver a activarlo es inmediato.|
+No. El modelo sigue cargado: volver a activarlo es inmediato.|
 = Off for this session: %s.|
 Desactivado en esta sesión: %s.|
 = Retry|
@@ -2541,7 +2541,7 @@ Se detecta sola la de OptiScaler, DLSS Frame Generation y FSR 3.1 o posterior de
 = %d on screen with frame generation x%d: the game draws %.0f itself.|
 %d en pantalla con generación de fotogramas x%d: el juego dibuja %.0f.|
 = %d on screen, no frame generation: the game draws all %.0f.|
-%d en pantalla, sin generación de fotogramas: el juego dibuja los %.0f.|
+%d en pantalla, sin generación: el juego dibuja los %.0f.|
 = Max GPU load|
 Carga máxima de la GPU|
 = Calibrate leaves this much free, and Speed goes up when the GPU works harder than this. 95% suits most games.\nLower: more in reserve for heavy scenes and a cooler GPU, but a picture with more saved on it.|
@@ -3053,7 +3053,7 @@ De amarillo a naranja: menos, %.0f%% en el borde|
 = Grey: no DLSS 5|
 Gris: sin DLSS 5|
 = Make DLSS 5 cheaper by treating the screen edges differently. DX12 only.|
-Abarata DLSS 5 tratando de otra forma los bordes de la pantalla. Solo DX12.|
+DLSS 5 más barato, aligerando los bordes. Solo DX12.|
 = Inactive while the proxy path is in use.|
 Inactivo mientras se usa la vía por proxy.|
 = Mode|
