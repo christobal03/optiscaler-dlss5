@@ -4192,3 +4192,5 @@
       "Enter: aproximar    %c %c %c %c: ir at\303\251 ao rosto" },
     { "Down arrow: no difference",
       "Seta para baixo: sem diferen\303\247a" },
+    { "Another number of passes is another look: colours and contrast change too, not only the detail.",
+      "Outro n\303\272mero de passagens d\303\241 outro aspeto: mudam tamb\303\251m as cores e o contraste, n\303\243o s\303\263 o detalhe." },

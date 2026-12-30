@@ -4330,7 +4330,7 @@ struct Lab
 constexpr size_t kChoosePictures = 13; // Combos() has no more
 DlssNrChoose::Cost g_labCost;          // of one pass, as measured at the first place
 DlssNrChoose::Room g_labRoom;
-std::vector<DlssNrChoose::Combo> g_labCombos; // what there are pictures of, to choose from
+std::vector<DlssNrChoose::Combo> g_labCombos[2]; // what there are pictures of, to choose from
 
 DlssNrLab::Step LabStep(const DlssNrChoose::Combo& c)
 {
@@ -4339,7 +4339,11 @@ DlssNrLab::Step LabStep(const DlssNrChoose::Combo& c)
     return s;
 }
 
-DlssNrLab_Dx12 g_lab;
+// Those of the first place stay while the last two meet at another one: all of them can be looked at in the end.
+DlssNrLab_Dx12 g_labs[2];
+std::atomic<int> g_labPlace = 0; // the one that is at work, or looked at
+
+DlssNrLab_Dx12& TheLab() { return g_labs[g_labPlace]; }
 Lab g_labNow;
 std::string g_labSaid;
 std::atomic<bool> g_labLetGo = false;
@@ -5139,7 +5143,7 @@ void LabApply(Config& cfg)
 
 void LabEnd(Config& cfg, bool complete, const std::string& said)
 {
-    g_lab.End(complete);
+    TheLab().End(complete);
     g_labSaid = said;
     g_labRunsRead = false;
     MeasureEnd(cfg, said);
@@ -5165,7 +5169,7 @@ bool LabCombos(double whole, double half)
                 l.sizes.push_back(LabStep(c));
     }
 
-    g_lab.Steps(l.sizes);
+    TheLab().Steps(l.sizes);
     return !l.combos.empty();
 }
 
@@ -5182,21 +5186,21 @@ void LabNext(Config& cfg, double now)
         }
 
         // Of those that did come.
-        const auto there = g_lab.Pictures();
-        g_labCombos.clear();
+        const auto there = TheLab().Pictures();
+        g_labCombos[g_labPlace].clear();
 
         for (const auto& c : l.combos)
         {
             const auto s = LabStep(c);
 
             if (std::any_of(there.begin(), there.end(), [&](const auto& t) { return t.passes == s.passes && t.size == s.size && t.first == s.first; }))
-                g_labCombos.push_back(c);
+                g_labCombos[g_labPlace].push_back(c);
         }
 
-        LabEnd(cfg, false, g_labCombos.size() < 2 ? "Nothing to choose from: only one of them fits. Allow a higher Speed, or lower the FPS wanted." : "");
+        LabEnd(cfg, false, g_labCombos[g_labPlace].size() < 2 ? "Nothing to choose from: only one of them fits. Allow a higher Speed, or lower the FPS wanted." : "");
 
-        if (g_labCombos.size() < 2)
-            g_labCombos.clear();
+        if (g_labCombos[g_labPlace].size() < 2)
+            g_labCombos[g_labPlace].clear();
 
         return;
     }
@@ -5226,7 +5230,7 @@ void LabTick(Config& cfg, double now, int turn, bool building)
     if (span > 1.0 && l.stage != LabStage::Moment)
         l.since = l.stepSince = now, l.stage = l.stage == LabStage::Cost ? LabStage::Build : l.stage;
 
-    if (g_lab.Failed() && l.begun)
+    if (TheLab().Failed() && l.begun)
     {
         LabEnd(cfg, false, "Stopped: the game changed its resolution");
         return;
@@ -5236,7 +5240,7 @@ void LabTick(Config& cfg, double now, int turn, bool building)
     if (l.choose && l.stage != LabStage::Moment && l.at >= 2 && now - l.stepSince > 25.0)
     {
         LOG_WARN("DLSS 5 Lab: {} passes at {}%, first {}%, did not come", l.sizes[l.at].passes, l.sizes[l.at].size, l.sizes[l.at].first);
-        g_lab.Want(-1);
+        TheLab().Want(-1);
         LabNext(cfg, now);
         return;
     }
@@ -5263,9 +5267,9 @@ void LabTick(Config& cfg, double now, int turn, bool building)
 
         if (!g_replay.Ready() || !l.begun)
         {
-            if (g_replay.Failed() || g_lab.Failed())
+            if (g_replay.Failed() || TheLab().Failed())
                 LabEnd(cfg, false,
-                       (g_replay.Failed() && g_replay.Unreadable()) || g_lab.Unreadable() ? "Stopped: this game's pictures cannot be kept"
+                       (g_replay.Failed() && g_replay.Unreadable()) || TheLab().Unreadable() ? "Stopped: this game's pictures cannot be kept"
                                                                                           : "Stopped: too little of the computer's memory is free");
 
             break;
@@ -5288,7 +5292,7 @@ void LabTick(Config& cfg, double now, int turn, bool building)
             if (now - l.since < 1.2 || (s.first < s.size) != g_nr.firstWasSmall)
                 break;
 
-            g_lab.Want((int) l.at);
+            TheLab().Want((int) l.at);
             g_replay.Play();
             l.stage = LabStage::Picture;
             l.since = now;
@@ -5324,19 +5328,19 @@ void LabTick(Config& cfg, double now, int turn, bool building)
             l.measured[l.at] = window.mean;
 
         if (window.valid && l.sizes[l.at].size != 0)
-            g_lab.Cost((int) l.at, window.mean, g_memoryRead.usedGb);
+            TheLab().Cost((int) l.at, window.mean, g_memoryRead.usedGb);
 
-        g_lab.Want((int) l.at);
+        TheLab().Want((int) l.at);
         g_replay.Play();
         l.stage = LabStage::Picture;
         l.since = now;
         break;
     }
     case LabStage::Picture:
-        if (g_lab.Busy())
+        if (TheLab().Busy())
         {
             // A frame of it went by without the pass: once more.
-            if (!g_replay.Playing() && now - l.since > 4.0 && g_lab.Wanting())
+            if (!g_replay.Playing() && now - l.since > 4.0 && TheLab().Wanting())
                 g_replay.Play(), l.since = now;
 
             break;
@@ -10269,7 +10273,9 @@ bool StartLabChoose(int pace, double fps, bool thorough, const std::vector<DlssN
     Config& cfg = *Config::Instance();
     std::lock_guard<std::mutex> lock(g_costMutex);
     g_labSaid.clear();
-    g_labCombos.clear();
+    TheLab().Show(-1);
+    g_labPlace = only.empty() ? 0 : 1;
+    g_labCombos[g_labPlace].clear();
 
     if (EffPreSr(cfg))
     {
@@ -10320,7 +10326,9 @@ bool StartLab(int passes, int which, int other, const std::string& model)
     Config& cfg = *Config::Instance();
     std::lock_guard<std::mutex> lock(g_costMutex);
     g_labSaid.clear();
-    g_labCombos.clear();
+    TheLab().Show(-1);
+    g_labPlace = 0;
+    g_labCombos[g_labPlace].clear();
 
     if (EffPreSr(cfg))
     {
@@ -10366,7 +10374,7 @@ LabStatus GetLab()
     s.runs = g_labRuns;
 
     if (!s.on)
-        s.pictures = g_lab.Pictures(), s.combos = g_labCombos;
+        s.pictures = TheLab().Pictures(), s.combos = g_labCombos[g_labPlace];
 
     s.live = g_labNow.stage == LabStage::Live;
     s.liveReady = s.live && SmoothClock() - g_labNow.since > 1.5;
@@ -10375,15 +10383,26 @@ LabStatus GetLab()
     s.shown = -1;
 
     for (size_t i = 0; i < s.pictures.size(); ++i)
-        if (g_lab.Step(i) == g_lab.Shown())
+        if (TheLab().Step(i) == TheLab().Shown())
             s.shown = (int) i;
 
     return s;
 }
 
-void ZoomLab(int times, float x, float y) { g_lab.Zoom(times, x, y); }
+void ZoomLab(int times, float x, float y) { TheLab().Zoom(times, x, y); }
 
-void ShowLab(int picture) { g_lab.Show(picture < 0 ? -1 : g_lab.Step((size_t) picture)); }
+void LabAt(int place)
+{
+    std::lock_guard<std::mutex> lock(g_costMutex);
+
+    if (g_labNow.stage != LabStage::Off || place == g_labPlace)
+        return;
+
+    TheLab().Show(-1);
+    g_labPlace = place;
+}
+
+void ShowLab(int picture) { TheLab().Show(picture < 0 ? -1 : TheLab().Step((size_t) picture)); }
 
 void LeaveOutLab(const std::string& folder, bool out)
 {
@@ -10394,7 +10413,7 @@ void LeaveOutLab(const std::string& folder, bool out)
 
 void LetGoLab()
 {
-    g_lab.Show(-1);
+    TheLab().Show(-1);
     g_labLetGo = true;
 }
 
@@ -11369,7 +11388,8 @@ void EvaluateAfterUpscale(ID3D12GraphicsCommandList* cmdList, NVSDK_NGX_Paramete
         g_replay.LetGo(), g_replayStep = -1;
 
     if (g_labLetGo.exchange(false))
-        g_lab.LetGo();
+        for (auto& lab : g_labs)
+            lab.LetGo();
 
     if (target != nullptr && g_labAsked.exchange(false))
     {
@@ -11389,7 +11409,7 @@ void EvaluateAfterUpscale(ID3D12GraphicsCommandList* cmdList, NVSDK_NGX_Paramete
             if (g_labNow.choose && g_labNow.combos.empty())
                 room.resize(kChoosePictures);
 
-            g_labNow.begun = g_lab.Begin(target, room, g_labAbout, g_labNow.choose ? std::filesystem::path() : beside / std::format("lab-{:02}", n)) && g_replay.Record();
+            g_labNow.begun = TheLab().Begin(target, room, g_labAbout, g_labNow.choose ? std::filesystem::path() : beside / std::format("lab-{:02}", n)) && g_replay.Record();
         }
     }
 
@@ -11408,7 +11428,7 @@ void EvaluateAfterUpscale(ID3D12GraphicsCommandList* cmdList, NVSDK_NGX_Paramete
         g_replay.Frame(cmdList, target, OutputRestState(), guides, depth, motion, frame);
 
         // As the game drew it.
-        g_lab.Take(cmdList, target, OutputRestState(), g_replay.At(), (int) DlssNrReplay_Dx12::kFrames, true);
+        TheLab().Take(cmdList, target, OutputRestState(), g_replay.At(), (int) DlssNrReplay_Dx12::kFrames, true);
 
         if (!frameRead && frame.Reset && !reset)
         {
@@ -11448,8 +11468,9 @@ void EvaluateAfterUpscale(ID3D12GraphicsCommandList* cmdList, NVSDK_NGX_Paramete
             return;
 
         DlssNrShot::Tick(cmdList, target, OutputRestState());
-        g_lab.Take(cmdList, target, OutputRestState(), g_replay.At(), (int) DlssNrReplay_Dx12::kFrames, false);
-        g_lab.Tick(cmdList, target, OutputRestState());
+        TheLab().Take(cmdList, target, OutputRestState(), g_replay.At(), (int) DlssNrReplay_Dx12::kFrames, false);
+        for (auto& lab : g_labs)
+            lab.Tick(cmdList, target, OutputRestState());
 
         const bool measured = g_measureFilm != nullptr && g_measureFilm->Filming();
 

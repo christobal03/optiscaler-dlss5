@@ -4212,3 +4212,5 @@ RT : zoomer    Stick droit : aller sur le visage|
 Entrée : zoomer    %c %c %c %c : aller sur le visage|
 = Down arrow: no difference|
 Flèche bas : pas de différence|
+= Another number of passes is another look: colours and contrast change too, not only the detail.|
+Un autre nombre de passes donne un autre rendu : les couleurs et le contraste changent aussi, pas seulement les détails.|

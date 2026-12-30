@@ -4212,3 +4212,5 @@
       "Entr\303\251e : zoomer    %c %c %c %c : aller sur le visage" },
     { "Down arrow: no difference",
       "Fl\303\250che bas : pas de diff\303\251rence" },
+    { "Another number of passes is another look: colours and contrast change too, not only the detail.",
+      "Un autre nombre de passes donne un autre rendu : les couleurs et le contraste changent aussi, pas seulement les d\303\251tails." },

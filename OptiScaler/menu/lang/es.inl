@@ -4192,3 +4192,5 @@
       "Intro: acercar    %c %c %c %c: ir a la cara" },
     { "Down arrow: no difference",
       "Flecha abajo: sin diferencia" },
+    { "Another number of passes is another look: colours and contrast change too, not only the detail.",
+      "Otro n\303\272mero de pasadas da otro aspecto: tambi\303\251n cambian los colores y el contraste, no solo el detalle." },

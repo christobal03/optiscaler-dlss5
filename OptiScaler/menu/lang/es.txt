@@ -4192,3 +4192,5 @@ RT: acercar    Stick derecho: ir a la cara|
 Intro: acercar    %c %c %c %c: ir a la cara|
 = Down arrow: no difference|
 Flecha abajo: sin diferencia|
+= Another number of passes is another look: colours and contrast change too, not only the detail.|
+Otro número de pasadas da otro aspecto: también cambian los colores y el contraste, no solo el detalle.|

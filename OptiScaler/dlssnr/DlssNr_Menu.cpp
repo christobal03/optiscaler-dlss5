@@ -6407,6 +6407,11 @@ static void MaxPaceCombo(Config* config)
 static void ChooseMenu(Config* config, const CostStatus& costs, const LabStatus& lab)
 {
     auto& c = g_choosing;
+
+    // All those of the first place, and not only the two that met again.
+    if (c.at == Choosing::At::Off)
+        LabAt(0);
+
     ImGui::SeparatorText("Help me choose");
     ImGui::TextWrapped("%s", Lang::T("Two at a time, on the whole screen, without a word of what they are: you say which one you like better, and Calibrate does the rest."
                                      " Only what your graphics card can carry is shown."));
@@ -6461,6 +6466,7 @@ static void ChooseMenu(Config* config, const CostStatus& costs, const LabStatus&
     const ImVec4 green(0.45f, 0.95f, 0.5f, 1.0f);
     ImGui::Spacing();
     ImGui::TextUnformatted("Lighter or heavier? In green, the one you chose by eye.");
+    ImGui::TextDisabled("%s", Lang::T("Another number of passes is another look: colours and contrast change too, not only the detail."));
     ImGui::PushFontSize(ImGui::GetFontSize() * 1.15f);
 
     if (ImGui::BeginTable("##beside", 5, ImGuiTableFlags_Borders | ImGuiTableFlags_SizingFixedFit))
@@ -6495,6 +6501,7 @@ static void ChooseMenu(Config* config, const CostStatus& costs, const LabStatus&
 
             ImGui::TableNextColumn();
 
+            // From there the others are a press away.
             if (const int picture = ChoosePicture(lab, o); picture >= 0 && ImGui::Button("See it"))
                 g_labFlip = false, g_labAt = picture, ShowLab(picture);
 

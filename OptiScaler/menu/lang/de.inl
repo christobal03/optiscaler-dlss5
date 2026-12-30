@@ -4192,3 +4192,5 @@
       "Eingabe: n\303\244her    %c %c %c %c: zum Gesicht bewegen" },
     { "Down arrow: no difference",
       "Pfeil runter: kein Unterschied" },
+    { "Another number of passes is another look: colours and contrast change too, not only the detail.",
+      "Eine andere Zahl von Durchg\303\244ngen ergibt ein anderes Bild: Auch Farben und Kontrast \303\244ndern sich, nicht nur die Details." },
