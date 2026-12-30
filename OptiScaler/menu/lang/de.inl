@@ -4374,3 +4374,5 @@
       "Fein: Um das, was dir gef\303\244llt, werden die Schritte immer kleiner. F\303\274r alles sind das etwa f\303\274nfundzwanzig Paare, einige Minuten;\nf\303\274r eine Sache allein weniger als eine." },
     { "Go in front of what you want to look at, and stand still.",
       "Geh vor das, was du ansehen willst, und bleib stehen." },
+    { " |  VRAM %.1f / %.1f GB",
+      " |  VRAM %.1f / %.1f GB" },

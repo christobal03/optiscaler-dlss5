@@ -4394,3 +4394,5 @@
       "Fin : autour de ce que tu pr\303\251f\303\250res, les pas deviennent de plus en plus petits. Pour tout, \303\247a fait environ vingt-cinq duels, quelques minutes ;\npour un seul r\303\251glage, moins d'une minute." },
     { "Go in front of what you want to look at, and stand still.",
       "Place-toi devant ce que tu veux regarder, et ne bouge plus." },
+    { " |  VRAM %.1f / %.1f GB",
+      " |  VRAM %.1f / %.1f Go" },

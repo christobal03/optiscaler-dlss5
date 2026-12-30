@@ -4374,3 +4374,5 @@
       "Fino: alrededor de lo que te gusta los pasos son cada vez m\303\241s peque\303\261os. Para todo son unos veinticinco pares, unos minutos;\npara una sola cosa, menos de uno." },
     { "Go in front of what you want to look at, and stand still.",
       "Ponte delante de lo que quieras mirar, y no te muevas." },
+    { " |  VRAM %.1f / %.1f GB",
+      " |  VRAM %.1f / %.1f GB" },

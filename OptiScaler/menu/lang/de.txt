@@ -4374,3 +4374,5 @@ Fein: je bis zu 5 Paare|
 Fein: Um das, was dir gefällt, werden die Schritte immer kleiner. Für alles sind das etwa fünfundzwanzig Paare, einige Minuten;\nfür eine Sache allein weniger als eine.|
 = Go in front of what you want to look at, and stand still.|
 Geh vor das, was du ansehen willst, und bleib stehen.|
+=  |  VRAM %.1f / %.1f GB|
+ |  VRAM %.1f / %.1f GB|

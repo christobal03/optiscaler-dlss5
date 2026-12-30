@@ -7969,6 +7969,16 @@ static void DrawAutoLine(float alpha, bool belowStats)
             ImGui::Text(" |  GPU %.0f%%", now.load);
         }
 
+        if (now.memory.totalGb > 0.0)
+        {
+            ImGui::SameLine();
+
+            if (now.memory.Short() || now.memory.Full())
+                ImGui::TextColored(ImVec4(1.0f, 0.65f, 0.3f, 1.0f), " |  VRAM %.1f / %.1f GB", now.memory.usedGb, now.memory.totalGb);
+            else
+                ImGui::Text(" |  VRAM %.1f / %.1f GB", now.memory.usedGb, now.memory.totalGb);
+        }
+
         ImGui::SameLine();
         const ImVec4 colours[3] = { ImVec4(0.45f, 0.9f, 0.5f, 1.0f), ImVec4(0.9f, 0.9f, 0.5f, 1.0f),
                                     ImVec4(1.0f, 0.65f, 0.3f, 1.0f) };

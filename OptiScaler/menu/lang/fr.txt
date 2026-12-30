@@ -4394,3 +4394,5 @@ Fin : jusqu'à 5 duels chacun|
 Fin : autour de ce que tu préfères, les pas deviennent de plus en plus petits. Pour tout, ça fait environ vingt-cinq duels, quelques minutes ;\npour un seul réglage, moins d'une minute.|
 = Go in front of what you want to look at, and stand still.|
 Place-toi devant ce que tu veux regarder, et ne bouge plus.|
+=  |  VRAM %.1f / %.1f GB|
+ |  VRAM %.1f / %.1f Go|

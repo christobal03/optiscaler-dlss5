@@ -4374,3 +4374,5 @@ Fino: até 5 pares cada|
 Fino: à volta do que gostas os passos são cada vez mais pequenos. Para tudo são uns vinte e cinco pares, alguns minutos;\npara uma só coisa, menos de um.|
 = Go in front of what you want to look at, and stand still.|
 Põe-te em frente do que queres ver, e não te mexas.|
+=  |  VRAM %.1f / %.1f GB|
+ |  VRAM %.1f / %.1f GB|

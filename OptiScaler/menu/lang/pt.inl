@@ -4374,3 +4374,5 @@
       "Fino: \303\240 volta do que gostas os passos s\303\243o cada vez mais pequenos. Para tudo s\303\243o uns vinte e cinco pares, alguns minutos;\npara uma s\303\263 coisa, menos de um." },
     { "Go in front of what you want to look at, and stand still.",
       "P\303\265e-te em frente do que queres ver, e n\303\243o te mexas." },
+    { " |  VRAM %.1f / %.1f GB",
+      " |  VRAM %.1f / %.1f GB" },
