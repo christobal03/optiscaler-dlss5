@@ -6646,7 +6646,7 @@ void RenderLighten(Config* config, float menuResScale)
     // Of where it was begun: a step to the right and one to the left is what there was before.
     static std::vector<DlssNrChoose::Combo> ladder;
     static size_t start = 0;
-    static Lightened kept;
+    static std::optional<Lightened> kept;
     const auto& costs = Costs();
 
     if (!config->DlssNrEnabled.value_or_default() || !costs.valid || costs.measuring || LabLooking())
@@ -6669,7 +6669,7 @@ void RenderLighten(Config* config, float menuResScale)
     if (here == ladder.end())
     {
         ladder = DlssNrChoose::Ladder(now, cost, own, start);
-        kept = { config->DlssNrPasses, config->DlssNrWorkingScale, config->DlssNrFirstPassSmall, config->DlssNrFirstPassHalf, config->DlssNrFirstPassRatio };
+        kept.emplace(Lightened { config->DlssNrPasses, config->DlssNrWorkingScale, config->DlssNrFirstPassSmall, config->DlssNrFirstPassHalf, config->DlssNrFirstPassRatio });
         here = ladder.begin() + (ptrdiff_t) start;
     }
 
@@ -6772,10 +6772,10 @@ void RenderLighten(Config* config, float menuResScale)
     if (go < 0)
         return;
 
-    if (go == (int) start)
+    if (go == (int) start && kept.has_value())
     {
-        config->DlssNrPasses = kept.passes, config->DlssNrWorkingScale = kept.scale;
-        config->DlssNrFirstPassSmall = kept.small_, config->DlssNrFirstPassHalf = kept.half, config->DlssNrFirstPassRatio = kept.ratio;
+        config->DlssNrPasses = kept->passes, config->DlssNrWorkingScale = kept->scale;
+        config->DlssNrFirstPassSmall = kept->small_, config->DlssNrFirstPassHalf = kept->half, config->DlssNrFirstPassRatio = kept->ratio;
     }
     else
     {
