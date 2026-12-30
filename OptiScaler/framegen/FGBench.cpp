@@ -203,9 +203,9 @@ class Taker
         device->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&_fence));
 
         const auto own = CD3DX12_HEAP_PROPERTIES(D3D12_HEAP_TYPE_DEFAULT), back = CD3DX12_HEAP_PROPERTIES(D3D12_HEAP_TYPE_READBACK);
-        const auto small = CD3DX12_RESOURCE_DESC::Tex2D(DXGI_FORMAT_R8_UNORM, kW, kH, 1, 1, 1, 0, D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS);
+        const auto little = CD3DX12_RESOURCE_DESC::Tex2D(DXGI_FORMAT_R8_UNORM, kW, kH, 1, 1, 1, 0, D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS);
         const auto rows = CD3DX12_RESOURCE_DESC::Buffer((UINT64) kPitch * kH);
-        device->CreateCommittedResource(&own, D3D12_HEAP_FLAG_NONE, &small, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, nullptr, IID_PPV_ARGS(&_small));
+        device->CreateCommittedResource(&own, D3D12_HEAP_FLAG_NONE, &little, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, nullptr, IID_PPV_ARGS(&_small));
 
         if (_pso == nullptr || _heap == nullptr || _fence == nullptr || _small == nullptr)
             return false;
