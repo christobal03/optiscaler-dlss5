@@ -4138,3 +4138,11 @@ Ce qui va être montré passe aussi à x6 : une réserve est gardée pour les sc
  La vitesse est déjà au maximum, sans réserve pour une scène plus lourde : quelque chose de plus léger est plus sûr, une passe de moins ou une taille plus petite.|
 =  Nothing was smooth up to the x%d you aim for.|
  Rien n'était fluide jusqu'au x%d visé.|
+= This one costs %.0f%% less. Is it good enough?|
+Celle-ci coûte %.0f%% de moins. Est-ce qu'elle te suffit ?|
+= The one you chose. The other costs %.0f%% less.|
+Celle que tu as choisie. L'autre coûte %.0f%% de moins.|
+= A: keep the one on the screen|
+A : garder celle affichée|
+= Up: keep the one on the screen|
+Haut : garder celle affichée|

@@ -4118,3 +4118,11 @@ Was jetzt gezeigt wird, passt auch bei x6: für schwere Szenen bleibt eine Reser
  Das Tempo ist schon am höchsten, ohne Reserve für eine schwerere Szene: etwas Leichteres ist sicherer, ein Durchgang weniger oder eine kleinere Größe.|
 =  Nothing was smooth up to the x%d you aim for.|
  Bis zum angestrebten x%d war nichts flüssig.|
+= This one costs %.0f%% less. Is it good enough?|
+Dieses kostet %.0f%% weniger. Reicht es dir?|
+= The one you chose. The other costs %.0f%% less.|
+Das, was du gewählt hast. Das andere kostet %.0f%% weniger.|
+= A: keep the one on the screen|
+A: das gezeigte behalten|
+= Up: keep the one on the screen|
+Hoch: das gezeigte behalten|

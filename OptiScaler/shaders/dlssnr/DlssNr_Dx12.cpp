@@ -5606,7 +5606,8 @@ void CalFinish()
         cfg.DlssNrCacheAsync = false;
         // Up from this Speed in the scenes that are heavier still, never under it. With nothing that limits the frame rate the GPU
         // is always full, and it would only go up.
-        cfg.DlssNrAutoMinPace = (float) s.pace;
+        // Above what is aimed for it was for want of better here: where the game is lighter it comes down again.
+        cfg.DlssNrAutoMinPace = (float) std::min(s.pace, g_cal.goal.wish);
         cfg.DlssNrAuto = held;
     }
 

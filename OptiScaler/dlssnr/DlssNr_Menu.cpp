@@ -5402,9 +5402,11 @@ struct Choosing
         Pictures,   // are being made
         Ready,
         Round,
+        Price,      // the one chosen and one that costs much less, and this time what they cost is said
         Result
     };
     At at = At::Off;
+    DlssNrChoose::Combo cheap;
     DlssNrChoose::Speeds speeds;
     int frame = 0;                      // of the film, counted as they are shown
     DlssNrChoose::Duels duels;
@@ -5501,6 +5503,8 @@ static void ChooseUse(Config* config, const DlssNrChoose::Combo& c)
     config->DlssNrCalibratePasses = c.passes;
 }
 
+static int ChoosePicture(const LabStatus& lab, const DlssNrChoose::Combo& c);
+
 static void ChooseDone()
 {
     auto& c = g_choosing;
@@ -5523,6 +5527,26 @@ static void ChooseDone()
 
     c.two = c.two && !(c.other == c.best);
     c.since = ImGui::GetTime();
+
+    // Chosen without a word, and now once with the price: the finest one that costs a fifth less, of those there is a picture of.
+    if (c.chosen.size() == 1)
+    {
+        const auto lab = GetLab();
+        const DlssNrChoose::Combo* cheap = nullptr;
+
+        for (const auto& o : c.all)
+            if (o.ms < c.best.ms * 0.8 && ChoosePicture(lab, o) >= 0 && (cheap == nullptr || o.ms > cheap->ms || (o.ms == cheap->ms && o.passes == c.best.passes)))
+                cheap = &o;
+
+        // Of the same number of passes there may be one that looks the same: rather that one.
+        for (const auto& o : c.all)
+            if (o.passes == c.best.passes && o.ms < c.best.ms * 0.8 && ChoosePicture(lab, o) >= 0 && (cheap == nullptr || cheap->passes != o.passes || o.ms > cheap->ms))
+                cheap = &o;
+
+        if (cheap != nullptr)
+            c.cheap = *cheap, c.second = false, c.at = Choosing::At::Price;
+    }
+
     LOG_INFO("DLSS 5 Lab: chosen after {} rounds: passes {}, last {}%, first {}%, {:.1f} ms", c.duels.Round(), c.duels.Best().passes, c.duels.Best().size,
              c.duels.Best().first, c.duels.Best().ms);
 }
@@ -5606,9 +5630,33 @@ static void ChooseTick(const LabStatus& lab, const bool (&hit)[5], bool go)
         return;
     }
 
+    if (c.at == At::Price)
+    {
+        if (hit[0] || hit[1])
+            c.second = !c.second;
+
+        ShowLab(ChoosePicture(lab, c.second ? c.cheap : c.best));
+
+        if (hit[2] || hit[3])
+        {
+            // No difference: the one that costs less.
+            if (c.second || hit[3])
+            {
+                c.other = c.best, c.two = true;
+                c.best = c.cheap;
+                c.chosen.assign(1, c.best);
+            }
+
+            LOG_INFO("DLSS 5 Lab: with the price: passes {}, last {}%, first {}%, {:.1f} ms", c.best.passes, c.best.size, c.best.first, c.best.ms);
+            c.at = At::Result;
+        }
+
+        return;
+    }
+
     if (c.at == At::Result)
     {
-        ShowLab(ChoosePicture(lab, c.duels.Best()));
+        ShowLab(ChoosePicture(lab, ChoosePicture(lab, c.best) >= 0 ? c.best : c.duels.Best()));
 
         // Straight on: the menu stays closed, and comes back with what Calibrate found.
         if (hit[2])
@@ -5875,7 +5923,7 @@ static void DrawChoosing()
         return;
 
     // In the middle where it is read before anything is done; out of the way where the game or a picture is to be seen.
-    const bool above = c.at == At::Turn || c.at == At::Walk, below = round || c.at == At::Result;
+    const bool above = c.at == At::Turn || c.at == At::Walk, below = round || c.at == At::Result || c.at == At::Price;
     ImGui::SetNextWindowPos(ImVec2(vp->WorkPos.x + vp->WorkSize.x * 0.5f, vp->WorkPos.y + vp->WorkSize.y * (above ? 0.08f : below ? 0.98f : 0.5f)), ImGuiCond_Always,
                             ImVec2(0.5f, above ? 0.0f : below ? 1.0f : 0.5f));
     ImGui::SetNextWindowBgAlpha(round ? 0.6f : 0.85f);
@@ -5928,6 +5976,20 @@ static void DrawChoosing()
             line(g_labPad ? "B: stop" : "Backspace: stop");
             ImGui::Spacing();
             ImGui::TextColored(green, "%s", Lang::T(g_labPad ? "A to begin" : "Up to begin"));
+        }
+        else if (c.at == At::Price)
+        {
+            const double less = 100.0 * (1.0 - c.cheap.ms / std::max(c.best.ms, 0.1));
+
+            if (c.second)
+                ImGui::TextColored(green, Lang::T("This one costs %.0f%% less. Is it good enough?"), less);
+            else
+                ImGui::Text(Lang::T("The one you chose. The other costs %.0f%% less."), less);
+
+            ImGui::PopFontSize();
+            ImGui::PushFontSize(high * 0.75f);
+            line("Left, Right: from one to the other");
+            line(g_labPad ? "A: keep the one on the screen" : "Up: keep the one on the screen");
         }
         else
         {

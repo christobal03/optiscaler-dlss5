@@ -4118,3 +4118,11 @@ Lo que se muestra ahora también cabe a x6: queda una reserva para escenas pesad
  La velocidad ya está al máximo, sin reserva para una escena más pesada: algo más ligero es más seguro, una pasada menos o un tamaño menor.|
 =  Nothing was smooth up to the x%d you aim for.|
  Nada era fluido hasta el x%d deseado.|
+= This one costs %.0f%% less. Is it good enough?|
+Esta cuesta un %.0f%% menos. ¿Te basta?|
+= The one you chose. The other costs %.0f%% less.|
+La que elegiste. La otra cuesta un %.0f%% menos.|
+= A: keep the one on the screen|
+A: quedarse con la que se ve|
+= Up: keep the one on the screen|
+Arriba: quedarse con la que se ve|

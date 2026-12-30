@@ -4118,3 +4118,11 @@ O que é mostrado agora também cabe a x6: fica uma reserva para cenas pesadas.|
  A velocidade já está no máximo, sem reserva para uma cena mais pesada: algo mais leve é mais seguro, uma passagem a menos ou um tamanho menor.|
 =  Nothing was smooth up to the x%d you aim for.|
  Nada era fluido até ao x%d desejado.|
+= This one costs %.0f%% less. Is it good enough?|
+Esta custa %.0f%% menos. Chega-te?|
+= The one you chose. The other costs %.0f%% less.|
+A que escolheste. A outra custa %.0f%% menos.|
+= A: keep the one on the screen|
+A: ficar com a que está no ecrã|
+= Up: keep the one on the screen|
+Cima: ficar com a que está no ecrã|
