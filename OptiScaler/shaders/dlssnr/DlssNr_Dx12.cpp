@@ -4336,6 +4336,8 @@ struct Lab
     bool style = false;
     std::vector<DlssNrStyle::Look> wants;
     std::vector<std::optional<DlssNrStyle::Look>> looks;
+    std::vector<char> sure; // of each: taken twice, and the same
+    int takes = 0;
     std::optional<DlssNrStyle::Look> on; // what the model has now
     bool builds = false;                 // for the one that is made
 };
@@ -5317,6 +5319,8 @@ void StyleTick(Config& cfg, double now, bool building)
         TheLab().Anew((int) at);
         l.builds = !l.on.has_value() || l.on->Builds(*next);
         l.looks[at] = l.on = *next;
+        l.sure[at] = 0;
+        l.takes = 0;
         l.at = at;
         StyleApply(cfg, *next);
         l.stage = LabStage::Build;
@@ -5336,7 +5340,8 @@ void StyleTick(Config& cfg, double now, bool building)
             break;
         }
 
-        if (const auto& s = l.sizes[l.at]; now - l.since < (l.builds ? 1.2 : 0.3) || !TuningMatchesFeature(cfg) || (s.first < s.size) != g_nr.firstWasSmall)
+        if (const auto& s = l.sizes[l.at]; now - l.since < (l.builds ? 1.2 : 0.3) || !TuningMatchesFeature(cfg) || (s.first < s.size) != g_nr.firstWasSmall ||
+                                                 (int) g_nr.passesRun != std::max(s.passes, 1))
         {
             if (now - l.stepSince > 30.0)
                 LabEnd(cfg, false, "Stopped: DLSS 5 did not take the settings that were to be compared");
@@ -5362,6 +5367,24 @@ void StyleTick(Config& cfg, double now, bool building)
             break;
         }
 
+        // Once more, and only when it comes out the same is it shown. One that was taken while something was still finding its feet would
+        // be liked, or not, for what it is not.
+        ++l.takes;
+
+        if (const double off = TheLab().Disagree(); l.takes == 1 || (l.takes < 5 && off > 2.0))
+        {
+            if (l.takes > 1)
+                LOG_INFO("DLSS 5 style: picture {}, taken {} times: not the same on {:.2f}% of it, {} pass(es)", l.at, l.takes, off, g_nr.passesRun);
+
+            TheLab().Want((int) l.at);
+            g_replay.Play();
+            l.since = now;
+            break;
+        }
+        else
+            LOG_INFO("DLSS 5 style: picture {}, taken {} times: not the same on {:.2f}% of it", l.at, l.takes, off);
+
+        l.sure[l.at] = 1;
         LOG_INFO("DLSS 5 style: picture {} after {:.1f} s: style {} [{}], strength {:.2f}, tone {:.2f}, colour {:.2f}, structure {:.2f}, skin {:.2f}, outlines {:.2f}", l.at,
                  now - l.stepSince, l.on->style, l.on->passes, l.on->strength, l.on->tone, l.on->colour, l.on->structure, l.on->skin, l.on->outlines);
         l.stage = LabStage::Idle;
@@ -5463,7 +5486,7 @@ void LabTick(Config& cfg, double now, int turn, bool building)
         {
             const auto& s = l.sizes[l.at];
 
-            if (now - l.since < 1.2 || (s.first < s.size) != g_nr.firstWasSmall)
+            if (now - l.since < 1.2 || (s.first < s.size) != g_nr.firstWasSmall || (s.passes > 0 && (int) g_nr.passesRun != s.passes))
                 break;
 
             TheLab().Want((int) l.at);
@@ -10627,6 +10650,7 @@ bool StartLabStyle(const DlssNrChoose::Combo& sizes, const std::vector<DlssNrSty
     g_labNow.combos.assign(1, sizes); // known: there is nothing to measure, and room for no more than what follows
     g_labNow.sizes.assign(DlssNrStyle::Quest::kMost, LabStep(sizes));
     g_labNow.looks.resize(DlssNrStyle::Quest::kMost);
+    g_labNow.sure.assign(DlssNrStyle::Quest::kMost, 0);
     g_labNow.wants = wants;
     g_labNow.since = g_labNow.stepSince = g_labNow.seen = SmoothClock();
     g_labNow.stage = LabStage::Moment;
@@ -10668,7 +10692,7 @@ static int StyleSlot(const DlssNrStyle::Look& look)
 {
     if (g_labPlace == kStylePlace && g_labNow.style)
         for (size_t i = 0; i < g_labNow.looks.size(); ++i)
-            if (g_labNow.looks[i].has_value() && *g_labNow.looks[i] == look && TheLab().There((int) i))
+            if (g_labNow.looks[i].has_value() && *g_labNow.looks[i] == look && g_labNow.sure[i] && TheLab().There((int) i))
                 return (int) i;
 
     return -1;

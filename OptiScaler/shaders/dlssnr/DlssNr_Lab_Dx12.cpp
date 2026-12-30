@@ -167,6 +167,9 @@ void DlssNrLab_Dx12::Anew(int step)
 
     if ((size_t) step < _shared->there.size())
         _shared->there[(size_t) step] = 0;
+
+    if ((size_t) step < _shared->tones.size())
+        _shared->tones[(size_t) step] = {};
 }
 
 bool DlssNrLab_Dx12::There(int step) const
@@ -400,6 +403,7 @@ void DlssNrLab_Dx12::Look(int step)
         if (_shared->tones.size() < _pictures.size())
             _shared->tones.resize(_pictures.size());
 
+        _disagree = DlssNrLab::Differs(_shared->tones[(size_t) step], tone);
         _shared->tones[(size_t) step] = std::move(tone);
         _shared->there[(size_t) step] = 1;
         return;

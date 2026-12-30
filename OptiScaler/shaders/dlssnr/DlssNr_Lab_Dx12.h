@@ -29,6 +29,8 @@ class DlssNrLab_Dx12
     void Anew(int step);
     void Points() { _points = true; }
     bool There(int step) const;
+    // Taken again into the same place: on how much of it the two do not agree, percent; -1: it was the first.
+    double Disagree() const { return _disagree; }
     double Differs(int step, int other) const; // DlssNrLab::Differs; -1 not known
     bool Busy() const { return _want >= 0 || _wait > 0 || (_shared != nullptr && _shared->working); }
     bool Wanting() const { return _want >= 0; }
@@ -89,6 +91,7 @@ class DlssNrLab_Dx12
     int _want = -1, _wait = 0, _looked = -1;
     unsigned int _taken = 0;
     bool _failed = false, _unreadable = false, _points = false;
+    double _disagree = -1.0;
     std::atomic<int> _show = -1, _times = 1;
     std::atomic<float> _zoomX = 0.5f, _zoomY = 0.5f;
     // The larger one, made anew when it is of something else: another one each time, the GPU may still be at the last.
