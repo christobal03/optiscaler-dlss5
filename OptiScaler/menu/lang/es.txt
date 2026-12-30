@@ -810,8 +810,8 @@ el modelo se negó a funcionar en una cola de cálculo|
 Se conservan tus ajustes.|
 = Nothing could be measured here.|
 Aquí no se pudo medir nada.|
-= They are smooth here, and nothing with a better picture is: %.1f frames drawn a second, %.1f%% of them late, GPU at %.0f%%.|
-Aquí son fluidos, y nada con mejor imagen lo es: %.1f fotogramas calculados por segundo, %.1f%% con retraso, GPU al %.0f%%.|
+= They are smooth here, and nothing with a plainly better picture is: %.1f frames drawn a second, %.1f%% of them late, GPU at %.0f%%.|
+Aquí son fluidos, y nada con una imagen claramente mejor lo es: %.1f fotogramas calculados por segundo, %.1f%% con retraso, GPU al %.0f%%.|
 = Nothing here is smoother: %.1f frames drawn a second of the %.0f wanted, %.1f%% of them late. Lower the game's own settings, or aim for fewer frames.|
 Nada es más fluido aquí: %.1f fotogramas calculados por segundo de los %.0f deseados, %.1f%% con retraso. Baja los ajustes del juego o apunta a menos fotogramas.|
 = Calibrated: your settings are kept|
@@ -3752,3 +3752,7 @@ casi llena|
 falta amd_fidelityfx_framegeneration_dx12.dll|
 = FSR FG is missing amd_fidelityfx_framegeneration_dx12.dll: XeFG is used instead|
 A FSR FG le falta amd_fidelityfx_framegeneration_dx12.dll: se usa XeFG|
+= Stand still. The menu closes meanwhile and comes back at the end; open it to stop. The same half second is shown again and again: that is how the settings are compared.|
+No te muevas. El menú se cierra y vuelve al final; ábrelo para parar. El mismo medio segundo se repite: así se comparan los ajustes.|
+= The view turned too fast for the picture to be judged: measure again, half as fast.|
+La vista giró demasiado rápido para juzgar la imagen: mide otra vez, a la mitad de velocidad.|

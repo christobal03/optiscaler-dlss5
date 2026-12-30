@@ -345,6 +345,10 @@ void LookForFiles()
     {
         namespace fs = std::filesystem;
         const fs::path ours = Util::DllPath().parent_path();
+        fs::path main = fs::path(Config::Instance()->MainDllPath.value_or(L"")).lexically_normal();
+
+        if (main == ours || !main.has_filename())
+            main = main == ours ? fs::path() : main.parent_path();
         fs::path root = Util::ExePath().parent_path();
 
         // Game/Binaries/Win64, and beside Game the Engine that has the plugins; Bin/Win64.
@@ -370,7 +374,19 @@ void LookForFiles()
 
             const std::wstring name = at->path().filename().wstring();
 
-            // OptiScaler brings these two itself.
+            // OptiScaler brings the same files, beside it and in folders of its own.
+            if (at->is_directory(error))
+            {
+                std::wstring small = name;
+                std::ranges::transform(small, small.begin(), ::towlower);
+
+                if (small.contains(L"optiscaler") || small == L"_storage_" || at->path() == main)
+                    at.disable_recursion_pending();
+
+                error.clear();
+                continue;
+            }
+
             const bool mine = at->path().parent_path() == ours;
 
             if (_wcsicmp(name.c_str(), L"nvngx_dlssg.dll") == 0 || _wcsicmp(name.c_str(), L"sl.dlss_g.dll") == 0)
@@ -632,15 +648,19 @@ static void DrawChoice(Config* config)
         return;
     }
 
+    // Another one is chosen in the lists, and compared below: nothing to look for.
+    if (Running())
+    {
+        ImGui::TextColored(green, "At work now: %s", std::string(state.currentFG->Name()).c_str());
+        return;
+    }
+
     if (state.ffxGameFgSeen || state.dlssgGameNative)
         ImGui::TextWrapped("This game has its own frame generation. Turn it on in the game's settings first: it knows the game's interface.");
     else
         ImGui::TextWrapped("If the game's settings have frame generation, turn it on there. If not, or if it cannot be chosen, this finds one that works.");
 
-    if (Running())
-        ImGui::TextColored(green, "At work now: %s", std::string(state.currentFG->Name()).c_str());
-
-    if (ImGui::Button(Running() ? "Try another one" : "Find one for this game"))
+    if (ImGui::Button("Find one for this game"))
         Begin(config);
 
     ImGui::SameLine();

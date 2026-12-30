@@ -107,6 +107,11 @@ static uint64_t lastInputTick = 0;
 constexpr uint64_t debounceThreshold = 1000;
 
 static bool hasGamepad = false;
+namespace DlssNr
+{
+bool Calibrating(); // DlssNrFeature_Dx12.h
+}
+
 static bool ffxInitTried = false;
 static ImVec4 StatusOk();
 static bool ffxVkInitTried = false;
@@ -2837,6 +2842,26 @@ void MenuCommon::HandleMenuShortcuts(RenderMenuContext& ctx)
                 config->LimiterPreset = (config->LimiterPreset.value_or_default() + 1) % 3;
         }
 #endif
+
+        // Out of the way while Calibrate works, and back with what it found. Not when it was opened meanwhile.
+        {
+            static bool before = false, closedForIt = false;
+            const bool calibrating = DlssNr::Calibrating();
+
+            if (calibrating && !before && _isVisible)
+                inputMenu = closedForIt = true;
+            else if (calibrating && before && _isVisible)
+                closedForIt = false;
+            else if (!calibrating && before)
+            {
+                if (closedForIt && !_isVisible)
+                    inputMenu = true;
+
+                closedForIt = false;
+            }
+
+            before = calibrating;
+        }
 
         if (inputMenu)
         {
@@ -11516,8 +11541,8 @@ const MenuCommon::MenuBox* MenuCommon::GetMenuBoxes(size_t& count)
         { "periphery", "Periphery", "Periphery", [](RenderMenuContext& c) { RenderCard(c, RenderPeripherySettings); } },
 
         { "fg_find", "Frame Gen", "Find one that works", [](RenderMenuContext& c) { RenderCard(c, RenderFindFrameGeneration); } },
-        { "fg_compare", "Frame Gen", "Compare frame generations", [](RenderMenuContext& c) { RenderCard(c, RenderCompareFrameGeneration); } },
         { "fg_selection", "Frame Gen", "Frame Generation", [](RenderMenuContext& c) { RenderCard(c, RenderFrameGenerationSelection); } },
+        { "fg_compare", "Frame Gen", "Compare frame generations", [](RenderMenuContext& c) { RenderCard(c, RenderCompareFrameGeneration); } },
         { "fg_fsrfg", "Frame Gen", "FSR FG Settings", nullptr, RenderFrameGenerationRuntimeSettings },
         { "fg_xefg", "Frame Gen", "XeFG Settings", nullptr, RenderFrameGenerationRuntimeSettings },
         { "fg_dlssg", "Frame Gen", "DLSSG Settings", nullptr, RenderFrameGenerationRuntimeSettings },

@@ -500,6 +500,7 @@ class Search
         bool mine = false; // yours, as they were
         double mean = 0.0, longest = 0.0, harm = 0.0;
         bool done = false, holds = false;
+        double fits = -1.0; // frames a second its own work leaves room for, where the GPU was stuck and what was seen says nothing of it
         Flow::Read read;
     };
 
@@ -563,10 +564,10 @@ class Search
     }
 
     // How the one of Next went. True: that is it.
-    bool Went(const Flow::Read& read, bool holds, double mean, double longest)
+    bool Went(const Flow::Read& read, bool holds, double mean, double longest, double fits = -1.0)
     {
         Try& t = _tries[(size_t) _now];
-        t.done = true, t.holds = holds, t.read = read;
+        t.done = true, t.holds = holds, t.read = read, t.fits = fits;
 
         // It is what it takes that counts for the ones after it, not what was reckoned.
         if (mean > 0.0)
@@ -642,7 +643,7 @@ class Search
 
             // By so much on average as it was short of the frames wanted, or with a longest frame that is plainly shorter where only
             // some were late.
-            const double lack = std::max(1.0 - f.read.fps / _goal.fps, 0.0);
+            const double lack = std::max(1.0 - (f.fits > 0.0 ? f.fits : f.read.fps) / _goal.fps, 0.0);
             // A GPU with time to spare was late for its longest frames alone: then it is those that have to be shorter.
             const bool full = f.read.load < 0.0 || f.read.load >= 95.0;
             const bool mean = t.mean <= f.mean - budget * std::max(0.02, full ? lack * 0.6 : 0.0) && (full || lack < 0.025 || t.longest <= f.longest - budget * 0.03);

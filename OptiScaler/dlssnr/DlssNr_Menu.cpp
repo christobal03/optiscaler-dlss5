@@ -849,7 +849,7 @@ static void SectionCalibrate(Config* config)
         if (ImGui::SmallButton("Stop##calibrate"))
             DlssNr::CancelMeasure();
 
-        ImGui::TextDisabled("Stand still. The menu may be closed. The same half second is shown again and again: that is how the settings are compared.");
+        ImGui::TextDisabled("Stand still. The menu closes meanwhile and comes back at the end; open it to stop. The same half second is shown again and again: that is how the settings are compared.");
         return;
     }
 

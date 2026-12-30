@@ -588,12 +588,21 @@ void Finish()
             GetLocalTime(&t);
             row.when = std::format("{:02}/{:02} {:02}:{:02}", t.wDay, t.wMonth, t.wHour, t.wMinute);
             const auto part = [](double v) { return v < 0.0 ? -1.0 : v * 100.0; };
+            // The game's own frames are not to be found again in one another: the view turned further than is looked for, and what is
+            // said of the made-up ones is not to be believed either.
+            const bool fast = r.floor > 0.2;
+
+            if (fast)
+                LOG_INFO("FG bench: too fast, {:.1f}% of the drawn ones; ghosting {:.1f}%, unsteady {:.1f}%, detail {:.0f}% left out", r.floor * 100.0, r.wrong * 100.0,
+                         r.jumps * 100.0, r.detail * 100.0), r.wrong = r.jumps = r.detail = r.dirt = -1.0;
+
             const double v[Columns] = { fps, r.shownFps, r.p95, r.p99, r.even * 100.0, r.latency, r.latency95, part(r.wrong), part(r.floor), part(r.jumps), part(r.detail), part(r.dirt), r.same * 100.0, load };
             std::copy(std::begin(v), std::end(v), row.v);
             Read();
             g_rows.push_back(row);
             Write();
-            g_said = r.judged > 0 && r.wrong < 0.0 ? "The picture hardly moved: measure again while turning the view." : "";
+            g_said = fast ? "The view turned too fast for the picture to be judged: measure again, half as fast."
+                     : r.judged > 0 && r.wrong < 0.0 ? "The picture hardly moved: measure again while turning the view." : "";
             LOG_INFO("FG bench: {}: drawn {:.1f}, shown {:.1f}, p95 {:.1f}, p99 {:.1f}, even {:.0f}%, latency {:.1f} / {:.1f}, wrong {:.1f}% ({:.1f}% of drawn ones), unsteady {:.1f}%, detail {:.0f}%, still parts {:.2f}%, repeats {:.0f}%, GPU {:.0f}%; {} judged, {:.0f}% moving, timed on the screen: {}, reckoned from its refreshes: {}",
                      row.name, fps, r.shownFps, r.p95, r.p99, r.even * 100.0, r.latency, r.latency95, r.wrong * 100.0, r.floor * 100.0, r.jumps * 100.0, r.detail * 100.0, r.dirt * 100.0, r.same * 100.0, load, r.judged,
                      r.moving * 100.0, r.onScreen && !reckoned, reckoned);

@@ -188,6 +188,7 @@ double ScreenRate();
 // the least, puts them on and saves them. fps: frames the game draws, before frame generation. UndoCalibration brings back the
 // settings from before it.
 bool StartCalibration(int passes, double fps, const std::string& notes = {});
+bool Calibrating();
 void UndoCalibration();
 bool StartMeasure(const std::string& notes = {});
 void CancelMeasure();
