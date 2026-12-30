@@ -52,6 +52,7 @@
 #include <dlssnr/DlssNr_SideReader.h>
 #include <dlssnr/DlssNr_Smooth.h>
 #include <dlssnr/DlssNr_SmoothHook.h>
+#include <dwmapi.h>
 #include <menu/menu_overlay_base.h>
 #include <menu/Language.h>
 #include <dlssnr/DlssNr_Journal.h>
@@ -10251,10 +10252,37 @@ SmoothStatus GetSmoothStatus()
 }
 
 // A frame handed to the screen, on whatever thread does it.
+// The one that is handed over right now, by this thread: when, and whether it waits for a refresh.
+thread_local double g_handedAt = 0.0;
+thread_local bool g_handedSynced = false;
+
 void SmoothShown(const void* swapChain, bool synced)
 {
-    if (g_smoothState == SmoothState::Running)
-        g_smooth.Shown(SmoothClock() - g_smoothAt, swapChain, synced);
+    if (g_smoothState != SmoothState::Running)
+        return;
+
+    g_handedAt = SmoothClock(), g_handedSynced = synced;
+    g_smooth.Shown(g_handedAt - g_smoothAt, swapChain, synced);
+}
+
+// The first refresh of the screen after that moment, by its number. 0: Windows does not say.
+static uint32_t RefreshAfter(double at)
+{
+    using Timing = HRESULT(WINAPI*)(HWND, DWM_TIMING_INFO*);
+    static const auto timing = []
+    {
+        const HMODULE dwm = LoadLibraryExW(L"dwmapi.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
+        return dwm == nullptr ? nullptr : (Timing) GetProcAddress(dwm, "DwmGetCompositionTimingInfo");
+    }();
+    static const double ticks = [] { LARGE_INTEGER f; QueryPerformanceFrequency(&f); return (double) f.QuadPart; }();
+    DWM_TIMING_INFO info {};
+    info.cbSize = sizeof(info);
+
+    if (timing == nullptr || timing(nullptr, &info) != S_OK || info.qpcRefreshPeriod == 0 || info.qpcVBlank == 0)
+        return 0;
+
+    const double period = (double) info.qpcRefreshPeriod / ticks, blank = (double) info.qpcVBlank / ticks;
+    return period > 0.002 && period < 0.1 ? (uint32_t) ((long long) info.cRefresh + (long long) std::floor((at - blank) / period) + 1) : 0;
 }
 
 void SmoothScreen(IDXGISwapChain* swapChain)
@@ -10264,6 +10292,9 @@ void SmoothScreen(IDXGISwapChain* swapChain)
 
     if (DXGI_FRAME_STATISTICS stats {}; swapChain->GetFrameStatistics(&stats) == S_OK && stats.SyncQPCTime.QuadPart != 0)
         g_smooth.Screen(SmoothClock() - g_smoothAt, swapChain, stats.PresentCount, stats.PresentRefreshCount);
+    else if (g_handedSynced)
+        if (const uint32_t next = RefreshAfter(g_handedAt); next > 1)
+            g_smooth.Reckon(g_handedAt - g_smoothAt, swapChain, next);
 }
 
 static void SmoothWrite()

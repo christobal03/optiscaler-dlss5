@@ -50,6 +50,8 @@ class Smoothness
         _shown.reserve((size_t) (seconds * 520.0));
         _screen.clear();
         _screen.reserve((size_t) (seconds * 520.0));
+        _reckoned.clear();
+        _reckoned.reserve((size_t) (seconds * 520.0));
         _synced = 0;
         _length = seconds;
         _running = true;
@@ -82,6 +84,20 @@ class Smoothness
     {
         if (_screen.size() < _screen.capacity() && (_screen.empty() || _screen.back().picture != picture || _screen.back().where != where))
             _screen.push_back({ at, where, picture, refresh });
+    }
+
+    // Where the screen says nothing: with V-Sync every picture waits for a refresh of its own, in turn. next: the first refresh after it
+    // was handed over, counted as Windows counts them.
+    void Reckon(double at, const void* where, uint32_t next)
+    {
+        if (_reckoned.size() >= _reckoned.capacity())
+            return;
+
+        const bool goes = !_reckoned.empty() && _reckoned.back().where == where;
+        const uint32_t last = goes ? _reckoned.back().refresh : next - 1;
+        // No more than a few can wait in line.
+        const uint32_t due = last + 1 > next + 3 ? next : std::max(next, last + 1);
+        _reckoned.push_back({ at, where, goes ? _reckoned.back().picture + 1 : 1, due });
     }
 
     std::string Report() const
@@ -505,6 +521,8 @@ class Smoothness
     // What the screen says: a picture that stays for more refreshes than the others is what is seen as a small jerk.
     template <typename Line> void ScreenReport(Line&& line, double usualMs) const
     {
+        const bool told = _screen.size() > 200;
+        const auto& _screen = told ? this->_screen : _reckoned;
         std::vector<double> per;
 
         for (size_t i = 1; i < _screen.size(); ++i)
@@ -513,7 +531,7 @@ class Smoothness
 
         if (per.size() < 200)
         {
-            line("On the screen itself: it does not say when it shows a picture");
+            line("On the screen itself: not known, neither the screen nor Windows says when a picture is shown");
             return;
         }
 
@@ -548,7 +566,7 @@ class Smoothness
                 behind = -1.0;
         }
 
-        line("On the screen itself: a picture every %.0f refresh(es), V-Sync %s; %u times one stayed too long (%.1f a minute), %d refresh(es) at most", usual,
+        line("On the screen%s: a picture every %.0f refresh(es), V-Sync %s; %u times one stayed too long (%.1f a minute), %d refresh(es) at most", told ? " itself" : ", reckoned from its refreshes", usual,
              _synced * 2 > _shown.size() ? "on" : "OFF", (unsigned) misses.size(), misses.size() * 60.0 / std::max(seconds, 1.0), most);
 
         for (size_t i = 0; i < misses.size() && i < 40; ++i)
@@ -575,7 +593,7 @@ class Smoothness
         uint32_t picture, refresh;
     };
 
-    std::vector<OnScreen> _screen;
+    std::vector<OnScreen> _screen, _reckoned;
     size_t _synced = 0;
     struct ShownAt
     {
