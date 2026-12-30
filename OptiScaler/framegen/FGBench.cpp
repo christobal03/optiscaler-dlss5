@@ -4,6 +4,8 @@
 
 #include <Config.h>
 #include <dwmapi.h>
+#include <psapi.h>
+#include <atomic>
 #include <framegen/IFGFeature_Dx12.h>
 #include <State.h>
 #include <Util.h>
@@ -71,6 +73,24 @@ double Clock(const LARGE_INTEGER& at)
     LARGE_INTEGER f {};
     QueryPerformanceFrequency(&f);
     return (double) at.QuadPart / (double) f.QuadPart;
+}
+
+std::atomic<bool> g_hudlessOff = false;
+
+// ReShade, under any name, by what it exports.
+bool ReShadeHere()
+{
+    HMODULE modules[1024] {};
+    DWORD size = 0;
+
+    if (!K32EnumProcessModules(GetCurrentProcess(), modules, sizeof(modules), &size))
+        return false;
+
+    for (size_t i = 0; i < std::min<size_t>(size / sizeof(HMODULE), 1024); ++i)
+        if (GetProcAddress(modules[i], "ReShadeVersion") != nullptr || GetProcAddress(modules[i], "ReShadeRegisterAddon") != nullptr)
+            return true;
+
+    return false;
 }
 
 // The screen's refresh, in seconds, and when one of them was.
@@ -618,13 +638,15 @@ void FGBench::GameFrame(IDXGISwapChain* swapChain, ID3D12CommandQueue* queue)
     g_gameTaker.Take(swapChain, queue, g_in.game.size() - 1);
 }
 
+bool FGBench::HudlessOff() { return g_hudlessOff && Config::Instance()->FGDisableHudless.value_or_default(); }
+
 void FGBench::WatchHudless(IDXGISwapChain* swapChain, ID3D12CommandQueue* queue, IFGFeature_Dx12* fg)
 {
     // The thread of the game's Present only.
     static Taker taker;
     static std::vector<uint8_t> little[2];
     static double last = 0.0;
-    static int looks = 0, all = 0;
+    static int looks = 0, all = 0, few = 0;
     static bool over = false;
     constexpr int kInARow = 6, kLooks = 240;
 
@@ -636,8 +658,20 @@ void FGBench::WatchHudless(IDXGISwapChain* swapChain, ID3D12CommandQueue* queue,
 
     auto* config = Config::Instance();
 
+    // The player's own choice stands.
+    if (config->FGDisableHudless.has_value())
+        return;
+
     if (swapChain == nullptr || queue == nullptr || fg == nullptr || config->FGDisableHudless.value_or_default() || !fg->IsGenerating())
         return;
+
+    static const bool reshade = ReShadeHere();
+
+    if (!reshade)
+    {
+        over = true;
+        return;
+    }
 
     taker.Bring(
         [](size_t to, const uint8_t* rows)
@@ -670,13 +704,18 @@ void FGBench::WatchHudless(IDXGISwapChain* swapChain, ID3D12CommandQueue* queue,
         if (lit > (size_t) kW * kH / 5)
         {
             all = apart > lit * 7 / 10 ? all + 1 : 0;
+            few = apart < lit * 3 / 10 ? few + 1 : few;
             ++looks;
         }
 
-        if (all >= kInARow)
+        // Only the interface differed for a while: a menu that darkens the whole screen comes later, and is not the case.
+        if (few >= 4)
+            over = true;
+        else if (all >= kInARow)
         {
             LOG_WARN("The whole screen differs from the picture without the interface (ReShade?): it is no longer given to the frame generation");
             config->FGDisableHudless.set_volatile_value(true);
+            g_hudlessOff = true;
             over = true;
         }
         else if (looks >= kLooks)

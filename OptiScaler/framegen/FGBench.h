@@ -24,6 +24,7 @@ void Drawn();
 // none is made up. A small copy of both is compared twice a second for the first while; when nearly all of it differs, the one without
 // the interface is no longer used until the game is started again. The box in the menu shows it, and can turn it back on.
 void WatchHudless(IDXGISwapChain* swapChain, ID3D12CommandQueue* queue, IFGFeature_Dx12* fg);
+bool HudlessOff(); // it did that
 
 // Around every Present that reaches the screen.
 void Shown(IDXGISwapChain* swapChain, ID3D12CommandQueue* queue);

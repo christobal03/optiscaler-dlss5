@@ -5139,6 +5139,42 @@ static void RenderFGOverlap(State& state, Config* config, float menuResScale)
     ImGui::Spacing();
 }
 
+// Whether the frame generation is given the picture without the interface: what "Disable HUDless" is, where it can be found.
+static void RenderInterfaceChoice(State& state, Config* config, bool given)
+{
+    const bool gameInput = state.activeFgInput == FGInput::DLSSG || state.activeFgInput == FGInput::FSRFG ||
+                           state.activeFgInput == FGInput::FSRFG30 || state.activeFgInput == FGInput::XeFG;
+
+    if (!given && !gameInput)
+        return;
+
+    const bool byItself = !config->FGDisableHudless.has_value() || FGBench::HudlessOff();
+    const int now = byItself ? 0 : config->FGDisableHudless.value() ? 2 : 1;
+    const char* const choices[] = { "Automatic", "Kept steady", "Made up like the rest" };
+
+    if (ImGui::BeginCombo("Interface", choices[now]))
+    {
+        for (int i = 0; i < 3; ++i)
+            if (ImGui::Selectable(choices[i], i == now) && i != now)
+            {
+                if (i == 0)
+                    config->FGDisableHudless = std::optional<bool> {};
+                else
+                    config->FGDisableHudless = i == 2;
+            }
+
+        ImGui::EndCombo();
+    }
+
+    ShowTooltip("Texts and icons of the game in the frames that are made up.\n\n"
+                "They tremble when you turn the view: Kept steady.\n"
+                "It looks like half the frames, as if nothing was made up: Made up like the rest.\n"
+                "Automatic: kept steady, unless ReShade changes the colours of the whole screen.");
+
+    if (FGBench::HudlessOff())
+        ImGui::TextWrapped("ReShade changes the whole picture: the interface is made up like the rest, and can tremble a little.");
+}
+
 void MenuCommon::RenderFrameGenerationSelection(RenderMenuContext& ctx)
 {
     auto& state = ctx.state;
@@ -5714,6 +5750,8 @@ void MenuCommon::RenderFrameGenerationSelection(RenderMenuContext& ctx)
             ImGui::Checkbox("Show Detected UI", &state.fgHudlessCompare);
             ShowTooltip("Needs HUDless texture to compare with final image.\n"
                         "UI elements and ONLY UI elements should have a pink tint!");
+
+            RenderInterfaceChoice(state, config, fgOutput->IsUsingHudlessAny());
         }
 
         const auto isUsingUIAny = fgOutput->IsUsingUIAny();
@@ -5783,20 +5821,19 @@ void MenuCommon::RenderFrameGenerationSelection(RenderMenuContext& ctx)
                                          "Greyed out while the game doesn't send one");
 
                 ImGui::EndDisabled();
-                ImGui::SameLine(0.0f, 16.0f);
 
-                bool disableHudless = config->FGDisableHudless.value_or_default();
-                ImGui::BeginDisabled(!nvngxInput && !fgOutput->IsUsingHudlessAny() && !disableHudless);
+                // With an output of ours it is "Interface", above
+                if (nvngxInput)
+                {
+                    ImGui::SameLine(0.0f, 16.0f);
+                    bool disableHudless = config->FGDisableHudless.value_or_default();
 
-                if (ImGui::Checkbox("Disable HUDless", &disableHudless))
-                    config->FGDisableHudless = disableHudless;
+                    if (ImGui::Checkbox("Disable HUDless", &disableHudless))
+                        config->FGDisableHudless = disableHudless;
 
-                ShowTooltip(nvngxInput ? "For when the game sends HUDless, but you want to disable it\n"
-                                         "Might be required for some sets of DispatchFlags"
-                                       : "For when the game sends HUDless, but you want to disable it\n"
-                                         "Greyed out while the game doesn't send one");
-
-                ImGui::EndDisabled();
+                    ShowTooltip("For when the game sends HUDless, but you want to disable it\n"
+                                "Might be required for some sets of DispatchFlags");
+                }
             }
 
             if (outputSettings && gameInput)

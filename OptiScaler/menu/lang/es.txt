@@ -3688,3 +3688,15 @@ La del juego|
 Nunca por debajo de x%d, tu elección o la de Calibrar. Calibra de nuevo para usar el margen.|
 = XeFG freezes this game with this REFramework: FSR FG is used instead|
 XeFG bloquea este juego con este REFramework: se usa FSR FG|
+= Interface|
+Interfaz|
+= Kept steady|
+Mantenida fija|
+= Made up like the rest|
+Inventada como el resto|
+= Automatic|
+Automático|
+= Texts and icons of the game in the frames that are made up.\n\nThey tremble when you turn the view: Kept steady.\nIt looks like half the frames, as if nothing was made up: Made up like the rest.\nAutomatic: kept steady, unless ReShade changes the colours of the whole screen.|
+Textos e iconos del juego en las imágenes inventadas.\n\nTiemblan al girar la vista: Mantenida fija.\nParece la mitad de imágenes, como si no se inventara nada: Inventada como el resto.\nAutomático: fija, salvo si ReShade cambia los colores de toda la pantalla.|
+= ReShade changes the whole picture: the interface is made up like the rest, and can tremble a little.|
+ReShade cambia toda la imagen: la interfaz se inventa como el resto y puede temblar un poco.|
