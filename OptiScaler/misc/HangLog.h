@@ -17,11 +17,8 @@ class HangLog
         std::thread(
             [done = _done, what, milliseconds, caller = GetCurrentThreadId()]
             {
-                if (done == nullptr || WaitForSingleObject(done.get(), milliseconds) != WAIT_TIMEOUT)
-                    return;
-
-                LOG_WARN("{} does not come back (thread {}): where the threads are", what, caller);
-                Write();
+                if (done != nullptr && WaitForSingleObject(done.get(), milliseconds) == WAIT_TIMEOUT)
+                    Write(what, caller);
             })
             .detach();
     }
@@ -83,8 +80,11 @@ class HangLog
         return n;
     }
 
-    static void Write()
+    // Not in the constructor: its name has braces, which the log would take for something to fill in.
+    static void Write(const char* what, DWORD caller)
     {
+        LOG_WARN("{} does not come back (thread {}): where the threads are", what, caller);
+
         std::vector<DWORD> ids;
         THREADENTRY32 e {};
         e.dwSize = sizeof(e);
