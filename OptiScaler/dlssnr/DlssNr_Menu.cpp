@@ -6505,7 +6505,9 @@ static void ChooseMenu(Config* config, const CostStatus& costs, const LabStatus&
     const ImVec4 green(0.45f, 0.95f, 0.5f, 1.0f);
     ImGui::Spacing();
     ImGui::TextUnformatted("Lighter or heavier? In green, the one you chose by eye.");
-    ImGui::TextDisabled("%s", Lang::T("The look is compared on your own pictures: colours and contrast. Another number of passes is mostly another one."));
+    ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+    ImGui::TextWrapped("%s", Lang::T("The look is compared on your own pictures: colours and contrast. Another number of passes is mostly another one."));
+    ImGui::PopStyleColor();
     ImGui::PushFontSize(ImGui::GetFontSize() * 1.15f);
 
     if (ImGui::BeginTable("##beside", 6, ImGuiTableFlags_Borders | ImGuiTableFlags_SizingFixedFit))
