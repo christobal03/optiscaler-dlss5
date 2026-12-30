@@ -147,7 +147,10 @@ struct CostStatus
     double longest = 0.0; // and on the frames that take longest
     double game = 0.0;    // what the game itself takes, from the GPU's load; negative when unknown
     double budget = 0.0;  // how long a frame may take; 0 when nothing holds the frame rate
-    bool TooLong() const { return budget > 0.0 && game >= 0.0 && game + longest > budget * 1.02; }
+    bool even = false;    // the frames really do come evenly, and as many as they should
+    bool Over() const { return budget > 0.0 && game >= 0.0 && game + longest > budget * 1.02; }
+    // One that takes longer than it has is only felt where the ones after it do not make up for it: whether they do is seen, not reckoned.
+    bool TooLong() const { return Over() && !even; }
 
     std::string change;   // the last setting that was changed, before and after
     bool changeNew = false;
@@ -176,6 +179,9 @@ struct CostStatus
 CostStatus GetCosts();
 // A full GPU, and fewer frames drawn than frame generation needs for the rate that was asked for: what moves trembles.
 bool FrameGenStarved(double& draws, double& wanted);
+
+// Of the screen the game is on, a second; 0 when it is not known.
+double ScreenRate();
 // Tries the settings one after the other, about a minute, and puts yours back. False: DLSS 5 is not running.
 // notes: written with its pictures, when it takes any.
 // Calibrate: tries every setting, works out which of them hold that frame rate with something in reserve and change the picture

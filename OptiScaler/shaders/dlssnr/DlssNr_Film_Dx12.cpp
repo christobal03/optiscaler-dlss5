@@ -605,6 +605,7 @@ void DlssNrFilm_Dx12::Save()
         std::vector<DlssNrLook::Frame> look; // the small pictures of a film with Ask, smaller still
         DlssNrLook::Size lookSize;
         std::vector<int> best;
+        bool same = false;
 
         std::vector<std::vector<uint8_t>> done[kParts];
         std::vector<char> ready;
@@ -649,6 +650,7 @@ void DlssNrFilm_Dx12::Save()
     {
         job->look.resize(count);
         job->best = _best;
+        job->same = _same;
         job->lookSize = { (int) _size[kSmall][0] / 2, (int) _size[kSmall][1] / 2 };
 
         for (unsigned int i = 0; i < count; ++i)
@@ -751,7 +753,11 @@ void DlssNrFilm_Dx12::Save()
 
                 auto details = DlssNrLook::Details(job->look, steps, job->best);
                 std::vector<DlssNrLook::Why> why;
-                auto differs = DlssNrLook::Differs(job->look, job->lookSize, steps, job->best, &why);
+                std::vector<double> differs;
+
+                if (!job->same || job->best.empty() || !DlssNrLook::Same(job->look, job->lookSize, steps, job->best.front(), differs, why))
+                    differs = DlssNrLook::Differs(job->look, job->lookSize, steps, job->best, &why);
+
                 std::lock_guard<std::mutex> lock(s_lookMutex);
                 s_look = std::move(differs), s_details = std::move(details), s_why = std::move(why);
                 s_lookReady = true;

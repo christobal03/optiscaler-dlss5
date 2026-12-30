@@ -30,7 +30,7 @@ struct Goal
     int passes = 2;
     double fps = 60.0; // frames the game draws, before frame generation
     int maxPace = 8;
-    double reserve = 0.08;
+    double spare = 0.05; // of the GPU, that is to stay free
     double Budget() const { return 1000.0 / std::max(fps, 1.0); }
 };
 
@@ -41,10 +41,12 @@ struct Set
     int first = 0;     // 0 whole, 1 two thirds, 2 half
     int scale = 100;   // the model's resolution, percent
     bool cut = false;
+    bool share = false; // the passes on one frame, sharing their work
 
     bool operator==(const Set& o) const
     {
-        return passes == o.passes && pace == o.pace && periphery == o.periphery && first == o.first && scale == o.scale && cut == o.cut;
+        return passes == o.passes && pace == o.pace && periphery == o.periphery && first == o.first && scale == o.scale && cut == o.cut &&
+               share == o.share;
     }
 };
 
@@ -56,6 +58,9 @@ inline std::string Words(const Set& s, bool shown = false)
 
     if (s.cut)
         t += tr(" cut in two");
+
+    if (s.share)
+        t += tr(" that share their work");
 
     if (s.first > 0)
         t += tr(s.first == 1 ? ", first pass at two thirds" : ", first pass at half");
@@ -90,6 +95,7 @@ struct Speed
 {
     bool known = false;
     double mean = 0.0, longest = 0.0;
+    double picture = -1.0;
 };
 
 struct Known
@@ -100,7 +106,8 @@ struct Known
     double mean = 0.0, longest = 0.0; // of the base
     double picture = -1.0, detail = -1.0;
     double noise = 0.0; // half of what lies between the pictures of the base, which should all say the same
-    Option periphery[4], first[3], half, whole; // half: the model at 90%; whole: passes that are not cut
+    Option periphery[4], first[3], half, whole, share; // half: the model at 90%; whole: passes that are not cut
+    Option mine; // yours, as they were: ms of DLSS 5 and not against the base
     Speed speed[9];
     double passLess = 0.0; // ms saved with one pass less, on average; 0 not known
 };
@@ -168,7 +175,11 @@ inline Known Sort(const Goal& goal, const Set& base, double game, const std::vec
         else if (t.what == What::Passes)
             k.passLess = std::max(-o.mean, 0.0);
         else if (t.what == What::Speed && t.value >= 1 && t.value <= 8)
-            k.speed[t.value] = { true, t.mean - t.yoursMean, t.longest - t.yoursLongest };
+            k.speed[t.value] = { true, t.mean - t.yoursMean, t.longest - t.yoursLongest, t.picture };
+        else if (t.what == What::Share && t.value > 0)
+            k.share = o;
+        else if (t.what == What::Mine)
+            k.mine = o, k.mine.mean = t.mean, k.mine.longest = t.longest;
         else if (t.what == What::Best && !k.speed[1].known)
             k.speed[1] = { true, t.mean - t.yoursMean, t.longest - t.yoursLongest };
     }
@@ -241,15 +252,20 @@ inline Missing Fill(Known& k)
         fill(k.first[i], usual.first[i]);
 
     fill(k.half, usual.half);
+
+    // Not tried in the first games: as far off as Periphery at Balanced, until this game's own picture says otherwise.
+    if (k.share.known)
+        fill(k.share, usual.periphery[2]);
+
     return m;
 }
 
 struct Guess
 {
     bool possible = false;
-    double mean = 0.0, longest = 0.0; // ms of DLSS 5
+    double mean = 0.0, longest = 0.0;   // ms of DLSS 5
     double picture = 0.0, detail = 0.0; // how far off, percent, over the base's own
-    double harm = 0.0;
+    double harm = 0.0;                  // all of what is wrong with the picture, in one measure
 };
 
 // How wrong the picture is while something moves, percent of it, with an answer so many frames old: DLSS 5 on every frame
@@ -269,19 +285,17 @@ inline double Trail(int pace, bool late)
     return sum / pace;
 }
 
-inline Guess Work(const Known& k, const Set& s, double offMean = 0.0, double offLongest = 0.0)
+// Another mood is not a fault, so a little of it weighs little; an old answer is one, and the more of one the longer a frame lasts.
+inline double Harm(double picture, double detail, double trail, double budget)
 {
-    Guess g;
-    const int p = s.passes;
+    return 0.1 * picture + 0.003 * picture * picture + 0.15 * detail + trail * std::clamp(budget / 33.3, 0.4, 1.3);
+}
 
-    if (s.pace < 1 || s.pace > 8 || !k.speed[s.pace].known || s.pace > k.goal.maxPace || (s.periphery > 0 && !k.periphery[s.periphery].known) ||
-        (s.first > 0 && (!k.first[s.first].known || p < 2 || s.pace < p || s.pace < 2)) || (s.scale != 100 && !k.half.known) ||
-        (s.cut && (p < 2 || s.pace < 2 * p)) || (!s.cut && p >= 2 && s.pace >= 2 * p && !(k.base.cut && k.whole.known)))
-        return g;
-
-    g.possible = true;
-
-    // The model's own work in one round, all its passes together, from how the average falls with Speed.
+// The model's own work in one round, all its passes together, from how the average falls with Speed.
+inline double Round(const Known& k)
+{
+    const double v0 = k.base.pace;
+    double round = 0.0;
     int last = 0;
 
     for (int v = 8; v > k.base.pace; --v)
@@ -291,25 +305,48 @@ inline Guess Work(const Known& k, const Set& s, double offMean = 0.0, double off
             break;
         }
 
-    const double v0 = k.base.pace;
-    double round = 0.0;
-
     if (last > 0)
         round = -k.speed[last].mean / (1.0 / v0 - 1.0 / last);
     else if (k.base.pace > 1 && k.speed[1].known)
         round = k.speed[1].mean / (1.0 - 1.0 / v0);
 
     // It cannot be less than what one of the settings takes off it, nor more than all there is.
-    round = std::clamp(round, 0.3 * k.mean * v0, 0.95 * k.mean * v0);
+    return std::clamp(round, 0.3 * k.mean * v0, 0.95 * k.mean * v0);
+}
 
-    double left = 1.0, longer = 0.0, whole = 0.0;
-    double squares = 0.0;
+// What was not tried by itself follows from what was: the Speeds in between, and passes that are not cut.
+inline void Derive(Known& k)
+{
+    const double round = Round(k), v0 = k.base.pace;
+
+    for (int v = 1; v <= 8; ++v)
+        if (!k.speed[v].known)
+            k.speed[v] = { true, round * (1.0 / v - 1.0 / v0), v < std::max(k.base.passes, 2) ? round * 0.5 : 0.0 };
+
+    if (k.base.cut && !k.whole.known)
+        k.whole.known = true, k.whole.mean = 0.0, k.whole.longest = round / (2.0 * std::max(k.base.passes, 1));
+}
+
+inline Guess Work(const Known& k, const Set& s)
+{
+    Guess g;
+    const int p = s.passes;
+
+    if (s.pace < 1 || s.pace > 8 || !k.speed[s.pace].known || s.pace > k.goal.maxPace || (s.periphery > 0 && !k.periphery[s.periphery].known) ||
+        (s.first > 0 && (!k.first[s.first].known || p < 2 || s.pace < p || s.pace < 2)) || (s.scale != 100 && !k.half.known) ||
+        (s.cut && (p < 2 || s.pace < 2 * p)) || (!s.cut && p >= 2 && s.pace >= 2 * p && !(k.base.cut && k.whole.known)) ||
+        // Passes that share are on one frame, whole, and at full size.
+        (s.share && (!k.share.known || p < 2 || s.cut || s.first > 0)))
+        return g;
+
+    g.possible = true;
+    const double v0 = k.base.pace, round = Round(k);
+    double left = 1.0, longer = 0.0, squares = 0.0;
     auto with = [&](const Option& o)
     {
         const double part = std::clamp(1.0 + o.mean * v0 / round, 0.1, 1.3);
         left *= part;
         longer += o.longest;
-        whole += o.mean * v0;
 
         if (o.picture >= 0.0 && k.picture >= 0.0)
             squares += std::pow(std::max(o.picture - k.picture, 0.0), 2.0);
@@ -327,88 +364,336 @@ inline Guess Work(const Known& k, const Set& s, double offMean = 0.0, double off
     if (s.first > 0)
         with(k.first[s.first]);
 
+    if (s.share)
+        with(k.share);
+
     g.picture = std::sqrt(squares);
     g.mean = k.mean + k.speed[s.pace].mean + round * (left - 1.0) / s.pace;
     g.longest = k.longest + k.speed[s.pace].longest;
 
     // What a setting takes off the longest frame of the base, which has half a pass: a whole one there, twice that; all of them
     // on one frame, all of it.
-    if (s.pace < std::max(p, 2))
+    if (s.share)
+        g.longest += longer;
+    else if (s.pace < std::max(p, 2))
         g.longest += round * (left - 1.0);
     else if (s.cut == k.base.cut && (s.cut || p == 1))
         g.longest += longer;
     else
         g.longest += (k.base.cut ? 2.0 : 1.0) * longer;
 
-    if (!s.cut && s.pace >= 2 * p && k.base.cut && p >= 2)
-        g.mean += k.whole.mean * v0 / s.pace, g.longest += k.whole.longest;
+    if (!s.cut && !s.share && s.pace >= 2 * p && k.base.cut && p >= 2)
+        g.mean += k.whole.mean * v0 / s.pace;
 
-    g.mean = std::max(g.mean + offMean, 0.5);
-    g.longest = std::max(g.longest + offLongest, g.mean);
+    if (!s.cut && !s.share && s.pace >= std::max(p, 2) && k.base.cut && p >= 2)
+        g.longest += k.whole.longest;
 
-    // Everything in one measure. Another mood is not a fault, so a little of it weighs little; an old answer is one, and the more
-    // of one the longer a frame lasts.
-    const double budget = k.goal.Budget();
-    const double total = (k.game + g.longest) / budget;
-    g.harm = 0.1 * g.picture + 0.003 * g.picture * g.picture + 0.15 * g.detail + Trail(s.pace, s.cut) * std::clamp(budget / 33.3, 0.4, 1.3);
-    // Too close to the limit: two points for every percent short of the reserve, and five for every one over the limit.
-    g.harm += 200.0 * std::max(total - (1.0 - k.goal.reserve), 0.0) + 300.0 * std::max(total - 1.0, 0.0);
-    // The average as well: a frame that was late is only made up for where the others leave room. The Last of Us with 8% of it had
-    // three times the hitches it had with 19%.
-    g.harm += 50.0 * std::max((k.game + g.mean) / budget - (0.92 - k.goal.reserve), 0.0);
+    g.mean = std::max(g.mean, 0.5);
+    g.longest = std::max(g.longest, g.mean);
+
+    // A Speed's own picture, where there is one of this game: what moved there says more than what moved elsewhere.
+    double trail = Trail(s.pace, s.cut);
+
+    if (const double seen = k.speed[s.pace].picture; seen >= 0.0 && k.picture >= 0.0 && s.pace != k.base.pace)
+        if (const double more = seen - k.picture; more > 0.0)
+            trail = std::max(trail, Trail(k.base.pace, k.base.cut) + 0.1 * more + 0.003 * more * more);
+
     // Between two that are as good, the lighter one.
-    g.harm += 0.05 * g.mean;
+    g.harm = Harm(g.picture, g.detail, trail, k.goal.Budget()) + 0.02 * g.mean;
     return g;
 }
 
-inline Set Choose(const Known& k, double offMean = 0.0, double offLongest = 0.0, const std::vector<Set>& not_ = {})
+// How evenly the frames of the game really come, over some seconds. Whether settings are smooth is seen here and not reckoned: with
+// frames that take 144% of the time they have every third time, Resident Evil Requiem had one in two hundred late, and Detroit with
+// 139% one in six. What a game keeps in hand to make up for a long one nobody can know beforehand.
+class Flow
 {
-    Set best = k.base;
-    double least = 1e18;
-
-    for (int pace : { 1, 2, 3, 4, 6, 8 })
-        for (int periphery = 0; periphery <= 3; ++periphery)
-            for (int first = 0; first <= 2; ++first)
-                for (int scale : { 100, 90 })
-                    for (bool cut : { false, true })
-                    {
-                        Set s { k.goal.passes, pace, periphery, first, scale, cut };
-
-                        if (std::find(not_.begin(), not_.end(), s) != not_.end())
-                            continue;
-
-                        const Guess g = Work(k, s, offMean, offLongest);
-
-                        if (g.possible && g.harm < least)
-                            least = g.harm, best = s;
-                    }
-
-    return best;
-}
-
-// What came of it, in words. mean, longest: measured with these settings.
-inline std::string Verdict(const Known& k, double longest)
-{
-    char text[400];
-    const double budget = k.goal.Budget(), total = k.game + longest;
-    const double left = 100.0 * (1.0 - total / budget);
-
-    if (total > budget)
+  public:
+    struct Read
     {
-        snprintf(text, sizeof(text), DLSSNR_TR("This is the closest there is, and it does not quite fit: the longest frames take about %.1f ms and have %.1f."), total, budget);
-        std::string t = text;
+        double seconds = 0.0, fps = 0.0;
+        double late = 0.0; // of the frames, percent: a seventh longer than the usual one
+        double load = -1.0;
+        int frames = 0;
+    };
 
-        if (k.goal.passes >= 2 && k.passLess > 0.2)
-        {
-            snprintf(text, sizeof(text), DLSSNR_TR(" One pass less would save about %.1f ms a frame."), k.passLess);
-            t += text;
-        }
+    void Clear() { _ms.clear(), _load = 0.0, _loads = 0, _sum = 0.0; }
 
-        return t + DLSSNR_TR(" Otherwise lower the game's own settings, or aim for fewer frames.");
+    // ms: since the frame before. load: percent, negative when unknown.
+    void Add(double ms, double load)
+    {
+        // A pause, not a frame.
+        if (ms <= 0.0 || ms > 500.0)
+            return;
+
+        _ms.push_back((float) ms);
+        _sum += ms;
+
+        if (load >= 0.0)
+            _load += load, ++_loads;
     }
 
-    snprintf(text, sizeof(text), DLSSNR_TR("The longest frames take about %.1f of the %.1f ms they have: %.0f%% in reserve%s"), total, budget, left,
-             left + 0.5 >= 100.0 * k.goal.reserve ? "." : DLSSNR_TR(", less than wanted. A much heavier scene will not hold."));
-    return text;
+    Read Get() const
+    {
+        Read r;
+        r.frames = (int) _ms.size();
+        r.seconds = _sum * 0.001;
+
+        if (_ms.size() < 10)
+            return r;
+
+        std::vector<float> a = _ms;
+        std::nth_element(a.begin(), a.begin() + a.size() / 2, a.end());
+        const double usual = a[a.size() / 2];
+        const auto late = std::count_if(_ms.begin(), _ms.end(), [&](float v) { return v > usual * 1.15; });
+        r.late = 100.0 * (double) late / (double) _ms.size();
+        r.fps = 1000.0 * (double) _ms.size() / _sum;
+        r.load = _loads > 0 ? _load / _loads : -1.0;
+        return r;
+    }
+
+  private:
+    std::vector<float> _ms;
+    double _sum = 0.0, _load = 0.0;
+    int _loads = 0;
+};
+
+enum class Hold
+{
+    Unsure, // look on
+    Yes,
+    No
+};
+
+// Whether that is smooth. Out of 25 reports of a minute, in five games: a look of six seconds said the same all through 21 of them,
+// with 2% of the frames late as the line between; the others were near it, and are looked at for longer.
+inline Hold Holds(const Flow::Read& r, const Goal& goal, bool held)
+{
+    constexpr double kLook = 6.0, kLong = 14.0;
+
+    // Far too slow, or most of them uneven, is seen at once.
+    if (r.seconds >= 2.5 && r.frames >= 40 && (r.fps < goal.fps * 0.85 || r.late > 20.0))
+        return Hold::No;
+
+    if (r.seconds < kLook || r.frames < 120)
+        return r.seconds < kLong ? Hold::Unsure : Hold::No;
+
+    // With a limit the GPU has time to spare, and as much of it as was asked for; without one it never has, and the rest shows in
+    // the frames it makes.
+    const bool room = held ? r.load < 0.0 || r.load <= 100.0 * (1.0 - goal.spare) + 0.5 : r.fps >= goal.fps * (1.0 + goal.spare);
+
+    if (r.fps < goal.fps * 0.975 || r.late > 4.0 || !room)
+        return Hold::No;
+
+    return r.late <= 2.0 ? Hold::Yes : r.seconds < kLong ? Hold::Unsure : r.late <= 3.0 ? Hold::Yes : Hold::No;
+}
+
+// Which settings are tried for real, one after the other: from the best picture down, and the first that is smooth is the one.
+class Search
+{
+  public:
+    struct Try
+    {
+        Set set;
+        bool mine = false; // yours, as they were
+        double mean = 0.0, longest = 0.0, harm = 0.0;
+        bool done = false, holds = false;
+        Flow::Read read;
+    };
+
+    static constexpr int kMost = 8;
+
+    // game: what the game itself takes, ms, seen while yours were on. mine: how yours went; not known, they are left out of it.
+    void Start(const Known& k, double game, const Try* mine)
+    {
+        _tries.clear(), _order.clear();
+        _goal = k.goal, _game = game;
+        const double budget = _goal.Budget();
+
+        if (mine != nullptr)
+            _tries.push_back(*mine), _tries.back().mine = true, _tries.back().done = true;
+
+        for (int pace : { 1, 2, 3, 4, 6, 8 })
+            for (int periphery = 0; periphery <= 3; ++periphery)
+                for (int first = 0; first <= 2; ++first)
+                    for (int scale : { 100, 90 })
+                        for (int way = 0; way < 3; ++way)
+                        {
+                            const Set s { _goal.passes, pace, periphery, first, scale, way == 1, way == 2 };
+                            const Guess g = Work(k, s);
+
+                            // Not one that cannot keep up on average, however evenly its work is spread.
+                            if (g.possible && (game < 0.0 || game + g.mean <= budget * 1.01 + 0.3 || (pace == 8 && periphery == 3)))
+                                _tries.push_back({ s, false, g.mean, g.longest, g.harm });
+                        }
+
+        std::stable_sort(_tries.begin(), _tries.end(), [](const Try& a, const Try& b) { return a.harm < b.harm; });
+        _now = -1, _count = 0;
+    }
+
+    // The next one to be tried; none: it is settled, see Best.
+    const Try* Next()
+    {
+        if (_count >= kMost || Elsewhere())
+            return nullptr;
+
+        for (int i = _now + 1; i < (int) _tries.size(); ++i)
+        {
+            Try& t = _tries[(size_t) i];
+
+            if (t.mine)
+                continue;
+
+            // Yours are smooth, and what is left is no better to look at: not worth a change.
+            for (const Try& own : _tries)
+                if (own.mine && own.holds && t.harm > own.harm - 1.0)
+                    return nullptr;
+
+            if (!Lighter(t))
+                continue;
+
+            _now = i;
+            ++_count;
+            return &t;
+        }
+
+        return nullptr;
+    }
+
+    // How the one of Next went. True: that is it.
+    bool Went(const Flow::Read& read, bool holds, double mean, double longest)
+    {
+        Try& t = _tries[(size_t) _now];
+        t.done = true, t.holds = holds, t.read = read;
+
+        // It is what it takes that counts for the ones after it, not what was reckoned.
+        if (mean > 0.0)
+            t.mean = mean, t.longest = longest;
+
+        return holds;
+    }
+
+    // The best picture that is smooth. When none is: the smoothest, and among those that are as smooth the best picture.
+    const Try* Best() const
+    {
+        const Try* best = nullptr;
+
+        for (const Try& t : _tries)
+            if (t.done && t.holds)
+                return &t;
+
+        // As late with any of them: then there is no reason to give up the picture.
+        if (Elsewhere())
+            for (const Try& t : _tries)
+                if (t.done)
+                    return &t;
+
+        auto lack = [this](const Try& t) { return std::max(_goal.fps * 0.975 - t.read.fps, 0.0) / _goal.fps * 200.0 + std::max(t.read.late - 2.0, 0.0); };
+
+        for (const Try& t : _tries)
+            if (t.done && (best == nullptr || lack(t) < lack(*best) - 1.0))
+                best = &t;
+
+        return best;
+    }
+
+    // Frames that are late with a GPU that has time to spare, and as many of them with lighter settings: the disk, the processor or the
+    // game itself, and nothing that DLSS 5 could give back.
+    bool Elsewhere() const
+    {
+        if (_count < 2)
+            return false;
+
+        double heavy = -1.0, least = 1e9;
+        double most = -1.0;
+
+        for (const Try& t : _tries)
+        {
+            if (!t.done)
+                continue;
+
+            if (t.holds || t.read.fps < _goal.fps * 0.95 || t.read.load < 0.0 || t.read.load > 90.0)
+                return false;
+
+            if (t.mean > most)
+                most = t.mean, heavy = t.read.late;
+
+            least = std::min(least, t.read.late);
+        }
+
+        return heavy > 0.0 && least > heavy * 0.6;
+    }
+
+    const std::vector<Try>& Tries() const { return _tries; }
+    int Count() const { return _count; }
+
+  private:
+    // Not as heavy as one that was not smooth.
+    bool Lighter(const Try& t) const
+    {
+        const double budget = _goal.Budget();
+
+        for (const Try& f : _tries)
+        {
+            if (!f.done || f.holds)
+                continue;
+
+            // By so much on average as it was short of the frames wanted, or with a longest frame that is plainly shorter where only
+            // some were late.
+            const double lack = std::max(1.0 - f.read.fps / _goal.fps, 0.0);
+            // A GPU with time to spare was late for its longest frames alone: then it is those that have to be shorter.
+            const bool full = f.read.load < 0.0 || f.read.load >= 95.0;
+            const bool mean = t.mean <= f.mean - budget * std::max(0.02, full ? lack * 0.6 : 0.0) && (full || lack < 0.025 || t.longest <= f.longest - budget * 0.03);
+            const bool longest = (!full || lack < 0.025) && t.longest <= f.longest - budget * 0.06 && t.mean <= f.mean + budget * 0.01;
+
+            if (!mean && !longest)
+                return false;
+        }
+
+        return true;
+    }
+
+    std::vector<Try> _tries;
+    std::vector<int> _order;
+    Goal _goal;
+    double _game = -1.0;
+    int _now = -1, _count = 0;
+};
+
+// What came of it, in words.
+inline std::string Verdict(const Search& search, const Goal& goal, double passLess)
+{
+    char text[400];
+    const Search::Try* best = search.Best();
+
+    if (best == nullptr)
+        return "";
+
+    const auto& r = best->read;
+
+    if (best->holds)
+    {
+        snprintf(text, sizeof(text), DLSSNR_TR("Smooth here, as measured: %.1f frames drawn a second, %.1f%% of them late, GPU at %.0f%%."), r.fps, r.late,
+                 std::max(r.load, 0.0));
+        return text;
+    }
+
+    if (search.Elsewhere())
+    {
+        snprintf(text, sizeof(text), DLSSNR_TR("%.1f%% of the frames are late here, and as many with lighter settings: that is not DLSS 5 but the disk, the processor or the game. So the best picture stays on."), r.late);
+        return text;
+    }
+
+    snprintf(text, sizeof(text), DLSSNR_TR("This is the smoothest there is, and it is not quite: %.1f frames drawn a second of the %.0f wanted, %.1f%% of them late."), r.fps,
+             goal.fps, r.late);
+    std::string t = text;
+
+    if (goal.passes >= 2 && passLess > 0.2)
+    {
+        snprintf(text, sizeof(text), DLSSNR_TR(" One pass less would save about %.1f ms a frame."), passLess);
+        t += text;
+    }
+
+    return t + DLSSNR_TR(" Otherwise lower the game's own settings, or aim for fewer frames.");
 }
 } // namespace DlssNrCalibrate

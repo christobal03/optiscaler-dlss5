@@ -486,7 +486,7 @@ void Cells(uint3 group : SV_GroupID, uint3 id : SV_GroupThreadID, uint index : S
     Cell0[group.xy] = float4(n / 32.0, mean * k, level);
     mean *= k;
     square = square * k - float3(mean.x * mean.x, mean.x * mean.y, mean.y * mean.y);
-    Cell1[group.xy] = uint4(Pack10(hue * k, 4.0) | ((clear > 0.5 ? 2u : clear > 0.0 ? 1u : 0u) << 30), Pack10(tint * k, 2.0),
+    Cell1[group.xy] = uint4(Pack10(hue * k, 4.0) | ((clear > 0.5 ? 2u : clear > 0.0 ? 1u : 0u) << 30), Pack10(tint * k, 4.0),
                             f32tof16(max(square.x, 0.0)) | (f32tof16(square.y) << 16), f32tof16(max(square.z, 0.0)));
     Cell2[group.xy] = float4(tint * k, nearest);
     Cell3[group.xy] = float4(hue * k, typical);
@@ -569,7 +569,7 @@ void Learn(uint3 id : SV_DispatchThreadID, uint index : SV_GroupIndex, uint3 thr
             float3 varies = f16tof32(uint3(s.z & 0xffff, s.z >> 16, s.w));
             square += (varies + float3(m.y * m.y, m.y * m.z, m.z * m.z)) * w;
             fine += varies.xz * w;
-            tint += Unpack10(s.y, 2.0) * w;
+            tint += Unpack10(s.y, 4.0) * w;
         }
     float k = 1.0 / max(sum, 0.000001);
     mean *= k;
@@ -579,7 +579,7 @@ void Learn(uint3 id : SV_DispatchThreadID, uint index : SV_GroupIndex, uint3 thr
     float gain = clamp(sqrt((fine.y + 0.0001) / (fine.x + 0.0001)), 1.0, 4.0);
     float sure = sum / (sum + 0.01);
     Learned0[id.xy] = float4(gain, sure, sqrt(fine.x), rim);
-    Learned1[id.xy] = float4(mine.z - (mean.y + slope * (mine.y - mean.x)), Cell2.Load(int3(id.xy, 0)).rgb - clamp(tint * k, -0.6, 0.6));
+    Learned1[id.xy] = float4(mine.z - (mean.y + slope * (mine.y - mean.x)), Cell2.Load(int3(id.xy, 0)).rgb - clamp(tint * k, -3.0, 3.0));
     Learned2[id.xy] = float4(near_, mine.x * sure, level, 1.0);
 }
 #endif
@@ -677,6 +677,7 @@ Texture2D<float4> Cell2 : register(t5);
 Texture2D<float4> Rim0 : register(t6);
 Texture2D<float4> Rim1 : register(t7);
 Texture2D<float4> Gate : register(t8);
+Texture2D<float4> Cell3 : register(t9);
 
 // The scenery at a spot, between the cells that belong to it.
 struct Look
@@ -685,6 +686,7 @@ struct Look
     float light;           // what the pass gives it, without the rim
     float gain, usual;     // fine detail: how much more of it the pass gives, and how much there is
     float3 tint;           // the same for the colour
+    float3 hue;            // and the colour the scenery is shown in
     float rim;             // how close somebody is
 };
 
@@ -694,7 +696,7 @@ bool LookAt(float2 p, float here, out Look l)
     int2 corner = (int2) floor(at), grid = int2(ceil(Target / CellSize));
     float2 f = at - corner;
     float2 base = 0.0;
-    float3 tint = 0.0;
+    float3 tint = 0.0, hue = 0.0;
     float4 a = 0.0, b = 0.0;
     float sum = 0.0;
     for (int i = 0; i < 4; ++i)
@@ -708,6 +710,7 @@ bool LookAt(float2 p, float here, out Look l)
         sum += w;
         base += m.yz * w;
         tint += Cell2.Load(q).rgb * w;
+        hue += Cell3.Load(q).rgb * w;
         a += Rim0.Load(q) * w;
         b += Rim1.Load(q) * w;
     }
@@ -720,12 +723,27 @@ bool LookAt(float2 p, float here, out Look l)
     l.light = base.y - a.x;
     l.gain = b.x;
     l.usual = b.y + 0.02;
-    l.tint = clamp(tint * k - a.yzw, -0.6, 0.6);
+    l.tint = clamp(tint * k - a.yzw, -3.0, 3.0);
+    l.hue = hue * k;
     l.rim = b.z;
     return sum > 0.0;
 }
 
-float3 Lit(float3 colour, float3 stops) { return max((max(colour, 0.0) + kDark) * exp2(clamp(stops, -2.0, 2.0)) - kDark, 0.0); }
+float3 Lit(float3 colour, float3 stops) { return max((max(colour, 0.0) + kDark) * exp2(clamp(stops, -3.0, 3.0)) - kDark, 0.0); }
+
+// How the pass shifts the colour of a spot of this scenery. A wall in red light it makes far less red, by several stops: that much
+// belongs to what is as red as the wall, and a white spot on it gets none of it.
+float3 Tint(float3 shown, Look l)
+{
+    float3 usual = clamp(l.tint, -0.6, 0.6), beyond = l.tint - usual;
+    [branch] if (any(beyond != 0.0))
+    {
+        shown = max(shown, 0.0) + kDark;
+        float3 own = log2(shown) - Light(shown), like = abs(l.hue) > 0.05 ? own / l.hue : 1.0;
+        usual += beyond * saturate(like);
+    }
+    return usual;
+}
 
 // How many stops the pass gives this scenery here, for each colour.
 float3 Stops(float3 shown, Look l)
@@ -733,7 +751,7 @@ float3 Stops(float3 shown, Look l)
     float own = Light(max(shown, 0.0) + kDark), fine = own - l.shown;
     // What stands out more than this scenery ever does, a hair or a drop of light, is no detail of it: it is not made stronger.
     fine *= 1.0 + (l.gain - 1.0) * EdgeDetail * (1.0 - smoothstep(1.3, 3.0, abs(fine) / l.usual));
-    return l.light + fine - own + l.tint;
+    return l.light + fine - own + Tint(shown, l);
 }
 
 // The last pixels on both sides of an outline are a mix of who stands there and of what is behind, in the game's picture as
@@ -800,7 +818,7 @@ float Ragged(float2 p, float here, float unit)
 float3 Mended(float2 p, float3 shown, float level, float unit, Look l)
 {
     float own = Light(max(shown, 0.0) + kDark), edge = level * 1.6 + 0.00001;
-    float3 flat = l.light - l.shown + l.tint, sum = 0.0;
+    float3 flat = l.light - l.shown + Tint(shown, l), sum = 0.0;
     float total = 0.0;
     [loop] for (int k = 0; k < 49; ++k)
     {
@@ -1143,7 +1161,7 @@ void DlssNrOutline_Dx12::Run(ID3D12GraphicsCommandList* list, ID3D12Resource* ed
         Stage(list, 5, { edited, original, depth, moved, g[0], g[7], g[8], g[3], nullptr, nullptr, nullptr, given }, { g[9] },
               constants, cellsX / 8 + 1, cellsY / 8 + 1);
         turn(9, 1, write, read);
-        Stage(list, 4, { edited, original, depth, moved, g[0], g[2], g[7], g[8], g[9], nullptr, nullptr, given },
+        Stage(list, 4, { edited, original, depth, moved, g[0], g[2], g[7], g[8], g[9], g[3], nullptr, given },
               { target }, constants, groupsX, groupsY);
         turn(0, kGrids, read, write);
     }

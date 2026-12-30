@@ -451,4 +451,89 @@ inline std::vector<double> Differs(std::vector<Frame>& frames, Size s, int steps
 
     return all;
 }
+
+// The same, where every step was given the very same frames of the game, played again (DlssNr_Replay_Dx12.h): frame by frame, all of
+// the picture, with nothing to be taken off for a scene that has moved on. False: the frames were not the same after all.
+inline bool Same(const std::vector<Frame>& frames, Size s, int steps, int best, std::vector<double>& out, std::vector<Why>& why)
+{
+    constexpr float kSeen = 0.15f;
+    const size_t texels = (size_t) s.w * s.h;
+    std::vector<std::vector<const Frame*>> of((size_t) std::max(steps, 0));
+    out.assign(of.size(), -1.0);
+    why.assign(of.size(), {});
+
+    for (const Frame& f : frames)
+        if (f.step >= 0 && f.step < steps && f.game.size() == texels && f.seen.size() == texels)
+            of[(size_t) f.step].push_back(&f);
+
+    if (best < 0 || best >= steps || of[(size_t) best].empty() || texels == 0)
+        return false;
+
+    const auto& ref = of[(size_t) best];
+    double mean = 0.0;
+
+    for (float v : ref.front()->game)
+        mean += v;
+
+    const float floor = (float) std::max(mean / (double) texels * 0.1, 1e-7);
+    auto stops = [floor](float v) { return std::log2(std::max(v, 0.0f) + floor); };
+
+    for (int step = 0; step < steps; ++step)
+    {
+        const auto& mine = of[(size_t) step];
+
+        if (mine.empty())
+            continue;
+
+        if (step == best)
+        {
+            out[(size_t) step] = 0.0;
+            continue;
+        }
+
+        const size_t count = std::min(mine.size(), ref.size());
+        double sum = 0.0, all = 0.0;
+        size_t other = 0, asked = 0;
+        std::vector<float> d(texels), sorted;
+
+        for (size_t i = 0; i < count; ++i)
+        {
+            for (size_t k = 0; k < texels; ++k)
+            {
+                d[k] = stops(mine[i]->seen[k]) - stops(ref[i]->seen[k]);
+                other += std::fabs(stops(mine[i]->game[k]) - stops(ref[i]->game[k])) > 0.03f;
+            }
+
+            asked += texels;
+            d = detail::Soft(d, s);
+            sorted = d;
+            sorted.erase(std::remove_if(sorted.begin(), sorted.end(), [](float v) { return std::isnan(v); }), sorted.end());
+
+            if (sorted.empty())
+                continue;
+
+            std::nth_element(sorted.begin(), sorted.begin() + sorted.size() / 2, sorted.end());
+            // All of it a little lighter or darker at once is not seen as a fault, as above.
+            const float whole = std::clamp(sorted[sorted.size() / 2], -0.6f, 0.6f);
+            size_t seen = 0;
+
+            for (float v : sorted)
+                seen += std::fabs(v - whole) > kSeen;
+
+            sum += 100.0 * (double) seen / (double) sorted.size();
+            all += whole;
+        }
+
+        Why& w = why[(size_t) step];
+        w.kept = 100.0, w.way = 3, w.whole = all / (double) count;
+        w.light = 100.0 * (double) other / (double) std::max<size_t>(asked, 1);
+
+        if (w.light > 1.0)
+            return false;
+
+        out[(size_t) step] = sum / (double) count;
+    }
+
+    return true;
+}
 } // namespace DlssNrLook

@@ -231,6 +231,7 @@ enum class What
     Scale, // the model's resolution, percent
     Speed,
     Best, // DLSS 5 with nothing saved: what the pictures of the others are compared with
+    Mine, // Calibrate: yours as they were, beside what it starts from
     Alone // your settings, every step of the effects timed by itself
 };
 
@@ -286,6 +287,7 @@ class Measurer
         int scale = 100;
         bool scalePossible = false;
         int calibrate = 0; // Calibrate: up to which Speed; only what it can choose from is tried
+        bool same = false; // every picture is of the same moment, played again: one of the best is enough
         float outlines = 0.0f;
     };
 
@@ -301,6 +303,41 @@ class Measurer
             _steps.push_back({ What::Yours, 0, !_steps.empty() && _steps.back().builds });
             _steps.push_back({ what, value, builds, true });
         };
+
+        if (y.calibrate > 0 && y.same)
+        {
+            auto base = [this](bool picture) { _steps.push_back({ What::Yours, 0, !_steps.empty() && _steps.back().builds, picture }); };
+            base(false);
+            _steps.push_back({ What::Best, 0, true, true });
+            _steps.push_back({ What::Periphery, 1, true, true });
+            _steps.push_back({ What::Periphery, 2, true, true });
+            base(true);
+            _steps.push_back({ What::Periphery, 3, true, true });
+
+            if (y.passes >= 2 && y.pace >= y.passes)
+            {
+                _steps.push_back({ What::FirstSmall, 1, true, true });
+                _steps.push_back({ What::FirstSmall, 2, true, true });
+                base(true);
+            }
+
+            _steps.push_back({ What::Scale, 90, true, true });
+
+            if (y.passes >= 2 && y.sharePossible)
+                _steps.push_back({ What::Share, 3, true, true });
+
+            _steps.push_back({ What::Mine, 0, true, true });
+            base(true);
+
+            for (int pace : { 2, 3, 4, 6, 8 })
+                if (pace != y.pace && pace <= y.calibrate && pace >= y.passes)
+                    _steps.push_back({ What::Speed, pace, false, true });
+
+            base(true);
+            _found.assign(_steps.size(), {});
+            Begin(now);
+            return;
+        }
 
         if (y.calibrate > 0)
         {
@@ -320,6 +357,8 @@ class Measurer
 
             for (int mode : { 1, 2, 3 })
                 looked.push_back({ What::Periphery, mode, true, true });
+
+            looked.push_back({ What::Mine, 0, true, true });
 
             if (y.passes >= 2 && y.pace >= y.passes)
                 for (int size : { 1, 2 })
@@ -610,6 +649,7 @@ class Measurer
         case What::Periphery:
             return s.value == 0 ? "without Periphery" : std::string("Periphery, ") + PeripheryName(s.value);
         case What::Best: return "DLSS 5 at its best, to compare with";
+        case What::Mine: return "your settings";
         case What::FirstSmall: return s.value == 2 ? "first pass at half" : s.value == 1 ? "first pass at two thirds" : "first pass whole";
         case What::Scale: snprintf(text, sizeof(text), "model at %d%%", s.value); return text;
         case What::Share: return s.value != 0 ? "passes that share their work" : "passes that share nothing";
@@ -618,7 +658,7 @@ class Measurer
         case What::Outlines: return "without Clean outlines";
         case What::Alone: return "every step by itself";
         case What::Speed: snprintf(text, sizeof(text), "Speed x%d", s.value); return text;
-        default: return "your settings";
+        default: return _yours.calibrate > 0 ? "what the others are measured against" : "your settings";
         }
     }
 
@@ -682,7 +722,7 @@ class Measurer
                 tried.push_back({ s.what, s.value, (int) i, _found[i].window.mean, _found[i].window.longest, mine.window.mean, mine.window.longest });
             }
 
-            if (s.what == What::Yours || s.what == What::Alone || s.what == What::Best || !_found[i].window.valid)
+            if (s.what == What::Yours || s.what == What::Alone || s.what == What::Best || s.what == What::Mine || !_found[i].window.valid)
                 continue;
 
             const Found mine = Reference(i), other = _found[i];
@@ -789,13 +829,22 @@ inline double Budget(double frameMs, double refresh)
 }
 
 // One sentence on what helps most here. game: what the game itself takes on the GPU, ms a frame.
-inline std::string Advice(const std::vector<Row>& rows, const Window& yours, double game, double budget, int pace)
+// even: the frames come evenly all the same.
+inline std::string Advice(const std::vector<Row>& rows, const Window& yours, double game, double budget, int pace, bool even = false)
 {
     if (rows.empty() || !yours.valid)
         return "";
 
     char text[256];
     const double longest = game + yours.longest;
+
+    if (even && budget > 0.0 && longest > budget * 1.02)
+    {
+        snprintf(text, sizeof(text), "The longest frames take about %.0f ms and have %.1f, but the others make up for it and they come evenly: nothing has to change.", longest,
+                 budget);
+        return text;
+    }
+
     const bool tooLong = budget > 0.0 && longest > budget * 1.02;
     const Row* best = nullptr;
     double most = 0.3;

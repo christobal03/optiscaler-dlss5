@@ -38,6 +38,7 @@
 #include "DlssNr_FarDepth_Dx12.h"
 #include "DlssNr_DepthSense_Dx12.h"
 #include "DlssNr_Film_Dx12.h"
+#include "DlssNr_Replay_Dx12.h"
 #include "DlssNr_Steps_Dx12.h"
 #include <dlssnr/DlssNr_Upright.h>
 #include "DlssNr_Turn_Dx12.h"
@@ -4230,6 +4231,7 @@ DlssNrCosts::Measurer g_measure;
 enum class CalStage
 {
     Off,
+    Yours,   // how smooth the game is as it stands, and a moment of it to be played again
     Trying,  // every setting, one after the other
     Looking, // at the pictures
     Checking, // the choice, for real
@@ -4242,9 +4244,16 @@ struct Calibration
     DlssNrCalibrate::Goal goal;
     DlssNrCalibrate::Set base, chosen;
     DlssNrCalibrate::Known known;
+    DlssNrCalibrate::Search search;
+    DlssNrCalibrate::Flow flow; // the frames as they come, of what is on now
+    double flowAt = 0.0;
+    DlssNrCalibrate::Search::Try mine; // yours, and how they went
+    bool mineKnown = false, recording = false, same = false;
+    bool again = false, kept = false; // yours tried once more at the end; they stay
+    int minePace = 1, minePasses = 0, reliefs = 0;
+    bool mineCut = false;
+    std::string notes, tries;
     DlssNrCosts::Window found;
-    std::vector<DlssNrCalibrate::Set> passed; // tried for real, and not good enough
-    double offMean = 0.0, offLongest = 0.0;   // how far the reckoning was off
     double at = 0.0, game = -1.0; // game: what it took before the first try
     std::vector<double> busy;     // how long the GPU worked for a frame of the base, ms
     std::string readings;         // the same for every step, with the video memory: for costs.txt
@@ -4283,6 +4292,9 @@ std::atomic<int> g_measureFilmFor = 0;
 std::atomic<int> g_measureAsk = -1;
 std::atomic<bool> g_measurePicturing = false;
 std::unique_ptr<DlssNrFilm_Dx12> g_measureFilm;
+DlssNrReplay_Dx12 g_replay; // on the render thread only
+int g_replayStep = -1;      // the step whose pictures wait for it
+std::atomic<bool> g_replayStop = false;
 DlssNrCosts::Verdict g_shareVerdict;
 DlssNrSteps_Dx12 g_steps;
 double g_costChangeAt = -100.0, g_measureSaidAt = -100.0;
@@ -4434,6 +4446,7 @@ void MeasureApply(Config& cfg, const DlssNrCosts::Step& step)
     case What::Cut: cfg.DlssNrCutPasses.set_volatile_value(step.value != 0); break;
     case What::Passes: cfg.DlssNrPasses.set_volatile_value((uint32_t) step.value); break;
     case What::Outlines: cfg.DlssNrCleanOutlines.set_volatile_value(0.0f); break;
+    case What::Mine: MeasureRestore(cfg); break;
     case What::Speed: speed(step.value); break;
     default: break;
     }
@@ -4447,6 +4460,7 @@ void MeasureEnd(Config& cfg, const std::string& said)
     g_measure.Cancel();
     DlssNrEffects::gpuClock.alone = false;
     g_cal.stage = CalStage::Off;
+    g_replayStop = true;
     g_measuring = false;
     g_costWatch.Forget();
     g_measureSaid = said;
@@ -4463,7 +4477,7 @@ void CalApply(Config& cfg, const DlssNrCalibrate::Set& s)
 {
     const bool wasCached = cfg.DlssNrCacheEnabled.value_or_default();
     cfg.DlssNrPasses.set_volatile_value((uint32_t) s.passes);
-    cfg.DlssNrSharePasses.set_volatile_value(0);
+    cfg.DlssNrSharePasses.set_volatile_value(s.share ? 3 : 0);
     cfg.DlssNrSpreadPasses.set_volatile_value(true);
     cfg.DlssNrCutPasses.set_volatile_value(s.cut);
     cfg.DlssNrFirstPassSmall.set_volatile_value(s.first > 0);
@@ -4497,15 +4511,23 @@ void MeasureBase(Config& cfg)
         CalApply(cfg, g_cal.base);
 }
 
-void CalChoose(Config& cfg, double now)
+// The next of the settings to be tried for real. False: there is none left.
+bool CalNext(Config& cfg, double now)
 {
-    g_cal.chosen = DlssNrCalibrate::Choose(g_cal.known, g_cal.offMean, g_cal.offLongest, g_cal.passed);
+    const auto* next = g_cal.search.Next();
+
+    if (next == nullptr)
+        return false;
+
+    g_cal.chosen = next->set;
     CalApply(cfg, g_cal.chosen);
     g_cal.stage = CalStage::Checking;
     g_cal.at = now;
     g_cal.looking = false;
     g_cal.relief = g_cal.relieved = false;
-    LOG_INFO("DLSS-NR Calibrate: trying {}", DlssNrCalibrate::Words(g_cal.chosen));
+    g_cal.round = g_cal.search.Count();
+    LOG_INFO("DLSS-NR Calibrate: trying {}, {:.1f} ms reckoned, fault {:.1f}", DlssNrCalibrate::Words(g_cal.chosen), next->mean, next->harm);
+    return true;
 }
 
 // A sentence for the menu, in its language.
@@ -4578,6 +4600,119 @@ bool CalGivesUp(Config& cfg, double now)
     return true;
 }
 
+// It is settled what becomes of it: in words, for the menu and for costs.txt.
+void CalSettle(Config& cfg, double now)
+{
+    using namespace DlssNrCalibrate;
+    const Search::Try* best = g_cal.search.Best();
+    g_cal.stage = CalStage::Ready;
+    g_cal.kept = g_cal.kept || best == nullptr || best->mine;
+
+    if (g_cal.kept)
+    {
+        g_cal.words = Lang::T("Your settings are kept.");
+        const auto& r = g_cal.mine.read;
+        g_cal.verdict = best == nullptr && !g_cal.mineKnown ? std::string(Lang::T("Nothing could be measured here."))
+                        : g_cal.search.Elsewhere() ? Verdict(g_cal.search, g_cal.goal, 0.0)
+                        : g_cal.mine.holds ? Said("They are smooth here, and nothing with a better picture is: %.1f frames drawn a second, %.1f%% of them late, GPU at %.0f%%.", r.fps, r.late, std::max(r.load, 0.0))
+                                           : Said("Nothing here is smoother: %.1f frames drawn a second of the %.0f wanted, %.1f%% of them late. Lower the game's own settings, or aim for fewer frames.", r.fps, g_cal.goal.fps, r.late);
+    }
+    else
+    {
+        g_cal.chosen = best->set;
+        g_cal.words = Words(g_cal.chosen, true);
+        g_cal.verdict = Verdict(g_cal.search, g_cal.goal, g_cal.known.passLess);
+    }
+
+    if (g_memoryRead.totalGb > 0.0 && g_memoryRead.usedGb > g_memoryRead.totalGb - 0.35)
+        g_cal.verdict += Said(" Video memory is nearly full (%.1f of %.1f GB), and that alone makes a game stutter: lower its textures.", g_memoryRead.usedGb,
+                              g_memoryRead.totalGb);
+
+    if (!g_cal.pictures)
+        g_cal.verdict += Lang::T(" No pictures could be taken: how much each setting changes this game's picture is taken from the games the fork was made with.");
+    else if (g_cal.missing.missing > 0)
+        g_cal.verdict += Said(" %d of %d pictures could not be compared here: for those, it goes by the games the fork was made with.", g_cal.missing.missing,
+                              g_cal.missing.all);
+    else if (g_cal.missing.weight < 0.6)
+        g_cal.verdict += Said(" The light of this scene comes and goes, and its pictures say little (give or take %.0f%%): it goes by the games the fork was"
+                              " made with as well. Calibrate in another place to do without them.", g_cal.known.noise);
+
+    if (!g_cal.held)
+        g_cal.verdict += Said(" Nothing holds the game at %.0f drawn frames a second: set a limit, or the GPU will be full all the same.", g_cal.goal.fps);
+    else if (!g_cal.kept && g_cal.chosen.pace < g_cal.goal.maxPace)
+        g_cal.verdict += Said(" In a heavier scene Speed goes up by itself, from x%d to x%d at most, and comes back.", g_cal.chosen.pace, g_cal.goal.maxPace);
+
+    const auto& k = g_cal.known;
+    std::string text = std::format("  at {}x{}\n  wanted: {} passes, {:.0f} frames a second, {:.0f}% of the GPU free; the game takes {:.1f} ms of {:.1f}\n", g_nr.width, g_nr.height,
+                                   g_cal.goal.passes, g_cal.goal.fps, g_cal.goal.spare * 100.0, k.game, g_cal.goal.Budget());
+
+    if (g_cal.mineKnown)
+        text += std::format("  yours: {:.1f} fps, {:.1f}% late, GPU {:.0f}%, {:.2f} ms, longest {:.2f}: {}; Speed x{}, picture {:.0f}%, fault {:.1f}\n", g_cal.mine.read.fps, g_cal.mine.read.late,
+                            g_cal.mine.read.load, g_cal.mine.mean, g_cal.mine.longest, g_cal.mine.holds ? "smooth" : "not smooth", g_cal.minePace, k.mine.picture, g_cal.mine.harm);
+
+    text += std::format("  from: {}, {:.2f} ms, longest {:.2f}; pictures of {}\n", Words(g_cal.base), k.mean, k.longest, g_cal.same ? "the same moment, played again" : "different moments");
+
+    for (const auto& t : g_measure.tried)
+        if (t.what != DlssNrCosts::What::Yours)
+            text += std::format("  {:<34} {:+6.2f} ms, longest {:+6.2f}, picture {:.0f}%, detail {:.0f}%\n",
+                                t.what == DlssNrCosts::What::Mine ? std::string("yours") : g_measure.Doing({ t.what, t.value }), t.mean - t.yoursMean, t.longest - t.yoursLongest, t.picture, t.detail);
+
+    text += std::format("  that one: picture {:.0f}% give or take {:.1f}, detail {:.0f}%; {} of {} not compared, the usual taken for them; weight {:.2f}; freed {} times\n",
+                        g_cal.basePicture, k.noise, g_cal.baseDetail, g_cal.missing.missing, g_cal.missing.all, g_cal.missing.weight, g_cal.frees);
+
+    if (!g_cal.compared.empty())
+        text += "  compared: " + g_cal.compared + "\n";
+
+    text += "  the GPU's work for a frame, and the video memory: " + g_cal.readings + "\n";
+    int shown = 0;
+
+    for (const auto& t : g_cal.search.Tries())
+        if (++shown <= 12)
+            text += std::format("  {:>2}. fault {:5.1f}  {:5.1f} ms  {}{}\n", shown, t.harm, t.mean, t.mine ? std::string("yours") : Words(t.set), !t.done ? "" : t.holds ? "  <- smooth" : "  <- not smooth");
+
+    text += "  tried for real:\n" + g_cal.tries;
+    text += std::format("  chosen: {}\n  {}\n", g_cal.kept ? std::string("yours are kept") : Words(g_cal.chosen), g_cal.verdict);
+    CalWrite(text);
+}
+
+// Under g_costMutex.
+void MeasureBegin(const DlssNrCosts::Measurer::Yours& y, const std::string& notes, bool keepFilm)
+{
+    g_measuring = true;
+    g_costWatch.Forget();
+    g_measure.Start(y, SmoothClock());
+    g_measureAsk = -1;
+    g_measurePicturing = false;
+    g_measureFilmStop = false;
+    g_measureFilmed = false;
+    g_measureNames = g_measure.Names();
+    g_measureNotes = notes;
+    g_measureBest = g_measure.Best();
+    g_measureKeepFilm = keepFilm;
+    g_measureFilmFor = g_measure.Pictures();
+
+    // Nothing of an earlier one.
+    std::vector<double> old, older;
+    DlssNrFilm_Dx12::TakeLook(old, older);
+}
+
+// The settings one by one. Under g_costMutex.
+void CalBegin(double now)
+{
+    DlssNrCosts::Measurer::Yours y;
+    y.pictures = true;
+    y.passes = g_cal.goal.passes;
+    y.pace = g_cal.base.pace;
+    y.cut = g_cal.base.cut;
+    y.calibrate = g_cal.goal.maxPace;
+    y.sharePossible = !g_shareRefused;
+    y.same = g_cal.same = g_replay.Ready();
+    g_cal.stage = CalStage::Trying;
+    g_cal.recording = false;
+    g_cal.at = now;
+    MeasureBegin(y, g_cal.notes, false);
+}
+
 void CalTick(Config& cfg, double now, int turn, bool building)
 {
     using namespace DlssNrCalibrate;
@@ -4585,8 +4720,83 @@ void CalTick(Config& cfg, double now, int turn, bool building)
     if (CalGivesUp(cfg, now))
         return;
 
+    // Every frame as it comes, whatever is on.
+    g_cal.flow.Add((now - g_cal.flowAt) * 1000.0, g_loadRead);
+    g_cal.flowAt = now;
+
     switch (g_cal.stage)
     {
+    case CalStage::Yours:
+    {
+        if (g_cal.recording)
+        {
+            // Half a second of the game, kept to be played again.
+            if (g_replay.Recording() && now - g_cal.at < 4.0)
+                break;
+
+            if (g_replay.Recording())
+                g_replay.LetGo();
+
+            CalBegin(now);
+            break;
+        }
+
+        if (!g_cal.looking)
+        {
+            if (building)
+                g_cal.at = now;
+
+            if (now - g_cal.at >= 1.0)
+            {
+                g_cal.flow.Clear();
+                g_costStream.Clear();
+                g_cal.looking = true;
+                g_cal.at = now;
+            }
+
+            break;
+        }
+
+        const auto read = g_cal.flow.Get();
+        g_cal.held = read.fps < g_cal.goal.fps * 1.05;
+        const Hold hold = Holds(read, g_cal.goal, g_cal.held);
+
+        if (hold == Hold::Unsure && now - g_cal.at < 20.0)
+            break;
+
+        const auto window = g_costStream.Read(turn);
+
+        if (!window.valid && now - g_cal.at < 20.0)
+            break;
+
+        if (window.valid && read.fps > 1.0)
+        {
+            g_cal.mineKnown = true;
+            g_cal.mine.mine = g_cal.mine.done = true;
+            g_cal.mine.holds = hold == Hold::Yes;
+            g_cal.mine.read = read;
+            g_cal.mine.mean = window.mean, g_cal.mine.longest = window.longest;
+
+            // With yours on, and nothing else going on: the best there is of what the game itself takes.
+            if (read.load >= 0.0)
+                g_cal.game = std::max(read.load * 0.01 * 1000.0 / read.fps - window.mean, 0.0);
+        }
+
+        g_cal.minePace = turn, g_cal.mineCut = EffCut(cfg), g_cal.minePasses = (int) EffPasses(cfg);
+        LOG_INFO("DLSS-NR Calibrate: yours {}: {:.1f} fps, {:.1f}% late, GPU {:.0f}%, {:.1f} ms of DLSS 5, the game {:.1f}", hold == Hold::Yes ? "are smooth" : "are not smooth",
+                 read.fps, read.late, read.load, window.mean, g_cal.game);
+
+        // Not where the pass runs before the upscaler: what it is given there is not what is played.
+        if (!EffPreSr(cfg) && g_replay.Record())
+        {
+            g_cal.recording = true;
+            g_cal.at = now;
+            break;
+        }
+
+        CalBegin(now);
+        break;
+    }
     case CalStage::Trying:
     {
         if (g_cal.freeing)
@@ -4653,9 +4863,14 @@ void CalTick(Config& cfg, double now, int turn, bool building)
         if (g_cal.pictures)
             g_measure.Pictures(differs, details);
 
-        g_cal.known = Sort(g_cal.goal, g_cal.base, Game(g_cal.busy, g_measure.tried, g_cal.game, g_cal.goal.Budget()), g_measure.tried);
+        g_replayStop = true;
+        g_cal.known = Sort(g_cal.goal, g_cal.base, g_cal.mineKnown && g_cal.game > 0.0 ? g_cal.game : Game(g_cal.busy, g_measure.tried, g_cal.game, g_cal.goal.Budget()),
+                           g_measure.tried);
         g_cal.basePicture = g_cal.known.picture, g_cal.baseDetail = g_cal.known.detail;
+        const auto mine = g_cal.known.mine;
         g_cal.missing = Fill(g_cal.known);
+        Derive(g_cal.known);
+        g_cal.known.passLess = Round(g_cal.known) / g_cal.known.base.pace / std::max(g_cal.goal.passes, 1);
 
         // For whoever wants to know why one could not be compared.
         for (const auto& t : g_measure.tried)
@@ -4667,7 +4882,22 @@ void CalTick(Config& cfg, double now, int turn, bool building)
                                               w.shift, w.whole, w.way);
             }
 
-        CalChoose(cfg, now);
+        // Yours are one of them, with a picture of their own.
+        if (g_cal.mineKnown)
+        {
+            const auto& k = g_cal.known;
+            const double more = mine.picture >= 0.0 && k.picture >= 0.0 ? std::max(mine.picture - k.picture, 0.0) : 15.0;
+            const double less = mine.detail >= 0.0 && k.detail >= 0.0 ? std::max(k.detail - mine.detail, 0.0) : 0.0;
+            g_cal.mine.harm = Harm(more, less, Trail(g_cal.minePace, g_cal.mineCut), g_cal.goal.Budget()) + 0.02 * g_cal.mine.mean;
+        }
+
+        // Other passes than yours were asked for: then yours are not an answer.
+        const bool mineCounts = g_cal.mineKnown && g_cal.minePasses == g_cal.goal.passes;
+        g_cal.search.Start(g_cal.known, g_cal.known.game, mineCounts ? &g_cal.mine : nullptr);
+
+        if (!CalNext(cfg, now))
+            CalSettle(cfg, now);
+
         break;
     }
     case CalStage::Checking:
@@ -4680,15 +4910,13 @@ void CalTick(Config& cfg, double now, int turn, bool building)
             if (now - g_cal.at >= DlssNrCosts::Measurer::kSettleBuilt)
             {
                 g_costStream.Clear();
+                g_cal.flow.Clear();
                 g_cal.looking = true;
                 g_cal.at = now;
             }
 
             break;
         }
-
-        if (now - g_cal.at < 3.0)
-            break;
 
         // Full, and slower than wanted. With frame generation it can be stuck there: A Plague Tale, once late after the heavy
         // settings, stayed at 24 frames a second and a full GPU with ones that hold 30 with room to spare, until Speed was at x8
@@ -4703,7 +4931,12 @@ void CalTick(Config& cfg, double now, int turn, bool building)
             {
                 LOG_INFO("DLSS-NR Calibrate: {} after {:.0f} s at x8, GPU {:.0f}%, {:.1f} fps", free ? "free again" : "still full", now - g_cal.at,
                          g_loadRead, g_meterRead.fps);
-                CalApply(cfg, g_cal.chosen);
+
+                if (g_cal.again)
+                    MeasureRestore(cfg);
+                else
+                    CalApply(cfg, g_cal.chosen);
+
                 g_cal.relief = false, g_cal.relieved = true;
                 g_cal.looking = false;
                 g_cal.at = now;
@@ -4712,7 +4945,10 @@ void CalTick(Config& cfg, double now, int turn, bool building)
             break;
         }
 
-        if (full && !g_cal.relieved && g_cal.chosen.pace < 8)
+        // Not where it is no wonder: only when it should have fitted, as reckoned.
+        const double reckoned = g_cal.known.game + (g_cal.again ? g_cal.mine.mean : Work(g_cal.known, g_cal.chosen).mean);
+
+        if (full && !g_cal.relieved && (g_cal.again || g_cal.chosen.pace < 8) && g_cal.reliefs < 3 && reckoned < g_cal.goal.Budget() * 0.97)
         {
             if (now - g_cal.at >= 4.0)
             {
@@ -4721,102 +4957,55 @@ void CalTick(Config& cfg, double now, int turn, bool building)
                 LOG_INFO("DLSS-NR Calibrate: GPU {:.0f}%, {:.1f} fps: x8 for a moment", g_loadRead, g_meterRead.fps);
                 CalApply(cfg, light);
                 g_cal.relief = true;
+                ++g_cal.reliefs;
                 g_cal.at = now;
             }
 
             break;
         }
 
-        if (full && now - g_cal.at < 7.0)
+        const auto read = g_cal.flow.Get();
+        const Hold hold = Holds(read, g_cal.goal, g_cal.held);
+
+        if (hold == Hold::Unsure && now - g_cal.at < 25.0)
             break;
 
         const auto window = g_costStream.Read(turn);
+        const bool holds = hold == Hold::Yes;
+        g_cal.tries += std::format("  {}: {:.1f} fps, {:.1f}% late, GPU {:.0f}%, {:.2f} ms, longest {:.2f}, over {:.0f} s: {}\n",
+                                   g_cal.again ? std::string("yours once more") : Words(g_cal.chosen), read.fps, read.late, read.load, window.mean, window.longest,
+                                   read.seconds, holds ? "smooth" : "not smooth");
+        LOG_INFO("DLSS-NR Calibrate: {:.1f} fps, {:.1f}% late, GPU {:.0f}%: {}", read.fps, read.late, read.load, holds ? "smooth" : "not smooth");
 
-        if (!window.valid && now - g_cal.at < 10.0)
-            break;
-
-        const Guess guess = Work(g_cal.known, g_cal.chosen, g_cal.offMean, g_cal.offLongest);
-        g_cal.found = window;
-
-        if (!window.valid)
-            g_cal.found.mean = guess.mean, g_cal.found.longest = guess.longest;
-
-        // Dearer than reckoned, and not enough room for it: the next best, knowing that now.
-        const double budget = g_cal.goal.Budget();
-        const double wanted = budget * (1.0 - g_cal.goal.reserve);
-        double takes = g_cal.known.game + g_cal.found.longest;
-
-        // It does not go away, or nothing holds the frame rate: that is what the game takes with these settings. Not of a GPU with
-        // time to spare, which slows itself down and seems to work longer.
-        if (window.valid && g_loadRead >= 97.0 && g_meterRead.valid && g_meterRead.fps > 1.0)
+        if (g_cal.again)
         {
-            const double game = g_loadRead * 0.01 * 1000.0 / g_meterRead.fps - window.mean;
+            // The scene has become lighter since the beginning, and what was found instead owes it to that.
+            g_cal.kept = holds;
 
-            if (game > g_cal.known.game)
-                takes += game - g_cal.known.game;
-        }
+            if (holds)
+                g_cal.mine.read = read, g_cal.mine.holds = true;
 
-        if (const double more = takes - g_cal.known.game - guess.longest;
-            window.valid && g_cal.round < 3 && takes > wanted + 0.01 * budget && more > 0.02 * budget)
-        {
-            const double other = takes - g_cal.known.game - g_cal.found.longest;
-            LOG_INFO("DLSS-NR Calibrate: {} takes {:.1f} of {:.1f} ms, {:.1f} more than reckoned", Words(g_cal.chosen), takes, budget, more);
-            ++g_cal.round;
-            g_cal.offMean += (g_cal.found.mean + other - guess.mean) * 0.7;
-            g_cal.offLongest += more * 0.7;
-            g_cal.passed.push_back(g_cal.chosen);
-            CalChoose(cfg, now);
+            CalSettle(cfg, now);
             break;
         }
 
-        g_cal.stage = CalStage::Ready;
-        g_cal.words = Words(g_cal.chosen, true);
-        g_cal.verdict = Verdict(g_cal.known, takes - g_cal.known.game);
+        if (!g_cal.search.Went(read, holds, window.valid ? window.mean : 0.0, window.longest) && CalNext(cfg, now))
+            break;
 
-        if (g_memoryRead.totalGb > 0.0 && g_memoryRead.usedGb > g_memoryRead.totalGb - 0.35)
-            g_cal.verdict += Said(" Video memory is nearly full (%.1f of %.1f GB), and that alone makes a game stutter: lower its textures.",
-                                  g_memoryRead.usedGb, g_memoryRead.totalGb);
-        if (!g_cal.pictures)
-            g_cal.verdict += Lang::T(" No pictures could be taken: how much each setting changes this game's picture is taken from the games the fork was made with.");
-        else if (g_cal.missing.missing > 0)
-            g_cal.verdict += Said(" %d of %d pictures could not be compared here: for those, it goes by the games the fork was made with.", g_cal.missing.missing,
-                                  g_cal.missing.all);
-        else if (g_cal.missing.weight < 0.6)
-            g_cal.verdict += Said(" The light of this scene comes and goes, and its pictures say little (give or take %.0f%%): it goes by the games the fork was"
-                                  " made with as well. Calibrate in another place to do without them.", g_cal.known.noise);
+        // Yours had a better picture and only just did not hold: once more, before they are given up.
+        const auto* best = g_cal.search.Best();
 
-        g_cal.held = g_meterRead.valid && g_meterRead.fps < g_cal.goal.fps * 1.05;
+        if (best != nullptr && best->holds && !best->mine && g_cal.mineKnown && g_cal.minePasses == g_cal.goal.passes && !g_cal.mine.holds &&
+            g_cal.mine.harm < best->harm && g_cal.mine.read.fps > g_cal.goal.fps * 0.9 && g_cal.mine.read.late < 12.0)
+        {
+            g_cal.again = true;
+            MeasureRestore(cfg);
+            g_cal.looking = false, g_cal.relief = g_cal.relieved = false;
+            g_cal.at = now;
+            break;
+        }
 
-        if (!g_cal.held)
-            g_cal.verdict += Said(" Nothing holds the game at %.0f drawn frames a second: set a limit, or the GPU will be full all the same.", g_cal.goal.fps);
-        else if (g_cal.chosen.pace < g_cal.goal.maxPace)
-            g_cal.verdict += Said(" In a heavier scene Speed goes up by itself, from x%d to x%d at most, and comes back.", g_cal.chosen.pace, g_cal.goal.maxPace);
-
-        std::string text = std::format("  at {}x{}\n", g_nr.width, g_nr.height) +
-                           std::format("  wanted: {} passes, {:.0f} frames a second, {:.0f}% in reserve; the game takes {:.1f} ms of {:.1f} ({} readings, {:.1f} before)\n"
-                                       "  from: {}, {:.2f} ms, longest {:.2f}\n",
-                                       g_cal.goal.passes, g_cal.goal.fps, g_cal.goal.reserve * 100.0, g_cal.known.game, budget,
-                                       g_cal.busy.size(), g_cal.game, Words(g_cal.base),
-                                       g_cal.known.mean, g_cal.known.longest);
-
-        for (const auto& t : g_measure.tried)
-            if (t.what != DlssNrCosts::What::Yours)
-                text += std::format("  {:<28} {:+6.2f} ms, longest {:+6.2f}, picture {:.0f}%, detail {:.0f}%\n",
-                                    g_measure.Doing({ t.what, t.value }), t.mean - t.yoursMean, t.longest - t.yoursLongest, t.picture, t.detail);
-
-        text += std::format("  the base: picture {:.0f}% give or take {:.1f}, detail {:.0f}%; {} of {} not compared, the usual taken for them; weight {:.2f}; freed {} times\n",
-                            g_cal.basePicture, g_cal.known.noise, g_cal.baseDetail, g_cal.missing.missing, g_cal.missing.all, g_cal.missing.weight, g_cal.frees);
-
-        if (!g_cal.compared.empty())
-            text += "  compared: " + g_cal.compared + "\n";
-
-        text += "  the GPU's work for a frame, and the video memory: " + g_cal.readings + "\n";
-        if (g_cal.relieved)
-            text += "  the GPU was stuck at full after the tries: Speed x8 for a moment freed it, then the choice was measured\n";
-
-        text += std::format("  chosen after {} more: {}\n  {:.2f} ms, longest {:.2f} (reckoned {:.2f} and {:.2f})\n  {}\n", g_cal.round, g_cal.words,
-                            g_cal.found.mean, g_cal.found.longest, guess.mean, guess.longest, g_cal.verdict);
-        CalWrite(text);
+        CalSettle(cfg, now);
         break;
     }
     default: break;
@@ -4862,7 +5051,8 @@ void CostTick()
             const double budget = DlssNrCosts::Budget(g_costFrame, DlssNr::SideReader::Get().refresh);
             MeasureEnd(cfg, "Measured: the results are in the menu");
             g_measureAdvice = DlssNrCosts::Advice(g_measure.rows, g_measure.yours, std::max(g_costGame, 0.0),
-                                                  g_costGame >= 0.0 ? budget : 0.0, CostTurn(cfg));
+                                                  g_costGame >= 0.0 ? budget : 0.0, CostTurn(cfg),
+                                                  g_meterRead.valid && g_meterRead.uneven == 0 && budget > 0.0 && g_meterRead.fps > 970.0 / budget);
             g_shareVerdict = DlssNrCosts::ShareVerdict(g_measure.rows, g_costGame, budget, DlssNr::SideReader::Get().refresh,
                                                        CostTurn(cfg), (int) EffPasses(cfg));
             g_steps.Ask(now + 2.0);
@@ -5003,6 +5193,17 @@ void CalFinish()
 
         s = g_cal.chosen, held = g_cal.held, words = g_cal.words, verdict = g_cal.verdict;
 
+        if (g_cal.kept)
+        {
+            // Nothing to put on and nothing to undo.
+            g_calWords = words, g_calVerdict = verdict;
+            g_picture = g_cal.pictures ? g_cal.known.mine.picture : -1.0, g_pictureReckoned = false, g_pictureNoise = g_cal.known.noise;
+            g_measure.pictureYours = -1.0;
+            g_measureFilmStop = true;
+            MeasureEnd(cfg, "Calibrated: your settings are kept");
+            return;
+        }
+
         if (g_cal.pictures && g_cal.basePicture >= 0.0 && g_cal.missing.missing == 0)
             picture = std::min(g_cal.known.picture + DlssNrCalibrate::Work(g_cal.known, s).picture, 100.0);
         noise = g_cal.known.noise;
@@ -5016,7 +5217,7 @@ void CalFinish()
         AutoRestore(cfg);
         undo.emplace(CalibrationUndo { MeasureCopy(cfg), cfg.DlssNrAuto, cfg.DlssNrAutoMinPace });
         cfg.DlssNrPasses = (uint32_t) s.passes;
-        cfg.DlssNrSharePasses = 0;
+        cfg.DlssNrSharePasses = s.share ? 3 : 0;
         cfg.DlssNrSpreadPasses = true;
         cfg.DlssNrCutPasses = s.cut;
         cfg.DlssNrFirstPassSmall = s.first > 0;
@@ -5285,6 +5486,20 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
         g_preSrDispatch ? D3D12_RESOURCE_STATE_UNORDERED_ACCESS : OutputRestState();
 
     Barrier(cmdList, target, outputArrival, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+
+    // On every way out before the pass begins, the output goes back as it came: from there on each exit sees to it itself.
+    struct Rest
+    {
+        ID3D12GraphicsCommandList* list;
+        ID3D12Resource* output;
+        D3D12_RESOURCE_STATES arrival;
+
+        ~Rest()
+        {
+            if (list != nullptr)
+                Barrier(list, output, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, arrival);
+        }
+    } rest_ { cmdList, target, outputArrival };
 
     ID3D12Device* device = nullptr;
 
@@ -5628,6 +5843,22 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
             cfg.DlssNrPrivateCreate.value_or_default() ? PrivateCreateBegin(device) : nullptr;
         const bool privateCreate = createList != nullptr;
 
+        // On the game's list the driver puts its own on it as well: under the same protection as the pass, or not on this frame.
+        std::optional<ScopedNrStateEnvelope> creating;
+
+        if (!privateCreate)
+        {
+            if ((cfg.RestoreComputeSignature.value_or_default() || cfg.RestoreGraphicSignature.value_or_default()) &&
+                !D3D12Hooks::CanRestoreRootSignature(cmdList))
+            {
+                ReportSkipOnce("the model waits for a frame whose state can be put back");
+                device->Release();
+                return;
+            }
+
+            creating.emplace(cmdList);
+        }
+
         g_nr.feature =
             g_nr.create(snippet->wstring().c_str(), State::Instance().NVNGX_ApplicationDataPath.c_str(),
                         device, privateCreate ? createList : cmdList, g_nr.capabilityParams, modelWidth, modelHeight,
@@ -5779,6 +6010,7 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
 
     // From here on the pass binds its own root signature, heaps and pipeline. Everything below runs
     // inside the envelope so the game's compute state is restored no matter which way this returns.
+    rest_.list = nullptr;
     ScopedNrStateEnvelope stateEnvelope(cmdList);
 
     if (g_gpuTime == nullptr)
@@ -9510,6 +9742,7 @@ CostStatus GetCosts()
     s.longest = g_costNow.longest;
     s.game = g_costGame;
     s.budget = DlssNrCosts::Budget(g_costFrame, DlssNr::SideReader::Get().refresh);
+    s.even = g_meterRead.valid && g_meterRead.uneven == 0 && s.budget > 0.0 && g_meterRead.fps > 970.0 / s.budget;
     s.change = g_costChange;
     s.changeNew = now < g_costChangeAt + 8.0;
     s.looking = g_costWatch.Busy() && !g_measure.active;
@@ -9523,14 +9756,17 @@ CostStatus GetCosts()
 
     if (s.measuring)
     {
-        s.step = g_measure.At(), s.steps = g_measure.Steps(), s.doing = g_measure.Doing();
+        if (g_measure.Steps() > 0)
+            s.step = g_measure.At(), s.steps = g_measure.Steps(), s.doing = g_measure.Doing();
 
         // After the settings one by one: the pictures, then the choice.
         if (s.calibrating)
         {
             s.steps += 2;
 
-            if (g_cal.stage == CalStage::Looking)
+            if (g_cal.stage == CalStage::Yours)
+                s.step = 1, s.steps = 20, s.doing = "how smooth it is now";
+            else if (g_cal.stage == CalStage::Looking)
                 s.step = s.steps - 1, s.doing = "comparing the pictures";
             else if (g_cal.stage == CalStage::Checking)
                 s.step = s.steps, s.doing = "trying the choice";
@@ -9555,27 +9791,6 @@ static bool MeasureKeep(Config& cfg)
 
     g_measureKept.emplace(MeasureCopy(cfg));
     return true;
-}
-
-// Under g_costMutex.
-static void MeasureBegin(const DlssNrCosts::Measurer::Yours& y, const std::string& notes, bool keepFilm)
-{
-    g_measuring = true;
-    g_costWatch.Forget();
-    g_measure.Start(y, SmoothClock());
-    g_measureAsk = -1;
-    g_measurePicturing = false;
-    g_measureFilmStop = false;
-    g_measureFilmed = false;
-    g_measureNames = g_measure.Names();
-    g_measureNotes = notes;
-    g_measureBest = g_measure.Best();
-    g_measureKeepFilm = keepFilm;
-    g_measureFilmFor = g_measure.Pictures();
-
-    // Nothing of an earlier one.
-    std::vector<double> old, older;
-    DlssNrFilm_Dx12::TakeLook(old, older);
 }
 
 bool StartCalibration(int passes, double fps, const std::string& notes)
@@ -9614,20 +9829,20 @@ bool StartCalibration(int passes, double fps, const std::string& notes)
     g_cal.goal.passes = std::clamp(passes, 1, 3);
     g_cal.goal.fps = std::clamp(fps, 10.0, 500.0);
     g_cal.goal.maxPace = DlssNrAuto::Controller::kMost;
-    // The longest frame has to fit, so with a little to spare even where the load may go higher.
-    g_cal.goal.reserve = std::clamp(1.0 - cfg.DlssNrAutoMaxLoad.value_or_default() * 0.01, 0.08, 0.5);
+    // What the GPU is to keep free, on average.
+    g_cal.goal.spare = std::clamp(1.0 - cfg.DlssNrAutoMaxLoad.value_or_default() * 0.01, 0.01, 0.5);
     g_cal.base = DlssNrCalibrate::Base(g_cal.goal);
-    g_cal.stage = CalStage::Trying;
-    DlssNrCosts::Measurer::Yours y;
-    y.pictures = true;
-    y.passes = g_cal.goal.passes;
-    y.pace = g_cal.base.pace;
-    y.cut = g_cal.base.cut;
-    y.calibrate = g_cal.goal.maxPace;
-    MeasureBegin(y, notes, false);
+    g_cal.notes = notes;
+    g_cal.at = g_cal.flowAt = SmoothClock();
+    g_cal.stage = CalStage::Yours;
+    g_measuring = true;
+    g_measureFilmStop = false;
+    g_costWatch.Forget();
     LOG_INFO("DLSS-NR Calibrate: {} passes, {:.0f} frames a second, from {}", g_cal.goal.passes, g_cal.goal.fps, DlssNrCalibrate::Words(g_cal.base));
     return true;
 }
+
+double ScreenRate() { return DlssNr::SideReader::Get().refresh; }
 
 void UndoCalibration()
 {
@@ -10397,8 +10612,14 @@ static void MeasureFilmTick(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* 
         ID3D12Device* device = nullptr;
         bool started = false;
 
-        // What it keeps until it is saved, and the buffers it goes through.
-        if (steps * (whole + kSmall * little) + 16 * whole <= 2'200'000'000ull && SUCCEEDED(target->GetDevice(IID_PPV_ARGS(&device))) &&
+        // What it keeps until it is saved, and the buffers it goes through. More of it at 4K, where the computer has it to spare.
+        MEMORYSTATUSEX memory { sizeof(memory) };
+        unsigned long long most = 2'200'000'000ull;
+
+        if (GlobalMemoryStatusEx(&memory) && memory.ullAvailPhys > 6'000'000'000ull)
+            most = std::min<unsigned long long>(memory.ullAvailPhys - 3'500'000'000ull, 4'500'000'000ull);
+
+        if (steps * (whole + kSmall * little) + 16 * whole <= std::max(most, 2'200'000'000ull) && SUCCEEDED(target->GetDevice(IID_PPV_ARGS(&device))) &&
             device != nullptr)
         {
             std::error_code error;
@@ -10420,7 +10641,7 @@ static void MeasureFilmTick(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* 
             DlssNrFilm_Dx12::TakeLook(old, older);
 
             if (started)
-                film->Steps(g_measureNames, g_measureBest);
+                film->Steps(g_measureNames, g_measureBest, g_replay.Ready());
         }
 
         if (!started)
@@ -10435,7 +10656,19 @@ static void MeasureFilmTick(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* 
     }
 
     if (const int step = g_measureAsk.exchange(-1); step >= 0)
-        film->Ask(kSmall, step);
+    {
+        // The same moment for every step, where there is one: it begins with the next frame, and is looked at once the pass has found
+        // its feet in it.
+        if (g_replay.Ready())
+            g_replay.Play(), g_replayStep = step;
+        else
+            film->Ask(kSmall, step);
+    }
+    else if (g_replayStep >= 0 && (!g_replay.Playing() || g_replay.At() == (int) DlssNrReplay_Dx12::kWarm))
+    {
+        film->Ask(kSmall, g_replayStep);
+        g_replayStep = -1;
+    }
 
     film->Before(cmdList, target, OutputRestState());
 }
@@ -10507,6 +10740,37 @@ void EvaluateAfterUpscale(ID3D12GraphicsCommandList* cmdList, NVSDK_NGX_Paramete
     }
 
     ID3D12Resource* target = GetResource(params, NVSDK_NGX_Parameter_Output, "DLSSD.Output");
+    ID3D12Resource* depth = GetResource(params, NVSDK_NGX_Parameter_Depth, "DLSSD.Depth");
+    ID3D12Resource* motion = GetResource(params, NVSDK_NGX_Parameter_MotionVectors, "DLSSD.MotionVectors");
+    DlssNrFrameInfo frame {};
+    bool frameRead = false;
+
+    // A moment of the game that Calibrate plays again goes in here, before anybody looks at the frame.
+    if (g_replayStop.exchange(false))
+        g_replay.LetGo(), g_replayStep = -1;
+
+    if (target != nullptr && depth != nullptr && motion != nullptr)
+    {
+        if (g_replay.Recording() || g_replay.Playing())
+        {
+            ReadFrameInfo(params, frame);
+            frameRead = true;
+        }
+
+        const auto guides = Config::Instance()->DepthResourceBarrier.has_value()
+                                ? (D3D12_RESOURCE_STATES) Config::Instance()->DepthResourceBarrier.value()
+                                : D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
+        const bool reset = frame.Reset;
+        g_replay.Frame(cmdList, target, OutputRestState(), guides, depth, motion, frame);
+
+        if (!frameRead && frame.Reset && !reset)
+        {
+            // The first one after it: read as it is, but from a fresh start.
+            ReadFrameInfo(params, frame);
+            frame.Reset = true;
+            frameRead = true;
+        }
+    }
 
     // A film puts its own root signature, heap and pipeline on the list, before the pass and after it: inside the same envelope as the
     // pass, then. Outside of it they were taken for the game's own and given back to it as such, and Resident Evil Requiem, which
@@ -10559,7 +10823,7 @@ void EvaluateAfterUpscale(ID3D12GraphicsCommandList* cmdList, NVSDK_NGX_Paramete
                 g_measureFilm->After(cmdList, target, OutputRestState(), note);
 
                 if (g_measureAsk < 0)
-                    g_measurePicturing = g_measureFilm->Asked();
+                    g_measurePicturing = g_measureFilm->Asked() || g_replayStep >= 0 || g_replay.Playing();
             }
 
             // A game that has not asked for its state back finds what the passes leave on any other frame.
@@ -10637,9 +10901,6 @@ void EvaluateAfterUpscale(ID3D12GraphicsCommandList* cmdList, NVSDK_NGX_Paramete
         }
     }
 
-    ID3D12Resource* depth = GetResource(params, NVSDK_NGX_Parameter_Depth, "DLSSD.Depth");
-    ID3D12Resource* motion = GetResource(params, NVSDK_NGX_Parameter_MotionVectors, "DLSSD.MotionVectors");
-
     // Without all three there is nothing to run on. This is not a failure -- some evaluates legitimately
     // carry none of it -- so it stays quiet and tries again next frame.
     if (target == nullptr || depth == nullptr || motion == nullptr)
@@ -10650,8 +10911,8 @@ void EvaluateAfterUpscale(ID3D12GraphicsCommandList* cmdList, NVSDK_NGX_Paramete
         return;
     }
 
-    DlssNrFrameInfo frame {};
-    ReadFrameInfo(params, frame);
+    if (!frameRead)
+        ReadFrameInfo(params, frame);
 
     // The upscaler's inputs are at render resolution while colour and output are at display
     // resolution; the model takes that as a subrect per resource, which the pass reads from the

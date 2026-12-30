@@ -306,6 +306,7 @@ class State
 
     // AMD's frame generation inside the game (FidelityFX 3.1 and later), left to itself.
     bool ffxGameFgSeen = false;           // the game has made one
+    bool ffxGameFgOpen = false;           // through a file of its own: OptiScaler can take its place (FGInput::FSRFG)
     std::atomic<ULONGLONG> ffxGameFgOn = 0; // GetTickCount64 of the last frame it was asked for one more
     bool FfxGameFg() const { const auto at = ffxGameFgOn.load(); return at != 0 && GetTickCount64() - at < 2000; }
 

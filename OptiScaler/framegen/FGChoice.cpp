@@ -11,7 +11,9 @@
 
 #include <imgui/imgui.h>
 
+#include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <filesystem>
 #include <fstream>
 #include <mutex>
@@ -24,6 +26,9 @@ struct Way
     FGInput input = FGInput::NoFG;
     FGOutput output = FGOutput::NoFG;
     bool hudfix = false;
+
+    // From what the game's own frame generation hands over, instead of what the upscaler gets.
+    bool Taken() const { return input == FGInput::FSRFG; }
 };
 
 enum class Stage : int
@@ -40,7 +45,8 @@ struct Choice
     Stage stage = Stage::None;
     int at = 0;     // which of the ways
     int starts = 0; // of this one, before its frames were seen
-    int before[4] = { -1, -1, -1, -1 }; // the settings it began with: input, output, HUD fix, on; -1 not set
+    // The settings it began with: input, output, HUD fix, on, the limit in thousandths of a frame, V-Sync; -1 not set.
+    int before[6] = { -1, -1, -1, -1, -1, -1 };
     std::vector<Way> ways;
 };
 
@@ -65,7 +71,7 @@ void Write()
     }
 
     std::ofstream out(File(), std::ios::trunc);
-    out << 1 << ' ' << (int) g_choice.stage << ' ' << g_choice.at << ' ' << g_choice.starts;
+    out << 2 << ' ' << (int) g_choice.stage << ' ' << g_choice.at << ' ' << g_choice.starts;
 
     for (int b : g_choice.before)
         out << ' ' << b;
@@ -85,11 +91,11 @@ bool Read()
     size_t count = 0;
     Choice c;
 
-    if (!(in >> version >> stage >> c.at >> c.starts) || version != 1)
+    if (!(in >> version >> stage >> c.at >> c.starts) || (version != 1 && version != 2))
         return false;
 
-    for (int& b : c.before)
-        in >> b;
+    for (int i = 0; i < (version == 1 ? 4 : 6); ++i)
+        in >> c.before[i];
 
     if (!(in >> count) || count == 0 || count > 8 || stage < 1 || stage > (int) Stage::NothingLeft)
         return false;
@@ -102,7 +108,7 @@ bool Read()
             return false;
 
         // Only what Begin puts there.
-        if (input != (int) FGInput::Upscaler || (output != (int) FGOutput::FSRFG && output != (int) FGOutput::XeFG))
+        if ((input != (int) FGInput::Upscaler && input != (int) FGInput::FSRFG) || (output != (int) FGOutput::FSRFG && output != (int) FGOutput::XeFG))
             return false;
 
         c.ways.push_back({ (FGInput) input, (FGOutput) output, hudfix != 0 });
@@ -123,6 +129,15 @@ void Apply(Config* config)
     config->FGOutput = w.output;
     config->FGHUDFix = w.hudfix;
     config->FGEnabled = true;
+
+    // The screen's own rate, held: with frame generation the game then draws half of it, evenly, and no more than it can.
+    if (w.Taken())
+    {
+        config->ForceVsync = true;
+
+        if (const double refresh = DlssNr::ScreenRate(); refresh >= 40.0 && config->FramerateLimit.value_or_default() <= 0.0f)
+            config->FramerateLimit = (float) std::round(refresh);
+    }
 }
 
 void Restore(Config* config)
@@ -140,6 +155,15 @@ void Restore(Config* config)
 
     if (b[3] >= 0) config->FGEnabled = b[3] != 0;
     else config->FGEnabled.reset();
+
+    if (!g_choice.ways.empty() && g_choice.ways.front().Taken())
+    {
+        if (b[4] >= 0) config->FramerateLimit = (float) b[4] * 0.001f;
+        else config->FramerateLimit.reset();
+
+        if (b[5] >= 0) config->ForceVsync = b[5] != 0;
+        else config->ForceVsync.reset();
+    }
 }
 
 // The next way, for the next start; the settings from before when there is none.
@@ -162,6 +186,9 @@ void Next(Config* config)
 
 const char* Name(const Way& w)
 {
+    if (w.Taken())
+        return w.output == FGOutput::XeFG ? "XeFG, in the place of the game's own" : "FSR FG, in the place of the game's own";
+
     if (w.output == FGOutput::XeFG)
         return w.hudfix ? "XeFG, with the interface kept apart" : "XeFG";
 
@@ -217,13 +244,18 @@ void Health()
     }
 }
 
-void Begin(Config* config)
+// take: in the place of the game's own frame generation, from what that one is given.
+void Begin(Config* config, bool take = false)
 {
     auto& state = State::Instance();
     Choice c;
     auto keep = [](auto& option) { const auto v = option.value_for_config(); return v.has_value() ? (int) v.value() : -1; };
     c.before[0] = keep(config->FGInput), c.before[1] = keep(config->FGOutput);
     c.before[2] = keep(config->FGHUDFix), c.before[3] = keep(config->FGEnabled);
+    c.before[5] = keep(config->ForceVsync);
+
+    if (const auto v = config->FramerateLimit.value_for_config(); v.has_value())
+        c.before[4] = (int) std::lround(v.value() * 1000.0f);
 
     // Beside OptiScaler, or in the folder it has for the others.
     auto there = [folder = Util::DllPath().remove_filename(), main = std::filesystem::path(config->MainDllPath.value_or(L""))](const wchar_t* name)
@@ -244,13 +276,23 @@ void Begin(Config* config)
         c.ways.push_back({ FGInput::Upscaler, output, hudfix });
     };
 
-    if (fsr)
+    if (take)
+    {
+        // The game keeps its interface apart by itself.
+        if (fsr)
+            c.ways.push_back({ FGInput::FSRFG, FGOutput::FSRFG, false });
+
+        if (xefg)
+            c.ways.push_back({ FGInput::FSRFG, FGOutput::XeFG, false });
+    }
+
+    if (fsr && !take)
         add(FGOutput::FSRFG, true);
 
-    if (xefg)
+    if (xefg && !take)
         add(FGOutput::XeFG, true);
 
-    if (fsr)
+    if (fsr && !take)
         add(FGOutput::FSRFG, false);
 
     if (c.ways.empty())
@@ -383,6 +425,9 @@ static void DrawChoice(Config* config)
         ImGui::TextColored(orange, Lang::T("Trying: %s"), Lang::T(Name(g_choice.ways[g_choice.at])));
         ImGui::TextWrapped("%s", Lang::T(Running() ? "Its frames are coming: a few more seconds." : "Play for a minute with this menu closed, then come back here."));
 
+        if (g_choice.ways[g_choice.at].Taken() && !Running())
+            ImGui::TextWrapped("Frame generation has to stay on in the game's own settings.");
+
         if (ImGui::Button("Cancel##fgchoice"))
             change([&] { Restore(config); g_choice = {}; });
 
@@ -392,6 +437,10 @@ static void DrawChoice(Config* config)
     if (g_choice.stage == Stage::Works)
     {
         ImGui::TextColored(green, Lang::T("At work: %s"), Lang::T(Name(g_choice.ways[g_choice.at])));
+
+        if (g_choice.ways[g_choice.at].Taken())
+            ImGui::TextWrapped("The frames are held at the rate of the screen, and the game draws half of them. Calibrate again: what is wanted has changed.");
+
         ImGui::TextWrapped("Turn the view and look at the interface and at the edges of people. If they tremble, try the next one.");
 
         if (ImGui::Button("Keep it"))
@@ -435,6 +484,24 @@ static void DrawChoice(Config* config)
     if (games)
     {
         ImGui::TextColored(green, "The game's own frame generation is on: nothing to change.");
+
+        // FSR 3.1 and later: what it is given can be used by OptiScaler's.
+        if (state.FfxGameFg() && state.ffxGameFgOpen && state.activeFgInput == FGInput::NoFG)
+        {
+            ImGui::TextWrapped("If it trembles, or if the game cannot be held at half the rate of the screen, OptiScaler's can make the frames in its place.");
+
+            if (ImGui::Button("Take its place"))
+                Begin(config, true);
+
+            ImGui::SameLine();
+            ImGui::TextDisabled("(?)");
+
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("%s", Lang::T("Leave frame generation on in the game's settings. From the next start of the game on, OptiScaler makes the frames from what the game"
+                                                " hands over,\nwith its own FSR, most often a newer one, and holds them at the rate of the screen with V-Sync."
+                                                "\nWhen no frames come, or the game closes twice, everything is as before by itself. You can go back at any time."));
+        }
+
         return;
     }
 

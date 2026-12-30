@@ -383,10 +383,11 @@ static void FrameGauge()
     ImGui::ProgressBar((float) std::min(longest / c.budget, 1.0), ImVec2(ImGui::GetFontSize() * 13.0f, 0.0f), text);
     ImGui::PopStyleColor();
     ImGui::SameLine();
-    ImGui::TextColored(c.TooLong() ? kCosts : kSaves, c.TooLong() ? "Longest frame: too long" : "Longest frame: fits");
+    ImGui::TextColored(c.TooLong() ? kCosts : kSaves, c.TooLong() ? "Longest frame: too long" : c.Over() ? "Longest frame: made up for by the others" : "Longest frame: fits");
     HelpMarker("What the GPU has to do on the heaviest frames, the game's part (from the GPU's load, so roughly) and DLSS 5's, against"
-               "\nthe time each frame has at your frame rate. When it is too long, those frames come late even though the average is"
-               "\nfine, and the picture is less smooth. A higher Speed does not shorten them, it only makes them rarer: Periphery,"
+               "\nthe time each frame has at your frame rate. A frame that takes longer only matters when the light ones after it do not"
+               "\nmake up for it: whether they do is measured. When they do not, frames come late even though the average is fine, and"
+               "\nthe picture is less smooth. A higher Speed does not shorten them, it only makes them rarer: Periphery,"
                "\nthe first pass at two thirds or one pass less do.");
 }
 
@@ -814,7 +815,7 @@ static void SectionCalibrate(Config* config)
 {
     ImGui::SeparatorText("Calibrate");
     const auto& c = Costs();
-    ImGui::TextWrapped("Calibrate in a heavy scene. If the game stutters in another one later, calibrate again there, to keep it as smooth as it can be.");
+    ImGui::TextWrapped("Finds the best picture that stays smooth where you are. A heavy scene is best, with people walking about if there are some. If the game stutters in another one later, calibrate again there.");
 
     if (c.calibrating)
     {
@@ -826,7 +827,7 @@ static void SectionCalibrate(Config* config)
         if (ImGui::SmallButton("Stop##calibrate"))
             DlssNr::CancelMeasure();
 
-        ImGui::TextDisabled("Stand still. The menu may be closed.");
+        ImGui::TextDisabled("Stand still. The menu may be closed. The same half second is shown again and again: that is how the settings are compared.");
         return;
     }
 
@@ -936,9 +937,10 @@ static void SectionCalibrate(Config* config)
             DlssNr::UndoCalibration();
     }
 
-    HelpMarker("Go where the game is heavy and stand still, for about two minutes. Every setting is tried by itself: what it saves, how"
-               "\nfar its picture is from DLSS 5 with nothing saved, how much fine detail it keeps. Then the ones that hold your frame rate"
-               "\nwith something in reserve, and change the picture the least, are put on and saved. Undo brings back the ones from before."
+    HelpMarker("Go where the game is heavy and stand still, for two or three minutes. First it looks at how smooth the game is with your own"
+               "\nsettings. Then every setting is tried on the same half second of the game, played again: what it saves, and how far its"
+               "\npicture is from DLSS 5 with nothing saved. Then the best ones run for real, from the best picture down, and the first that"
+               "\nis smooth is put on and saved. Yours are kept when nothing better is smooth. Undo brings back the ones from before."
                "\nClean outlines, Trails and the look of DLSS 5 stay as they are.");
 
     if (!c.problem.empty())

@@ -407,12 +407,17 @@ void MenuCommon::UpdateManualInput(HWND targetHwnd)
 
     const auto config = Config::Instance();
 
+    // A key does one thing: what comes first in the list below. The menu says when two want the same (SharedKeys).
+    bool claimed[256] {};
+
     auto CheckShortcut = [&](int vk, bool& inputFlag, const char* logMessage)
     {
-        if (inputFlag)
+        if (vk <= 0 || vk >= 256 || claimed[vk])
             return;
 
-        if (vk <= 0 || vk >= 256)
+        claimed[vk] = true;
+
+        if (inputFlag)
             return;
 
         if (OptiInput::IsKeyReleased(vk))
@@ -6417,6 +6422,44 @@ void MenuCommon::RenderInitFlagsSettings(RenderMenuContext& ctx)
     }
 }
 
+// Two uses of one key: only the first of them works, in the order of UpdateManualInput.
+static void SharedKeys(Config* config)
+{
+    struct Use
+    {
+        int key;
+        const char* name;
+    };
+
+    const bool tests = config->DlssNrTestTools.value_or_default();
+    const Use uses[] = { { config->ShortcutKey.value_or_default(), "Menu" },
+                         { config->FpsShortcutKey.value_or_default(), "FPS overlay" },
+                         { config->FGShortcutKey.value_or_default(), "Frame generation" },
+                         { config->FpsCycleShortcutKey.value_or_default(), "FPS overlay type" },
+                         { config->DlssNrToggleKey.value_or_default(), "DLSS 5 on/off" },
+                         { config->DlssNrCompareKey.value_or_default(), "Compare" },
+                         { config->DlssNrPeripheryKey.value_or_default(), "Periphery on/off" },
+                         { config->DlssNrPaceKey.value_or_default(), "Next speed" },
+                         { config->DlssNrTrailKey.value_or_default(), "Next Trails/Stability step" },
+                         { config->DlssNrFlipKey.value_or_default(), "Last changed setting, before / after" },
+                         { tests ? config->DlssNrRecordKey.value_or_default() : 0, "Record a reference" },
+                         { tests ? config->DlssNrSmoothKey.value_or_default() : 0, "Measure smoothness" },
+                         { tests ? config->DlssNrFilmKey.value_or_default() : 0, "Film what I see" } };
+
+    for (size_t i = 0; i < std::size(uses); ++i)
+        for (size_t k = 0; k < i; ++k)
+            if (uses[i].key > 0 && uses[i].key < 256 && uses[i].key == uses[k].key)
+            {
+                char name[16];
+                snprintf(name, sizeof(name), uses[i].key >= VK_F1 && uses[i].key <= VK_F24 ? "F%d" : "#%d",
+                         uses[i].key >= VK_F1 && uses[i].key <= VK_F24 ? uses[i].key - VK_F1 + 1 : uses[i].key);
+                ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 0.65f, 0.3f, 1.0f));
+                ImGui::TextWrapped(Lang::T("%s has two uses: \"%s\" works, \"%s\" does not. Choose another key for one of them."), name, Lang::T(uses[k].name), Lang::T(uses[i].name));
+                ImGui::PopStyleColor();
+                break;
+            }
+}
+
 // DLSS 5 Neural Rendering has its own tab; the panel itself lives in dlssnr/DlssNr_Menu.cpp.
 void MenuCommon::RenderDlssNrSettings(RenderMenuContext& ctx)
 {
@@ -6435,6 +6478,7 @@ void MenuCommon::RenderDlssNrSettings(RenderMenuContext& ctx)
     smoothKey.Render(ctx.config->DlssNrSmoothKey);
     static auto filmKey = Keybind("Film what I see", 22);
     filmKey.Render(ctx.config->DlssNrFilmKey);
+    SharedKeys(ctx.config);
 }
 
 void MenuCommon::RenderPeripherySettings(RenderMenuContext& ctx)

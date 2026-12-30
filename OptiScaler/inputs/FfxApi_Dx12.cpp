@@ -216,7 +216,7 @@ ffxReturnCode_t ffxCreateContext_Dx12(ffxContext* context, ffxCreateContextDescH
     const bool shouldCaptureGamesSwapchain = Config::Instance()->FGAlwaysCaptureFSRFGSwapchain.value_or_default() &&
                                              !unaffectedOutput && swapchainCreationType;
     if (isFgType)
-        state.ffxGameFgSeen = true;
+        state.ffxGameFgSeen = true, state.ffxGameFgOpen = true;
 
     if (isFgType && (state.activeFgInput == FGInput::FSRFG || shouldCaptureGamesSwapchain))
     {
