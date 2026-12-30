@@ -2690,6 +2690,11 @@ void MenuCommon::HandleMenuShortcuts(RenderMenuContext& ctx)
 
     // Handle Inputs
     {
+        // At the pictures of DLSS 5 Lab the keyboard steers those: nothing else is to be switched by it. The menu's key ends it.
+        if (DlssNr::LabLooking())
+            inputFG = inputFps = inputFpsCycle = inputDlssNr = inputDlssNrCompare = inputPeriphery = inputPace = inputTrail = inputFlip = inputRecord =
+                inputSmooth = inputFilm = false;
+
         if (inputFG)
         {
             inputFG = false;

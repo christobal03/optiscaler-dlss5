@@ -5416,7 +5416,7 @@ void LabKeys(bool menuOpen)
     const bool down[5] = { key(VK_LEFT) || button(XINPUT_GAMEPAD_DPAD_LEFT | XINPUT_GAMEPAD_LEFT_SHOULDER) || (ours && pad.sThumbLX < -kStick),
                            key(VK_RIGHT) || button(XINPUT_GAMEPAD_DPAD_RIGHT | XINPUT_GAMEPAD_RIGHT_SHOULDER) || (ours && pad.sThumbLX > kStick),
                            key(VK_UP) || button(XINPUT_GAMEPAD_A | XINPUT_GAMEPAD_DPAD_UP),
-                           key(VK_DOWN) || button(XINPUT_GAMEPAD_X | XINPUT_GAMEPAD_DPAD_DOWN), key(VK_END) || button(XINPUT_GAMEPAD_B) };
+                           key(VK_DOWN) || button(XINPUT_GAMEPAD_X | XINPUT_GAMEPAD_DPAD_DOWN), key(VK_BACK) || button(XINPUT_GAMEPAD_B) };
     static bool before[5] {};
     bool hit[5] {};
 
@@ -5449,7 +5449,7 @@ static void DrawLabLabel()
     // To be read from a sofa.
     const ImGuiViewport* vp = ImGui::GetMainViewport();
     const float high = std::max(vp->WorkSize.y * 0.032f, 20.0f);
-    const char* const keys = Lang::T("Left, Right: another size    Up: hold for 100%    Down: back and forth    End: back to the menu");
+    const char* const keys = Lang::T("Left, Right: another size    Up: hold for 100%    Down: back and forth    Backspace: back to the menu");
     const char* const pad = Lang::T("Gamepad    Left, Right: another size    A: hold for 100%    X: back and forth    B: back to the menu");
     ImGui::PushFontSize(high * 0.68f);
     const float wide = std::max(ImGui::CalcTextSize(keys).x, g_labPad ? ImGui::CalcTextSize(pad).x : 0.0f);
@@ -5558,7 +5558,7 @@ void RenderLabMenu(Config* config, float menuResScale)
 
         ImGui::EndDisabled();
         HelpMarker("Every one is of the very same frame. The menu closes, and comes back when you are done."
-                   "\nKeyboard: Left and Right for another size, Up held for the whole size, Down for back and forth between the two every second, End to come back."
+                   "\nKeyboard: Left and Right for another size, Up held for the whole size, Down for back and forth between the two every second, Backspace to come back."
                    "\nGamepad: Left and Right, A held, X, and B to come back. The game is not given the gamepad meanwhile."
                    "\nThe game goes on behind them: stand still.");
 
