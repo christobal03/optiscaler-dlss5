@@ -517,7 +517,7 @@ inline Result Run(Input& in, int most = 90)
             if (shown[i].game < 0 || shown[i].px.empty())
                 continue;
 
-            if (last[1] >= 0 && shown[last[1]].game == shown[last[0]].game + 1 && shown[i].game == shown[last[1]].game + 1)
+            if (last[0] >= 0 && shown[last[1]].game == shown[last[0]].game + 1 && shown[i].game == shown[last[1]].game + 1)
                 own.push_back({ (size_t) last[0], (size_t) last[1], i });
 
             last[0] = last[1], last[1] = (int) i;
