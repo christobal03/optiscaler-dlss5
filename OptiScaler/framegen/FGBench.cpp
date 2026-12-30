@@ -237,7 +237,9 @@ class Taker
     {
         ID3D12Device* device = nullptr;
 
-        if (picture->GetDevice(IID_PPV_ARGS(&device)) != S_OK || device == nullptr)
+        // The device of the queue, never of the picture: with ReShade in the game a picture answers with ReShade's own
+        // device, whose lists crash the driver's queue.
+        if (queue->GetDevice(IID_PPV_ARGS(&device)) != S_OK || device == nullptr)
             return false;
 
         if (_device == nullptr && !Init(device, type))

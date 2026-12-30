@@ -758,7 +758,9 @@ void FGMeter::Thumbnail(IDXGISwapChain* swapChain, ID3D12CommandQueue* queue)
 
     ID3D12Device* device = nullptr;
 
-    if (backBuffer->GetDevice(IID_PPV_ARGS(&device)) != S_OK || device == nullptr)
+    // Of the queue, never of the picture: with ReShade in the game the picture answers with ReShade's own device,
+    // whose lists crash the driver's queue.
+    if (queue->GetDevice(IID_PPV_ARGS(&device)) != S_OK || device == nullptr)
     {
         backBuffer->Release();
         return;
