@@ -3684,3 +3684,5 @@
       "Start" },
     { "The game's own",
       "Die des Spiels" },
+    { "Never under x%d, your choice or Calibrate's. Calibrate again to use the room.",
+      "Nie unter x%d, deine Wahl oder die von Kalibrieren. Neu kalibrieren nutzt die Reserve." },

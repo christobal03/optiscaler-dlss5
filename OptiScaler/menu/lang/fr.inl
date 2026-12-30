@@ -3704,3 +3704,5 @@
       "D\303\251marrage" },
     { "The game's own",
       "Celle du jeu" },
+    { "Never under x%d, your choice or Calibrate's. Calibrate again to use the room.",
+      "Jamais sous x%d, ton choix ou celui de Calibrer. Calibre de nouveau pour utiliser la marge." },

@@ -783,6 +783,11 @@ static void SpeedByItself(Config* config)
 
     ImGui::SameLine();
     ImGui::TextDisabled("%s", note);
+
+    // Room left, and it stays: that is where it was put.
+    if (const int usual = (int) kPaces[UsualPace(config)];
+        now.state == DlssNrAuto::State::Holding && usual > 1 && now.pace <= usual && now.load >= 0.0 && now.load < 80.0)
+        ImGui::TextWrapped("Never under x%d, your choice or Calibrate's. Calibrate again to use the room.", usual);
 }
 
 static void FramesAndMemory(Config* config)

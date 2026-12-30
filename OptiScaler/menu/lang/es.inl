@@ -3684,3 +3684,5 @@
       "Inicio" },
     { "The game's own",
       "La del juego" },
+    { "Never under x%d, your choice or Calibrate's. Calibrate again to use the room.",
+      "Nunca por debajo de x%d, tu elecci\303\263n o la de Calibrar. Calibra de nuevo para usar el margen." },

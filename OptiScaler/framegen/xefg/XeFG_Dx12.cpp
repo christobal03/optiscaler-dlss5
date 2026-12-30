@@ -2,6 +2,8 @@
 #include <dlssnr/DlssNr.h>
 #include "XeFG_Dx12.h"
 
+#include <psapi.h>
+
 #include <framegen/CameraProjection.h>
 #include <hudfix/Hudfix_Dx11.h>
 #include <hudfix/Hudfix_Dx12.h>
@@ -163,6 +165,43 @@ feature_version XeFG_Dx12::Version()
 }
 
 HWND XeFG_Dx12::Hwnd() { return _hwnd; }
+
+// The REFramework that draws on XeFG's frames (onehoon's, dinput8.dll in Capcom's games) holds on to the swapchain, and
+// XeFG waits for it forever while the game makes a new one. It has a function to be told beforehand, found and called as
+// in https://github.com/onehoon/OptiScaler. 0: it had none, 1: it let go, 2: not now.
+static void TellREFramework(IUnknown* swapChain, void* context, HWND hwnd)
+{
+    using PreRetire = uint32_t(WINAPI*)(IUnknown*, void*, HWND);
+    static PreRetire preRetire = nullptr;
+
+    if (preRetire == nullptr)
+    {
+        // It gives itself out for another module, so by what it exports and not by its name
+        HMODULE modules[1024] {};
+        DWORD size = 0;
+
+        if (!K32EnumProcessModules(GetCurrentProcess(), modules, sizeof(modules), &size))
+            return;
+
+        for (size_t i = 0; i < std::min<size_t>(size / sizeof(HMODULE), 1024) && preRetire == nullptr; ++i)
+            preRetire = (PreRetire) GetProcAddress(modules[i], "REFramework_XeFG_PreRetireSwapchainV1");
+
+        if (preRetire == nullptr)
+            return;
+    }
+
+    uint32_t status = 2;
+
+    for (int i = 0; i < 50 && status > 1; ++i)
+    {
+        if (i > 0)
+            Sleep(10);
+
+        status = preRetire(swapChain, context, hwnd);
+    }
+
+    LOG_INFO("REFramework told that XeFG's swapchain goes: {}", status == 0 ? "it had none" : status == 1 ? "it let go of it" : "it keeps it");
+}
 
 bool XeFG_Dx12::DestroySwapchainContext()
 {
@@ -1743,6 +1782,10 @@ bool XeFG_Dx12::ReleaseSwapchain(HWND hwnd)
         return false;
 
     LOG_DEBUG("");
+
+    // Before the mutex: it may be in one of its Presents
+    if (_swapChainContext != nullptr && _swapChain != nullptr && !State::Instance().isShuttingDown && Mutex.getOwner() != 1)
+        TellREFramework(_swapChain, _swapChainContext, hwnd);
 
     if (Config::Instance()->FGUseMutexForSwapchain.value_or_default())
     {

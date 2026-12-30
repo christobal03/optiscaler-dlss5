@@ -3684,3 +3684,5 @@ Linha|
 Arranque|
 = The game's own|
 A do jogo|
+= Never under x%d, your choice or Calibrate's. Calibrate again to use the room.|
+Nunca abaixo de x%d, escolha sua ou de Calibrar. Calibre de novo para usar a margem.|
