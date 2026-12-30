@@ -44,8 +44,6 @@ Image la plus longue : environ %.0f ms (jeu %.0f + DLSS 5 %.0f). Aucune limite n
 Image la plus longue : trop longue|
 = Longest frame: fits|
 Image la plus longue : elle tient|
-= What the GPU has to do on the heaviest frames, the game's part (from the GPU's load, so roughly) and DLSS 5's, against\nthe time each frame has at your frame rate. When it is too long, those frames come late even though the average is\nfine, and the picture is less smooth. A higher Speed does not shorten them, it only makes them rarer: Periphery,\nthe first pass at two thirds or one pass less do.|
-Ce que la carte graphique doit faire sur les images les plus lourdes, la part du jeu (d'après la charge, donc à peu près) et celle\nde DLSS 5, face au temps dont dispose chaque image. Quand c'est trop long, ces images arrivent en retard même si la moyenne est\nbonne, et l'image est moins fluide. Une vitesse plus haute ne les raccourcit pas, elle les rend plus rares : Periphery,\nla première passe aux deux tiers ou une passe de moins les raccourcissent.|
 = Measuring what that changed...|
 Mesure de ce que cela a changé...|
 = Last changed: %s|
@@ -200,10 +198,6 @@ Afficher l'état à l'écran|
 Vitesse réelle (images par calcul du modèle, comptées), images dessinées par seconde sans la génération d'images,\ncharge de la carte, et régularité des images. Un peu irrégulier se voit à peine. Saccadé se sent quel que soit\nle nombre d'images : un modèle plus léger (1 passe, Periphery, résolution plus basse) arrange cela.|
 = Calibrate|
 Calibrer|
-= Calibrate in a heavy scene. If the game stutters in another one later, calibrate again there, to keep it as smooth as it can be.|
-Calibre dans une scène lourde. Si le jeu saccade plus tard dans une autre, calibre de nouveau là-bas, pour qu'il reste le plus fluide possible.|
-= Stand still. The menu may be closed.|
-Ne bouge plus. Le menu peut être fermé.|
 = Passes wanted|
 Passes voulues|
 = How strong DLSS 5 is. Calibrate never takes one away: when they do not fit, it says so.|
@@ -246,8 +240,6 @@ Image : %u x %u|
 Trop lourd pour cette carte graphique : DLSS 5 a %.1f fois le travail du 2560 x 1440. Si tu as choisi moins dans le jeu, mets Windows à cette résolution avant de le lancer.|
 = Undo|
 Annuler|
-= Go where the game is heavy and stand still, for about two minutes. Every setting is tried by itself: what it saves, how\nfar its picture is from DLSS 5 with nothing saved, how much fine detail it keeps. Then the ones that hold your frame rate\nwith something in reserve, and change the picture the least, are put on and saved. Undo brings back the ones from before.\nClean outlines, Trails and the look of DLSS 5 stay as they are.|
-Va là où le jeu est lourd et ne bouge plus, deux minutes environ. Chaque réglage est essayé seul : ce qu'il économise, à quel point\nson image s'éloigne de DLSS 5 sans rien d'économisé, combien de détail fin il garde. Puis ceux qui tiennent ton nombre d'images\navec de la réserve, en changeant le moins l'image, sont mis et enregistrés. Annuler ramène ceux d'avant.\nLes contours propres, les traînées et le rendu de DLSS 5 ne changent pas.|
 = Picture: yours differs from DLSS 5 at its best on about %.0f%% of it.|
 Image : la tienne diffère de DLSS 5 au mieux sur environ %.0f %% de sa surface.|
 = How much of the picture is at least a tenth lighter or darker than with every pass on every frame and nothing saved,\nagainst the rest of the picture: all of it a little lighter does not count.\nDifferent is not always worse: it is mostly another mood, not lost detail.\n\"About\": worked out by Calibrate from the settings one by one. \"Measure my settings\", with pictures, measures it.|
@@ -572,16 +564,10 @@ Vitesse x|
 , Periphery Performance|
 = , model at |
 , modèle à |
-= This is the closest there is, and it does not quite fit: the longest frames take about %.1f ms and have %.1f.|
-C'est le plus proche possible, et cela ne tient pas tout à fait : les images les plus longues prennent environ %.1f ms et en ont %.1f.|
 =  One pass less would save about %.1f ms a frame.|
  Une passe de moins économiserait environ %.1f ms par image.|
 =  Otherwise lower the game's own settings, or aim for fewer frames.|
  Sinon, baisse les réglages du jeu, ou vise moins d'images.|
-= The longest frames take about %.1f of the %.1f ms they have: %.0f%% in reserve%s|
-Les images les plus longues prennent environ %.1f des %.1f ms qu'elles ont : %.0f %% de réserve%s|
-= , less than wanted. A much heavier scene will not hold.|
-, moins que voulu. Une scène bien plus lourde ne tiendra pas.|
 = XeFG, with the interface kept apart|
 XeFG, avec l'interface à part|
 = FSR FG, with the interface kept apart|
@@ -724,8 +710,6 @@ Temps d'image : %.2f ms / %.1f ips|
 Temps de l'upscaler : %.2f ms|
 = Menu language|
 Langue du menu|
-= DLSS 5, Periphery and the frame generation choice are translated. The rest stays in English. Save Settings keeps it.|
-DLSS 5, Periphery et le choix de la génération d'images sont traduits. Le reste demeure en anglais. Enregistrer les réglages la garde.|
 = Find one that works|
 En trouver une qui marche|
 = Frame Generation|
@@ -808,3 +792,2405 @@ Génération d'images FSR, version %s|
 Elle est ancienne, c'est sans doute celle du jeu. Mets à côté les trois fichiers amd_fidelityfx d'OptiScaler (loader, framegeneration, upscaler) : ce qui bouge est plus propre avec eux.|
 = The GPU is full: the game draws %.0f frames and frame generation needs %.0f. The screen repeats some, and what moves trembles. Calibrate here, or lower the game's settings.|
 La carte est pleine : le jeu dessine %.0f images et la génération d'images en demande %.0f. L'écran en répète certaines, et ce qui bouge tremble. Calibre ici, ou baisse les réglages du jeu.|
+= Longest frame: made up for by the others|
+Image la plus longue : rattrapée par les autres|
+= What the GPU has to do on the heaviest frames, the game's part (from the GPU's load, so roughly) and DLSS 5's, against\nthe time each frame has at your frame rate. A frame that takes longer only matters when the light ones after it do not\nmake up for it: whether they do is measured. When they do not, frames come late even though the average is fine, and\nthe picture is less smooth. A higher Speed does not shorten them, it only makes them rarer: Periphery,\nthe first pass at two thirds or one pass less do.|
+Ce que la carte graphique doit faire sur les images les plus lourdes, la part du jeu (d'après la charge, donc à peu près) et celle\nde DLSS 5, face au temps dont dispose chaque image. Une image trop longue ne compte que si les légères qui suivent ne la\nrattrapent pas : c'est mesuré. Sinon, des images arrivent en retard même si la moyenne est bonne, et l'image est moins fluide.\nUne vitesse plus haute ne les raccourcit pas, elle les rend plus rares : ce qui aide, c'est Periphery, la première passe aux\ndeux tiers ou une passe de moins.|
+= Finds the best picture that stays smooth where you are. A heavy scene is best, with people walking about if there are some. If the game stutters in another one later, calibrate again there.|
+Trouve la plus belle image qui reste fluide là où tu es. Une scène lourde est idéale, avec des gens qui circulent s'il y en a. Si le jeu saccade plus tard ailleurs, calibre de nouveau là-bas.|
+= Stand still. The menu may be closed. The same half second is shown again and again: that is how the settings are compared.|
+Ne bouge plus. Le menu peut être fermé. La même demi-seconde repasse encore et encore : c'est ainsi que les réglages sont comparés.|
+= Go where the game is heavy and stand still, for two or three minutes. First it looks at how smooth the game is with your own\nsettings. Then every setting is tried on the same half second of the game, played again: what it saves, and how far its\npicture is from DLSS 5 with nothing saved. Then the best ones run for real, from the best picture down, and the first that\nis smooth is put on and saved. Yours are kept when nothing better is smooth. Undo brings back the ones from before.\nClean outlines, Trails and the look of DLSS 5 stay as they are.|
+Va là où le jeu est lourd et ne bouge plus, deux ou trois minutes. Il regarde d'abord si le jeu est fluide avec tes réglages.\nPuis chaque réglage est essayé sur la même demi-seconde du jeu, rejouée : ce qu'il économise, et à quel point son image\ns'éloigne de DLSS 5 sans aucune économie. Ensuite les meilleurs tournent pour de vrai, de la plus belle image à la plus légère,\net le premier qui est fluide est mis et enregistré. Les tiens restent si rien de mieux n'est fluide. Annuler remet ceux d'avant.\nClean outlines, Trails et le style de DLSS 5 ne changent pas.|
+= Coverage|
+Couverture|
+= Intensity|
+Intensité|
+= Smaller first pass|
+Première passe plus petite|
+= First pass at half|
+Première passe à moitié|
+= Model resolution|
+Résolution du modèle|
+= Strength|
+Force|
+= Colour|
+Couleur|
+= Local structure|
+Structure locale|
+= Local tone|
+Tons locaux|
+= Skin structure|
+Structure de la peau|
+= custom|
+personnalisé|
+= Default|
+Par défaut|
+= Natural|
+Naturel|
+= Cinematic|
+Cinéma|
+= as it comes|
+tel quel|
+= on|
+activé|
+= off|
+désactivé|
+= Not while the settings are being measured.|
+Pas pendant la mesure des réglages.|
+= Change a setting first: this key then goes back and forth.|
+Change d'abord un réglage : cette touche va ensuite de l'un à l'autre.|
+= default|
+défaut|
+= natural|
+naturel|
+= cinematic|
+cinéma|
+= before|
+avant|
+= after|
+après|
+= yes|
+oui|
+= no|
+non|
+= not possible|
+impossible|
+= at work|
+au travail|
+= not at work|
+inactif|
+= Presets:|
+Préréglages :|
+= Max quality|
+Qualité max|
+= Starting points -- each sets the controls below, which stay editable. Measured in\nControl (RTX 4070, 1440p, DLSS Balanced, frames the game renders). Vanilla: 34 fps,\nflicker 0.6%, detail added x1.11:\n\n  Max quality  after the upscaler, every frame, the model on at least 1440 lines (67% at\n               4K, full size at 1440p): the stock look, cheaper at 4K\n  Strong       after the upscaler, Natural style, 2 passes, every other frame: twice\n               vanilla's effect with as much detail, and faster (measured with Ray\n               Reconstruction on: vanilla 26 fps, Strong 32 fps)\n  Quality      before the upscaler (pre-SR), every frame: 47 fps, all of vanilla's\n               detail, steadier than vanilla (0.49%)\n  Balanced     after the upscaler, 67%, every other frame: 48 fps -- for games\n               where pre-SR cannot run\n  Performance  pre-SR, every other frame: 55 fps, most of the detail (x1.09)\n  x8           frame rate first: pre-SR at half the render resolution, every 8th frame,\n               no anti-ghosting -- The Last of Us: 77 fps against 67 for x8 after the\n               upscaler, and steadier frame times\n\nWith frame generation, pick the one that keeps the game's own frame rate above ~45\nfps and keep the generation factor modest (x2-x3): generated frames are only as\nclean as the real frames they are built from.|
+Des points de départ : chacun règle ce qui est dessous, qui reste modifiable. Mesuré dans Control (RTX 4070, 1440p,\nDLSS Balanced, images calculées par le jeu). D'origine : 34 ips, scintillement 0.6%, détail ajouté x1.11 :\n\n  Max quality  après l'upscaler, à chaque image, modèle sur au moins 1440 lignes : le rendu d'origine, moins cher en 4K\n  Strong       après l'upscaler, style Naturel, 2 passes, une image sur deux : deux fois l'effet, et plus rapide\n  Quality      avant l'upscaler (pre-SR), à chaque image : 47 ips, tout le détail, plus stable (0.49%)\n  Balanced     après l'upscaler, 67%, une image sur deux : 48 ips, pour les jeux où le pre-SR ne marche pas\n  Performance  pre-SR, une image sur deux : 55 ips, l'essentiel du détail (x1.09)\n  x8           les ips d'abord : pre-SR à la moitié de la résolution, une image sur 8, sans anti-traînées\n\nAvec la génération d'images, prends celui qui garde le jeu au-dessus de 45 ips environ, avec un facteur modeste (x2-x3) :\nles images inventées ne sont propres que si les vraies le sont.|
+= After the upscaler|
+Après l'upscaler|
+= Before the upscaler (pre-SR)|
+Avant l'upscaler (pre-SR)|
+= Where in the frame the model runs.\n\nAfter the upscaler (as OptiScaler ships it): on the finished, full-size frame.\n\nBefore the upscaler (pre-SR): on the game's render-resolution colour, just before DLSS\nSuper Resolution reads it -- 1484x835 instead of 2560x1440 for DLSS Balanced at 1440p,\n2.9 times fewer pixels. The upscaler then upscales the enhanced frame, and its own\ntemporal accumulation steadies what the model adds. Model resolution and edge-aware\nenlargement do not apply: the render resolution is already reduced.\n\nD3D12 games that go through DLSS Super Resolution. Switching rebuilds the model once.|
+Où le modèle travaille dans l'image.\n\nAprès l'upscaler (comme OptiScaler d'origine) : sur l'image finie, en taille réelle.\n\nAvant l'upscaler (pre-SR) : sur l'image à la résolution de rendu, juste avant DLSS Super Resolution : 1484x835 au lieu de\n2560x1440 pour DLSS Balanced en 1440p, 2.9 fois moins de pixels. L'upscaler agrandit alors l'image améliorée et en stabilise\nle détail. La résolution du modèle et l'agrandissement guidé ne s'appliquent pas.\n\nJeux D3D12 avec DLSS Super Resolution. Le modèle est reconstruit une fois au changement.|
+= Reduced model before the upscaler|
+Modèle réduit avant l'upscaler|
+= Runs the model at the model resolution below (with the edge-aware enlargement) on the\nrender-resolution colour too, instead of at the whole of it. The frame the model\nruns on costs less: with long intervals the game is faster and its frame times\nsteadier. Off is the model at the whole render resolution, as before.|
+Fait aussi travailler le modèle à la résolution ci-dessous (avec l'agrandissement guidé) sur l'image de rendu, au lieu de toute\nsa taille. L'image où il travaille coûte moins : avec de longs intervalles le jeu est plus rapide et plus régulier.\nDésactivé : toute la résolution de rendu, comme avant.|
+= Model style:|
+Style du modèle :|
+= The model's own processing profiles -- the biggest single difference in look.\n\nDefault: the strongest. Boosts local contrast and deepens lighting, and can\noversaturate or look stylised.\nNatural: the same detail work with a gentler hand; skin tones and tonal balance\nstay closer to what the game rendered. RenoDX setups often use this one.\nCinematic: tones down the shine and over-processing for a film-like look.\n\nRead when the model is built, so a change rebuilds it after a moment. The names\ncome from community testing; NVIDIA ships no names in the binaries.|
+Les profils du modèle lui-même : la plus grande différence de rendu.\n\nPar défaut : le plus fort. Plus de contraste local et de profondeur, parfois trop saturé ou stylisé.\nNaturel : le même travail avec une main plus légère ; peau et tons restent plus proches du jeu.\nCinéma : moins de brillance et de traitement, pour un rendu de film.\n\nLu à la construction du modèle : un changement le reconstruit après un moment. Les noms viennent de la communauté.|
+= Reuse the model's edit between runs (edit cache)|
+Réutiliser le travail du modèle entre deux passages (edit cache)|
+= Runs the model only one frame in N and carries its edit onto the frames between.\n\nWhat is carried is what the model CHANGED -- a per-pixel ratio -- never the\npicture: the game's own frame is rendered fresh every frame, grass and\ncharacters included, and the edit is moved along the game's motion vectors and\nchecked pixel by pixel (depth, colour) before it is laid on top.\n\nThe model's broad lighting and tone (the low band) is carried everywhere and\nborrowed from neighbours where a pixel's own history fails. Its fine detail\n(the high band) is kept only where the checks pass, and fades with age.\n\nOff is Neural Rendering exactly as before. Stands aside while Hold frame, Compare\nor a Debug view is on. D3D12 only.|
+Ne fait travailler le modèle qu'une image sur N et porte son travail sur les images entre deux.\n\nCe qui est porté, c'est ce que le modèle a CHANGÉ, jamais l'image : celle du jeu est neuve à chaque fois. Le changement suit les\nvecteurs de mouvement et il est vérifié pixel par pixel (distance, couleur).\n\nSa lumière et ses tons larges sont portés partout ; le détail fin seulement là où les contrôles passent, et il s'efface avec l'âge.\n\nDésactivé : Neural Rendering comme avant. S'efface pendant Hold frame, Compare ou une vue de contrôle. D3D12 seulement.|
+= Does nothing with this upscaler: choose \"DLSS w/Dx12\" at the top of the menu.|
+Sans effet avec cet upscaler : choisis \"DLSS w/Dx12\" en haut du menu.|
+= Model on %.0f%% of frames - %.2f ms average per frame|
+Modèle sur %.0f%% des images - %.2f ms par image en moyenne|
+= Last run: %s. Revealed since: %.1f%% (last frame %.1f%%).|
+Dernier passage : %s. Découvert depuis : %.1f%% (dernière image %.1f%%).|
+= Waiting for the model to run.|
+En attente du modèle.|
+= How often the model runs is set by Speed, above.|
+La fréquence du modèle se règle avec Speed, plus haut.|
+= Adapt to motion|
+S'adapter au mouvement|
+= still -- model half as often|
+immobile : modèle deux fois moins souvent|
+= moving -- interval as set|
+en mouvement : intervalle réglé|
+= fast motion -- model twice as often|
+mouvement rapide : modèle deux fois plus souvent|
+= Changes how often the model runs with how much of the picture is changing, in\nthree steady regimes rather than runs fired early at random moments (an uneven\nrhythm flickers by itself):\n\n  standing still  -- half as often (up to 1 frame in 8): nothing to redo\n  moving          -- the interval set above\n  fast motion     -- twice as often: more of each frame is new\n\nA regime only changes once the motion has clearly left it, so the rhythm holds.|
+Change la fréquence du modèle selon ce qui bouge dans l'image, en trois régimes stables :\n\n  immobile          deux fois moins souvent (jusqu'à 1 image sur 8) : rien à refaire\n  en mouvement      l'intervalle réglé plus haut\n  mouvement rapide  deux fois plus souvent : plus de nouveau à chaque image\n\nUn régime ne change qu'une fois le mouvement vraiment sorti du sien : le rythme tient.|
+= Detail strength|
+Force du détail|
+= How far the frame moves toward the model's picture.\n\nThe model's answer is not added to the frame -- it is a complete picture of its\nown, rescaled so its luminance sits where the original says it should. This\nblends between the two, so both ends are real pictures and everything between\nthem is one too.\n\n0 gives back exactly what the upscaler produced. 1 is the model's picture.\n\nAbove 1 carries on past it in the same direction, which is not something the\nmodel asked for -- use it to see what it is doing, then come back down. This\nis the control to push if you want more effect: Intensity belongs to the model\nand it decides what to do with it.|
+Jusqu'où l'image va vers celle du modèle.\n\n0 rend exactement ce que l'upscaler a produit. 1 est l'image du modèle. Entre les deux, un mélange des deux images.\n\nAu-delà de 1, on continue dans la même direction, ce que le modèle n'a pas demandé : utile pour voir ce qu'il fait.\nC'est le réglage à pousser pour plus d'effet : Intensité appartient au modèle, qui décide quoi en faire.|
+= Colour strength|
+Force de la couleur|
+= Whether the model's colour arrives with its light.\n\n0 keeps the game's own hue exactly -- every pixel is the original colour with\nonly its brightness carrying the model's verdict. Game-accurate colour, with\nthe detail. 1 brings the model's colour as well, in its own hue, clamped into\nAP1 so nothing unreachable is asked for.\n\nThis cannot shift hue on its own: it interpolates between two finished\npictures rather than adding a colour difference to one, which is what used to\nlet a warm subject come back green.\n\nAbove 1 it OVER-SATURATES: the colour keeps its hue but grows more vivid,\nand rolls off at the edge of what the display can show rather than clipping\ninto a flat blown patch. 1 is the model's own colour; push past it for punch.|
+Si la couleur du modèle arrive avec sa lumière.\n\n0 garde exactement la teinte du jeu, seule la luminosité suit le modèle. 1 apporte aussi la couleur du modèle, dans sa teinte.\n\nAu-delà de 1 elle SURSATURE : la teinte reste, la couleur devient plus vive, et s'arrondit à la limite de l'écran au lieu de brûler.|
+= Whole frame|
+Toute l'image|
+= Scenery only (keep characters)|
+Décor seulement (garder les personnages)|
+= Foreground only|
+Premier plan seulement|
+= Region|
+Zone|
+= Keeps DLSS 5 off part of the picture, chosen by depth.\n\nScenery only: what stands near the camera -- usually your character -- stays\nexactly as the game drew it, faces included, and everything behind gets DLSS 5.\nForeground only is the other way round.\n\nThe model still sees the whole frame, so its lighting stays coherent; only what\nreaches the screen is masked. Costs a fraction of a millisecond, no FPS lost.\n\nWhole frame is the pass exactly as before.|
+Écarte DLSS 5 d'une partie de l'image, choisie par la distance.\n\nDécor seulement : ce qui est près de la caméra, le plus souvent ton personnage, reste exactement comme le jeu l'a dessiné, visages\ncompris, et tout ce qui est derrière reçoit DLSS 5. Premier plan seulement : l'inverse.\n\nLe modèle voit toujours toute l'image : sa lumière reste cohérente. Coûte une fraction de milliseconde.|
+= Near distance|
+Distance proche|
+= Where near ends, in the depth buffer's own units (distance over the camera's\nnear plane, so it differs from game to game). About 40 frames a third-person\ncharacter. Turn on Show mask and move it until the tint covers what you want.|
+Où finit le proche, dans l'unité du jeu (elle change d'un jeu à l'autre). Environ 40 cadre un personnage vu de dos.\nActive Afficher le masque et déplace jusqu'à ce que la teinte couvre ce que tu veux.|
+= Edge softness|
+Douceur du bord|
+= %.2f stops|
+%.2f diaphs|
+= How gradually near turns into far, in stops of distance either side of the\nnear distance. Wider hides the edge, narrower follows the silhouette.|
+À quel point le proche passe doucement au lointain. Plus large cache le bord, plus étroit suit la silhouette.|
+= Mask strength|
+Force du masque|
+= How much of the game's own picture the masked part gets back. 1 is all of it\n(no DLSS 5 there at all), 0.5 keeps half of DLSS 5's change, 0 is no mask.|
+Part de l'image du jeu rendue à la zone masquée. 1 : toute (pas de DLSS 5), 0.5 : la moitié, 0 : pas de masque.|
+= Ignore the ground|
+Ignorer le sol|
+= Near counts only on upright surfaces -- characters, props, pillars -- and not on\nthe ground under the camera, which is just as near but is scenery. Off masks\neverything nearer than the distance.|
+Le proche ne compte que sur ce qui est debout (personnages, objets, piliers), pas sur le sol sous la caméra.\nDésactivé : tout ce qui est plus près que la distance est masqué.|
+= Show mask|
+Afficher le masque|
+= Tints magenta the part left as the game drew it, to set the distance. Turn it\noff when done. Not shown in side-by-side compare or a debug view, where the\nmask stands aside.|
+Teinte en magenta la partie laissée comme le jeu l'a dessinée. À éteindre ensuite.|
+= Steady in motion (no torn grass on fast turns)|
+Stable en mouvement (pas d'herbe déchirée en tournant vite)|
+= DLSS 5's added detail does not follow thin moving things exactly: on a fast camera turn\ngrass and foliage tear, and frame generation copies the tear into every frame it makes.\nMeasured in The Witcher 3: the grass about 30% less steady from frame to frame with\nDLSS 5 than without, at the same speed.\n\nOn, each pixel gives the game's own picture back as it moves faster -- at that speed\nthe eye sees the tear, not the detail. Still or slow, DLSS 5 is untouched. Changes live.\nShow mask tints in cyan what it gives back.|
+Le détail de DLSS 5 ne suit pas parfaitement les choses fines : en tournant vite, l'herbe et les feuilles se déchirent, et la\ngénération d'images recopie la déchirure.\n\nActivé, chaque pixel retrouve l'image du jeu à mesure qu'il va plus vite. Immobile ou lent, DLSS 5 ne change pas.\nChange en direct. Afficher le masque teinte en cyan ce qui est rendu.|
+= How much at speed|
+Part rendue à pleine vitesse|
+= How much of the game's picture comes back on the fastest pixels: 1 all of it.|
+Part de l'image du jeu rendue aux pixels les plus rapides : 1 toute.|
+= From (px per frame)|
+De (px par image)|
+= To (px per frame)|
+À (px par image)|
+= The speeds, in pixels the image moves per rendered frame, where it starts giving the\ngame's picture back and where it is complete. Lower: steadier, less DLSS 5 in motion.|
+Les vitesses, en pixels par image, où l'image du jeu commence à revenir et où elle est entière. Plus bas : plus stable, moins de\nDLSS 5 en mouvement.|
+= Skip the model on fast turns (+fps)|
+Sauter le modèle en tournant vite (+ips)|
+= Past the \"To\" speed the edit is given back anyway, so the model's work is barely seen:\nit then runs one frame in eight (with the edit cache), and at its usual pace the moment\nthe view slows. Its cost goes to the frame rate exactly when frame generation needs it.|
+Au-delà de la vitesse \"À\", le travail du modèle ne se voit presque plus : il tourne alors une image sur huit (avec l'edit cache),\net reprend son rythme dès que la vue ralentit. Son coût va aux ips quand la génération d'images en a besoin.|
+= Optimised (your settings)|
+Optimisé (tes réglages)|
+= Vanilla|
+D'origine|
+= Switches what Neural Rendering runs as, instantly and without touching any setting:\n\n  Optimised  everything below, as you set it\n  Vanilla    as OptiScaler ships it: the model every frame, at full size, after\n             the upscaler, nothing carried between frames\n  Off        no Neural Rendering\n\nThe comparison key (F6 unless rebound under Keybinds) cycles the three in game, and\nthe line below appears on screen for a few seconds each time.\n\nWhy the game's own counter may not show a difference: with frame generation it counts\ngenerated frames, which multiply what the game renders and then stop at the screen's\nrefresh cap. 31 rendered fps x6 is 186; 48 x6 would be 288, but a 240 Hz screen caps\nnear 225 -- so they look close although one renders 55% more real frames. The\ndifference is in latency, in smoothness underneath, and in how much frame generation\nhas to invent (ghosting). The number here is the frames the game renders.|
+Change ce que fait Neural Rendering, tout de suite et sans toucher aux réglages :\n\n  Optimisé   tout ce qui est dessous, comme tu l'as réglé\n  D'origine  comme OptiScaler le livre : le modèle à chaque image, en taille réelle, après l'upscaler\n  Désactivé  pas de Neural Rendering\n\nLa touche de comparaison (F6 sauf changement dans Keybinds) passe de l'un à l'autre en jeu.\n\nLe compteur du jeu peut ne montrer aucune différence : avec la génération d'images il compte aussi les images inventées, limitées par\nl'écran. Le chiffre donné ici, ce sont les images calculées par le jeu.|
+= before the upscaler|
+avant l'upscaler|
+= after the upscaler|
+après l'upscaler|
+= %.1f fps rendered - Neural Rendering off|
+%.1f ips calculées - Neural Rendering désactivé|
+= Keep that line on screen|
+Garder cette ligne à l'écran|
+= Injected frame generation needs DirectX 12: switch the game to DX12.|
+La génération d'images ajoutée demande DirectX 12 : passe le jeu en DX12.|
+= NVIDIA frame generation files: found.|
+Fichiers de génération d'images de NVIDIA : trouvés.|
+= Missing NVIDIA frame generation files: %s|
+Fichiers de génération d'images de NVIDIA manquants : %s|
+= They go in %s. They come with games that ship DLSS Frame Generation (sl.*.dll and nvngx_dlssg.dll beside the game's exe), or with NVIDIA's Streamline SDK. Then save and restart the game.|
+Ils vont dans %s. On les trouve avec les jeux qui ont DLSS Frame Generation (sl.*.dll et nvngx_dlssg.dll à côté de l'exe), ou dans le SDK Streamline de NVIDIA. Enregistre ensuite et relance le jeu.|
+= Open the folder|
+Ouvrir le dossier|
+= Speckle cleanup (dots on fast turns)|
+Nettoyage des points (quand la vue tourne vite)|
+= Ray-traced effects (ambient occlusion above all) trace a few rays per pixel and smooth the\nresult with their history. When the camera turns fast the history is lost and the raw noise\nshows: isolated dark and bright pixels, which the upscaler turns into a mesh of dots and\nframe generation copies into every frame it makes.\n\nThis removes them from the game's image before the upscaler: only pixels far outside what\ntheir neighbours agree on, only where the image moves. Edges and still images are left\nalone. Works with or without DLSS 5 and frame generation. Changes live.|
+Les effets de ray tracing (surtout l'occlusion ambiante) lissent leur bruit avec l'historique. Quand la vue tourne vite, il est\nperdu et le bruit se voit : des points isolés que l'upscaler change en maillage et que la génération d'images recopie.\n\nCeci les retire avant l'upscaler : seulement les pixels très loin de leurs voisins, et seulement là où l'image bouge.\nMarche avec ou sans DLSS 5 et génération d'images. Change en direct.|
+= Show it|
+Montrer|
+= Tints in red what the cleanup touches: it should only light up on fast turns.|
+Teinte en rouge ce que le nettoyage touche : cela ne doit s'allumer qu'en tournant vite.|
+= Cleanup strength|
+Force du nettoyage|
+= Synced FG (experimental)|
+Synced FG (expérimental)|
+= What generates the frames. Everything about frame generation is set here.\n\nNVIDIA DLSS Frame Generation: NVIDIA's own, the best quality. In a game that ships it, turn\nit on in the game; the multiplier below can then replace the game's. In a game without it,\nOptiScaler injects it (save the settings and restart the game the first time).\n\nSynced FG: OptiScaler's own generator. Experimental.|
+Ce qui génère les images. Tout ce qui touche à la génération d'images se règle ici.\n\nNVIDIA DLSS Frame Generation : celle de NVIDIA, la meilleure qualité. Dans un jeu qui l'a, active-la dans le jeu ; le multiplicateur\nci-dessous peut alors remplacer celui du jeu. Sinon OptiScaler l'ajoute (enregistrer et relancer le jeu la première fois).\n\nSynced FG : le générateur d'OptiScaler. Expérimental.|
+= Save the settings and restart the game to start it.|
+Enregistre les réglages et relance le jeu pour la démarrer.|
+= Dynamic|
+Dynamique|
+= Multiplier|
+Multiplicateur|
+= As in game|
+Comme dans le jeu|
+= Frames shown per frame the game renders. Changes live, and replaces the game's choice.\n\"As in game\" (a game that ships DLSS Frame Generation): the multiplier picked in the game.\nDynamic: NVIDIA picks the multiplier each frame to reach the display's refresh rate.\nNVIDIA allows multi frame generation (3x to 6x) on an RTX 50; earlier cards get 2x.\nMultipliers above what NVIDIA allows on this GPU are greyed out.|
+Images montrées pour chaque image calculée par le jeu. Change en direct et remplace le choix du jeu.\n\"Comme dans le jeu\" : le multiplicateur choisi dans le jeu. Dynamique : NVIDIA le choisit à chaque image pour atteindre l'écran.\nNVIDIA permet x3 à x6 sur une RTX 50 ; les cartes d'avant ont x2. Ce qui n'est pas permis ici est grisé.|
+= NVIDIA allows up to %dx here|
+NVIDIA permet jusqu'à x%d ici|
+= NVIDIA only allows %dx on this GPU, so it runs at %dx. Pick %dx or less.|
+NVIDIA ne permet que x%d sur cette carte, elle tourne donc à x%d. Choisis x%d ou moins.|
+= Auto multiplier|
+Multiplicateur automatique|
+= Picks 2x to 6x by itself from the frames the game renders, so the frames shown stay just\nunder the target: the display's refresh rate unless set. NVIDIA's Dynamic Multi Frame\nGeneration does this on an RTX 50 only; this works wherever NVIDIA's frame generation\nruns. Fewer invented frames when they are not needed (fewer artefacts, less latency),\nnever more than the display can show. Whole multipliers only, steady: it waits before\ngoing up and comes down at once. Your chosen multiplier comes back when it is off.|
+Choisit seul de x2 à x6 d'après les images calculées par le jeu, pour rester juste sous le but : la fréquence de l'écran sauf\nréglage. Moins d'images inventées quand elles sont inutiles (moins de défauts et de latence), jamais plus que l'écran n'en montre.\nIl attend avant de monter et redescend tout de suite. Ton multiplicateur revient quand c'est désactivé.|
+= now %dx (target %.0f fps)|
+maintenant x%d (but %.0f ips)|
+= waiting for frame generation to run|
+en attente de la génération d'images|
+= Target fps (0 = display)|
+Ips visées (0 = écran)|
+= Frames shown per second the auto multiplier aims just under. 0: 95% of the display's\nrefresh rate, which leaves G-SYNC room and never shows more than the display can.|
+Images par seconde que le multiplicateur automatique vise, juste en dessous. 0 : 95% de la fréquence de l'écran, ce qui laisse de la\nplace à G-SYNC.|
+= Frame generation meter|
+Mesure de la génération d'images|
+= Measures what frame generation delivers, at the real swapchain beneath NVIDIA's frame\ngeneration:\n- shown and rendered frames per second, and the multiplier that results;\n- on time / stacked / late: how evenly frames are handed to the display (stacked: right\n  on top of the one before, as good as lost);\n- duplicates: generated frames identical to the one before while the scene moves -- a\n  multiplier that only raises the counter;\n- queued: frames waiting to be shown (each one is latency).\nAlso logged every 5 s. Measured where frames are submitted, not on the screen itself.|
+Mesure ce que la génération d'images livre vraiment :\n- images montrées et calculées par seconde, et le multiplicateur obtenu ;\n- à l'heure / collées / en retard : si elles sont remises à l'écran régulièrement ;\n- doubles : images inventées identiques à la précédente alors que ça bouge ;\n- en file : images qui attendent (chacune est de la latence).\nNoté aussi toutes les 5 s dans le journal. Mesuré à l'envoi, pas sur l'écran.|
+= Shown %.0f fps, rendered %.1f fps: x%.2f|
+Montrées %.0f ips, calculées %.1f ips : x%.2f|
+= above the %.0f Hz display!|
+au-dessus de l'écran de %.0f Hz !|
+= display %.0f Hz|
+écran %.0f Hz|
+= Handed over in batches (flip metering spaces them in the driver)|
+Remises par paquets (le pilote les espace)|
+= On time %.0f%%|
+À l'heure %.0f%%|
+= stacked %.0f%%|
+collées %.0f%%|
+= late %.0f%%|
+en retard %.0f%%|
+= duplicates %.0f%%|
+doubles %.0f%%|
+= duplicates: move the camera|
+doubles : bouge la caméra|
+= queued %d|
+en file %d|
+= Tear risk %.0f%%|
+Risque de déchirure %.0f%%|
+= tearing allowed %.0f%%, faster than one refresh %.0f%%, sync interval %d|
+déchirure permise %.0f%%, plus rapide qu'un balayage %.0f%%, intervalle de synchro %d|
+= Use the game's DLSS-G version|
+Utiliser la version DLSS-G du jeu|
+= NVIDIA downloads newer DLSS Frame Generation versions over the air and always loads the\nnewest, whatever version the game shipped with. On, the game's own nvngx_dlssg.dll is used\ninstead: the version the game was tested with, for when a newer download looks worse\nin a given game. Needs a restart.|
+NVIDIA télécharge des versions plus récentes et charge toujours la dernière. Activé, le nvngx_dlssg.dll du jeu est utilisé à la\nplace : utile quand une version récente est moins belle dans ce jeu. Demande un redémarrage.|
+= Save the settings and restart the game to apply.|
+Enregistre les réglages et relance le jeu pour l'appliquer.|
+= NVIDIA flip metering|
+Flip metering de NVIDIA|
+= NVIDIA's frame release timing. An RTX 50 does it in its display engine. On an RTX 40 with\nmulti frame generation unlocked it is requested all the same, without the hardware.\n\nMeasured on an RTX 4070 in The Witcher 3 at 6x: on, the frames are handed over six at\nonce and six wait in the display queue; off, NVIDIA's frame generation paces them itself\n-- 96-98% on time, none stacked, one waiting -- for about one rendered frame per second\nless. 6x stays available. On an RTX 40, off is recommended. Needs a restart.|
+La cadence de sortie des images par NVIDIA. Une RTX 50 le fait dans son moteur d'affichage. Sur une RTX 40 débloquée en multi frame\ngeneration, il est demandé quand même, sans le matériel : les images partent alors par paquets. Désactivé, NVIDIA les cadence\nelle-même (96-98% à l'heure) pour environ une image calculée de moins par seconde. Sur une RTX 40, mieux vaut désactivé.\nDemande un redémarrage.|
+= G-SYNC active|
+G-SYNC actif|
+= G-SYNC off right now|
+G-SYNC inactif en ce moment|
+= V-Sync %s, %s, driver V-Sync: %s, dropped out %d times|
+V-Sync %s, %s, V-Sync du pilote : %s, perdu %d fois|
+= straight to the screen|
+directement à l'écran|
+= composed by Windows|
+composé par Windows|
+= Read from NVIDIA's frame generation. G-SYNC only works while the game goes straight to\nthe screen; when Windows composes it (an overlay on top, windowed mode) G-SYNC drops out\nand you get tearing or stutter. A few drop-outs at start-up and in menus are normal.\nIf it drops out in game: set G-SYNC to \"windowed and full screen\" in the NVIDIA panel,\nor turn off overlays drawn over the game.|
+Lu dans la génération d'images de NVIDIA. G-SYNC ne marche que si le jeu va directement à l'écran ; quand Windows compose l'image\n(une surcouche, une fenêtre), il s'arrête et l'image se déchire ou saccade. Quelques pertes au démarrage et dans les menus sont normales.\nSi cela arrive en jeu : règle G-SYNC sur \"fenêtré et plein écran\" dans le panneau NVIDIA, ou coupe les surcouches.|
+= OptiScaler's own frame generation, from the game's motion vectors and depth. Changes live.|
+La génération d'images d'OptiScaler, à partir des vecteurs de mouvement et de la profondeur du jeu. Change en direct.|
+= Tint generated frames|
+Teinter les images générées|
+= Shows the generated frames slightly green, to check they arrive evenly between real ones.|
+Montre les images générées un peu en vert, pour voir si elles arrivent régulièrement entre les vraies.|
+= Model passes|
+Passes du modèle|
+= Multi-pass, as in RenoDX: the model runs again on its own answer, each pass on a\nmodel of its own with its own temporal history, and the result is composed once\nagainst the game's frame -- detail builds up, colour does not compound.\n\nEach pass costs a full model run on the frames where the model runs (every frame,\nor one in N with the edit cache), and video memory of its own. A new pass is built on\none frame and used from the next, so raising this never hitches the GPU. 1 is the usual\nsingle pass; 3 with mixed styles is where most people stop.|
+Plusieurs passes, comme dans RenoDX : le modèle retravaille sa propre réponse, chaque passe avec son historique, et le résultat est\ncomposé une seule fois : le détail s'accumule, pas la couleur.\n\nChaque passe coûte un travail complet du modèle sur les images où il tourne, et sa mémoire vidéo. Une nouvelle passe est construite\nsur une image et utilisée dès la suivante. 1 est l'habituel ; 3 avec des styles mélangés suffit à la plupart.|
+= %d passes: about %dx the model's cost, and %d models in video memory. Pair with the edit cache.|
+%d passes : environ x%d le coût du modèle, et %d modèles en mémoire vidéo. À associer à l'edit cache.|
+= Style of each pass|
+Style de chaque passe|
+= Inherit|
+Hérité|
+= Pass 1: %s (the model style above)|
+Passe 1 : %s (le style du modèle, plus haut)|
+= Each pass after the first can use a style of its own, or inherit the main one.\nStacking looks is the point: Natural + Default + Cinematic, or Natural + Natural +\nCinematic, over 3 passes. Changing one rebuilds that pass only.|
+Chaque passe après la première peut avoir son style, ou hériter du principal. L'intérêt est de les empiler : Naturel + Par défaut +\nCinéma, ou Naturel + Naturel + Cinéma. En changer un ne reconstruit que cette passe.|
+= All inherit|
+Tout hérité|
+= What fraction of the frame the model works at. Cost falls with the square of\nthis, so half resolution is roughly a quarter of the time.\n\nThe frame is never reduced. Only the model's contribution is computed small\nand enlarged, so the picture underneath is untouched whatever this says.\n\nWhat it trades: the shading the model adds is broad and survives enlargement;\nthe fine structure it synthesises does not, and softens. 67% with edge-aware\nenlargement measured as steady as 100% for about a third of the cost.\n\nNot used before the upscaler (pre-SR), which already works on fewer pixels.|
+La part de l'image à laquelle le modèle travaille. Le coût baisse avec le carré : la moitié coûte environ un quart du temps.\n\nL'image n'est jamais réduite, seulement ce que le modèle ajoute. Ses ombres larges survivent à l'agrandissement, pas sa structure\nfine, qui s'adoucit. 67% avec l'agrandissement guidé s'est montré aussi stable que 100% pour un tiers de coût en moins.\n\nPas utilisé avant l'upscaler (pre-SR).|
+= Supersampling %.2fx: the model runs ABOVE native, then\nis sampled back down. Experimental, and costly -- time grows with the area.|
+Suréchantillonnage x%.2f : le modèle travaille AU-DESSUS de la taille\nréelle, puis on réduit. Expérimental et coûteux : le temps suit la surface.|
+= Downscaler (NR)|
+Réduction (NR)|
+= The filter that averages the model's above-native answer back to display size --\nthis is what turns supersampling into LESS noise rather than more. Sharper\nfilters (Lanczos3, Kaiser3) keep the most detail; softer ones (Bicubic,\nCatmull-Rom) are gentler on ringing. Independent of the Output Scaling\ndownscaler, so the two can differ and run at the same time.|
+Le filtre qui ramène la réponse du modèle à la taille de l'écran après un suréchantillonnage. Plus net (Lanczos3, Kaiser3) : plus de\ndétail ; plus doux (Bicubic, Catmull-Rom) : moins de halos. Indépendant de celui d'Output Scaling.|
+= Classic|
+Classique|
+= Matched residual|
+Différence accordée|
+= Enlargement|
+Agrandissement|
+= Edge-aware enlargement|
+Agrandissement guidé par les contours|
+= How the model's work is brought back up when it ran below the frame's size.\n\nMatched residual carries up only the model's difference and lays it on the\nframe's own proxy (Classic composes the small picture against the full-size frame,\nand reads the shrink's blur as a brightness change). Edge-aware enlargement then\nbrings it up guided by the full-size frame (joint bilateral upsampling), so the\nedit does not smear across edges the small picture could not resolve -- leaves,\nhair, a sword against the sky. Both from hhkbble's multi-pass work and this fork.\n\nNo effect at 100% and above, or before the upscaler.|
+Comment le travail du modèle est ramené à la taille de l'image quand il a tourné plus petit.\n\nDifférence accordée n'agrandit que ce que le modèle a changé (Classique prend le flou de la réduction pour un changement de lumière).\nL'agrandissement guidé suit ensuite l'image en taille réelle, pour que rien ne bave sur les contours : feuilles, cheveux, une épée\ndevant le ciel.\n\nSans effet à 100% et plus, ou avant l'upscaler.|
+= Edge sensitivity|
+Sensibilité aux contours|
+= How different two pixels may look before they stop sharing the model's edit.\nLower keeps edges crisper; too low and fine texture turns blocky.|
+À quel point deux pixels peuvent différer avant de ne plus partager le travail du modèle. Plus bas : contours plus nets ; trop bas :\nles textures fines font des blocs.|
+= The two below need the edit cache (Quick setup).|
+Les deux suivants demandent l'edit cache (Réglage rapide).|
+= Model in the background (async compute)|
+Modèle en arrière-plan (async compute)|
+= (running: model %.2f ms, in parallel)|
+(au travail : modèle %.2f ms, en parallèle)|
+= (running)|
+(au travail)|
+= (not running: %s)|
+(inactif : %s)|
+= On the frames the model runs, it runs on a GPU queue of its own, in parallel with\nthe game's next frame, instead of inside the frame it ran on. Its answer is laid\ndown two frames later, carried along the motion like the frames in between.\n\nThe model's cost no longer lands on one frame in N: it overlaps the game's own\nwork. At least 3 frames between runs; the answer is two frames older, which the\nanti-ghosting handles like any carried frame.\n\nBest at long intervals: at 8 frames (Control, RTX 4070) frame pacing halves and\n1% lows rise about 14%; at 3 frames it gains nothing.\n\nAfter the upscaler, one pass, model at or below 100%. Otherwise the model runs\nas usual. Switching it rebuilds the model (one frame without it).|
+Sur les images où il travaille, le modèle tourne sur sa propre file, en parallèle de l'image suivante du jeu. Sa réponse arrive deux\nimages plus tard, portée le long du mouvement.\n\nSon coût ne tombe plus sur une seule image sur N. Il faut au moins 3 images entre deux passages.\n\nUtile avec de longs intervalles : à 8 images (Control, RTX 4070) le rythme est deux fois plus régulier et le 1% bas gagne 14% ; à 3\nimages, rien.\n\nAprès l'upscaler, une passe, modèle à 100% au plus. Le modèle est reconstruit au changement.|
+= Pace frame generation over the model's cycle (experimental)|
+Régler la génération d'images sur le cycle du modèle (expérimental)|
+= With frame generation (FSR FG or XeFG through OptiScaler): the frame the model runs on is\nthe long one, one in N, and the generated frames around it were placed from its time.\nOn, frame generation gets the time averaged over the model's cycle, so the generated\nframes land evenly. No cost. No effect without frame generation.|
+Avec la génération d'images d'OptiScaler (FSR FG ou XeFG) : l'image où le modèle tourne est la plus longue, et les images inventées\nautour étaient placées d'après elle. Activé, elles le sont d'après la moyenne du cycle, donc régulièrement. Sans coût.|
+= Smooth model updates|
+Adoucir les mises à jour du modèle|
+= Between two model runs, what is shown walks steadily toward the model's latest answer\nand arrives exactly when the model runs again. Without it the change lands all at once\non the frame the model runs -- the step that makes distant things blink at longer\nintervals (measured: -48% at 3 frames, -68% at 5). Nothing is averaged: the model's\nanswer is always reached in full.|
+Entre deux passages, ce qui est montré avance pas à pas vers la dernière réponse du modèle et y arrive quand il tourne à nouveau. Sinon\nle changement tombe d'un coup, et le lointain clignote (mesuré : -48% à 3 images, -68% à 5). Rien n'est moyenné.|
+= Soft refresh|
+Rafraîchissement doux|
+= Things that move without motion vectors -- paper in the wind, debris, a hand -- have\nno carried edit to walk from: they showed the region's light between runs, took\nthe model's answer at once on the frame it ran, and lost it the next. At long\nintervals that is a flash on every run, and most of what moved on that frame.\n\nOn: they walk to the answer from what was on screen, like everything else.|
+Ce qui bouge sans vecteur de mouvement (papier au vent, débris, une main) n'a rien de porté : il sautait à chaque passage du modèle.\n\nActivé : il va vers la réponse à partir de ce qui était à l'écran, comme le reste.|
+= Temporal stability|
+Stabilité dans le temps|
+= Blends what is shown with last frame's, moved along the motion vectors -- but only\nwithin the range this frame's own neighbourhood spans, as TAA does. What the model\nre-decides from frame to frame (flicker, dark specks, detail that swims) is averaged\nout; anything genuinely new is let through at once, so nothing trails.\n\nWith frame generation it matters twice: the generated frames are built from two real\nones, and an edit that flickers between them becomes ghosting in every frame between.\n0 is off; 0.5 is a good default; higher is steadier and slower to change.|
+Mélange ce qui est montré avec l'image d'avant, déplacée selon le mouvement, mais seulement dans ce que permet le voisinage de l'image\nactuelle, comme le TAA. Ce que le modèle change d'avis (scintillement, points sombres) s'efface ; le vraiment nouveau passe aussitôt.\n\nCompte double avec la génération d'images. 0 : désactivé ; 0.5 : bon choix ; plus haut : plus stable, plus lent à changer.|
+= Luminance stability (OLED)|
+Stabilité de la lumière (OLED)|
+= Holds the brightness that trembles region by region. The model sometimes lifts and\ndrops the light of a whole area a little from frame to frame; per pixel nothing\nlooks wrong, so the stabiliser above lets it through, but on an OLED, black around\nit, the area visibly breathes (measured: -35%).\n\nThis eases the edit's regional light in time on its own. A real change of light --\na third of a stop or more -- comes through at once. 0 is off; higher is steadier.|
+Retient la lumière qui tremble zone par zone. Le modèle monte et baisse parfois un peu toute une région : sur un OLED, elle respire\n(mesuré : -35%). Un vrai changement, d'un tiers de diaph ou plus, passe aussitôt. 0 : désactivé ; plus haut : plus stable.|
+= Smooth light pop-in|
+Adoucir les lumières qui apparaissent|
+= The model only sees what is on screen: it does not know a light exists until it is in\nframe, and then re-grades the whole picture at once -- walls and ground far from the\nlight jump, although nothing about them changed.\n\nWhere the game's own picture stayed the same, the model's regional light may then\nonly change at the rate below, like an eye adapting. Where the picture did change (a\nlight switched on right there, a cut, a new area) the change passes at once.|
+Le modèle ne connaît une lumière qu'une fois à l'écran, et refait alors toute l'image d'un coup. Là où l'image du jeu n'a pas changé,\nsa lumière ne peut plus varier qu'à la vitesse ci-dessous, comme un oeil qui s'adapte. Là où elle a changé, tout passe aussitôt.|
+= Fade speed|
+Vitesse du fondu|
+= %.2f stops/s|
+%.2f diaphs/s|
+= How fast a held change comes through. Lower hides pop-in -- and the small brightness\nstep of each model run at long intervals -- more, but the model's answer arrives\nlater; 0.75 fades a typical pop in about two thirds of a second.|
+À quelle vitesse passe un changement retenu. Plus bas cache mieux les apparitions, mais la réponse du modèle arrive plus tard.|
+= Anti-flicker|
+Anti-scintillement|
+= Each time the model runs, a pixel that is still the same surface may change\nbrightness by at most this much. The model re-decides small things every run --\nthat is its detail, and it passes. Now and then it re-decides a dark patch by a\nstop or more and back again: that is the black popping, and this holds it.\n\nLower is steadier; too low and genuine changes (a light switching on) arrive\nover a few frames instead of at once. 0 turns it off.|
+À chaque passage du modèle, un pixel de la même surface ne peut changer de lumière que de cette valeur. Le petit détail passe ; une\ntache noire qui apparaît et disparaît est retenue.\n\nPlus bas : plus stable ; trop bas : une vraie lumière met quelques images à arriver. 0 : désactivé.|
+= Noise-aware checks|
+Contrôles qui tiennent compte du bruit|
+= Path-traced and Ray Reconstruction shadows are noisy from frame to frame. Without\nthis, that noise failed the colour check on every frame, so the carried detail was\ndimmed on the frames without the model (thinner shadows flickering at half the frame\nrate), and the anti-flicker switched on and off pixel by pixel -- worst at its\ndefault. On: the check compares with the pixel's neighbourhood, and the\nanti-flicker fades in and limits softly.|
+Les ombres en path tracing ou Ray Reconstruction bougent d'une image à l'autre : sans ceci, ce bruit faisait rejeter le détail à chaque\nimage. Activé : la comparaison se fait avec le voisinage du pixel, et l'anti-scintillement agit en douceur.|
+= Despeckle|
+Retirer les points isolés|
+= Bounds each new model edit by its eight neighbours'. The model's typical failure\nin shadows is a speck: a few pixels it suddenly darkens while everything around\nthem stays put, and next run they are back. A pixel darker than all of its\nneighbours is that speck, not structure; a real edge has neighbours on its own\nside that agree with it, so edges keep their shape.|
+Limite chaque nouveau travail du modèle par ses huit voisins. Son défaut typique dans l'ombre est un point soudain noirci : un pixel plus\nsombre que tous ses voisins est ce point, pas de la structure ; les vrais contours gardent leur forme.|
+= Model every %u frames - camera %.1f px/frame - fingerprint rejects %.1f%%|
+Modèle toutes les %u images - caméra %.1f px/image - rejetés par l'empreinte %.1f%%|
+= Fingerprint check|
+Contrôle par empreinte|
+= Where the model computed its edit, what the frame looked like there (brightness,\ncolour) is stored with the edit and travels with it. Every frame it is compared\nwith the frame now -- against the range of the pixel's neighbourhood, so aliasing\nand sub-pixel shifts pass. A carried edit the frame no longer matches -- a shadow\nthat moved, debris, a surface now behind something -- is dropped until the model\nruns again: the trails at long intervals.\n\nThe old check compared each frame only with the one before, so anything that\ndrifted a little every frame was never caught.\n\nMeasured at 8 frames between runs: strongest trails -26 to -60%.|
+L'aspect de l'image là où le modèle a travaillé (lumière, couleur) est gardé avec son travail, et comparé à chaque image. Ce qui ne\ncorrespond plus (une ombre partie, un débris, une surface cachée) est abandonné jusqu'au prochain passage : ce sont les traînées.\n\nMesuré avec 8 images entre deux passages : traînées les plus fortes de -26 à -60%.|
+= Include the surroundings|
+Regarder aussi autour|
+= Also compares the pixel's surroundings (about ten pixels across). The light the\nmodel gave a patch of ground depended on what stood on it; when that moved\naway the ground itself did not change, but its surroundings did.|
+Compare aussi ce qui entoure le pixel (une dizaine de pixels). La lumière donnée au sol dépendait de ce qui s'y tenait : quand cela part,\nle sol n'a pas changé, mais son entourage si.|
+= Fingerprint tolerance|
+Tolérance de l'empreinte|
+= How far outside its neighbourhood's range the frame may move before the carried\nedit is doubted; at twice this it is dropped. Lower rejects sooner (fewer trails,\nmore of the frame on the broad edit between runs).|
+De combien l'image peut s'écarter avant que le travail porté soit mis en doute ; au double, il est abandonné. Plus bas : moins de traînées,\nmoins de détail entre deux passages.|
+= Fill from the same surface only|
+Remplir seulement avec la même surface|
+= A rejected pixel borrows the broad edit of its own surface (similar depth and\nbrightness) at every scale. Before, the coarse scales took whatever was nearest,\nso a character whose edit was rejected could wear the wall behind them. Where\nnothing similar is near, no edit at all until the model runs.|
+Un pixel rejeté emprunte la lumière de sa propre surface (distance et lumière proches). Avant, il prenait le plus proche : un personnage\npouvait porter le mur derrière lui. Sans rien de semblable, il attend le prochain passage.|
+= Smooth updates over|
+Étaler les mises à jour sur|
+= the whole interval|
+tout l'intervalle|
+= Smooth model updates reach the model's answer within this many frames. Shorter trails\nless but puts each model run's change on a few frames: at long intervals the\nbrightness then pulses at the refresh rate. The whole interval is the default (the\nfingerprint already makes stale pixels jump). No effect at 3 frames or fewer.|
+La réponse du modèle est atteinte en autant d'images. Plus court : moins de traînées, mais la lumière bat au rythme du modèle avec de\nlongs intervalles. Sans effet à 3 images ou moins.|
+= Guided filter|
+Filtre guidé|
+= On frames without the model, the carried edit is rebuilt from the frame itself,\nwindow by window, so it only keeps structure where the frame has some: the outline\nof something that moved away has nothing to hold on to. Blended in by how far the\nedit has travelled -- standing still nothing changes.\n\nOff by default: on top of the fingerprint it measured slightly less faithful.|
+Entre deux passages, le travail porté est refait d'après l'image elle-même : il ne garde de structure que là où elle en a. Désactivé par\ndéfaut : avec l'empreinte, il s'est montré un peu moins fidèle.|
+= Guided strength|
+Force du filtre guidé|
+= Aging|
+Vieillissement|
+= The carried detail fades with the motion it has been through, toward the edit's\nbroad part; the model's next run brings it back. A still camera does not age it,\nso nothing pulses standing still.\n\nOff by default: on top of the fingerprint it measured slightly less faithful.|
+Le détail porté s'efface avec le mouvement traversé ; le passage suivant le ramène. Caméra immobile, rien ne vieillit. Désactivé par défaut.|
+= Half-life|
+Demi-vie|
+= %.1f frames of motion|
+%.1f images de mouvement|
+= Fade the whole edit|
+Effacer tout le travail|
+= Fades all of the edit toward none rather than only its detail. Stronger\nagainst trails, but the effect then visibly breathes while moving.|
+Efface tout, et pas seulement le détail. Plus fort contre les traînées, mais l'effet respire en bougeant.|
+= Needs Adapt to motion (Quick setup).|
+Demande S'adapter au mouvement (Réglage rapide).|
+= Follow the camera's speed|
+Suivre la vitesse de la caméra|
+= With Adapt to motion: the model runs at the interval set above while the view moves\nat an ordinary pace, and sooner in proportion as it moves faster, down to the\nshortest interval below. It also runs at once when the fast-motion threshold of\nthe frame has lost its carried edit. Standing still it runs less, up to 1 in 8.\nOff is the three-regime cadence.|
+Avec S'adapter au mouvement : le modèle tourne à l'intervalle réglé quand la vue va à un rythme ordinaire, et plus souvent à mesure\nqu'elle accélère, jusqu'à l'intervalle le plus court. Immobile, jusqu'à 1 image sur 8.|
+= Shortest interval|
+Intervalle le plus court|
+= 1 lets the model run every frame -- the stock look -- when the camera moves\nfast enough.|
+1 laisse le modèle tourner à chaque image quand la caméra va assez vite.|
+= Motion priority|
+Priorité au mouvement|
+= Ghosting only exists in motion. Higher runs the model far sooner as soon as the\ncamera moves -- down to the shortest interval above -- while a still or slow view\nkeeps the long one, where carrying the edit costs nothing in quality.\n\nWith 8 frames between runs, priority 1 and shortest interval 1-2: the stock\nlook when moving (measured on Control captures: effect kept 89% at 8 frames,\n94% at 2), the cost of 8 frames standing still.|
+Les traînées n'existent qu'en mouvement. Plus haut : le modèle tourne bien plus tôt dès que la caméra bouge, et garde le long intervalle\nquand elle est calme, là où il ne coûte rien en qualité.|
+= GPU budget|
+Budget de la carte graphique|
+= The most DLSS 5 may cost per frame on average. The interval never goes shorter\nthan this allows -- from the measured cost of a frame with the model and\nwithout it -- and motion priority spends the budget where the picture moves.\nPredictable frame rate, the best look it can buy. Off by default.|
+Le plus que DLSS 5 peut coûter par image en moyenne. L'intervalle ne descend jamais en dessous de ce que cela permet. Désactivé par défaut.|
+= Longest interval standing still|
+Intervalle le plus long à l'arrêt|
+= When the camera stands still nothing ghosts: dialogue, aiming, standing about can\nrun the model this rarely. 8 is as before.|
+Caméra immobile, pas de traînées : le modèle peut tourner aussi rarement.|
+= Hold the still interval|
+Tenir l'intervalle d'arrêt|
+= A still view is never quite motionless: a character breathes, papers and debris\ndrift, and their motion crosses the standing-still threshold now and then. On,\nthe still interval holds until the view clearly moves (three times the speed it\nentered at). Off is one threshold, as before: in Control, Balanced standing still\nran the model on 44% of frames instead of 25%.|
+Une vue immobile bouge toujours un peu : un personnage respire, des papiers volent. Activé, l'intervalle d'arrêt tient jusqu'à ce que la\nvue bouge vraiment. Désactivé : un seul seuil, comme avant.|
+= Read when the model is built, so a change rebuilds it after a moment.|
+Lu à la construction du modèle : un changement le reconstruit après un moment.|
+= Default (the model's own choice)|
+Par défaut (le choix du modèle)|
+= Preset 1 (old model, slower)|
+Preset 1 (ancien modèle, plus lent)|
+= Preset 2 (new model, faster)|
+Preset 2 (nouveau modèle, plus rapide)|
+= Model preset|
+Preset du modèle|
+= nvngx_dlssnr.dll 310.9.16 holds two models, and Default is Preset 2 there. The older files hold only the\nfirst. Preset 1 draws stronger shadows and reflections, and more of a glow around characters.\n\nNot the same scale as the super resolution or ray reconstruction presets.|
+nvngx_dlssnr.dll 310.9.16 contient deux modèles, et Par défaut y est le Preset 2. Les fichiers plus anciens n'ont que le premier.\nLe Preset 1 fait des ombres et des reflets plus forts, et plus de halo autour des personnages.|
+= The model's own strength control, applied inside it. Distinct from detail\nstrength above, which scales the result afterwards.|
+La force propre au modèle, appliquée à l'intérieur. Différente de Force du détail, qui dose le résultat ensuite.|
+= -1 means follow local structure, and is the model's own default -- it is not a\nstrength of zero. 0 and above set skin independently of the rest of the frame.|
+-1 suit la structure locale : c'est le choix du modèle, pas une force nulle. À partir de 0, la peau est réglée à part.|
+= Auto skin mask|
+Masque de peau automatique|
+= Lets the model find skin itself rather than treating the frame uniformly.|
+Laisse le modèle trouver la peau lui-même au lieu de traiter toute l'image pareil.|
+= The model was trained on finished, sRGB-encoded frames. The upscaler's\noutput is not one: it is linear and open-ended. These decide how it is\nmapped into something the model recognises. A frame the game reports as\nalready tone-mapped is passed over untouched and none of this applies.|
+Le modèle a appris sur des images finies. Ce que donne l'upscaler n'en est pas une : c'est de la lumière brute. Ces réglages décident\ncomment la lui présenter. Une image déjà finie passe telle quelle et rien de ceci ne s'applique.|
+= Paper white only|
+Blanc papier seulement|
+= The game's own exposure|
+L'exposition du jeu|
+= A buffer the scan found|
+Une valeur trouvée par la recherche|
+= Automatic (measured from the frame)|
+Automatique (mesuré sur l'image)|
+= White point from|
+Point blanc d'après|
+= Where the number that divides the frame comes from.\n\nPaper white only -- the slider below and nothing else. Right for a\ngame whose exposure never moves, wrong the moment it does: one\nconstant cannot serve a cave and a field.\n\nThe game's own exposure -- read from the texture the game hands\nthe upscaler. The best source there is, because it is decided\nupstream and nothing this pass does can move it. Not every game\nsupplies one.\n\nA buffer the scan found -- for games that compute an exposure and\nnever pass it on. A GUESS: candidates are matched by shape, and in\nGTA V the best one tracks the real exposure but at its own scale,\nwhich the anchor's ratio cancels. Needs anchoring once, and checking\nafterwards.|
+D'où vient le nombre qui divise l'image.\n\nBlanc papier seulement : le curseur ci-dessous. Bon si l'exposition du jeu ne bouge jamais.\n\nL'exposition du jeu : lue dans ce qu'il donne à l'upscaler. La meilleure source, quand il la donne.\n\nUne valeur trouvée par la recherche : pour les jeux qui la calculent sans la transmettre. Une SUPPOSITION, à ancrer une fois et à\nvérifier ensuite.|
+= Follow the game's exposure when it gives one|
+Suivre l'exposition du jeu quand il la donne|
+= Some games adapt their own exposure (eyes adjusting from a cave to daylight) and\nhand it to the upscaler. Measuring the frame on top of that is two adaptations on\none picture, and the brightness pumps -- Red Dead Redemption 2 in HDR.\nOn: such games use their own exposure, the others are measured as before.\nOff: always measured from the frame.|
+Certains jeux adaptent leur exposition (de la grotte au plein jour) et la donnent à l'upscaler. La mesurer en plus ferait deux\nadaptations, et la lumière pompe. Activé : ces jeux utilisent la leur. Désactivé : toujours mesuré sur l'image.|
+= Following the game's exposure %.4f  ->  white point %.2f|
+Suit l'exposition du jeu %.4f  ->  point blanc %.2f|
+= Scene average  ->  white point %.2f (adapting toward %.2f)|
+Moyenne de la scène  ->  point blanc %.2f (va vers %.2f)|
+= Measuring the scene...|
+Mesure de la scène...|
+= Waiting for a frame...|
+En attente d'une image...|
+= This game supplies no exposure -- paper white is in use. Try the scan instead.|
+Ce jeu ne donne pas d'exposition : le blanc papier est utilisé. Essaie plutôt la recherche.|
+= This game's \"exposure\" jumps by thousands of times, so it is not one -- ignored, paper white is in use.|
+L'\"exposition\" de ce jeu saute par milliers : ce n'en est pas une. Ignorée, le blanc papier est utilisé.|
+= This game supplies an exposure and it is being read.|
+Ce jeu donne son exposition, et elle est lue.|
+= Game exposure %.4f  ->  white point %.2f%s|
+Exposition du jeu %.4f  ->  point blanc %.2f%s|
+= Reading the exposure...|
+Lecture de l'exposition...|
+= Nothing in this game is shaped like an exposure.|
+Rien dans ce jeu ne ressemble à une exposition.|
+= Watching %u, none moving yet -- go between light and shade.|
+%u surveillées, aucune ne bouge encore : va de l'ombre à la lumière.|
+= Found one. Set paper white below until the picture looks right, then press Anchor here.|
+Une trouvée. Règle le blanc papier ci-dessous jusqu'à ce que l'image soit juste, puis appuie sur Ancrer ici.|
+= This game supplies an exposure -- the option above would use it.|
+Ce jeu donne une exposition : l'option ci-dessus l'utiliserait.|
+= Scan %.5f  ->  white point %.2f   (%u point%s)|
+Recherche %.5f  ->  point blanc %.2f   (%u point%s)|
+= Paper white (editing point %d)|
+Blanc papier (point %d modifié)|
+= Paper white|
+Blanc papier|
+= The white point for the selected calibration point, or -- with no row\nselected -- the value the next Anchor press captures.\n\nSet it until the picture looks right here, then Anchor. Move to very\ndifferent light and do it again: two points fix the buffer's real\nrelationship and the white point holds between them. Click a row below\nto come back and adjust that point; click it again to let go.|
+Le point blanc du point choisi ou, sans ligne choisie, la valeur que le prochain Ancrer ici retiendra.\n\nRègle jusqu'à ce que l'image soit juste, puis ancre. Recommence dans une lumière très différente : deux points suffisent. Clique une\nligne ci-dessous pour la reprendre, et encore pour la lâcher.|
+= Trim (x the scan)|
+Correction (x la recherche)|
+= A multiplier on the scan's white point, and the control you adjust between\nanchor points: dial it until the picture looks right in the current\nlight, then press Anchor here -- it captures the trimmed value as a new\npoint and resets the trim to 1.|
+Multiplie le point blanc de la recherche. À régler entre deux ancres jusqu'à ce que l'image soit juste, puis Ancrer ici en fait un\nnouveau point et la remet à 1.|
+= Trim (x the measured scene)|
+Correction (x la scène mesurée)|
+= The white point follows the scene: its average brightness, measured on the frame\nbefore Neural Rendering touches it, sets where white is, and eases over about\nhalf a second like an eye adapting. Bright exteriors and dark interiors each get\nthe value that suits them, which no single paper white can -- high enough for\ndaylight, a fixed one shows the model a black picture indoors, and the model\nanswers that with speckle that flickers.\n\nThis multiplies the measured value: above 1 the model sees a darker picture\n(highlights keep more detail), below 1 a brighter one.|
+Le point blanc suit la scène : sa lumière moyenne, mesurée avant Neural Rendering, s'adapte en une demi-seconde environ, comme un oeil.\nLe jour et l'intérieur ont chacun la valeur qui leur va.\n\nCeci multiplie la mesure : au-dessus de 1 le modèle voit une image plus sombre (plus de détail dans les lumières), en dessous plus claire.|
+= Trim (x the game's exposure)|
+Correction (x l'exposition du jeu)|
+= A multiplier on the exposure the game supplied. 1.00x takes its number\nexactly, and that is the right answer here.\n\nThis is not a fudge factor. If a game needs the trim far from 1 to look\nright, that is evidence the exposure being read is wrong for that game,\nnot that the game wants trimming. Somewhere around 0.8 to 1.25 is honest\ntuning; reaching for 4 means something upstream is broken and the trim is\nhiding it.\n\nYour manual paper white is kept separately and comes back untouched if\nyou switch the option above off.|
+Multiplie l'exposition donnée par le jeu. 1.00 la prend telle quelle, et c'est la bonne réponse ici. De 0.8 à 1.25 c'est du réglage ;\ns'il faut 4, c'est que l'exposition lue est fausse pour ce jeu. Ton blanc papier est gardé à part.|
+= What the frame is divided by before the model sees it. There is no other white\npoint; this is the whole of it.\n\nThe model was trained on finished frames where white sits at 1. The\nupscaler's output is linear and open-ended, so something has to say where\nwhite is -- and where the game's DLSS buffer is linear HDR, that number is\nrarely anywhere near 1. Measured in Monster Hunter Wilds it takes 16 or more\nbefore the model's detail reaches the frame at all, and the value that suits\na shaded camp is still too small for the same game out in daylight.\n\nToo low and almost every pixel trips the soft knee: the model is shown a\nflat near-white picture, its answer is scaled away, and only its hue\nsurvives -- which reads as a colour cast rather than as lost detail. Too\nhigh and it is shown an underexposed one, its answer degrades, and this same\nnumber multiplies that error on the way out.\n\nRaise it until the picture stops improving. Past that point it does not\nplateau, it gets worse in the other direction.\n\nThis was once a multiplier on a measured white point. The measurement is\ngone: it read scene brightness rather than where white belongs, handed the\nmodel a picture three times too dark, and left the highlight path nothing to\ngive back.\n\nAt strength zero the frame is still bit-identical whatever this says.|
+Ce par quoi l'image est divisée avant que le modèle la voie. Il n'y a pas d'autre point blanc.\n\nLe modèle a appris sur des images où le blanc vaut 1 ; la lumière brute du jeu va bien au-delà. Trop bas : le modèle voit une image\npresque blanche et il ne reste qu'une teinte. Trop haut : elle est sous-exposée et l'erreur est amplifiée au retour.\n\nMonte jusqu'à ce que l'image cesse de s'améliorer : au-delà, elle se dégrade.|
+= Highlight guard|
+Protection des lumières|
+= The most the pass may move any pixel, as a multiple of what it already was, in\nboth directions -- a pixel may not be brightened past this nor darkened past\nits reciprocal. Lights are where the model has least to say and rescaling its\nanswer does the most damage; 2x leaves detail intact while stopping a strip\nlight turning into a string of coloured cells. Raise it only if bright areas\nlook clipped.|
+De combien la passe peut au plus changer un pixel, dans les deux sens. Le modèle se trompe surtout sur les lumières ; x2 garde le détail et\névite les taches colorées. À monter seulement si les zones claires semblent coupées.|
+= Show the light meter on screen|
+Afficher la mesure de lumière à l'écran|
+= A lamp in the corner: red for dark, green for full light, and the\nshades between, with the reading beside it.\n\nIt is how you see at a glance that the scan is TRACKING rather\nthan merely running. Walk into shade and it should slide toward\nred; step out and it should go green. If it moves the wrong way,\nthat is what the setting above is for.\n\nPurely a readout. It changes nothing.|
+Une lampe dans le coin : rouge dans le noir, verte en pleine lumière. On voit ainsi si la recherche SUIT vraiment. Elle ne change rien.|
+= Anchor here|
+Ancrer ici|
+= Make the picture look right, then press this -- it captures the current look\nas a point. For the first point use the Paper white slider above; for\nevery point after, move to different light and use the Trim, which the\nAnchor then bakes into a new point.\n\nThe first press calibrates one point -- the white point then\nfollows the scan by ratio from there, as before. Walk into very\ndifferent light, set paper white again, and press it again: the\nsecond point pins down the buffer's real curve and everything\nbetween the two is right, not just near one anchor. Up to eight.\n\nThe table is per game and shareable: one person calibrates a game\nand the numbers are the same for everyone who takes the profile.|
+Rends l'image juste, puis appuie : le réglage actuel devient un point. Pour le premier, utilise Blanc papier ; pour les suivants, va dans\nune autre lumière et utilise la correction.\n\nAvec deux points dans des lumières très différentes, tout ce qui est entre les deux est juste. Huit au plus. Propre à chaque jeu, et\npartageable.|
+= (the scan is only watching -- the white point above comes from somewhere else)|
+(la recherche ne fait que regarder : le point blanc vient d'ailleurs)|
+= Click a row to edit it with the slider above; click it again to control the live point. > is the point in use now.|
+Clique une ligne pour la modifier avec le curseur ; encore une fois pour revenir au direct. > marque le point utilisé.|
+= The number runs the other way|
+Le nombre va dans l'autre sens|
+= Flip this if the picture gets worse in the direction it should be\ngetting better. Most engines store an exposure that falls as\nthe scene brightens; some store its reciprocal, and a buffer\nfound by shape does not say which. Add a second anchor point in\ndifferent light and this is decided for you, so it disappears.|
+À inverser si l'image empire là où elle devrait s'améliorer : certains jeux rangent l'exposition à l'envers. Un second point ancré dans une\nautre lumière le décide tout seul.|
+= nothing matched yet.|
+rien ne correspond encore.|
+= MOVES|
+BOUGE|
+= flat so far|
+plat pour l'instant|
+= Walk from shade into daylight. A real exposure moves.|
+Va de l'ombre au plein jour. Une vraie exposition bouge.|
+= One that only ever climbs is a counter, not an exposure.|
+Si elle ne fait que monter, c'est un compteur, pas une exposition.|
+= Off (soft knee)|
+Désactivé (coude doux)|
+= Neutwo proxy + composed|
+Image Neutwo + composée|
+= Neutwo proxy + replace|
+Image Neutwo + remplacée|
+= Hybrid proxy + composed|
+Image hybride + composée|
+= Hybrid proxy + replace|
+Image hybride + remplacée|
+= Reversible proxy (experimental)|
+Image réversible (expérimental)|
+= What the model is shown, and how its answer comes back.\n\nOff (soft knee): the default. It rolls highlights off so hard the model\ncannot resolve detail in them -- fine in soft-lit scenes, weak in bright ones.\n\nNeutwo composed: an unclipped curve so the model sees highlight detail, then\neverything above (Detail/Colour strength, highlight guard, palette). It wins in\nbright scenes, but the curve compresses MIDTONES too, so in soft-lit content it\ncan be worse than Off. It also shifts paper white -- re-check it when you switch.\n\nHybrid composed: the best of both, and the one to use. Identity in the\nmidtones -- as good as Off there -- and the unclipped roll only in the\nhighlights, so it recovers the detail Off crushes without giving up the\nmidtones Neutwo does. It barely shifts paper white.\n\nReplace: the raw model straight back through the exact inverse, none of the\ncomposition -- no guard, no palette, no strengths. Gorgeous where there are no\nbright lights, but they FLASH in motion. A reference, not a daily setting.\n\nHybrid replace: the raw model like Replace, but on the hybrid curve -- the\ndecode is identity in the midtones, so the flashing is confined to genuine\nbright highlights instead of everywhere. Most of Replace's detail, far more\nstable. If you love the Replace look but the flicker bothers you, use this.\n\nOff is byte-identical to before.|
+Ce que le modèle voit, et comment sa réponse revient.\n\nDésactivé : le choix par défaut. Les lumières sont tellement adoucies que le modèle n'y voit plus de détail.\n\nNeutwo composée : le modèle voit le détail des lumières. Gagne dans les scènes claires, parfois moins bien dans les tons moyens.\n\nHybride composée : le meilleur des deux, à préférer. Les tons moyens ne changent pas, seules les lumières sont traitées.\n\nRemplacée : la réponse brute du modèle, sans protection. Superbe sans lumière vive, mais ces lumières CLIGNOTENT en mouvement.\n\nHybride remplacée : la même chose, le clignotement limité aux vraies lumières.|
+= Run the benchmark|
+Lancer le test|
+= NR off too|
+NR désactivé aussi|
+= After-upscaler too|
+Après l'upscaler aussi|
+= Pre-SR too|
+Pre-SR aussi|
+= Captures|
+Captures|
+= The 3 styles|
+Les 3 styles|
+= 1 pass too|
+1 passe aussi|
+= 2 passes too|
+2 passes aussi|
+= Step %d/%d: %s - capturing|
+Étape %d/%d : %s - capture|
+= Step %d/%d: %s %s (%.0f%%)|
+Étape %d/%d : %s %s (%.0f%%)|
+= - warming up|
+- mise en route|
+= Runs the same scene one mode after the other -- Neural Rendering off, vanilla (the\nmodel every frame, as OptiScaler ships it), your settings, and your settings at the\nother placement (before the upscaler if yours run after it, after it if yours run\nbefore) -- 3 s to settle and 8 s measured each, then a capture: a\npicture of the frame and how much it flickers over 10 frames.\n\nStand still and close the menu while it runs: what is on screen changes the numbers\nmore than anything, and the flicker figure needs a still camera.\n\nThe result opens as a page: dlssnr-benchmark.html beside OptiScaler always shows the\nlatest, with the pictures side by side. Frames are the ones the game renders --\nframe generation is left out on purpose.|
+Passe la même scène dans chaque mode : sans Neural Rendering, d'origine, tes réglages, et tes réglages placés de l'autre côté de l'upscaler.\n3 s de calme et 8 s de mesure chacun, puis une image et son scintillement sur 10 images.\n\nNe bouge plus et ferme le menu. Le résultat s'ouvre dans une page : dlssnr-benchmark.html, à côté d'OptiScaler. Les images comptées sont\ncelles que le jeu calcule, sans la génération d'images.|
+= 1% low|
+1% bas|
+= NR pass|
+Passe NR|
+= vs vanilla|
+face à l'origine|
+= Flicker|
+Scintillement|
+= reference|
+référence|
+= Open the report|
+Ouvrir le rapport|
+= open|
+ouvrir|
+= Apply the model|
+Appliquer le modèle|
+= Whether the model's edit is applied. Off shows the clean upscaler frame while the\npass keeps running -- so with Hold frame (under Compare) you can freeze a\nframe and toggle this to see the same frozen frame with and without Neural\nRendering. Leave it on for normal use.|
+Si le travail du modèle est appliqué. Désactivé, l'image de l'upscaler est montrée pendant que la passe continue : avec Figer l'image, tu\ncompares la même image avec et sans. À laisser activé pour jouer.|
+= Hold frame|
+Figer l'image|
+= Freezes the frame the model works on. While held, change paper white, the\nstrengths, the reversible mode, the model preset -- anything below the\nupscaler -- and only that setting moves; the scene does not.\n\nWhat it CANNOT show: DLSS/FSR/XeSS upscaler presets or anything upstream\n(the upscaler is not re-run on a held frame), and the game's own HUD and\npost-processing, which run after this pass and keep updating. The white\npoint stops being measured and holds its value while frozen, so it cannot\ndrift and confound the comparison.\n\nHide the menu and it stays held. Untoggle to resume.|
+Fige l'image sur laquelle le modèle travaille : change alors le blanc papier, les forces, le preset, et seul ce réglage bouge.\n\nCe qui vient avant (presets DLSS/FSR/XeSS) et après (interface du jeu) n'est pas concerné. La fermeture du menu ne le relâche pas.|
+= Side by side|
+Côte à côte|
+= Wipe|
+Volet|
+= Compare|
+Comparer|
+= Shows the pass against itself, so the two can be seen at once rather than\ntoggled and remembered.\n\nSide by side puts the whole frame in each half, untouched on the left and\nedited on the right. Both halves are squeezed horizontally to fit, so it is\nfor looking at rather than playing in.\n\nWipe cuts a single frame at the split and resamples nothing, so the picture\nis the right shape and can be played normally. Drag the split below; it is a\nstored setting and stays put once the menu is closed.\n\nNeither needs the menu open to keep working. A hairline marks the join.|
+Montre la passe face à elle-même : les deux se voient en même temps.\n\nCôte à côte met l'image entière dans chaque moitié, sans à gauche, avec à droite, resserrée en largeur.\n\nVolet coupe une seule image, sans rien déformer : on peut jouer avec. La limite se déplace ci-dessous. Les deux marchent menu fermé.|
+= Swap sides|
+Échanger les côtés|
+= Label the sides|
+Nommer les côtés|
+= Writes which side is which onto the frame itself, so a screenshot still\nsays so after it has left this machine. Drawn into the picture's own\nplane: in the wipe the split reveals and hides the label exactly as it\ndoes the images, and there is nothing to drag. Swap sides moves the\nlabels with their pictures.|
+Écrit sur l'image quel côté est lequel, pour qu'une capture le dise encore plus tard. Les noms suivent leur image.|
+= Label size|
+Taille des noms|
+= Puts the edited frame on the other side.\n\nWorth doing once you have decided which you prefer: the eye is not\neven-handed about left and right, and a difference can read as an\nimprovement purely from where it sits. If the same side still wins after\nswapping, it is the pass you are seeing and not the placement.|
+Met l'image traitée de l'autre côté. Utile une fois ton choix fait : l'oeil n'est pas juste entre la gauche et la droite. Si le même côté\ngagne encore, c'est bien la passe que tu vois.|
+= Zoom|
+Zoom|
+= How much of the frame each half shows.\n\nA half is half as wide as the frame and just as tall, so the frame\ncannot fill it and keep its shape.\n\nAt 1 the whole frame is there at its right proportions, with bars above\nand below. At 2 the half is filled and the sides are cropped away\ninstead. Anything between trades one for the other.|
+Quelle part de l'image chaque moitié montre. À 1, toute l'image dans ses proportions, avec des bandes. À 2, la moitié est remplie et les\ncôtés sont coupés.|
+= Split|
+Limite|
+= Where the wipe cuts. Left of it is the frame as the upscaler produced it,\nright of it is the frame the model edited.|
+Où le volet coupe. À gauche l'image de l'upscaler, à droite celle du modèle.|
+= Proxy (what the model sees)|
+Ce que voit le modèle|
+= Model output (raw)|
+Réponse du modèle (brute)|
+= Difference (amplified)|
+Différence (amplifiée)|
+= Debug view|
+Vue de contrôle|
+= Proxy is the picture handed to the model -- if that looks wrong, the white point\nis wrong and nothing downstream can be judged.\n\nDifference shows what the model actually changed, amplified twenty times and\ncentred on grey. A flat grey frame there means it is doing nothing.|
+La première montre l'image donnée au modèle : si elle est fausse, le point blanc l'est aussi.\n\nDifférence montre ce que le modèle a changé, amplifié vingt fois autour du gris. Tout gris : il ne fait rien.|
+= Fast-motion threshold|
+Seuil de mouvement rapide|
+= The share of each frame that has to be newly revealed for the fast-motion\nregime; a twentieth of it counts as standing still. Lower switches to the fast\nregime sooner.|
+La part de l'image qui doit être nouvelle pour passer au régime rapide ; un vingtième compte comme immobile. Plus bas : plus tôt.|
+= Far scenery as one|
+Le lointain d'un seul bloc|
+= Against dark dots on distant trees in fog, at Speed above 1: far scenery counts as one surface,\nso leaves and the sky behind them share their edit. Higher starts closer to the camera. If edits\nslide off things in the middle distance, lower it. Off compares every depth, as before.|
+Contre les points sombres sur les arbres lointains dans la brume, avec Speed au-dessus de 1 : le lointain compte comme une seule surface.\nPlus haut : commence plus près. Si le travail glisse à mi-distance, baisse-le. Désactivé : comme avant.|
+= Depth tolerance|
+Tolérance de distance|
+= How far a pixel's depth may move between frames and still count as the same\nsurface. Relative: 0.10 is ten percent. A pixel that fails takes the edit of\nits own surface from its neighbours instead of its own history.\n\nToo low and everything close to the camera fails while you walk; too high\nand an edit can slide off a silhouette onto what is behind it.|
+De combien la distance d'un pixel peut changer en restant la même surface : 0.10 fait dix pour cent. Trop bas : tout ce qui est proche échoue\nen marchant ; trop haut : le travail glisse d'une silhouette sur ce qui est derrière.|
+= Colour tolerance|
+Tolérance de couleur|
+= How much the frame under a pixel may change brightness and still keep the\nmodel's fine detail. Swaying grass, water, particles and hair fail this and\nkeep only the broad edit -- which is what keeps them from smearing.|
+De combien l'image sous un pixel peut changer de lumière en gardant le détail fin. L'herbe, l'eau, les particules et les cheveux échouent et ne\ngardent que la lumière large : c'est ce qui les empêche de baver.|
+= Detail persistence|
+Durée du détail|
+= How much of the fine detail's confidence survives each frame without the\nmodel. Lower fades it toward the broad edit faster, which is steadier but\nsofter between runs -- and too low makes the detail visibly pulse at the\nrefresh rate.|
+Ce qui reste du détail fin à chaque image sans le modèle. Plus bas : plus stable mais plus doux ; trop bas : le détail bat.|
+= Refresh blend|
+Mélange au passage du modèle|
+= When the model runs, how much of its new edit replaces the carried one.\n1 takes it whole. Lower softens the step you may see each time it runs, at\nthe cost of the edit lagging a little behind the picture.|
+Quand le modèle tourne, la part de son nouveau travail qui remplace l'ancien. 1 : tout. Plus bas adoucit le saut, avec un peu de retard.|
+= The game's vectors|
+Les vecteurs du jeu|
+= Accumulated motion|
+Mouvement cumulé|
+= Reset every run|
+Remis à zéro à chaque fois|
+= Model history|
+Historique du modèle|
+= The model keeps its own temporal history and moves it along the motion\nvectors it is handed. Run one frame in N, it has missed N-1 frames of motion.\n\nAccumulated motion hands it the motion since it last ran, so its history\nlands where the scene went. The game's vectors tell it one frame's worth.\nReset discards its history every run, which is stable but noisier.|
+Le modèle garde son propre historique et le déplace selon le mouvement. Une image sur N, il lui en manque N-1.\n\nMouvement cumulé lui donne tout ce qui a bougé depuis son dernier passage. Les vecteurs du jeu, une seule image. Remis à zéro : stable, mais\nplus bruité.|
+= Borrow from the same surface|
+Emprunter à la même surface|
+= Where a pixel's own history was rejected, borrow the edit only from neighbours\nat a similar depth and brightness, rather than from whatever is nearest. Keeps\na character's edit off the wall behind them.|
+Là où l'historique d'un pixel est rejeté, n'emprunter qu'aux voisins de distance et de lumière proches. Évite que le travail d'un personnage\npasse sur le mur derrière lui.|
+= Lighting gain|
+Gain de lumière|
+= Detail gain|
+Gain de détail|
+= Multi-pass, approximated: amplifies the model's single-pass edit instead of\nrunning it twice, for free. The lighting (broad) and detail (fine) parts get\nseparate gains, in log space, so 2 doubles the edit's effect in stops rather than\nits brightness. 1 and 1 is one pass; tools/dlssnr_cache/calibrate_multipass.py\nfits them to real one-pass and two-pass captures.|
+Une imitation gratuite de plusieurs passes : amplifie le travail d'une seule passe au lieu de la refaire. Lumière et détail ont chacun leur gain ;\n2 double l'effet. 1 et 1 : une passe.|
+= Create the model on our own queue|
+Construire le modèle sur notre propre file|
+= The model is built on a command list and a queue of OptiScaler's own, and finished\nbefore the game's frame uses it, instead of inside the game's frame. Built inside the\nframe it could hang the GPU, above all with frame generation running. Off is as before.|
+Le modèle est construit à part et terminé avant que le jeu s'en serve, au lieu de l'être dans son image, où il pouvait bloquer la carte\ngraphique, surtout avec la génération d'images.|
+= Confidence|
+Confiance|
+= Lighting band|
+Part de lumière|
+= Detail band|
+Part de détail|
+= Rejection mask|
+Ce qui est rejeté|
+= Age of the edit|
+Âge du travail|
+= Staleness|
+Péremption|
+= Cache debug view|
+Vue de contrôle du cache|
+= Confidence: green where a pixel keeps its own carried detail, red where it was\nrejected and borrows its surface's broad edit. Lighting and Detail show the two\nbands of the edit, centred on grey.\n\nRejection mask (needs the fingerprint): green believed, red rejected by the\nfingerprint, orange rejected by depth (revealed, another surface).\nAge of the edit: frames since the model ran. Staleness: the motion it has travelled.\nBoth black, blue, green, yellow, red at 8.|
+Confiance : vert où un pixel garde son détail, rouge où il est rejeté. Lumière et détail : les deux parts, autour du gris.\n\nRejeté : vert cru, rouge rejeté par l'empreinte, orange par la distance. Âge : images depuis le passage du modèle. Péremption : le mouvement\ntraversé. Les deux : noir, bleu, vert, jaune, rouge à 8.|
+= Dump length|
+Longueur de l'enregistrement|
+= Dump frames for measurement|
+Enregistrer des images à mesurer|
+= Writes this many consecutive frames to dlssnr-cachedump beside OptiScaler: the\nframe, the model's frame, motion and depth. The model runs on every one of them,\nso each has its own ground truth. tools/dlssnr_cache/measure_reprojection.py then\nmeasures how well a carried edit matches the real one 1, 2, 4 and 8 frames on.\n\nUses a lot of memory (about 120 MB per frame at 1440p) and stutters while it\nwrites. Move the camera while it records -- a still frame measures nothing.|
+Écrit autant d'images de suite dans dlssnr-cachedump, à côté d'OptiScaler : celle du jeu, celle du modèle, mouvement et distance.\n\nPrend beaucoup de mémoire (environ 120 Mo par image en 1440p) et saccade. Bouge la caméra pendant ce temps.|
+= Last dump: %u frames written.|
+Dernier enregistrement : %u images écrites.|
+= key %d|
+touche %d|
+= DLSS 5 benchmark - %s - stand still|
+Test de DLSS 5 - %s - ne bouge plus|
+=  |  %.1f fps rendered|
+ |  %.1f ips calculées|
+=  |  pass %.2f ms|
+ |  passe %.2f ms|
+=  |  %s: switch|
+ |  %s : changer|
+= Cache: model every %u frames  |  camera %.1f px/f  |  rejected %.1f%% depth, %.1f%% fingerprint|
+Cache : modèle toutes les %u images  |  caméra %.1f px/i  |  rejetés %.1f%% distance, %.1f%% empreinte|
+= Pass: %.2f ms with the model, %.2f ms without%s|
+Passe : %.2f ms avec le modèle, %.2f ms sans%s|
+= XeFG, in the place of the game's own|
+XeFG, à la place de celle du jeu|
+= FSR FG, in the place of the game's own|
+FSR FG, à la place de celle du jeu|
+= Frame generation has to stay on in the game's own settings.|
+La génération d'images doit rester activée dans les réglages du jeu.|
+= The frames are held at the rate of the screen, and the game draws half of them. Calibrate again: what is wanted has changed.|
+Les images sont tenues à la fréquence de l'écran, et le jeu en calcule la moitié. Calibre de nouveau : le but a changé.|
+= If it trembles, or if the game cannot be held at half the rate of the screen, OptiScaler's can make the frames in its place.|
+Si l'image tremble, ou si le jeu ne peut pas être tenu à la moitié de la fréquence de l'écran, celle d'OptiScaler peut faire les images à sa place.|
+= Take its place|
+Prendre sa place|
+= Leave frame generation on in the game's settings. From the next start of the game on, OptiScaler makes the frames from what the game hands over,\nwith its own FSR, most often a newer one, and holds them at the rate of the screen with V-Sync.\nWhen no frames come, or the game closes twice, everything is as before by itself. You can go back at any time.|
+Laisse la génération d'images activée dans les réglages du jeu. Dès le prochain démarrage, OptiScaler fait les images à partir de ce que le jeu fournit,\navec son propre FSR, le plus souvent plus récent, et les tient à la fréquence de l'écran avec la V-Sync.\nSi aucune image ne vient, ou si le jeu se ferme deux fois, tout redevient comme avant tout seul. Tu peux revenir en arrière à tout moment.|
+= measuring...|
+mesure...|
+= Hunt stopped: less than 4 GB free on the disk.|
+Chasse arrêtée : moins de 4 Go libres sur le disque.|
+= Nothing recorded: the view did not move.|
+Rien d'enregistré : la vue n'a pas bougé.|
+= Nothing recorded: DLSS 5 must be on, with Speed above 1.|
+Rien d'enregistré : DLSS 5 doit être activé, avec Speed au-dessus de 1.|
+= Nothing recorded: the reference could not be set up.|
+Rien d'enregistré : la référence n'a pas pu être préparée.|
+= Hunt over: all saved in dlssnr-recordings|
+Chasse terminée : tout est dans dlssnr-recordings|
+= nvngx.dll_dlssnr.dll is missing|
+nvngx.dll_dlssnr.dll manque|
+= nvngx.dll_dlssnr.dll would not load|
+nvngx.dll_dlssnr.dll ne se charge pas|
+= the forwarder is missing its exports|
+le relais est incomplet|
+= the NGX core would not initialise|
+le noyau NGX n'a pas démarré|
+= the NGX core has no capability parameters|
+le noyau NGX ne donne pas ses capacités|
+= the NGX core refused its capability parameters|
+le noyau NGX a refusé ses paramètres|
+= this game hands over a frame it already tone mapped, so there is nothing to normalise|
+ce jeu donne une image déjà finie : il n'y a rien à ajuster|
+= too little of this scene is lit to say where the top of the range is|
+trop peu de lumière dans cette scène pour savoir où est le haut|
+= no compute queue could be created|
+aucune file de calcul n'a pu être créée|
+= needs the edit cache|
+demande l'edit cache|
+= runs after the upscaler only|
+après l'upscaler seulement|
+= not with a model above 100%|
+pas avec un modèle au-dessus de 100%|
+= one pass only|
+une seule passe|
+= stands aside while an instrument is on|
+s'efface pendant une mesure|
+= the game's queue is not known|
+la file du jeu n'est pas connue|
+= no memory for its textures|
+pas de mémoire pour ses textures|
+= the model refused to run on a compute queue|
+le modèle a refusé de tourner sur une file de calcul|
+= Your settings are kept.|
+Tes réglages sont gardés.|
+= Nothing could be measured here.|
+Rien n'a pu être mesuré ici.|
+= They are smooth here, and nothing with a better picture is: %.1f frames drawn a second, %.1f%% of them late, GPU at %.0f%%.|
+Ils sont fluides ici, et rien de plus beau ne l'est : %.1f images calculées par seconde, %.1f%% en retard, carte graphique à %.0f%%.|
+= Nothing here is smoother: %.1f frames drawn a second of the %.0f wanted, %.1f%% of them late. Lower the game's own settings, or aim for fewer frames.|
+Rien n'est plus fluide ici : %.1f images calculées par seconde sur les %.0f voulues, %.1f%% en retard. Baisse les réglages du jeu, ou vise moins d'images.|
+= Calibrated: your settings are kept|
+Calibré : tes réglages sont gardés|
+= nvngx_dlssnr.dll was not found beside OptiScaler or the game|
+nvngx_dlssnr.dll n'est ni à côté d'OptiScaler ni à côté du jeu|
+= the model could not be built on a compute queue|
+le modèle n'a pas pu être construit sur une file de calcul|
+= the model would not initialise|
+le modèle n'a pas démarré|
+= the colour codec would not compile|
+la conversion des couleurs n'a pas compilé|
+= the game's depth or motion vectors could not be made readable|
+la profondeur ou le mouvement du jeu n'a pas pu être lu|
+= the proxy path could not run the model|
+la voie par proxy n'a pas pu lancer le modèle|
+= the periphery compression could not be set up|
+la compression des bords n'a pas pu être préparée|
+= the model refused to run|
+le modèle a refusé de tourner|
+= Neural Rendering off|
+Neural Rendering désactivé|
+= how smooth it is now|
+la fluidité actuelle|
+= Your settings from before are back, and saved|
+Tes réglages d'avant sont remis et enregistrés|
+= a level is loaded: DLSS 5 may start|
+un niveau est chargé : DLSS 5 peut démarrer|
+= Vanilla (as OptiScaler ships it)|
+D'origine (celui d'OptiScaler)|
+= Nothing filmed: not enough memory, or the last one is still being saved.|
+Rien de filmé : pas assez de mémoire, ou le dernier est encore en cours d'enregistrement.|
+=  that share their work|
+ qui partagent leur travail|
+= Smooth here, as measured: %.1f frames drawn a second, %.1f%% of them late, GPU at %.0f%%.|
+Fluide ici, mesuré : %.1f images calculées par seconde, %.1f%% en retard, carte graphique à %.0f%%.|
+= %.1f%% of the frames are late here, and as many with lighter settings: that is not DLSS 5 but the disk, the processor or the game. So the best picture stays on.|
+%.1f%% des images sont en retard ici, et autant avec des réglages plus légers : ce n'est pas DLSS 5 mais le disque, le processeur ou le jeu. La plus belle image reste donc.|
+= This is the smoothest there is, and it is not quite: %.1f frames drawn a second of the %.0f wanted, %.1f%% of them late.|
+C'est le plus fluide possible, et ce n'est pas tout à fait ça : %.1f images calculées par seconde sur les %.0f voulues, %.1f%% en retard.|
+= Your settings|
+Tes réglages|
+= what the others are measured against|
+ce à quoi les autres sont comparés|
+= First pass at two thirds|
+Première passe aux deux tiers|
+= Shared, light|
+Partagé, léger|
+= Shared, medium|
+Partagé, moyen|
+= Shared, strong|
+Partagé, fort|
+= Model at %d%%|
+Modèle à %d%%|
+= your own|
+le tien|
+= The longest frames take about %.0f ms and have %.1f, but the others make up for it and they come evenly: nothing has to change.|
+Les images les plus longues prennent environ %.0f ms et en ont %.1f, mais les autres les rattrapent et tout arrive régulièrement : rien à changer.|
+= Every frame fits in its %.1f ms: nothing has to change.|
+Chaque image tient dans ses %.1f ms : rien à changer.|
+= The longest frames do not fit, and nothing left here shortens them: try a lighter Periphery mode, or lower the game's own settings.|
+Les images les plus longues ne tiennent pas, et rien ici ne les raccourcit : essaie un mode Periphery plus léger, ou baisse les réglages du jeu.|
+= Nothing left here saves much.|
+Plus rien ici n'économise beaucoup.|
+= one pass less|
+une passe de moins|
+= our own code held the frame up|
+notre propre code a retenu l'image|
+= still being read|
+en cours de lecture|
+= not found|
+introuvable|
+= version unknown|
+version inconnue|
+= a build this list does not know|
+une version absente de cette liste|
+= could not be read|
+illisible|
+= Unbound|
+Aucune|
+= Unknown|
+Inconnue|
+= Press any key...|
+Appuie sur une touche...|
+= Whatever the game uses|
+Ce que le jeu utilise|
+= Intended for Performance/Balanced/Quality modes.\nAn older variant best suited to combat ghosting...\nRemoved on recent versions!|
+Pour les modes Performance/Balanced/Quality.\nUne ancienne variante, la meilleure contre les traînées...\nRetirée des versions récentes !|
+= Intended for Ultra Performance mode.\nSimilar to Preset A...\nRemoved on recent versions!|
+Pour le mode Ultra Performance.\nProche du Preset A...\nRetirée des versions récentes !|
+= Intended for Performance/Balanced/Quality modes.\nGenerally favors current frame information...\nRemoved on recent versions!|
+Pour les modes Performance/Balanced/Quality.\nPrivilégie surtout l'image actuelle...\nRetirée des versions récentes !|
+= Default preset for Performance/Balanced/Quality modes;\ngenerally favors image stability.\nRemoved on recent versions!|
+Preset par défaut de Performance/Balanced/Quality ;\nprivilégie la stabilité.\nRetiré des versions récentes !|
+= DLSS 3.7+, a better D preset\nRemoved on recent versions!|
+DLSS 3.7+, un meilleur preset D\nRetiré des versions récentes !|
+= Default preset for Ultra Performance and DLAA modes\nRemoved on recent versions!|
+Preset par défaut d'Ultra Performance et DLAA\nRetiré des versions récentes !|
+= Unused|
+Inutilisé|
+= Similar to preset K. Preset J might exhibit slightly\nless ghosting...\n1st Gen Transformer|
+Proche du preset K. Le J peut laisser\nun peu moins de traînées...\nTransformer de 1re génération|
+= Default preset for DLAA/Balanced/Quality modes...\n1st Gen Transformer|
+Preset par défaut de DLAA/Balanced/Quality...\nTransformer de 1re génération|
+= Default for Ultra Perf mode\n2nd Gen Transformers|
+Par défaut en Ultra Performance\nTransformer de 2e génération|
+= Default for Perf mode\n2nd Gen Transformer|
+Par défaut en Performance\nTransformer de 2e génération|
+= Latest|
+Le plus récent|
+= Latest supported by the dll|
+Le plus récent que connaît le fichier|
+= Preset A\nRemoved on recent versions!|
+Preset A\nRetiré des versions récentes !|
+= Preset B\nRemoved on recent versions!|
+Preset B\nRetiré des versions récentes !|
+= Preset C\nRemoved on recent versions!|
+Preset C\nRetiré des versions récentes !|
+= Default model, Transformer|
+Modèle par défaut, Transformer|
+= Latest Transformer model\nMust use if DoF guide is needed|
+Modèle Transformer le plus récent\nObligatoire si le guide de profondeur de champ est utilisé|
+= On|
+Activé|
+= DLSS 5 speed|
+Vitesse de DLSS 5|
+= OptiScaler Update available|
+Une mise à jour d'OptiScaler est disponible|
+= Press %s for more info|
+Appuie sur %s pour en savoir plus|
+= Late Streamline hook detected|
+Streamline accroché trop tard|
+= Consider renaming OptiScaler from %s to other supported name.\nYou may experience issues otherwise.|
+Pense à renommer OptiScaler de %s vers un autre nom accepté.\nSinon, il peut y avoir des problèmes.|
+= Silly goose detected|
+Petite étourderie repérée|
+= FSR 4 FP8 only works on AMD|
+FSR 4 FP8 ne marche que sur AMD|
+= OptiScaler - %s for menu|
+OptiScaler - %s pour le menu|
+= DLSS NR : ON|
+DLSS 5 : ACTIVÉ|
+= DLSS NR : OFF|
+DLSS 5 : DÉSACTIVÉ|
+= FPS: %6.1f/%5.1f, %7.2f ms|
+Ips : %6.1f/%5.1f, %7.2f ms|
+= FPS: %6.1f/%5.1f, Avg: %6.1f|
+Ips : %6.1f/%5.1f, moy. : %6.1f|
+= FPS: %6.1f, %7.2f ms|
+Ips : %6.1f, %7.2f ms|
+= FPS: %6.1f, Avg: %6.1f|
+Ips : %6.1f, moy. : %6.1f|
+= Frame Time: %7.2f ms, Avg: %7.2f ms|
+Durée d'image : %7.2f ms, moy. : %7.2f ms|
+= Upscaler Time: %7.2f ms, Avg: %7.2f ms|
+Upscaler : %7.2f ms, moy. : %7.2f ms|
+= Low latency timings, whole frame: %.1fms|
+Latence réduite, image entière : %.1fms|
+= Driver|
+Pilote|
+= Reflex timings, whole frame: %.1fms|
+Mesures Reflex, image entière : %.1fms|
+= Update available: %s (current %s)|
+Mise à jour disponible : %s (actuelle : %s)|
+= nvngx.ini detected, please move over to using OptiScaler.ini and delete the old config|
+nvngx.ini trouvé : utilise plutôt OptiScaler.ini et supprime l'ancien fichier|
+=  or |
+ ou |
+= Please select %s as upscaler from game\noptions and load a save game to enable Opti settings.\nUpscalers don't always work in menus.|
+Choisis %s comme upscaler dans les options\ndu jeu et charge une partie pour activer Opti.\nLes upscalers ne marchent pas toujours dans les menus.|
+= Can't find nvngx.dll and libxess.dll and FSR inputs\nUpscaling support will NOT work.|
+nvngx.dll, libxess.dll et les entrées FSR sont introuvables\nL'upscaling ne marchera PAS.|
+= %s active, but currently not used by the game\nPlease load into the game|
+%s est actif, mais le jeu ne l'utilise pas encore\nCharge une partie|
+= Upscalers|
+Upscalers|
+= nvngx_dlss.dll not found, DLSS disabled!|
+nvngx_dlss.dll introuvable, DLSS désactivé !|
+= Dx11 with Dx12 Settings|
+Réglages Dx11 avec Dx12|
+= Don't Use NTShared|
+Ne pas utiliser NTShared|
+= Vulkan with Dx12 Settings|
+Réglages Vulkan avec Dx12|
+= Use CopyResource for Inputs|
+CopyResource pour les entrées|
+= Use CopyResource for Output|
+CopyResource pour la sortie|
+= XeSS Settings|
+Réglages XeSS|
+= Network Models|
+Modèles|
+= Likely doesn't do much|
+Sans doute peu d'effet|
+= Dump (Shift+Del)|
+Enregistrer (Maj+Suppr)|
+= frames|
+images|
+= FFX Upscaler|
+Upscaler FFX|
+= List of upscalers reported by FFX SDK|
+Les upscalers annoncés par FFX SDK|
+= Linear (Default)|
+Linéaire (par défaut)|
+= Non-Linear|
+Non linéaire|
+= Non-Linear sRGB|
+Non linéaire sRGB|
+= Non-Linear PQ|
+Non linéaire PQ|
+= Input Color Space|
+Espace de couleur d'entrée|
+= Select the input color space that the game uses.\nNon-Linear / sRGB: Might improve FSR4 upscaling quality, might increase ghosting.\nPQ: Rarest, might increase ghosting and break lights.|
+L'espace de couleur du jeu.\nNon linéaire / sRGB : peut améliorer FSR4, peut ajouter des traînées.\nPQ : le plus rare, peut ajouter des traînées et casser les lumières.|
+= FSR4 Preset|
+Preset FSR4|
+= Each internal FSR4 preset is tuned for a specific resolution.\nSelecting an FSR4 preset won't change the in-game\nupscaler preset!!!\n\nPreset 0 is meant for FSR Native AA\nPreset 1 is meant for Quality/Ultra Quality\nPreset 2 is meant for Balanced\nPreset 3 is meant for Performance\nPreset 4 is meant for DRS\nPreset 5 is meant for Ultra Performance|
+Chaque preset de FSR4 est réglé pour une résolution.\nEn choisir un ne change PAS la qualité\nchoisie dans le jeu !\n\nPreset 0 : FSR Native AA\nPreset 1 : Quality/Ultra Quality\nPreset 2 : Balanced\nPreset 3 : Performance\nPreset 4 : résolution dynamique\nPreset 5 : Ultra Performance|
+= (Active: %d)|
+(actif : %d)|
+= (Potential FSR3 fallback)|
+(FSR3 possible à la place)|
+= (Failed to hook)|
+(accrochage raté)|
+= Upscaler Debug View|
+Vue de contrôle de l'upscaler|
+= Top left: Dilated Motion Vectors\nTop right: Predicted Blend Factor|
+En haut à gauche : vecteurs de mouvement dilatés\nEn haut à droite : mélange prédit|
+= Top left: Dilated Motion Vectors\nTop middle: Protected Areas\nTop right: Dilated Depth\nMiddle: Upscaled frame\nBottom left: Disocclusion mask\nBottom middle: Reactiveness\nBottom right: Detail Protection Takedown|
+En haut à gauche : vecteurs dilatés\nEn haut au milieu : zones protégées\nEn haut à droite : profondeur dilatée\nAu milieu : image agrandie\nEn bas à gauche : décor découvert\nEn bas au milieu : réactivité\nEn bas à droite : protection du détail|
+= Watermark|
+Filigrane|
+= After changing this option, please Save Settings.\nIt will be applied on next launch.|
+Après ce changement, enregistre les réglages.\nIl s'appliquera au prochain démarrage.|
+= FSR 3.1 Presets:|
+Presets FSR 3.1 :|
+= Stability|
+Stabilité|
+= Motion|
+Mouvement|
+= FSR 3 Upscaler Manual Tuning|
+Réglage manuel de FSR 3|
+= Velocity Factor|
+Facteur de vitesse|
+= Value of 0.0f can improve temporal stability of bright pixels\nLower values are more stable with ghosting\nHigher values are more pixelly, but less ghosting|
+0.0 peut stabiliser les pixels clairs\nPlus bas : plus stable, plus de traînées\nPlus haut : plus de pixels visibles, moins de traînées|
+= Reactive Scale|
+Échelle de réactivité|
+= Meant for development purpose to test if\nwriting a larger value to reactive mask, reduces ghosting.|
+Pour les essais : écrire une valeur plus forte\ndans le masque réactif réduit-il les traînées ?|
+= Shading Scale|
+Échelle d'ombrage|
+= Increasing this scales FSR3.1 computed shading\nchange value at read to have higher reactiveness.|
+Plus haut : FSR3.1 réagit plus aux changements\nd'ombrage qu'il calcule.|
+= Acc. Added Per Frame|
+Acc. ajoutée par image|
+= Corresponds to amount of accumulation added per frame\nat pixel coordinate where disocclusion occured or when\nreactive mask value is > 0.0f. Decreasing this and \ndrawing the ghosting object (IE no mv) to reactive mask \nwith value close to 1.0f can decrease temporal ghosting.\nDecreasing this could result in more thin feature pixels flickering.|
+Ce qui s'accumule par image là où le décor vient d'apparaître\nou là où le masque réactif est au-dessus de 0. Plus bas peut\nréduire les traînées, mais les fins détails scintillent plus.|
+= Min. Disocclusion Acc.|
+Acc. min. au découvert|
+= Increasing this value may reduce white pixel temporal\nflickering around swaying thin objects that are disoccluding \none another often. Too high value may increase ghosting.|
+Plus haut peut réduire les pixels blancs qui scintillent autour\nd'objets fins qui se balancent. Trop haut : plus de traînées.|
+= Presets are overridden externally|
+Les presets sont forcés depuis l'extérieur|
+= This usually happens due to using tools\nsuch as Nvidia App or Nvidia Inspector|
+C'est le plus souvent à cause d'outils\ncomme Nvidia App ou Nvidia Inspector|
+= Render Presets Override|
+Forcer les presets de rendu|
+= Each render preset has it strengths and weaknesses\nOverride to potentially improve image quality\nPress apply after enable/disable|
+Chaque preset a ses forces et ses faiblesses\nEn forcer un peut améliorer l'image\nAppuie sur Appliquer après l'avoir changé|
+= Current Preset: Default|
+Preset actuel : par défaut|
+= Current Preset: %c|
+Preset actuel : %c|
+= Override Preset|
+Forcer un preset|
+= Each render preset has it strengths and weaknesses\nOverride to potentially improve image quality\nPress Apply after enable/disable|
+Chaque preset a ses forces et ses faiblesses\nEn forcer un peut améliorer l'image\nAppuie sur Appliquer après l'avoir changé|
+= Apply Changes|
+Appliquer|
+= Advanced DLSSD Settings|
+Réglages avancés de DLSSD|
+= Advanced DLSS Settings|
+Réglages avancés de DLSS|
+= Use Generic App Id with DLSS|
+Identifiant générique pour DLSS|
+= Use generic appid with NGX\nFixes OptiScaler preset override not working with certain games\nRequires a game restart|
+Utilise un identifiant générique avec NGX\nRépare le choix du preset dans certains jeux\nDemande de relancer le jeu|
+= DLAA Preset|
+Preset DLAA|
+= UltraQ Preset|
+Preset Ultra Quality|
+= Quality Preset|
+Preset Quality|
+= Balanced Preset|
+Preset Balanced|
+= Perf Preset|
+Preset Performance|
+= UltraP Preset|
+Preset Ultra Performance|
+= Upscaler must be enabled\n\nCan be used with any FG Output, but might be imperfect with some\nTo prevent UI glitching, HUDfix required|
+L'upscaler doit être activé\n\nMarche avec toutes les sorties, parfois avec des défauts\nContre l'interface qui tremble, il faut HUDfix|
+= DLSSG via Streamline|
+DLSSG par Streamline|
+= Can be used with any FG Output\n\nRequires enabling DLSS-FG in game settings\nSupports HUDless out of the box\n\nLimited to games that use Streamline|
+Marche avec toutes les sorties\n\nActive DLSS-FG dans les réglages du jeu\nL'interface est gérée d'elle-même\n\nSeulement les jeux qui utilisent Streamline|
+= DLSSG via Nvngx|
+DLSSG par Nvngx|
+= Limited to variants of FSR FG\n\nRequires enabling DLSS-FG in game settings\nSupports HUDless out of the box\nUses Streamline swapchain for pacing|
+Seulement les variantes de FSR FG\n\nActive DLSS-FG dans les réglages du jeu\nL'interface est gérée d'elle-même\nLa cadence passe par Streamline|
+= Can be used with any FG Output\n\nRequires enabling FSR-FG in game settings\nSupports HUDless out of the box|
+Marche avec toutes les sorties\n\nActive FSR-FG dans les réglages du jeu\nL'interface est gérée d'elle-même|
+= Support not implemented, they meant FG Output|
+Pas encore prévu, ils parlaient de la sortie|
+= Unsupported API|
+API non prise en charge|
+= amd_fidelityfx_dx12.dll is missing|
+amd_fidelityfx_dx12.dll manque|
+= libxess_fg.dll is missing|
+libxess_fg.dll manque|
+= FSR3/4-FG, RDNA4 autoupgrades to FSR4-FG\n\nFSR4-FG sometimes better/worse than XeFG|
+FSR3/4-FG, passe tout seul à FSR4-FG sur RDNA4\n\nFSR4-FG est parfois mieux, parfois moins bien que XeFG|
+= DLSSG output\nCan be used in conjuction with Nukem's for example|
+Sortie DLSSG\nPar exemple avec celui de Nukem|
+= XeFG - heaviest, but best universal FG\n\nXeFG 3 overall deals best with HUD\n\nEnable UI Composition if HUD ghosting|
+XeFG : la plus lourde, mais la meilleure partout\n\nXeFG 3 gère le mieux l'interface\n\nActive UI Composition si l'interface laisse des traînées|
+= Reprojection (WIP)|
+Reprojection (en travaux)|
+= Reprojects the game image using new mouse data\nKinda like Reflex 2, perceived latency improvement\n\n- REQUIRES DLSSG VIA STREAMLINE AS INPUT\n- Only works with first person perspective games\n- Only mouse, no controller\n- If possible, disable any mouse/camera smoothing in the game\n|
+Recale l'image du jeu avec les derniers mouvements de la souris\nUn peu comme Reflex 2 : la latence ressentie baisse\n\n- DEMANDE DLSSG PAR STREAMLINE EN ENTRÉE\n- Seulement les jeux à la première personne\n- Souris seulement, pas de manette\n- Si possible, coupe le lissage de la souris et de la caméra\n|
+= OptiScaler's own frame generation and multi frame generation:\n1 to 3 frames generated between real frames from the motion vectors and depth,\npresented by a swapchain of its own. No vendor runtime, any D3D12 GPU.\n\nExperimental. Use with FG input: Upscaler. Frame count under DLSS 5 > Performance.|
+La génération d'images d'OptiScaler : 1 à 3 images entre deux vraies, à partir du mouvement et de la profondeur, avec sa propre\nchaîne d'affichage. Toute carte D3D12.\n\nExpérimental. À utiliser avec l'entrée Upscaler. Nombre d'images sous DLSS 5 > Performance.|
+= No real DLSSG, unsupported hardware\nOnly Nvngx FG replacements available|
+Pas de vrai DLSSG, carte non prise en charge\nSeulement les remplaçants par Nvngx|
+= Unsupported hardware and no replacements|
+Carte non prise en charge et aucun remplaçant|
+= None (Real DLSSG)|
+Aucun (vrai DLSSG)|
+= Real DLSSG, For RTX 40xx and above|
+Vrai DLSSG, pour RTX 40 et plus|
+= FSR 3/4 FG using the FFX upgrade\n\nPartially based on Nukems, uses SL swapchain\nPossibly better performance and frame pacing compared to FSR-FG output|
+FSR 3/4 FG par la mise à niveau FFX\n\nInspiré de Nukem, chaîne d'affichage SL\nPeut être plus rapide et plus régulier que FSR-FG|
+= Use if FSR4-FG is supported, otherwise stick to Enabler\n\nFFX used for the middle fake frame, Enabler for the rest\n\n2x - FFX\n3x - Enabler\n4x - FFX + Enabler\n5x - Enabler\n6x - FFX + Enabler\n\nDue to pacing, only odd number of fake frames are able to use FFX|
+Si FSR4-FG est pris en charge ; sinon reste sur Enabler\n\nFFX fait l'image du milieu, Enabler les autres\n\n2x - FFX\n3x - Enabler\n4x - FFX + Enabler\n5x - Enabler\n6x - FFX + Enabler\n\nÀ cause de la cadence, FFX ne sert qu'avec un nombre impair d'images inventées|
+= Unsupported hardware|
+Carte non prise en charge|
+= Which copium do you choose?|
+Lequel choisis-tu ?|
+= What backend to use instead of the real DLSSG|
+Ce qui remplace le vrai DLSSG|
+= FG Nvngx Replacement|
+Remplaçant de FG Nvngx|
+= Override DLSSG Ratio|
+Forcer le multiplicateur DLSSG|
+= Force Dynamic MFG|
+Forcer le MFG dynamique|
+= DMFG FPS Target|
+Ips visées par le DMFG|
+= An active limit of 0 means auto-detect the display refresh rate|
+0 : la fréquence de l'écran est trouvée toute seule|
+= Apply Target|
+Appliquer le but|
+= Reset Target|
+Remettre le but|
+= Needs HUDless texture to compare with final image.\nUI elements and ONLY UI elements should have a pink tint!|
+Demande l'image sans interface pour comparer.\nL'interface, et ELLE SEULE, doit être teintée en rose !|
+= Draw UI over|
+Dessiner l'interface par-dessus|
+= Draws UI resource over the final image\nIf no UI visible, enable this!|
+Dessine l'interface sur l'image finale\nÀ activer si elle ne se voit pas !|
+= UI Premult. alpha|
+Alpha prémultiplié|
+= If UI is too faint, disable this option|
+Si l'interface est trop pâle, désactive ceci|
+= Advanced FG Settings|
+Réglages avancés de FG|
+= Disable UI texture|
+Ignorer la texture d'interface|
+= For when the game sends a UI texture, but you want to disable it|
+Quand le jeu envoie une texture d'interface et que tu n'en veux pas|
+= Disable HUDless|
+Ignorer l'image sans interface|
+= For when the game sends HUDless, but you want to disable it|
+Quand le jeu l'envoie et que tu n'en veux pas|
+= Depth as ValidNow|
+Profondeur copiée aussitôt|
+= Will use more VRAM, but Uniscaler needs this\nMaybe some other games might need too|
+Prend plus de mémoire vidéo, mais Uniscaler en a besoin\nD'autres jeux aussi, peut-être|
+= Velocity as ValidNow|
+Mouvement copié aussitôt|
+= HUDless as ValidNow|
+Image sans interface copiée aussitôt|
+= Will use more VRAM, but some games might need this|
+Prend plus de mémoire vidéo, mais certains jeux en ont besoin|
+= Accept First HUDless|
+Garder la première image sans interface|
+= If source tags more than one HUDless, only use the first one|
+Si plusieurs sont proposées, n'utiliser que la première|
+= Skip Reset|
+Ignorer les remises à zéro|
+= Don't use reset signals from FG Inputs|
+N'écoute pas les remises à zéro de l'entrée FG|
+= Frame Ahead|
+Images d'avance|
+= Number of frames the FG is allowed to be ahead of the game\nMight prevent FG on/off switching, but also might cause issues|
+De combien d'images la FG peut devancer le jeu\nPeut éviter qu'elle s'allume et s'éteigne, mais aussi poser problème|
+= Input|
+Entrée|
+= Zero|
+Zéro|
+= Uses frametimes provided by\nDLSSG or FSR-FG |
+Utilise les durées d'image données\npar DLSSG ou FSR-FG |
+= Uses frametimes calculated by Opti|
+Utilise les durées calculées par Opti|
+= Let XeFG to handle frametimes|
+Laisse XeFG gérer les durées|
+= FT Input|
+Source des durées|
+= Select source for frametime\nMight help frame pacing and stutter issues|
+D'où viennent les durées d'image\nPeut aider contre les saccades|
+= Hud Cutoff|
+Coupure de l'interface|
+= Cutoffs transparency from UI to help with interpolation\nYou can use Show Detected UI to see the difference\n0.0 is auto|
+Coupe la transparence de l'interface pour aider l'interpolation\nAfficher l'interface détectée montre la différence\n0.0 : automatique|
+= FSR FG Settings|
+Réglages FSR FG|
+= List of FGs reported by FFX SDK|
+Les FG annoncées par FFX SDK|
+= Change FG|
+Changer de FG|
+= Active|
+Active|
+= Enable Frame Generation|
+Activer la génération d'images|
+= Allow Async|
+Autoriser l'asynchrone|
+= Enable Async for better FG performance\nMight cause crashes, especially with HUD Fix!|
+Plus rapide avec l'asynchrone\nPeut planter, surtout avec HUD Fix !|
+= Debug View|
+Vue de contrôle|
+= Enable FSR3.1-FG Debug view\n\nTop left: Game Motion Vectors\nTop middle: GMV Depth\nTop right: Optical Flow MV\nMiddle: Interpolated frame only\nBottom left: Disocclusion mask\nBottom middle: Interpolation source (w/o UI)\nBottom right: HUDless resource|
+Vue de contrôle de FSR3.1-FG\n\nEn haut à gauche : mouvement du jeu\nEn haut au milieu : sa profondeur\nEn haut à droite : flux optique\nAu milieu : image inventée seule\nEn bas à gauche : décor découvert\nEn bas au milieu : source (sans interface)\nEn bas à droite : image sans interface|
+= Enable Watermark|
+Afficher le filigrane|
+= After changing this option, please Save Settings\nIt will be applied on next launch.|
+Après ce changement, enregistre les réglages\nIl s'appliquera au prochain démarrage.|
+= Extended FSR FG Settings|
+Autres réglages FSR FG|
+= FG Only Generated|
+Images inventées seulement|
+= Display only FSR 3.1 Generated frames|
+N'affiche que les images inventées par FSR 3.1|
+= Debug Reset Lines|
+Lignes de remise à zéro|
+= Enables drawing of Interpolation skip lines|
+Montre par des lignes quand l'interpolation est sautée|
+= Debug Tear Lines|
+Lignes de déchirure|
+= Enables drawing of Tear and Interpolation skip lines|
+Montre par des lignes la déchirure et l'interpolation sautée|
+= Debug Pacing Lines|
+Lignes de cadence|
+= Enables drawing of Pacing lines|
+Montre la cadence par des lignes|
+= FG Rectangle Settings|
+Zone de la FG|
+= Rect Left|
+Gauche|
+= Rect Top|
+Haut|
+= Rect Width|
+Largeur|
+= Rect Height|
+Hauteur|
+= Frame generation rectangle, adjust for letterboxed content|
+Zone où les images sont inventées, à ajuster quand il y a des bandes noires|
+= Reset FG Rect|
+Remettre la zone|
+= Resets Frame generation rectangle|
+Remet la zone de la génération d'images|
+= Frame Pacing Tuning|
+Réglage de la cadence|
+= Enable Tuning|
+Activer le réglage|
+= Safety Margins in ms|
+Marge de sécurité en ms|
+= Safety margins in millisecons\nFSR default value: 0.1ms\nOpti default value: 0.01ms|
+Marge de sécurité en millisecondes\nFSR : 0.1ms\nOpti : 0.01ms|
+= Variance Factor|
+Facteur de variance|
+= Variance factor\nFSR default value: 0.1\nOpti default value: 0.3|
+Facteur de variance\nFSR : 0.1\nOpti : 0.3|
+= Enable Hybrid Spin|
+Attente mixte|
+= Allows pacing spinlock to sleep, should reduce CPU usage\nMight cause slow ramp up of FPS|
+Laisse l'attente dormir un peu : moins de processeur utilisé\nLes ips peuvent monter plus lentement|
+= Hybrid Spin Time|
+Durée de l'attente mixte|
+= How long to spin if FPTHybridSpin is true. Measured in timer resolution units.\nNot recommended to go below 2. Will result in frequent overshoots|
+Durée de l'attente active quand l'attente mixte est activée, en pas de minuterie.\nEn dessous de 2, les dépassements sont fréquents|
+= Enable WaitForSingleObjectOnFence|
+Utiliser WaitForSingleObjectOnFence|
+= Allows WaitForSingleObject instead of spinning for fence value|
+Attend avec WaitForSingleObject au lieu de tourner à vide|
+= Apply Timing Changes|
+Appliquer la cadence|
+= XeFG Settings|
+Réglages XeFG|
+= Restart the game to apply correct XeFG settings!|
+Relance le jeu pour appliquer les réglages de XeFG !|
+= Requires disabling dilated motion vectors|
+Demande de désactiver les vecteurs de mouvement dilatés|
+= Borderless display mode required!|
+Le mode fenêtré sans bordure est obligatoire !|
+= XeFG only supports HDR10|
+XeFG n'accepte que le HDR10|
+= Ignore Init Checks|
+Ignorer les contrôles de départ|
+= Ignores all prechecks for XeFG\nDon't use this option to skip MV size warning for UE games!\nIt might cause crashes and bad IQ!|
+Ignore tous les contrôles de XeFG\nÀ ne pas utiliser contre l'alerte de taille des vecteurs dans les jeux UE !\nPeut planter et abîmer l'image !|
+= Set XeFG interpolation count|
+Nombre d'images inventées par XeFG|
+= Disable HUD/UI interpolation\nReverts back to previous XeFG 2 behaviour\n\nFixes artifacting transparent HUD/UI|
+Coupe l'interpolation de l'interface\nRevient au comportement de XeFG 2\n\nCorrige les défauts des interfaces transparentes|
+= Enable XeFG Debug view|
+Vue de contrôle de XeFG|
+= Force Borderless|
+Forcer sans bordure|
+= Forces Borderless display mode\n\nFor best results, set fullscreen \nresolution to your display resolution\nMight cause some instability issues.\n\nNEEDS GAME RESTART TO BE ACTIVE!|
+Force l'affichage fenêtré sans bordure\n\nMets de préférence la résolution du jeu\nsur celle de l'écran\nPeut rendre le jeu instable.\n\nIL FAUT RELANCER LE JEU !|
+= Extended XeFG Settings|
+Autres réglages XeFG|
+= Rectangle Settings|
+Réglages de la zone|
+= Synced FG Settings|
+Réglages Synced FG|
+= Frames shown per frame the game renders. Changes live.|
+Images montrées pour chaque image calculée par le jeu. Change en direct.|
+= Cap to refresh rate|
+Limiter à la fréquence de l'écran|
+= Never presents more frames per second than the display refreshes: fewer frames are generated\nwhen the game runs fast enough that the multiplier would go past it. Frames past the refresh\nrate are never seen, and presenting them hung the GPU. Leave it on.|
+N'envoie jamais plus d'images que l'écran n'en montre : moins d'images sont inventées quand le jeu va assez vite. Celles en trop ne\nse voient pas et bloquaient la carte graphique. À laisser activé.|
+= HUD-less frames (HUDFix)|
+Images sans interface (HUDFix)|
+= Experimental, may crash (OptiScaler's HUDFix hung the GPU in The Last of Us).\nInterpolates the frame captured before the game draws its HUD, then lays this frame's HUD back\non top. Off (the default), Synced FG tells the HUD from the scene by itself.|
+Expérimental, peut planter (HUDFix bloquait la carte graphique dans The Last of Us).\nInterpole l'image prise avant l'interface, puis la remet par-dessus. Désactivé (par défaut), Synced FG la reconnaît seul.|
+= DLSSG Settings|
+Réglages DLSSG|
+= DLSSG only supports HDR10|
+DLSSG n'accepte que le HDR10|
+= Current DLSSG state:|
+État de DLSSG :|
+= Set DLSSG interpolation count|
+Nombre d'images inventées par DLSSG|
+= Use Game's Reflex Markers|
+Utiliser les repères Reflex du jeu|
+= Reprojection Settings|
+Réglages de la reprojection|
+= Updated camera rotation by: %.1fms|
+Rotation de la caméra corrigée de : %.1fms|
+= Not updating camera rotation|
+Rotation de la caméra non corrigée|
+= Enable reprojection|
+Activer la reprojection|
+= Show static elements|
+Montrer ce qui reste fixe|
+= For fine tuning the depth cutoff\nShows UI and depth cutoff areas\nAdjust depth cutoff so that only stuff like your gun and hands are marked|
+Pour régler la distance de coupure\nMontre l'interface et les zones coupées\nRègle jusqu'à ce que seuls ton arme et tes mains soient marqués|
+= Strech edge|
+Étirer le bord|
+= Dithering|
+Trame|
+= Noise|
+Bruit|
+= Edge fill mode|
+Remplissage du bord|
+= You want either dither or noise\nThose two use the unprojected image as fill\nand then some blending on the edges to fool the eye|
+Prends la trame ou le bruit\nLes deux remplissent avec l'image non recalée\npuis mélangent les bords pour tromper l'oeil|
+= Depth cutoff|
+Distance de coupure|
+= Selects how many elements close to the camera\nshould be shown over the reprojected image.\nThis prevents your gun from being moved in weird ways.\n\nUse \"Show static elements\" to help you adjust it\nUnreal Engine games are usually around 0.10\nCyberpunk is around 0.02|
+Ce qui, près de la caméra, reste par-dessus l'image recalée :\nton arme ne bouge plus bizarrement.\n\nAide-toi de \"Montrer ce qui reste fixe\"\nUnreal Engine : environ 0.10\nCyberpunk : environ 0.02|
+= Cutoff expand|
+Élargir la coupure|
+= Expands the cutoff area by this many depth pixels\nUse only when you see an outline left by the cutoff process|
+Élargit la zone coupée d'autant de pixels de profondeur\nSeulement si un contour reste visible|
+= Late latch mouse|
+Lire la souris au dernier moment|
+= Reads the mouse right when the GPU starts the reprojection\ninstead of when the frame is presented on the CPU.\nLowers latency, especially when GPU bound|
+Lit la souris quand la carte graphique commence la reprojection\nau lieu du moment où l'image est envoyée.\nMoins de latence, surtout quand la carte est pleine|
+= OptiFG Settings|
+Réglages OptiFG|
+= Enable HUD stability fix, might cause crashes!|
+Stabilise l'interface, peut planter !|
+= Limit|
+Limite|
+= Delay HUDless capture, high values might cause crash!|
+Retarde la prise de l'image sans interface ; trop haut peut planter !|
+= Extended|
+Étendu|
+= Extended format checks for possible HUDless\nMight cause crashes and slowdowns!|
+Accepte plus de formats pour l'image sans interface\nPeut planter et ralentir !|
+= Immediate Capture|
+Prise immédiate|
+= Enables capturing of resources before shader execution.\nIncrease HUDless capture chances, but might cause capturing of unnecessary resources.|
+Prend les textures avant que les shaders tournent.\nPlus de chances de trouver l'image sans interface, mais aussi des inutiles.|
+= Scale Depth to fix DLSS RR|
+Corriger la profondeur pour DLSS RR|
+= Fix for DLSS-D wrong depth inputs|
+Corrige une mauvaise profondeur avec DLSS-D|
+= Flip (Unity)|
+Retourner (Unity)|
+= Flip Velocity & Depth resources of Unity games|
+Retourne le mouvement et la profondeur des jeux Unity|
+= Flip Use Offset|
+Retourner avec décalage|
+= Use height difference as offset|
+Utilise la différence de hauteur comme décalage|
+= Advanced OptiFG Settings|
+Réglages avancés d'OptiFG|
+= Disable HUDFix Resource Tracking|
+Couper le suivi des textures de HUDFix|
+= Disables HUDFix resource tracking and\nreduces CPU overhead.\nUseful for MLFG which deals well with the HUD.\n\nAfter changing, please Save Settings and restart.|
+Coupe le suivi des textures de HUDFix :\nmoins de travail pour le processeur.\nUtile avec MLFG, qui gère bien l'interface.\n\nEnregistre ensuite et relance le jeu.|
+= Resource Blocking|
+Blocage des textures|
+= Block rarely used resources from using as HUDless \nto prevent flickers and other issues\n\nHUDfix enable/disable will reset the block list!|
+Écarte les textures rarement utilisées de l'image sans interface,\npour éviter tremblements et autres défauts\n\nActiver ou couper HUDfix vide cette liste !|
+= Relaxed Resource Check|
+Contrôle de taille souple|
+= Relax resolution checks for HUDless by 32 pixels \nHelps games which use black borders for some \nresolutions and screen ratios (e.g. Witcher 3)|
+Tolère 32 pixels d'écart pour l'image sans interface\nAide les jeux qui ont des bandes noires\n(par exemple Witcher 3)|
+= FG Create List|
+Créer la liste FG|
+= FG Use List|
+Utiliser la liste FG|
+= Reset List|
+Vider la liste|
+= Tracking Settings|
+Réglages du suivi|
+= Always Track Heaps|
+Toujours suivre les tas|
+= D3D12 only; not applicable to DX11.|
+D3D12 seulement ; sans objet en DX11.|
+= Always track resources, might cause performance issues\n, but also might fix HUDFix related crashes!|
+Suit toujours les textures : peut ralentir\n, mais peut aussi éviter des plantages de HUDFix !|
+= Disable RTV Tracking|
+Ne pas suivre RTV|
+= Disable tracking of CreateRenderTargetView\nThis might help filtering of wrong HUDless resources|
+Ne suit pas CreateRenderTargetView\nPeut écarter de mauvaises images sans interface|
+= Disable SRV Tracking|
+Ne pas suivre SRV|
+= Disable tracking of CreateShaderResourceView\nThis might help filtering of wrong HUDless resources|
+Ne suit pas CreateShaderResourceView\nPeut écarter de mauvaises images sans interface|
+= Disable UAV Tracking|
+Ne pas suivre UAV|
+= Disable tracking of CreateUnorderedAccessView\nThis might help filtering of wrong HUDless resources|
+Ne suit pas CreateUnorderedAccessView\nPeut écarter de mauvaises images sans interface|
+= Disable OM Tracking|
+Ne pas suivre OM|
+= Disable tracking of OMSetRenderTargets\nThis might help filtering of wrong HUDless resources|
+Ne suit pas OMSetRenderTargets\nPeut écarter de mauvaises images sans interface|
+= Disable SCR Tracking|
+Ne pas suivre SCR|
+= Disable tracking of SetComputeRootDescriptorTable\nThis might help filtering of wrong HUDless resources|
+Ne suit pas SetComputeRootDescriptorTable\nPeut écarter de mauvaises images sans interface|
+= Disable SGR Tracking|
+Ne pas suivre SGR|
+= Disable tracking of SetGraphicsRootDescriptorTable\nThis might help filtering of wrong HUDless resources|
+Ne suit pas SetGraphicsRootDescriptorTable\nPeut écarter de mauvaises images sans interface|
+= Disable DI Tracking|
+Ne pas suivre DI|
+= Disable tracking of DrawInstanced\nThis might help filtering of wrong HUDless resources|
+Ne suit pas DrawInstanced\nPeut écarter de mauvaises images sans interface|
+= Disable DII Tracking|
+Ne pas suivre DII|
+= Disable tracking of DrawIndexedInstanced\nThis might help filtering of wrong HUDless resources|
+Ne suit pas DrawIndexedInstanced\nPeut écarter de mauvaises images sans interface|
+= Disable Dispatch Tracking|
+Ne pas suivre Dispatch|
+= Disable tracking of Dispatch\nThis might help filtering of wrong HUDless resources|
+Ne suit pas Dispatch\nPeut écarter de mauvaises images sans interface|
+= Resource Settings|
+Réglages des textures|
+= FG Make MV Copies|
+Copier le mouvement pour la FG|
+= Make a copy of motion vectors to use with OptiFG\nFor preventing corruptions that might happen|
+Copie les vecteurs de mouvement pour OptiFG\nÉvite des images abîmées|
+= FG Make Depth Copies|
+Copier la profondeur pour la FG|
+= Make a copy of depth to use with OptiFG\nFor preventing corruptions that might happen|
+Copie la profondeur pour OptiFG\nÉvite des images abîmées|
+= FG Scale Depth Max|
+Profondeur maximale de la FG|
+= Depth values will be divided to this value|
+La profondeur est divisée par cette valeur|
+= Syncing Settings|
+Réglages de la synchro|
+= FG Use Mutex for Present|
+Mutex à l'affichage pour la FG|
+= Use mutex to prevent desync of FG and crashes\nDisabling might improve the perf but decrease stability|
+Un mutex évite les décalages et plantages de la FG\nLe couper peut aller plus vite, mais moins sûrement|
+= Upscaler is not active|
+L'upscaler n'est pas actif|
+= amd_fidelityfx_dx12.dll is missing!|
+amd_fidelityfx_dx12.dll manque !|
+= libxess_fg.dll is missing!|
+libxess_fg.dll manque !|
+= Frame Generation (FSR3-FG via Nukem's DLSSG)|
+Génération d'images (FSR3-FG par le DLSSG de Nukem)|
+= Requires Nukem's dlssg_to_fsr3 dll|
+Demande le fichier dlssg_to_fsr3 de Nukem|
+= Please put dlssg_to_fsr3_amd_is_better.dll into OptiScaler folder|
+Mets dlssg_to_fsr3_amd_is_better.dll dans le dossier d'OptiScaler|
+= Frame Generation (FSR3-MFG via DLSS Enabler)|
+Génération d'images (FSR3-MFG par DLSS Enabler)|
+= Please put dlss-enabler-headless.dll into OptiScaler folder|
+Mets dlss-enabler-headless.dll dans le dossier d'OptiScaler|
+= Using a subset of features from DLSS Enabler|
+Utilise une partie des fonctions de DLSS Enabler|
+= Frame Generation (FSRFG via FFX)|
+Génération d'images (FSRFG par FFX)|
+= FFX using the DLSSG swapchain|
+FFX avec la chaîne d'affichage de DLSSG|
+= Frame Generation (Enabler + FFX)|
+Génération d'images (Enabler + FFX)|
+= FFX for middle fake frames, and Enabler for the rest\n\n2x - FFX\n3x - Enabler\n4x - FFX + Enabler\n5x - Enabler\n6x - FFX + Enabler|
+FFX pour l'image du milieu, Enabler pour les autres\n\n2x - FFX\n3x - Enabler\n4x - FFX + Enabler\n5x - Enabler\n6x - FFX + Enabler|
+= Reflex not hooked|
+Reflex non accroché|
+= If you are using an AMD/Intel GPU, then make sure you have Fakenvapi|
+Avec une carte AMD ou Intel, il faut Fakenvapi|
+= Please select DLSS Frame Generation in the game options\nYou might need to select DLSS first|
+Choisis DLSS Frame Generation dans les options du jeu\nIl faut peut-être choisir DLSS d'abord|
+= Fix broken visuals|
+Réparer une image cassée|
+= Makes a copy of the depth buffer\nCan fix broken visuals in some games on AMD GPUs under Windows\nCan cause stutters, so best to use only when necessary|
+Copie la profondeur\nPeut réparer l'image de certains jeux sur AMD sous Windows\nPeut saccader : seulement si nécessaire|
+= DLSSG is purposefully disabled when this menu is visible|
+DLSSG est coupé exprès tant que ce menu est ouvert|
+= Antighosting (GB)|
+Anti-traînées (GB)|
+= Enable anti-ghosting correction|
+Active la correction des traînées|
+= Temporal HUD pin|
+Fixer l'interface dans le temps|
+= Enable temporal HUD pinning (present-backbuffer stability)|
+Fixe l'interface d'une image à l'autre|
+= HUD interpolation|
+Interpolation de l'interface|
+= HUD OF interpolation (0=legacy pin-present, 1=OF warp)|
+Interpolation de l'interface par flux optique (0 = ancienne façon, 1 = flux optique)|
+= Ignore UI texture|
+Ignorer la texture d'interface|
+= Ignore dedicated DLSSG.UI texture (force legacy HUD path)|
+Ignore la texture DLSSG.UI (ancienne façon de gérer l'interface)|
+= Pin backbuffer|
+Fixer l'image de fond|
+= Pin DLSSG.Backbuffer to subframe-1 snapshot across MFG frame|
+Garde DLSSG.Backbuffer sur la première image inventée du groupe|
+= Antighosting red tint|
+Teinte rouge des corrections|
+= Debug: red tint on corrected pixels|
+Contrôle : pixels corrigés en rouge|
+= Antighosting split screen|
+Anti-traînées, écran partagé|
+= Debug: split screen comparison|
+Contrôle : comparaison en écran partagé|
+= Frame index line|
+Ligne du numéro d'image|
+= HUD detection|
+Détection de l'interface|
+= Disocclusion tint|
+Teinter le décor découvert|
+= Artifacts detection|
+Détection des défauts|
+= Camera MV debug|
+Contrôle du mouvement de la caméra|
+= Debug: blue tint where camera MV fallback is used|
+Contrôle : bleu là où le mouvement de la caméra remplace celui du jeu|
+= Generic visualization|
+Vue générale|
+= Debug: trapezoid zone visualization|
+Contrôle : zones en trapèze|
+= Show Debug|
+Afficher le contrôle|
+= Required for Debug flags to work correctly|
+Nécessaire pour que les options de contrôle marchent|
+= Active DispatchFlags|
+DispatchFlags actifs|
+= Common|
+Courants|
+= Uncommon|
+Rares|
+= Enable Debug View|
+Activer la vue de contrôle|
+= Interpolated frames only|
+Images inventées seulement|
+= Might be required for some sets of DispatchFlags|
+Peut être nécessaire avec certains DispatchFlags|
+= Frame Generation (FSR-FG Inputs)|
+Génération d'images (entrées FSR-FG)|
+= Select FSR-FG in-game|
+Choisis FSR-FG dans le jeu|
+= Current FSR-FG state:|
+État de FSR-FG :|
+= ACTIVATE FG|
+ACTIVER LA FG|
+= Please select FSR Frame Generation in the game options\nYou might need to select FSR first|
+Choisis FSR Frame Generation dans les options du jeu\nIl faut peut-être choisir FSR d'abord|
+= Skip Config for HUDless|
+Ignorer l'image sans interface de Config|
+= Do not use HUDless set at ffxConfig|
+N'utilise pas l'image sans interface donnée par ffxConfig|
+= Skip Dispatch for HUDless|
+Ignorer l'image sans interface de Dispatch|
+= Do not use HUDless set at ffxDispatch|
+N'utilise pas l'image sans interface donnée par ffxDispatch|
+= Frame Generation (Streamline FG Inputs)|
+Génération d'images (entrées Streamline FG)|
+= Select DLSS-FG in-game|
+Choisis DLSS-FG dans le jeu|
+= If you are using an AMD/Intel GPU, then make sure you have fakenvapi|
+Avec une carte AMD ou Intel, il faut fakenvapi|
+= Current Streamline FG state:|
+État de Streamline FG :|
+= FSR Common Settings|
+Réglages communs de FSR|
+= Affects both FSR-FG & Upscalers|
+Vaut pour FSR-FG et les upscalers|
+= Use FSR Input Values|
+Utiliser les valeurs FSR du jeu|
+= FoV & Camera Values|
+Champ de vision et caméra|
+= Use Vert. Fov|
+Champ vertical|
+= Use Horz. Fov|
+Champ horizontal|
+= Vert. FOV|
+Champ vert.|
+= Might help achieve better image quality|
+Peut améliorer l'image|
+= Horz. FOV|
+Champ horiz.|
+= Camera Near|
+Caméra, plus près|
+= Might help achieve better image quality\nAnd potentially less ghosting|
+Peut améliorer l'image\net réduire les traînées|
+= Camera Far|
+Caméra, plus loin|
+= Reset Camera Values|
+Remettre la caméra|
+= Near: %.1f Far: %.1f|
+Près : %.1f Loin : %.1f|
+= Framerate|
+Images par seconde|
+= Uses Reflex when possible\nOn AMD/Intel cards, you can use Fakenvapi to substitute Reflex|
+Utilise Reflex si possible\nSur AMD ou Intel, Fakenvapi peut le remplacer|
+= Using RTSS Reflex injection with FSR Anti-Lag 2.0 and FSR FG might cause issues|
+Reflex injecté par RTSS avec FSR Anti-Lag 2.0 et FSR FG peut poser problème|
+= Game's XeLL|
+XeLL du jeu|
+= Fallback|
+Solution de repli|
+=  (inactive)|
+ (inactif)|
+= Current method: %s|
+Méthode actuelle : %s|
+= FSR Anti-Lag 2.0 is the new name for AntiLag 2\nDon't ask me why|
+FSR Anti-Lag 2.0 est le nouveau nom d'AntiLag 2\nNe me demande pas pourquoi|
+= Using Reflex's limit with FSR FG has performance overhead|
+La limite de Reflex avec FSR FG coûte des performances|
+= FPS Limit|
+Limite d'ips|
+= Apply Limit|
+Appliquer la limite|
+= Reset Limit|
+Retirer la limite|
+= VRR Frame Cap Calculator|
+Calcul de la limite pour VRR|
+= Refresh Rate|
+Fréquence de l'écran|
+= Calculated Cap: %.1f|
+Limite calculée : %.1f|
+= Set as FPS Limit|
+L'utiliser comme limite|
+= Force LatencyFlex|
+Forcer LatencyFlex|
+= By default, FSR Anti-Lag 2.0/XeLL is used when available.\nThis setting lets you force LatencyFlex instead|
+D'habitude, FSR Anti-Lag 2.0 ou XeLL est utilisé s'il existe.\nCeci force LatencyFlex à la place|
+= Force XeLL|
+Forcer XeLL|
+= Allows XeLL to work without FG on non-Intel cards.\n\nDisables FG options\n\nRequires a restart|
+Permet XeLL sans FG sur les cartes autres qu'Intel.\n\nCoupe les options de FG\n\nDemande un redémarrage|
+= Save INI and restart to apply the changes|
+Enregistre et relance le jeu pour appliquer|
+= Conservative|
+Prudent|
+= The safest, but might not reduce latency well|
+Le plus sûr, mais réduit peu la latence|
+= Aggressive|
+Agressif|
+= Improves latency, but in some cases will lower FPS more than expected|
+Réduit la latence, parfois avec plus d'ips perdues que prévu|
+= Best when can be used, some games are not compatible (e.g. Cyberpunk)\nand will fallback to Aggressive|
+Le meilleur quand il marche ; certains jeux ne l'acceptent pas (Cyberpunk)\net repassent en Agressif|
+= LatencyFlex mode|
+Mode LatencyFlex|
+= Follow in-game|
+Comme dans le jeu|
+= Force Disable|
+Forcer l'arrêt|
+= Force Enable|
+Forcer l'activation|
+= Force Reflex|
+Forcer Reflex|
+= Low Latency|
+Latence réduite|
+= None (Off)|
+Aucune|
+= Active input: %s|
+Entrée active : %s|
+= Active output: %s|
+Sortie active : %s|
+= No support|
+Non pris en charge|
+= Output|
+Sortie|
+= Force State|
+Forcer l'état|
+= Sharpness|
+Netteté|
+= Override|
+Remplacer|
+= Ignores the value sent by the game\nand uses the value set below|
+Ignore la valeur du jeu\net utilise celle ci-dessous|
+= (Current: %.3f)|
+(Actuelle : %.3f)|
+= (Current: disabled)|
+(Actuelle : désactivée)|
+= Upscaler's default|
+Celle de l'upscaler|
+= Depth Aware (RCAS)|
+Selon la profondeur (RCAS)|
+= Depth Aware (DAS)|
+Selon la profondeur (DAS)|
+= Method|
+Méthode|
+= Select the sharpening filter to apply.\n\nUpscaler's default: Uses the sharpening provided by the upscaler.\nRCAS: AMD's RCAS, modified for Contrast and MAS.\nDepth Aware: Smarter sharpening with fewer artifacts (heavier).\n\nBy default uses a sharpening value provided by the game.\nSelect 'Override' under 'Sharpness' and adjust the slider to change it.|
+Le filtre de netteté.\n\nCelle de l'upscaler : la sienne.\nRCAS : celui d'AMD, adapté au contraste et au mouvement.\nSelon la profondeur : plus fin, moins de défauts, plus lourd.\n\nLa valeur vient du jeu : coche 'Remplacer' sous 'Netteté' pour la changer.|
+= Enable Motion Adaptive Sharpness|
+Netteté selon le mouvement|
+= Enables sharpness adjustments according to the motion|
+Ajuste la netteté selon le mouvement|
+= DA + MAS Debug|
+Contrôle DA + MAS|
+= Enable DA + MAS debug views\nBlue tint for DA detected edges\n\nMore red areas will have more sharpness applied\nGreen areas will get reduced sharpness|
+Vues de contrôle DA + MAS\nBleu : contours trouvés\n\nPlus rouge : plus de netteté\nVert : moins de netteté|
+= Advanced DA Parameters|
+Réglages DA avancés|
+= Clamp Output|
+Borner la sortie|
+= Clamps the final image to the [0, 1] range.\n\nPrevents overshoot artifacts such as bright halos or negative colors.\nRecommended for LDR pipelines; optional for HDR depending on tone-mapping.\n\nWhen not set OptiScaler controls it via upscalers HDR flag|
+Garde l'image finale entre 0 et 1.\n\nÉvite les halos clairs et les couleurs négatives.\nConseillé sans HDR ; en HDR, selon le jeu.\n\nSans choix, OptiScaler décide d'après le HDR de l'upscaler|
+= Depth Bias|
+Marge de profondeur|
+= Ignores small depth differences before edge detection.\n\nHigher values reduce flickering and noise from minor depth changes, but may soften real geometry edges.\nLower values preserve fine detail but can cause unstable or noisy edge detection.|
+Ignore les petites différences de profondeur.\n\nPlus haut : moins de scintillement, mais les vrais contours s'adoucissent.\nPlus bas : garde le détail fin, mais peut être instable.|
+= Depth Scale|
+Échelle de profondeur|
+= Controls how strongly sharpening is reduced across depth edges.\n\nHigher values more aggressively prevent sharpening across object boundaries (reduces halos).\nLower values allow more sharpening to pass across edges (sharper but riskier).|
+De combien la netteté baisse sur les contours de profondeur.\n\nPlus haut : moins de halos autour des objets.\nPlus bas : plus net, mais plus risqué.|
+= Reset Depth Values|
+Remettre la profondeur|
+= Contrast Enabled|
+Tenir compte du contraste|
+= Controls sharpness at high contrast areas.|
+Règle la netteté des zones très contrastées.|
+= Contrast|
+Contraste|
+= Positive values decrease sharpness at high contrast areas.\nNegative values increase sharpness at high contrast areas.|
+Positif : moins de netteté dans les zones très contrastées.\nNégatif : plus de netteté.|
+= MAS Debug|
+Contrôle MAS|
+= Areas that are more red will have more sharpness applied\nGreen areas will get reduced sharpness|
+Plus rouge : plus de netteté\nVert : moins de netteté|
+= Maximum amount of sharpness that motion can add or remove.\n\nNegative values reduce sharpening in motion (recommended).\nPositive values increase sharpening in motion.\n\nThe final adjustment scales with motion and is capped at this value.|
+Ce que le mouvement peut au plus ajouter ou retirer.\n\nNégatif : moins net en mouvement (conseillé).\nPositif : plus net en mouvement.|
+= Minimum motion required before motion-based sharpening adjustment begins.\n\nHigher values ignore small movements (more stable).\nLower values react to subtle motion (more sensitive).|
+Le mouvement à partir duquel la netteté change.\n\nPlus haut : ignore les petits mouvements.\nPlus bas : réagit au moindre mouvement.|
+= Defines the motion range over which the effect ramps from zero to full strength.\n\nValues above the threshold are mapped into this range.\nLarger values make the response smoother and more gradual.\nSmaller values make the effect react more quickly and aggressively.|
+L'étendue de mouvement sur laquelle l'effet passe de rien à tout.\n\nPlus grand : progressif et doux.\nPlus petit : rapide et marqué.|
+= Upscale Ratio Override|
+Rapport d'agrandissement|
+= Override all|
+Pour tous|
+= Overrides every upscaler preset with the set value\n\n1.5x on a 1080p screen means an internal res of 720p\n1080 / 1.5 = 720|
+Remplace le rapport de tous les modes\n\n1.5x sur un écran 1080p : rendu en 720p\n1080 / 1.5 = 720|
+= Override per quality preset|
+Mode par mode|
+= Lets you override each preset's ratio individually\nNote that not every game supports every quality preset\n\n1.5x on a 1080p screen means internal resolution of 720p\n1080 / 1.5 = 720|
+Change le rapport de chaque mode\nTous les jeux n'ont pas tous les modes\n\n1.5x sur un écran 1080p : rendu en 720p\n1080 / 1.5 = 720|
+= All Ratios|
+Tous les rapports|
+= Enable|
+Activer|
+= Default option.\nGood enough image quality and very fast.|
+Le choix par défaut.\nAssez belle image, très rapide.|
+= Fastest traditional option.\nProduces a very soft/blurry image, but might be okay for downscaling.|
+Le plus rapide des filtres classiques.\nImage très douce, mais acceptable pour réduire.|
+= Designed primarily for downscaling.\nRetains good contrast with minimal artefacts, but softer than Lanczos.|
+Fait surtout pour réduire.\nBon contraste, peu de défauts, plus doux que Lanczos.|
+= Lighter and faster than Lanczos3.\nLess prone to ringing artefacts, but slightly blurrier.|
+Plus léger et plus rapide que Lanczos3.\nMoins de halos, un peu plus flou.|
+= Heavier version of Lanczos2.\nOffers the sharpest image, but is the most prone to ringing.\nConsidered the best along with Kaiser3.|
+Version plus lourde de Lanczos2.\nLe plus net, mais avec le plus de halos.\nUn des deux meilleurs avec Kaiser3.|
+= Similar to Lanczos2.\nSmoother and less prone to artefacts than Lanczos, but slightly blurrier.|
+Proche de Lanczos2.\nPlus doux, moins de défauts, un peu plus flou.|
+= Similar to Lanczos3.\nFar less prone to artefacting than Lanczos3, but much heavier on the GPU.\nConsidered the best along with Lanczos3.|
+Proche de Lanczos3.\nBien moins de défauts, mais bien plus lourd.\nUn des deux meilleurs avec Lanczos3.|
+= Specialised to prevent artifacts.\nEliminates harsh halos for a natural look, but can appear slightly soft.|
+Conçu contre les défauts.\nSans halos durs, naturel, parfois un peu doux.|
+= Only FSR1 and Bicubic are supported when Ratio is below 1.0.|
+En dessous de 1.0, seulement FSR1 et Bicubic.|
+= Downscaler|
+Réduction|
+= Apply Change|
+Appliquer|
+= Ratio|
+Rapport|
+= Output Scaling is %s, Target Res: %dx%d (%.2f)\nJitter Count: %d|
+Output Scaling : %s, résolution visée : %dx%d (%.2f)\nJitter : %d|
+= Init Flags|
+Options de départ|
+= Auto Exposure|
+Exposition automatique|
+= Some Unreal Engine games need this\n\nTry using if colours flickering or\nobjects have ghosting trails|
+Nécessaire dans certains jeux Unreal Engine\n\nÀ essayer si les couleurs scintillent ou\nsi les objets laissent des traînées|
+= Depth Inverted|
+Profondeur inversée|
+= You shouldn't need to change it|
+Normalement, rien à changer ici|
+= Might help with purple hue in some games|
+Peut aider contre une teinte violette dans certains jeux|
+= Jitter Cancellation|
+Annuler le jitter|
+= Fix for games that send motion data with preapplied jitter|
+Pour les jeux qui envoient un mouvement déjà décalé par le jitter|
+= Display Res. MV|
+Mouvement à la taille de l'écran|
+= Mostly a fix for Unreal Engine games\nTop left part of the screen will be blurry|
+Surtout pour les jeux Unreal Engine\nSinon le coin en haut à gauche est flou|
+= Disable Reactive Mask|
+Couper le masque réactif|
+= Allows the use of a Reactive mask\nKeep in mind that a Reactive mask sent to DLSS\nwill not produce a good image in combination with FSR/XeSS|
+Permet d'utiliser un masque réactif\nCelui que le jeu envoie à DLSS\nne va pas bien avec FSR/XeSS|
+= Option disabled because the game doesn't provide a Reactive mask|
+Impossible : le jeu ne donne pas de masque réactif|
+= Use Reactive Mask as Transparency Mask|
+Masque réactif comme masque de transparence|
+= React. Mask Bias|
+Force du masque réactif|
+= Values above 0 activate usage of Reactive mask|
+Au-dessus de 0, le masque réactif est utilisé|
+= Use Binary Reactive Mask|
+Masque réactif tout ou rien|
+= FPS overlay|
+Affichage des ips|
+= FPS overlay type|
+Type d'affichage des ips|
+= DLSS 5 on/off|
+DLSS 5 activé/désactivé|
+= Periphery on/off|
+Periphery activé/désactivé|
+= Next speed|
+Vitesse suivante|
+= Next Trails/Stability step|
+Trails/Stability, cran suivant|
+= Last changed setting, before / after|
+Dernier réglage changé, avant / après|
+= Film what I see|
+Filmer ce que je vois|
+= %s has two uses: \"%s\" works, \"%s\" does not. Choose another key for one of them.|
+%s a deux usages : \"%s\" marche, \"%s\" non. Choisis une autre touche pour l'un des deux.|
+= Magnifier|
+Loupe|
+= Enable Magnifier|
+Activer la loupe|
+= Size|
+Taille|
+= %.1f%% of screen|
+%.1f%% de l'écran|
+= Zoom Factor|
+Grossissement|
+= Border Size|
+Épaisseur du bord|
+= %.2f%% of screen|
+%.2f%% de l'écran|
+= Positioning|
+Position|
+= Static Pos X|
+Position fixe X|
+= Static Pos Y|
+Position fixe Y|
+= Reset Static Position (Follow Cursor)|
+Oublier la position fixe (suivre la souris)|
+= Set Static Position|
+Fixer la position|
+= (Currently following cursor)|
+(Suit la souris)|
+= Cursor Offset X|
+Décalage X|
+= Cursor Offset Y|
+Décalage Y|
+= Active Quirks|
+Adaptations au jeu|
+= Spoofing / Hooking|
+Imitation / accrochage|
+= DXGI Spoofing|
+Imiter une carte NVIDIA (DXGI)|
+= Enable Nvidia GPU spoofing for DXGI adapter\nDetailed modifications available in the INI|
+Se fait passer pour une carte Nvidia auprès de DXGI\nLes détails se règlent dans l'INI|
+= Ntdll Hooks|
+Accrocher Ntdll|
+= Only hook ntdll.dll methods\nDisable for switching back to kernel hooks|
+N'accroche que les fonctions de ntdll.dll\nDésactivé : retour à celles du noyau|
+= VLK Spoofing|
+Imiter une carte NVIDIA (Vulkan)|
+= Enable Nvidia GPU spoofing for Vulkan\nDetailed modifications available in the INI|
+Se fait passer pour une carte Nvidia auprès de Vulkan\nLes détails se règlent dans l'INI|
+= VLK Extension Spoofing|
+Imiter les extensions NVIDIA (Vulkan)|
+= Enable Nvidia Extension spoofing for Vulkan\nDetailed modifications available in the INI|
+Annonce les extensions Nvidia à Vulkan\nLes détails se règlent dans l'INI|
+= Disable Overlays|
+Couper les surcouches|
+= Disable supported overlays (autoenabled with OptiFG)\nIncluding Steam Input (controller issues)|
+Coupe les surcouches connues (automatique avec OptiFG)\nY compris Steam Input (manette)|
+= Plugins / Startup|
+Modules / démarrage|
+= Load ASI plugins|
+Charger les modules ASI|
+= Let OptiScaler load *.asi files from plugins folder|
+OptiScaler charge les *.asi du dossier plugins|
+= Disable Splash message|
+Couper le message de départ|
+= Disables Startup Splash message (bottom left corner)|
+Coupe le message du démarrage (en bas à gauche)|
+= Check for Update|
+Chercher les mises à jour|
+= Enable checking Github for latest version\nOnly works on stable/final releases|
+Cherche la dernière version sur Github\nSeulement avec les versions finales|
+= Shaders / Limits|
+Shaders / limites|
+= Use Precompiled Shaders|
+Shaders déjà compilés|
+= Enable Extended Limits|
+Limites étendues|
+= Extended sliders limit for quality presets\n\nUsing this option changes resolution detection logic\nand might cause issues and crashes!|
+Élargit les curseurs des modes de qualité\n\nChange la détection de la résolution\net peut poser problème ou planter !|
+= DRS Override Minimum|
+Forcer le minimum DRS|
+= Dynamic Resolution Scaling\nFix for games ignoring official DRS limits|
+Résolution dynamique\nPour les jeux qui ignorent ses limites|
+= DRS Override Maximum|
+Forcer le maximum DRS|
+= Resource Barriers|
+États des textures|
+= Color|
+Couleur|
+= Depth|
+Profondeur|
+= Exposure|
+Exposition|
+= Mask|
+Masque|
+= Root Signatures|
+Signatures racines|
+= Restore Compute Root Signature|
+Rendre au jeu sa signature de calcul|
+= Restore Graphic Root Signature|
+Rendre au jeu sa signature graphique|
+= Logging|
+Journal|
+= To File|
+Dans un fichier|
+= To Console|
+Dans la console|
+= Single File|
+Un seul fichier|
+= Trace|
+Trace|
+= Warning|
+Alerte|
+= Error|
+Erreur|
+= Log Level|
+Niveau du journal|
+= Menu Theme and Color|
+Thème et couleurs du menu|
+= Light Theme|
+Thème clair|
+= Accent Colour|
+Couleur principale|
+= Blue|
+Bleu|
+= Teal|
+Turquoise|
+= Gray|
+Gris|
+= Yellow|
+Jaune|
+= Green|
+Vert|
+= Red|
+Rouge|
+= Orange|
+Orange|
+= Purple|
+Violet|
+= Custom Accent Color|
+Couleur principale au choix|
+= Reset Accent Color|
+Remettre la couleur principale|
+= Background Colour|
+Couleur du fond|
+= Custom BG Colour|
+Couleur du fond au choix|
+= Background Alpha|
+Opacité du fond|
+= Reset BG Colour|
+Remettre la couleur du fond|
+= FPS Overlay|
+Affichage des ips|
+= FPS Overlay Enabled|
+Afficher les ips|
+= Top Left|
+En haut à gauche|
+= Top Right|
+En haut à droite|
+= Bottom Left|
+En bas à gauche|
+= Bottom Right|
+En bas à droite|
+= Overlay Position|
+Position|
+= Just FPS|
+Ips seulement|
+= Simple|
+Simple|
+= Detailed|
+Détaillé|
+= Detailed + Graph|
+Détaillé + courbe|
+= Full|
+Complet|
+= Full + Graph|
+Complet + courbe|
+= Reflex timings|
+Mesures Reflex|
+= Overlay Type|
+Type d'affichage|
+= Same as menu|
+Comme le menu|
+= Scale|
+Échelle|
+= Use Theme Colors|
+Couleurs du thème|
+= Upscaler Inputs|
+Entrées de l'upscaler|
+= Use|
+Utiliser|
+= Pattern|
+Motif|
+= Hook the inputs of this API, needed before they can be used|
+Accroche les entrées de cette API, nécessaire avant de les utiliser|
+= Take the upscaler inputs from this API|
+Prend les entrées de l'upscaler dans cette API|
+= Find the inputs by pattern matching|
+Cherche les entrées par leur motif|
+= Hook the inputs of this API|
+Accroche les entrées de cette API|
+= Save Settings and restart the game for Enable and Pattern changes to apply|
+Enregistre et relance le jeu pour appliquer Activer et Motif|
+= V-Sync Settings|
+Réglages V-Sync|
+= Override Vsync|
+Remplacer la V-Sync|
+= Force override the game's V-Sync settings.\n\nUseful for example when XeFG is locked to V-sync\nframe cap despite toggling Vsync off (e.g. Nioh 3)\n\nAfter changing, please Save Settings and restart.|
+Remplace la V-Sync du jeu.\n\nUtile par exemple quand XeFG reste limité par la V-Sync\nalors qu'elle est coupée (Nioh 3)\n\nEnregistre ensuite et relance le jeu.|
+= V-Sync On|
+V-Sync activée|
+= V-Sync Off|
+V-Sync désactivée|
+= Sync Int.|
+Intervalle|
+= Controls the DXGI Present sync interval, which determines how\nthe swap chain waits for vertical refresh.\n\n0  = Present immediately, no VSync wait.\n1  = Sync to every refresh, normal VSync.\n2+ = Present every N refreshes, reducing effective frame rate.\n\nHigher values can reduce tearing but may increase latency and cap FPS.\nFor most games, use 0 for lowest latency or 1 for normal VSync.|
+Combien de balayages de l'écran chaque image attend.\n\n0  = aussitôt, sans V-Sync.\n1  = chaque balayage, V-Sync normale.\n2+ = un balayage sur N : moins d'images.\n\nPlus haut : moins de déchirures, mais plus de latence.\nLe plus souvent : 0 pour la latence, 1 pour la V-Sync.|
+= Force V-Sync On/Off & Sync Interval options|
+Force la V-Sync et l'intervalle|
+= Mipmap Bias|
+Finesse des textures (mipmap)|
+= Can help with blurry textures in broken games\nNegative values will make textures sharper\nPositive values will make textures more blurry\n\nHas a small performance impact|
+Peut aider quand les textures sont floues\nNégatif : plus nettes\nPositif : plus floues\n\nCoûte un peu de performances|
+= MB Fixed Override|
+Même valeur partout|
+= Apply same override value to all textures|
+Applique la même valeur à toutes les textures|
+= MB Scale Override|
+Valeur comme multiplicateur|
+= Apply override value as scale multiplier\nWhen using scale mode, please use positive\noverride values to increase sharpness!|
+Multiplie la valeur du jeu\nUtilise alors des valeurs positives\npour plus de netteté !|
+= MB Override All Textures|
+Toutes les textures|
+= Override all textures mipmap values\nNormally OptiScaler only overrides\nbelow zero mipmap values!|
+Change toutes les textures\nD'habitude OptiScaler ne touche\nque les valeurs négatives !|
+= Set|
+Mettre|
+= Calculate Mipmap Bias|
+Calculer la finesse|
+= Current : %.3f / %.3f, Target: %.3f|
+Actuel : %.3f / %.3f, but : %.3f|
+= Current : %.3f / %.3f, Target: Base * %.3f|
+Actuel : %.3f / %.3f, but : base * %.3f|
+= Current : %.3f / %.3f, Target: Base + %.3f|
+Actuel : %.3f / %.3f, but : base + %.3f|
+= Current : %.3f / %.3f|
+Actuel : %.3f / %.3f|
+= Will be applied after RESOLUTION/PRESET change !!!|
+S'applique après un changement de RÉSOLUTION ou de MODE !|
+= Anisotropic Filtering|
+Filtrage anisotrope|
+= Force Anisotropic Filtering|
+Forcer le filtrage anisotrope|
+= Modify Compare|
+Filtres de comparaison|
+= Update comparison filters|
+Change aussi les filtres de comparaison|
+= Modify Min/Max|
+Filtres min/max|
+= Update min/max filters|
+Change aussi les filtres min/max|
+= Skip Point Filters|
+Laisser les filtres au plus proche|
+= Skip updating of point filters|
+Ne touche pas aux filtres au plus proche|
+= Will might be applied after RESOLUTION/PRESET change !!!|
+Peut ne s'appliquer qu'après un changement de RÉSOLUTION ou de MODE !|
+= Keybinds|
+Touches|
+= Key combinations are currently NOT supported!|
+Les combinaisons de touches ne sont PAS prises en charge !|
+= Escape to cancel, Backspace to unbind|
+Échap pour annuler, Retour arrière pour retirer|
+= FPS Overlay Cycle|
+Affichage des ips, suivant|
+= DLSS 5 compare (optimised / vanilla / off)|
+Comparer DLSS 5 (optimisé / d'origine / désactivé)|
+= Auto (%3.1f)|
+Auto (%3.1f)|
+= Menu Scale|
+Taille du menu|
+= Detected|
+Détecté|
+= nvngx replacement|
+remplaçant de nvngx|
+= FSR hooks|
+Accroches FSR|
+= DLSS capable GPU|
+Carte compatible DLSS|
+= FSR4 capable GPU|
+Carte compatible FSR4|
+= System|
+Système|
+= Game|
+Jeu|
+= Quirks|
+Adaptations|
+= All %.2f|
+Tous %.2f|
+= Per preset|
+Par mode|
+= Swapchain|
+Chaîne d'affichage|
+= Upscaler|
+Upscaler|
+= Render|
+Rendu|
+= Display|
+Écran|
+= Frames|
+Images|
+= Ratio override|
+Rapport forcé|
+= Mipmap bias|
+Finesse mipmap|
+= Anisotropy|
+Anisotropie|
+= Hooks / Config|
+Accroches / réglages|
+= DXGI spoofing|
+Imitation DXGI|
+= VLK spoofing|
+Imitation Vulkan|
+= VLK ext. spoofing|
+Imitation ext. Vulkan|
+= Ntdll hooks|
+Accroches Ntdll|
+= Disable overlays|
+Surcouches coupées|
+= ASI plugins|
+Modules ASI|
+= Precomp. shaders|
+Shaders précompilés|
+= Extended limits|
+Limites étendues|
+= DRS min override|
+Minimum DRS forcé|
+= DRS max override|
+Maximum DRS forcé|
+= Compute root sig.|
+Signature de calcul|
+= Graphic root sig.|
+Signature graphique|
+= Barriers overridden|
+États forcés|
+= Auto exposure|
+Exposition auto|
+= Depth inverted|
+Profondeur inversée|
+= Display res. MV|
+Mouvement taille écran|
+= Jitter cancel.|
+Jitter annulé|
+= Sharp. override|
+Netteté forcée|
+= V-Sync override|
+V-Sync forcée|
+= Per shader GPU times|
+Durée de chaque shader|
+= Nvngx FG replacement|
+Remplaçant FG Nvngx|
+= FSR-FG Inputs|
+Entrées FSR-FG|
+= Streamline FG Inputs|
+Entrées Streamline FG|
+= Theme and Color|
+Thème et couleurs|
+= Custom Tab|
+Onglet perso|
+= Init Flags (active)|
+Options de départ (actives)|
+= Nothing picked yet, choose the boxes in Menu > Custom Tab|
+Rien de choisi : prends des blocs dans Menu > Onglet perso|
+= None of the picked boxes are available right now|
+Aucun des blocs choisis n'est disponible en ce moment|
+= Show Custom tab|
+Montrer l'onglet perso|
+= Adds a tab on top of the list that shows only the picked boxes|
+Ajoute en haut un onglet avec seulement les blocs choisis|
+= Boxes to show|
+Blocs à montrer|
+= Boxes picked in Menu > Custom Tab.|
+Les blocs choisis dans Menu > Onglet perso.|
+= Backend, sharpness and output scaling.|
+Moteur, netteté et taille de sortie.|
+= Neural Rendering: presets, live comparison (F6) and benchmark.|
+Neural Rendering : préréglages, comparaison en direct (F6) et test.|
+= Cheaper DLSS 5: lighter or no processing at the screen edges.|
+DLSS 5 moins cher : traitement léger ou nul sur les bords de l'écran.|
+= Frame generation source, output and pacing.|
+Génération d'images : source, sortie et cadence.|
+= Frame limiter, low latency and V-Sync.|
+Limite d'images, latence réduite et V-Sync.|
+= Mipmap bias and anisotropic filtering.|
+Finesse des textures et filtrage anisotrope.|
+= Init flags, hooks, plugins and game specific workarounds.|
+Options de départ, accroches, modules et adaptations aux jeux.|
+= Menu scale, theme, FPS overlay and keybinds.|
+Taille, thème, affichage des ips et touches.|
+= Support info. Filled dot: on or found, hollow dot: off or missing.|
+Pour obtenir de l'aide. Rond plein : activé ou trouvé ; rond vide : désactivé ou absent.|
+= The language of this menu.|
+La langue de ce menu.|
+= Idle|
+En attente|
+= Extra shaders:|
+Autres shaders :|
+= Click to open the OptiScaler Wiki page\nin your default browser\n\nCompatibility list with known game issues\nand workarounds, FG options explained\nand other useful info|
+Ouvre le wiki d'OptiScaler\ndans ton navigateur\n\nJeux compatibles, problèmes connus\net solutions, options de FG expliquées\net autres informations utiles|
+= Display Width|
+Largeur de l'écran|
+= Upscaler Quality|
+Qualité de l'upscaler|
+= Upscaler Ratio|
+Rapport de l'upscaler|
+= Render Width|
+Largeur du rendu|
+= Use Value|
+Utiliser cette valeur|
+= HUDless Resources|
+Images sans interface|
+= Passive|
+Passive|
+= Disable|
+Couper|
+= Disabling|
+Coupe|
+= Enabling|
+Active|
+= Clear|
+Vider|
+= , edit cache on|
+, edit cache activé|
+=   (held: absent this frame)|
+  (gardée : absente de cette image)|
+= \n\nAfter changing this option, please Save Settings.\nIt will be applied on next launch.|
+\n\nAprès ce changement, enregistre les réglages.\nIl s'appliquera au prochain lancement.|
+= ENABLED|
+activé|
+= DISABLED|
+désactivé|
+= The longest frames take about %.0f ms and have %.1f. What shortens them most is %s (%.1f ms), and that alone is not enough: about %.0f ms.|
+Les images les plus longues prennent environ %.0f ms et en ont %.1f. Ce qui les raccourcit le plus : %s (%.1f ms), et cela seul ne suffit pas : environ %.0f ms.|
+= The longest frames take about %.0f ms and have %.1f. This would make them fit: %s (%.1f ms).|
+Les images les plus longues prennent environ %.0f ms et en ont %.1f. Ceci les ferait tenir : %s (%.1f ms).|
+= What would save the most: %s (%.1f ms a frame).|
+Ce qui ferait gagner le plus : %s (%.1f ms par image).|
+= every frame gets shorter, by %.1f ms on average.|
+chaque image raccourcit, de %.1f ms en moyenne.|
+= it saves next to nothing%s.|
+cela ne fait presque rien gagner%s.|
+= , and the longest frame grows|
+, et l'image la plus longue s'allonge|
+= %.1f ms less on average, %.1f more on the longest frame.|
+%.1f ms de moins en moyenne, %.1f de plus sur l'image la plus longue.|
+= it saves %.1f ms, and even the longest frame still fits in %.1f.|
+cela fait gagner %.1f ms, et même l'image la plus longue tient encore dans %.1f.|
+= the longest frame grows by %.1f ms and does not fit in %.1f. %.1f less on average does not make up for it.|
+l'image la plus longue s'allonge de %.1f ms et ne tient pas dans %.1f. Les %.1f de moins en moyenne ne compensent pas.|
+= the average goes from %.0f to %.0f ms of the %.1f there are. That leaves room for the longer frame.|
+la moyenne passe de %.0f à %.0f ms sur les %.1f disponibles. Cela laisse de la place à l'image plus longue.|
+= the average stays too high for it (%.0f ms of %.1f), and the longest frame grows by %.1f.|
+la moyenne reste trop haute pour cela (%.0f ms sur %.1f), et l'image la plus longue s'allonge de %.1f.|
+= the average has room without it, and the longest frame would grow by %.1f ms.|
+la moyenne a de la place sans cela, et l'image la plus longue s'allongerait de %.1f ms.|
+= %s at Speed %d with %d passes: %s|
+%s à Speed %d avec %d passes : %s|
+= Worth it here,|
+Utile ici,|
+= Leave it off here,|
+À laisser désactivé ici,|
+= DLSS 5 as OptiScaler ships it|
+DLSS 5 d'origine (OptiScaler)|
+= DLSS 5, your settings|
+DLSS 5, tes réglages|
+= DLSS 5, your settings, after the upscaler|
+DLSS 5, tes réglages, après l'upscaler|
+= DLSS 5, your settings, pre-SR|
+DLSS 5, tes réglages, avant l'upscaler|
+= DLSS 5, your settings, style Default|
+DLSS 5, tes réglages, style Default|
+= DLSS 5, your settings, style Natural|
+DLSS 5, tes réglages, style Natural|
+= DLSS 5, your settings, style Cinematic|
+DLSS 5, tes réglages, style Cinematic|
+= DLSS 5, your settings, 2 passes|
+DLSS 5, tes réglages, 2 passes|
+= DLSS 5, your settings, 1 pass|
+DLSS 5, tes réglages, 1 passe|
+= Save Settings keeps it. The names of the settings themselves are in English in the guides.|
+Enregistrer les réglages la garde pour ce jeu. Dans les guides, les réglages portent leur nom anglais.|
+= Missing amd_fidelityfx_framegeneration_dx12.dll\nor missing dlss-enabler-headless.dll|
+Il manque amd_fidelityfx_framegeneration_dx12.dll\nou dlss-enabler-headless.dll|
+= Missing amd_fidelityfx_framegeneration_dx12.dll|
+Il manque amd_fidelityfx_framegeneration_dx12.dll|
+= Missing dlssg_to_fsr3_amd_is_better.dll|
+Il manque dlssg_to_fsr3_amd_is_better.dll|
+= Missing dlss-enabler-headless.dll|
+Il manque dlss-enabler-headless.dll|
+= Motion Adaptive Sharpness|
+Netteté selon le mouvement|
+= Ultra Quality|
+Ultra qualité|
+= Ultra Performance|
+Ultra performance|
+= Upscales the image internally to a higher output resolution\nthen downscales it back to your display resolution\n\nValues <1.0 make the upscaler cheaper\nValues >1.0 make image sharper at the cost of performance\n\nIf greyed out, please check Git Wiki - Unreal Engine tweaks\n\nTarget res and total ratio at the bottom (max. total 3.0!)|
+Agrandit l'image au-delà de l'écran\npuis la ramène à la taille de l'écran\n\nEn dessous de 1.0 : upscaler moins coûteux\nAu-dessus de 1.0 : image plus nette, mais plus lourde\n\nSi c'est grisé, voir le wiki - Unreal Engine tweaks\n\nRésolution visée et rapport total en bas (3.0 au plus !)|

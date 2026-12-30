@@ -4533,7 +4533,7 @@ bool CalNext(Config& cfg, double now)
 // A sentence for the menu, in its language.
 template <typename... A> std::string Said(const char* format, A... a)
 {
-    char text[400];
+    char text[800];
     snprintf(text, sizeof(text), Lang::T(format), a...);
     return text;
 }

@@ -18,31 +18,73 @@ struct Pair
     const char* other;
 };
 
-// Made by menu/lang/make.py from fr.txt.
+// Made by menu/lang/make.py from the .txt of the same name.
 const Pair kFrench[] = {
 #include "lang/fr.inl"
+};
+const Pair kGerman[] = {
+#include "lang/de.inl"
+};
+const Pair kSpanish[] = {
+#include "lang/es.inl"
+};
+const Pair kPortuguese[] = {
+#include "lang/pt.inl"
 };
 
 std::atomic<int> g_language = English;
 
-const std::unordered_map<std::string_view, const char*>& French_()
+using Table = std::unordered_map<std::string_view, const char*>;
+
+template <size_t N> Table Made(const Pair (&pairs)[N])
 {
-    static const auto table = []
+    Table t;
+    t.reserve(N * 2);
+
+    for (const Pair& p : pairs)
+        t.emplace(p.english, p.other);
+
+    return t;
+}
+
+// Each is built the first time it is asked for, and stays: the menu keeps pointers into nothing but the texts themselves.
+const Table* TableOf(int language)
+{
+    switch (language)
     {
-        std::unordered_map<std::string_view, const char*> t;
-        t.reserve(std::size(kFrench) * 2);
-
-        for (const Pair& p : kFrench)
-            t.emplace(p.english, p.other);
-
-        return t;
-    }();
-    return table;
+    case French:
+    {
+        static const Table t = Made(kFrench);
+        return &t;
+    }
+    case German:
+    {
+        static const Table t = Made(kGerman);
+        return &t;
+    }
+    case Spanish:
+    {
+        static const Table t = Made(kSpanish);
+        return &t;
+    }
+    case Portuguese:
+    {
+        static const Table t = Made(kPortuguese);
+        return &t;
+    }
+    default:
+        return nullptr;
+    }
 }
 
 const char* Find(const char* begin, const char* end)
 {
-    if (begin == nullptr || g_language.load(std::memory_order_relaxed) != French)
+    if (begin == nullptr)
+        return nullptr;
+
+    const Table* table = TableOf(g_language.load(std::memory_order_relaxed));
+
+    if (table == nullptr)
         return nullptr;
 
     const std::string_view text = end != nullptr ? std::string_view(begin, (size_t) (end - begin)) : std::string_view(begin);
@@ -50,13 +92,13 @@ const char* Find(const char* begin, const char* end)
     if (text.size() < 2)
         return nullptr;
 
-    const auto& table = French_();
-    const auto it = table.find(text);
-    return it != table.end() ? it->second : nullptr;
+    const auto it = table->find(text);
+    return it != table->end() ? it->second : nullptr;
 }
 } // namespace
 
-const char* const kNames[Count] = { "English", "Fran\303\247ais" };
+const char* const kNames[Count] = { "English", "Fran\303\247ais", "Deutsch", "Espa\303\261ol",
+                                     "Portugu\303\252s" };
 
 void Set(int language)
 {

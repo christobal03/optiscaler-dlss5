@@ -14,11 +14,13 @@
 #include <vector>
 
 // What is shown, in the language of the menu. DLSSNR_ALONE: for a test of this file by itself.
+#ifndef DLSSNR_TR
 #ifdef DLSSNR_ALONE
 #define DLSSNR_TR(text) text
 #else
 #include <menu/Language.h>
 #define DLSSNR_TR(text) Lang::T(text)
+#endif
 #endif
 
 namespace DlssNrCalibrate
@@ -663,7 +665,7 @@ class Search
 // What came of it, in words.
 inline std::string Verdict(const Search& search, const Goal& goal, double passLess)
 {
-    char text[400];
+    char text[640];
     const Search::Try* best = search.Best();
 
     if (best == nullptr)

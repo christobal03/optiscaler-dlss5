@@ -485,8 +485,8 @@ bool MenuCommon::ConfigCheckbox(const char* label, TOption& option, const char* 
     if (tip != nullptr)
     {
         if (needsRestart)
-            ShowTooltip((std::string(tip) + "\n\nAfter changing this option, please Save Settings.\n"
-                                            "It will be applied on next launch.")
+            ShowTooltip((std::string(Lang::T(tip)) +
+                         Lang::T("\n\nAfter changing this option, please Save Settings.\nIt will be applied on next launch."))
                             .c_str());
         else
             ShowTooltip(tip);
@@ -2320,11 +2320,11 @@ void MenuCommon::RenderPerformanceOverlay(RenderMenuContext& ctx)
                     break;
 
                 case FpsOverlay_Simple:
-                    fpsPart = StrFmt("FPS: %6.1f/%5.1f, %7.2f ms", frameRate, baseFps, frameTime);
+                    fpsPart = StrFmt(Lang::T("FPS: %6.1f/%5.1f, %7.2f ms"), frameRate, baseFps, frameTime);
                     break;
 
                 default:
-                    fpsPart = StrFmt("FPS: %6.1f/%5.1f, Avg: %6.1f", frameRate, baseFps, 1000.0f / averageFrameTime);
+                    fpsPart = StrFmt(Lang::T("FPS: %6.1f/%5.1f, Avg: %6.1f"), frameRate, baseFps, 1000.0f / averageFrameTime);
                     break;
                 }
             }
@@ -2337,11 +2337,11 @@ void MenuCommon::RenderPerformanceOverlay(RenderMenuContext& ctx)
                     break;
 
                 case FpsOverlay_Simple:
-                    fpsPart = StrFmt("FPS: %6.1f, %7.2f ms", frameRate, frameTime);
+                    fpsPart = StrFmt(Lang::T("FPS: %6.1f, %7.2f ms"), frameRate, frameTime);
                     break;
 
                 default:
-                    fpsPart = StrFmt("FPS: %6.1f, Avg: %6.1f", frameRate, 1000.0f / averageFrameTime);
+                    fpsPart = StrFmt(Lang::T("FPS: %6.1f, Avg: %6.1f"), frameRate, 1000.0f / averageFrameTime);
                     break;
                 }
             }
@@ -2365,14 +2365,14 @@ void MenuCommon::RenderPerformanceOverlay(RenderMenuContext& ctx)
                     ImGui::Spacing();
                 }
 
-                secondLine = StrFmt("Frame Time: %7.2f ms, Avg: %7.2f ms", state.frameTimes.back(), averageFrameTime);
+                secondLine = StrFmt(Lang::T("Frame Time: %7.2f ms, Avg: %7.2f ms"), state.frameTimes.back(), averageFrameTime);
             }
 
             // Prepare Line 3
             if (config->FpsOverlayType.value_or_default() >= FpsOverlay_Full)
             {
                 thirdLine =
-                    StrFmt("Upscaler Time: %7.2f ms, Avg: %7.2f ms", state.upscaleTimes.back(), averageUpscalerFT);
+                    StrFmt(Lang::T("Upscaler Time: %7.2f ms, Avg: %7.2f ms"), state.upscaleTimes.back(), averageUpscalerFT);
             }
 
             ImVec2 plotSize;
@@ -6257,7 +6257,7 @@ void MenuCommon::RenderOutputScalingSettings(RenderMenuContext& ctx)
         if (currentFeature != nullptr && !currentFeature->IsFrozen())
         {
             ImGui::Text("Output Scaling is %s, Target Res: %dx%d (%.2f)\nJitter Count: %d",
-                        config->OutputScalingEnabled.value_or_default() ? "ENABLED" : "DISABLED",
+                        Lang::T(config->OutputScalingEnabled.value_or_default() ? "ENABLED" : "DISABLED"),
                         (uint32_t) (currentFeature->DisplayWidth() * _ssRatio),
                         (uint32_t) (currentFeature->DisplayHeight() * _ssRatio),
                         ((float) currentFeature->DisplayWidth() * _ssRatio) / (float) currentFeature->RenderWidth(),
@@ -7746,7 +7746,7 @@ void MenuCommon::RenderLanguageSettings(RenderMenuContext& ctx)
     if (ImGui::Combo("Menu language", &language, Lang::kNames, Lang::Count))
         ctx.config->MenuLanguage = language;
 
-    ImGui::TextWrapped("DLSS 5, Periphery and the frame generation choice are translated. The rest stays in English. Save Settings keeps it.");
+    ImGui::TextWrapped("Save Settings keeps it. The names of the settings themselves are in English in the guides.");
 }
 
 void MenuCommon::RenderFindFrameGeneration(RenderMenuContext& ctx)
@@ -7764,7 +7764,7 @@ void MenuCommon::RenderMenuScaleSettings(RenderMenuContext& ctx)
 
     ImGui::PushItemWidth(100.0f * menuResScale);
 
-    auto autoText = config->MenuScale.has_value() ? "Auto" : StrFmt("Auto (%3.1f)", menuResScale);
+    auto autoText = config->MenuScale.has_value() ? "Auto" : StrFmt(Lang::T("Auto (%3.1f)"), menuResScale);
     // clang-format off
     const char* uiScales[] = { autoText.c_str(), "0.5", "0.6", "0.7", "0.8", "0.9", "1.0", "1.1",
                                "1.2", "1.3", "1.4", "1.5", "1.6", "1.7", "1.8", "1.9", "2.0" };
@@ -7956,7 +7956,7 @@ void MenuCommon::RenderStatusInfo(RenderMenuContext& ctx)
 
         std::string ratioOverride = "Off";
         if (config->UpscaleRatioOverrideEnabled.value_or_default())
-            ratioOverride = StrFmt("All %.2f", config->UpscaleRatioOverrideValue.value_or_default());
+            ratioOverride = StrFmt(Lang::T("All %.2f"), config->UpscaleRatioOverrideValue.value_or_default());
         else if (config->QualityRatioOverrideEnabled.value_or_default())
             ratioOverride = "Per preset";
 
@@ -8364,7 +8364,12 @@ void MenuCommon::RenderMainMenuTabs(RenderMenuContext& ctx)
 
     // Space kept free below for the frametime graph and the buttons
     const float footerHeight = FooterHeight();
-    const float sidebarWidth = 120.0f * menuResScale;
+    // As wide as its longest name: the same word is longer in one language than in another.
+    float sidebarWidth = 120.0f * menuResScale;
+
+    for (const Tab& t : tabs)
+        sidebarWidth = std::max(sidebarWidth, ImGui::CalcTextSize(t.label).x + 14.0f * menuResScale + 2.0f * style.WindowPadding.x);
+
     const float tabHeight = ImGui::GetFrameHeight() * 1.35f;
 
     // Sidebar -----------------------------
@@ -8914,7 +8919,7 @@ void MenuCommon::RenderHudlessResourcesWindow(RenderMenuContext& ctx, ImGuiWindo
                     ImGui::Text("%08x, %s->%s, Count: %llu, %s", (size_t) it->first,
                                 GetSourceString(it->second.captureInfo & 0xFF).c_str(),
                                 GetDispatchString(it->second.captureInfo & 0xFF00).c_str(), it->second.usageCount,
-                                it->second.enabled ? "Active" : "Passive");
+                                Lang::T(it->second.enabled ? "Active" : "Passive"));
 
                     ImGui::TableSetColumnIndex(1);
 

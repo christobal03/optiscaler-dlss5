@@ -2265,6 +2265,11 @@ const ImGuiDataTypeInfo* ImGui::DataTypeGetInfo(ImGuiDataType data_type)
 
 int ImGui::DataTypeFormatString(char* buf, int buf_size, ImGuiDataType data_type, const void* p_data, const char* format)
 {
+    // [OptiScaler] "%d frames", "off": what a slider shows is a text as well.
+    if (GImTranslate != nullptr)
+        if (const char* other = GImTranslate(format, NULL))
+            format = other;
+
     // Signedness doesn't matter when pushing integer arguments
     if (data_type == ImGuiDataType_S32 || data_type == ImGuiDataType_U32)
         return ImFormatString(buf, buf_size, format, *(const ImU32*)p_data);

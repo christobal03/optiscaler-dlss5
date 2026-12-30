@@ -176,7 +176,7 @@ static void SectionStatus(Config* config)
 
         if (ms.has_value())
             ImGui::TextColored(ImVec4(0.4f, 0.9f, 0.5f, 1.0f), "Running%s - %.2f ms per frame%s",
-                               vulkan ? " natively on Vulkan" : "", ms.value(), runSuffix);
+                               vulkan ? Lang::T(" natively on Vulkan") : "", ms.value(), runSuffix);
         else if (vulkan)
             // Measured but not yet read: the first few frames are still in the query ring.
             ImGui::TextColored(ImVec4(0.4f, 0.9f, 0.5f, 1.0f), "Running natively on Vulkan - %llu frames%s",
@@ -370,7 +370,7 @@ static void FrameGauge()
         return;
 
     const double longest = c.game + c.longest;
-    char text[64];
+    char text[128];
 
     if (c.budget <= 0.0)
     {
@@ -428,7 +428,7 @@ static void MeasureButton()
 
     if (c.measuring)
     {
-        char text[96];
+        char text[192];
         snprintf(text, sizeof(text), Lang::T("%d of %d: %s"), c.step, c.steps, Lang::T(c.doing.c_str()));
         ImGui::ProgressBar((float) c.step / (float) std::max(c.steps, 1), ImVec2(ImGui::GetFontSize() * 20.0f, 0.0f), text);
         ImGui::SameLine();
@@ -502,7 +502,7 @@ static void SectionCosts()
             const double d = r.with - r.without, l = r.longWith - r.longWithout;
             ImGui::TableNextRow();
             ImGui::TableNextColumn();
-            ImGui::Text(speed || r.on ? "%s" : "%s (off)", r.name.c_str());
+            ImGui::Text(speed || r.on ? "%s" : "%s (off)", Lang::T(r.name.c_str()));
             ImGui::TableNextColumn();
             ImGui::Text(speed ? "yours %.1f" : "%.1f", r.without);
             ImGui::TableNextColumn();
@@ -597,7 +597,7 @@ static std::string EvennessText(const DlssNrAuto::FrameMeter::Reading& frames, d
     if (frames.uneven == 0)
         return Lang::T(load >= 98.0 ? "GPU full" : "smooth");
 
-    char text[48];
+    char text[96];
     snprintf(text, sizeof(text), "%s (%.0f / %.0f ms)", Lang::T(frames.uneven == 1 ? "slightly uneven" : "choppy"),
              frames.slowMs, frames.fastMs);
     return text;
@@ -625,7 +625,7 @@ static void SectionAdvanced(Config* config)
         return;
 
     int step = TrailStepNow(config);
-    char label[32];
+    char label[48];
     snprintf(label, sizeof(label), step == 0 ? "Custom" : "%d / 5", step);
     int value = step == 0 ? 3 : step;
     // With Auto on, Speed comes and goes: the step stays adjustable.
@@ -764,7 +764,7 @@ static void SpeedByItself(Config* config)
     else
         ImGui::Text("Now: x%d", now.pace);
 
-    char room[160];
+    char room[320];
     const char* note = "Measuring...";
 
     switch (now.state)
@@ -819,7 +819,7 @@ static void SectionCalibrate(Config* config)
 
     if (c.calibrating)
     {
-        char text[128];
+        char text[256];
         snprintf(text, sizeof(text), Lang::T("%d of %d: %s"), c.step, c.steps, Lang::T(c.doing.c_str()));
         ImGui::ProgressBar((float) c.step / (float) std::max(c.steps, 1), ImVec2(ImGui::GetFontSize() * 24.0f, 0.0f), text);
         ImGui::SameLine();
@@ -859,7 +859,7 @@ static void SectionCalibrate(Config* config)
     int at = nearest(config->DlssNrCalibrateScreenFps.value_or_default() > 0 ? config->DlssNrCalibrateScreenFps.value_or_default()
                      : frames.valid                                          ? frames.fps * times
                                                                              : 60.0);
-    char label[24];
+    char label[48];
     snprintf(label, sizeof(label), "%d", kFps[at]);
 
     if (ImGui::SliderInt("FPS wanted on screen", &at, 0, kFpsCount - 1, label, ImGuiSliderFlags_NoInput))
@@ -868,7 +868,7 @@ static void SectionCalibrate(Config* config)
     HelpMarker("What you see on the screen, the frames of frame generation included."
                "\nThe game, V-Sync or the driver has to hold that rate: Calibrate makes room for it, it does not limit anything.");
 
-    char asFound[48];
+    char asFound[96];
     snprintf(asFound, sizeof(asFound), Lang::T(found > 1 ? "Found: on, x%d" : "Found: off"), found);
     const char* const kGen[] = { asFound, "Off", "On, x2", "On, x3", "On, x4" };
 
@@ -1006,7 +1006,7 @@ static void SectionSimple(Config* config)
     if (const int fix = DlssNr::DepthFix(); fix != 0)
     {
         ImGui::TextColored(ImVec4(0.45f, 0.8f, 0.45f, 1.0f), "Wrong depth direction found and put right (%s).",
-                           fix == 1 ? "it is reversed" : "it is not reversed");
+                           Lang::T(fix == 1 ? "it is reversed" : "it is not reversed"));
         ImGui::SameLine();
 
         if (ImGui::SmallButton("Undo"))
@@ -1639,7 +1639,7 @@ static void SectionProfiles(Config* config)
 
         ImGui::EndDisabled();
         ImGui::SameLine();
-        ImGui::Text("%d  %s", i + 1, used ? titles[i].c_str() : "(empty)");
+        ImGui::Text("%d  %s", i + 1, used ? titles[i].c_str() : Lang::T("(empty)"));
         ImGui::PopID();
     }
 
@@ -2630,8 +2630,8 @@ static void SectionLive(Config* config)
             if (live.enabled)
                 ImGui::TextColored(tint, "%.1f fps rendered - DLSS 5 pass %.2f ms - model %ux%u %s%s - %s, %u pass%s",
                                    live.renderedFps, live.nrMs, live.modelWidth, live.modelHeight,
-                                   live.preSr ? "before the upscaler" : "after the upscaler",
-                                   live.cache ? ", edit cache on" : "", kStyleShort[std::min(live.style, 2u)],
+                                   Lang::T(live.preSr ? "before the upscaler" : "after the upscaler"),
+                                   live.cache ? Lang::T(", edit cache on") : "", Lang::T(kStyleShort[std::min(live.style, 2u)]),
                                    live.passes, live.passes > 1 ? "es" : "");
             else
                 ImGui::TextColored(tint, "%.1f fps rendered - Neural Rendering off", live.renderedFps);
@@ -3093,10 +3093,10 @@ static void SectionFrameGen(Config* config)
 
             ImGui::SameLine(0.0f, 12.0f);
             ImGui::TextDisabled("V-Sync %s, %s, driver V-Sync: %s, dropped out %d times",
-                                state.slVsyncOn == 1 ? "on" : state.slVsyncOn == 0 ? "off" : "?",
-                                state.slIndependentFlip == 1   ? "straight to the screen"
-                                : state.slIndependentFlip == 0 ? "composed by Windows"
-                                                               : "?",
+                                Lang::T(state.slVsyncOn == 1 ? "on" : state.slVsyncOn == 0 ? "off" : "?"),
+                                Lang::T(state.slIndependentFlip == 1   ? "straight to the screen"
+                                        : state.slIndependentFlip == 0 ? "composed by Windows"
+                                                                       : "?"),
                                 state.slDrsVsync[0] != 0 ? state.slDrsVsync : "?", state.slGsyncSwitches);
 
             HelpMarker("Read from NVIDIA's frame generation. G-SYNC only works while the game goes straight to"
@@ -3880,7 +3880,7 @@ static void GroupColour(Config* config)
                 ImGui::TextColored(ImVec4(0.45f, 0.8f, 0.45f, 1.0f),
                                    "Game exposure %.4f  ->  white point %.2f%s", ex.exposure,
                                    ex.preExposure / ex.exposure * trim,
-                                   ex.offeredNow ? "" : "  (held: absent this frame)");
+                                   ex.offeredNow ? "" : Lang::T("  (held: absent this frame)"));
             }
             else
                 ImGui::TextDisabled("Reading the exposure...");
@@ -4002,9 +4002,9 @@ static void GroupColour(Config* config)
             float pw = editingRow ? anchors[selectedAnchor].white
                                   : config->DlssNrWhitePointScale.value_or_default();
 
-            char lbl[48];
+            char lbl[96];
             if (editingRow)
-                snprintf(lbl, sizeof(lbl), "Paper white (editing point %d)", selectedAnchor + 1);
+                snprintf(lbl, sizeof(lbl), Lang::T("Paper white (editing point %d)"), selectedAnchor + 1);
             else
                 snprintf(lbl, sizeof(lbl), "Paper white");
 
@@ -4371,7 +4371,7 @@ static void GroupColour(Config* config)
                                                    : ImVec4(0.6f, 0.6f, 0.6f, 1.0f),
                                            "%zu. %s = %.5f  (seen %.5f..%.5f) %s", i + 1,
                                            c.shape.c_str(), c.latest, c.lowest, c.highest,
-                                           c.moves ? "MOVES" : "flat so far");
+                                           Lang::T(c.moves ? "MOVES" : "flat so far"));
                     }
 
                     ImGui::TextDisabled("Walk from shade into daylight. A real exposure moves.");
@@ -4450,10 +4450,10 @@ static void GroupBenchmark(Config* config)
         else
         {
             if (bs.capturing)
-                ImGui::Text("Step %d/%d: %s - capturing", bs.step + 1, bs.steps, DlssNr::BenchmarkPhaseName(bs.phase));
+                ImGui::Text("Step %d/%d: %s - capturing", bs.step + 1, bs.steps, Lang::T(DlssNr::BenchmarkPhaseName(bs.phase)));
             else
                 ImGui::Text("Step %d/%d: %s %s (%.0f%%)", bs.step + 1, bs.steps,
-                            DlssNr::BenchmarkPhaseName(bs.phase), bs.warmingUp ? "- warming up" : "",
+                            Lang::T(DlssNr::BenchmarkPhaseName(bs.phase)), bs.warmingUp ? Lang::T("- warming up") : "",
                             100.0f * bs.phaseProgress);
 
             ImGui::SameLine();
@@ -4976,7 +4976,7 @@ static void DrawDetailMap(Config* config)
 
         draw->AddText(font, letters, at, IM_COL32(255, 255, 255, 255), words);
     };
-    char words[48];
+    char words[128];
 
     // Few enough to be read at a glance.
     const float step = rim > 0.65f ? 0.1f : rim > 0.3f ? 0.2f : 0.25f;
@@ -5475,12 +5475,12 @@ void RenderOverlay(float alpha)
     const auto live = DlssNr::GetLiveStats();
     const int key = Config::Instance()->DlssNrCompareKey.value_or_default();
 
-    char keyName[16] = "";
+    char keyName[32] = "";
 
     if (key >= VK_F1 && key <= VK_F24)
         snprintf(keyName, sizeof(keyName), "F%d", key - VK_F1 + 1);
     else if (key > 0)
-        snprintf(keyName, sizeof(keyName), "key %d", key);
+        snprintf(keyName, sizeof(keyName), Lang::T("key %d"), key);
 
     const ImVec4 tint = live.benchmark                                        ? ImVec4(0.45f, 0.7f, 1.0f, 1.0f)
                         : !live.enabled                                       ? ImVec4(0.7f, 0.7f, 0.7f, 1.0f)
@@ -5498,9 +5498,9 @@ void RenderOverlay(float alpha)
                          ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoMove))
     {
         if (live.benchmark)
-            ImGui::TextColored(tint, "DLSS 5 benchmark - %s - stand still", live.mode);
+            ImGui::TextColored(tint, "DLSS 5 benchmark - %s - stand still", Lang::T(live.mode));
         else
-            ImGui::TextColored(tint, "DLSS 5: %s", live.enabled ? live.mode : "Off");
+            ImGui::TextColored(tint, "DLSS 5: %s", Lang::T(live.enabled ? live.mode : "Off"));
 
         ImGui::SameLine();
         ImGui::Text(" |  %.1f fps rendered", live.renderedFps);

@@ -15,6 +15,16 @@
 #include <string>
 #include <vector>
 
+// What is shown, in the language of the menu. DLSSNR_ALONE: for a test of this file by itself.
+#ifndef DLSSNR_TR
+#ifdef DLSSNR_ALONE
+#define DLSSNR_TR(text) text
+#else
+#include <menu/Language.h>
+#define DLSSNR_TR(text) Lang::T(text)
+#endif
+#endif
+
 namespace DlssNrCosts
 {
 struct Window
@@ -835,12 +845,12 @@ inline std::string Advice(const std::vector<Row>& rows, const Window& yours, dou
     if (rows.empty() || !yours.valid)
         return "";
 
-    char text[256];
+    char text[640];
     const double longest = game + yours.longest;
 
     if (even && budget > 0.0 && longest > budget * 1.02)
     {
-        snprintf(text, sizeof(text), "The longest frames take about %.0f ms and have %.1f, but the others make up for it and they come evenly: nothing has to change.", longest,
+        snprintf(text, sizeof(text), DLSSNR_TR("The longest frames take about %.0f ms and have %.1f, but the others make up for it and they come evenly: nothing has to change."), longest,
                  budget);
         return text;
     }
@@ -869,7 +879,7 @@ inline std::string Advice(const std::vector<Row>& rows, const Window& yours, dou
 
     if (budget > 0.0 && !tooLong)
     {
-        snprintf(text, sizeof(text), "Every frame fits in its %.1f ms: nothing has to change.", budget);
+        snprintf(text, sizeof(text), DLSSNR_TR("Every frame fits in its %.1f ms: nothing has to change."), budget);
         return text;
     }
 
@@ -877,16 +887,15 @@ inline std::string Advice(const std::vector<Row>& rows, const Window& yours, dou
         return tooLong ? "The longest frames do not fit, and nothing left here shortens them: try a lighter Periphery mode, or lower the game's own settings."
                        : "Nothing left here saves much.";
 
-    const std::string what = best->what == What::Passes ? "one pass less" : best->name;
+    const std::string what = DLSSNR_TR(best->what == What::Passes ? "one pass less" : best->name.c_str());
 
     if (tooLong && longest - most > budget * 1.02)
-        snprintf(text, sizeof(text), "The longest frames take about %.0f ms and have %.1f. What shortens them most is %s (%.1f ms), and that "
-                 "alone is not enough: about %.0f ms.", longest, budget, what.c_str(), most, longest - most);
+        snprintf(text, sizeof(text), DLSSNR_TR("The longest frames take about %.0f ms and have %.1f. What shortens them most is %s (%.1f ms), and that alone is not enough: about %.0f ms."), longest, budget, what.c_str(), most, longest - most);
     else if (tooLong)
-        snprintf(text, sizeof(text), "The longest frames take about %.0f ms and have %.1f. This would make them fit: %s (%.1f ms).", longest,
+        snprintf(text, sizeof(text), DLSSNR_TR("The longest frames take about %.0f ms and have %.1f. This would make them fit: %s (%.1f ms)."), longest,
                  budget, what.c_str(), most);
     else
-        snprintf(text, sizeof(text), "What would save the most: %s (%.1f ms a frame).", what.c_str(), most);
+        snprintf(text, sizeof(text), DLSSNR_TR("What would save the most: %s (%.1f ms a frame)."), what.c_str(), most);
 
     return text;
 }
@@ -925,44 +934,44 @@ inline Verdict ShareVerdict(const std::vector<Row>& rows, double game, double bu
             if (before <= 1.3 * n * 1000.0 / refresh)
                 budget = n * 1000.0 / refresh;
 
-    char why[200];
+    char why[400];
 
     if (longer <= 0.2 && saves >= 0.3)
     {
         v.worth = true;
-        snprintf(why, sizeof(why), "every frame gets shorter, by %.1f ms on average.", saves);
+        snprintf(why, sizeof(why), DLSSNR_TR("every frame gets shorter, by %.1f ms on average."), saves);
     }
     else if (saves < 0.3)
-        snprintf(why, sizeof(why), "it saves next to nothing%s.", longer > 0.2 ? ", and the longest frame grows" : "");
+        snprintf(why, sizeof(why), DLSSNR_TR("it saves next to nothing%s."), longer > 0.2 ? DLSSNR_TR(", and the longest frame grows") : "");
     else if (budget <= 0.0)
     {
         v.worth = saves >= 0.08 * before;
-        snprintf(why, sizeof(why), "%.1f ms less on average, %.1f more on the longest frame.", saves, longer);
+        snprintf(why, sizeof(why), DLSSNR_TR("%.1f ms less on average, %.1f more on the longest frame."), saves, longer);
     }
     else if (game + r->longWith <= budget)
     {
         v.worth = true;
-        snprintf(why, sizeof(why), "it saves %.1f ms, and even the longest frame still fits in %.1f.", saves, budget);
+        snprintf(why, sizeof(why), DLSSNR_TR("it saves %.1f ms, and even the longest frame still fits in %.1f."), saves, budget);
     }
     // With frame generation the frames after a long one make up for a little of it, not for a third of a frame.
     else if (everyOne || game + r->longWith > 1.15 * budget)
-        snprintf(why, sizeof(why), "the longest frame grows by %.1f ms and does not fit in %.1f. %.1f less on average does not make up for it.",
+        snprintf(why, sizeof(why), DLSSNR_TR("the longest frame grows by %.1f ms and does not fit in %.1f. %.1f less on average does not make up for it."),
                  longer, budget, saves);
     else if (before > 0.92 * budget && after <= 0.92 * budget)
     {
         // The average had no room left to make up for a long frame, and now has.
         v.worth = true;
-        snprintf(why, sizeof(why), "the average goes from %.0f to %.0f ms of the %.1f there are. That leaves room for the longer frame.", before,
+        snprintf(why, sizeof(why), DLSSNR_TR("the average goes from %.0f to %.0f ms of the %.1f there are. That leaves room for the longer frame."), before,
                  after, budget);
     }
     else if (after > 0.92 * budget)
-        snprintf(why, sizeof(why), "the average stays too high for it (%.0f ms of %.1f), and the longest frame grows by %.1f.", after, budget,
+        snprintf(why, sizeof(why), DLSSNR_TR("the average stays too high for it (%.0f ms of %.1f), and the longest frame grows by %.1f."), after, budget,
                  longer);
     else
-        snprintf(why, sizeof(why), "the average has room without it, and the longest frame would grow by %.1f ms.", longer);
+        snprintf(why, sizeof(why), DLSSNR_TR("the average has room without it, and the longest frame would grow by %.1f ms."), longer);
 
-    char text[320];
-    snprintf(text, sizeof(text), "%s at Speed %d with %d passes: %s", v.worth ? "Worth it here," : "Leave it off here,", pace, passes, why);
+    char text[800];
+    snprintf(text, sizeof(text), DLSSNR_TR("%s at Speed %d with %d passes: %s"), DLSSNR_TR(v.worth ? "Worth it here," : "Leave it off here,"), pace, passes, why);
     v.text = text;
     return v;
 }

@@ -11,6 +11,9 @@ enum : int
 {
     English = 0,
     French = 1,
+    German = 2,
+    Spanish = 3,
+    Portuguese = 4,
     Count
 };
 
