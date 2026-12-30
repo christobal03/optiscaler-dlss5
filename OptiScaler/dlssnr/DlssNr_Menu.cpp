@@ -5133,11 +5133,11 @@ static void LabTable(const DlssNrLab::Run& run, const char* id)
         { "Size", "Width and height of what the model is given, against the picture's. At 70% it has half the pixels." },
         { "Cost", "On the GPU, a frame, with the model on every frame." },
         { "Saved", "Against the whole size." },
-        { "Light", "How much of the picture is at least a tenth lighter or darker than at the whole size." },
+        { "Brightness", "How much of the picture is at least a tenth lighter or darker than at the whole size." },
         { "Colour", "How much of it has a colour at least a twentieth away." },
         { "Detail", "Fine detail, 100% is what the whole size has. Less is softer, more is harsher." },
         { "Same detail", "How far it is the same detail in the same places, and not other detail." },
-        { "Flicker", "How much what DLSS 5 adds changes from one frame to the next. Lower is steadier." }
+        { "Unsteady", "How much what DLSS 5 adds changes from one frame to the next. Lower is steadier." }
     };
     ImGui::TableNextRow();
 

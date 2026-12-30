@@ -3864,3 +3864,5 @@
       "Arr\303\252t\303\251 : les images de ce jeu ne peuvent pas \303\252tre gard\303\251es" },
     { "the picture without DLSS 5",
       "l'image sans DLSS 5" },
+    { "Brightness",
+      "Lumi\303\250re" },

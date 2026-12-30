@@ -3844,3 +3844,5 @@ Parado solo: el juego casi no avanzaba|
 Parado: las imágenes de este juego no se pueden guardar|
 = the picture without DLSS 5|
 la imagen sin DLSS 5|
+= Brightness|
+Brillo|

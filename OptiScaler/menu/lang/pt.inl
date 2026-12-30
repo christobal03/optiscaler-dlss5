@@ -3844,3 +3844,5 @@
       "Parado: as imagens deste jogo n\303\243o podem ser guardadas" },
     { "the picture without DLSS 5",
       "a imagem sem DLSS 5" },
+    { "Brightness",
+      "Brilho" },

@@ -3864,3 +3864,5 @@ Arrêté tout seul : le jeu n'avançait presque plus|
 Arrêté : les images de ce jeu ne peuvent pas être gardées|
 = the picture without DLSS 5|
 l'image sans DLSS 5|
+= Brightness|
+Lumière|

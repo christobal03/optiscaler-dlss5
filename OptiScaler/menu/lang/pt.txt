@@ -3844,3 +3844,5 @@ Parou sozinho: o jogo quase não avançava|
 Parado: as imagens deste jogo não podem ser guardadas|
 = the picture without DLSS 5|
 a imagem sem DLSS 5|
+= Brightness|
+Brilho|

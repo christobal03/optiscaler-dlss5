@@ -3844,3 +3844,5 @@
       "Beendet: die Bilder dieses Spiels lassen sich nicht aufheben" },
     { "the picture without DLSS 5",
       "das Bild ohne DLSS 5" },
+    { "Brightness",
+      "Helligkeit" },
