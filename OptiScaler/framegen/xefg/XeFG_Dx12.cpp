@@ -225,6 +225,20 @@ static void TellREFramework(IUnknown* swapChain, void* context, HWND hwnd)
     LOG_INFO("REFramework told that XeFG's swapchain goes: {}", status.load() == 0 ? "it had none" : status.load() == 1 ? "it let go of it" : "it keeps it");
 }
 
+// A swapchain it could not destroy before may be half gone: asked again, XeFG can fault.
+static bool DestroyGuarded(xefg_swapchain_handle_t context, xefg_swapchain_result_t& result)
+{
+    __try
+    {
+        result = XeFGProxy::Destroy()(context);
+        return true;
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+        return false;
+    }
+}
+
 bool XeFG_Dx12::DestroySwapchainContext()
 {
     LOG_DEBUG("");
@@ -234,7 +248,13 @@ bool XeFG_Dx12::DestroySwapchainContext()
         auto context = _swapChainContext;
         _swapChainContext = nullptr;
 
-        auto result = XeFGProxy::Destroy()(context);
+        auto result = XEFG_SWAPCHAIN_RESULT_SUCCESS;
+
+        if (!DestroyGuarded(context, result))
+        {
+            LOG_ERROR("XeFG faulted while it was destroyed, it is left as it is");
+            result = XEFG_SWAPCHAIN_RESULT_SUCCESS;
+        }
 
         LOG_INFO("Destroy result: {} ({})", magic_enum::enum_name(result), (UINT) result);
 

@@ -27,7 +27,7 @@ void WatchHudless(IDXGISwapChain* swapChain, ID3D12CommandQueue* queue, IFGFeatu
 
 // Around every Present that reaches the screen.
 void Shown(IDXGISwapChain* swapChain, ID3D12CommandQueue* queue);
-void ShownDone(IDXGISwapChain* swapChain);
+void ShownDone(IDXGISwapChain* swapChain, UINT syncInterval);
 
 // The box in the menu, and the seconds until it begins, to be written over the game. -1: nothing to write.
 void Draw();

@@ -3,6 +3,7 @@
 #include "FGJudge.h"
 
 #include <Config.h>
+#include <dwmapi.h>
 #include <framegen/IFGFeature_Dx12.h>
 #include <State.h>
 #include <Util.h>
@@ -70,6 +71,27 @@ double Clock(const LARGE_INTEGER& at)
     LARGE_INTEGER f {};
     QueryPerformanceFrequency(&f);
     return (double) at.QuadPart / (double) f.QuadPart;
+}
+
+// The screen's refresh, in seconds, and when one of them was.
+bool Refresh(double& refresh, double& phase)
+{
+    using Timing = HRESULT(WINAPI*)(HWND, DWM_TIMING_INFO*);
+    static const auto timing = []
+    {
+        const HMODULE dwm = LoadLibraryExW(L"dwmapi.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
+        return dwm == nullptr ? nullptr : (Timing) GetProcAddress(dwm, "DwmGetCompositionTimingInfo");
+    }();
+    DWM_TIMING_INFO info {};
+    info.cbSize = sizeof(info);
+
+    if (timing == nullptr || timing(nullptr, &info) != S_OK || info.qpcRefreshPeriod == 0 || info.qpcVBlank == 0)
+        return false;
+
+    LARGE_INTEGER a {}, b {};
+    a.QuadPart = (LONGLONG) info.qpcRefreshPeriod, b.QuadPart = (LONGLONG) info.qpcVBlank;
+    refresh = Clock(a), phase = Clock(b);
+    return refresh > 0.002 && refresh < 0.1;
 }
 
 template <class T> void Drop(T*& p)
@@ -362,6 +384,8 @@ std::atomic<Phase> g_phase { Phase::Off };
 double g_from = 0.0;
 FGJudge::Input g_in;
 std::vector<double> g_drawn;
+std::vector<double> g_reckoned; // of the frames shown: the refresh they were due at with V-Sync, 0 without
+double g_next = 0.0;
 std::vector<UINT> g_ids; // of the frames shown: the count of Present the screen speaks of
 Taker g_shownTaker, g_gameTaker;
 double g_gameBegan = 0.0, g_shownBegan = 0.0, g_loadSum = 0.0, g_loadAt = 0.0;
@@ -473,6 +497,18 @@ void Finish()
     g_in = {};
     g_ids.clear();
     in->w = kW, in->h = kH;
+
+    // The screen's own word first, else the refresh each was due at.
+    const auto known = [&](const auto& times, const auto& of) { return (size_t) std::count_if(times.begin(), times.end(), of) > in->shown.size() * 9 / 10; };
+    const bool said = known(in->shown, [](const FGJudge::Shot& s) { return s.screen > 0.0; });
+    const bool reckoned = !said && known(g_reckoned, [](double t) { return t > 0.0; });
+
+    if (reckoned)
+        for (size_t i = 0; i < in->shown.size() && i < g_reckoned.size(); ++i)
+            in->shown[i].screen = g_reckoned[i];
+
+    g_reckoned.clear();
+    g_next = 0.0;
     const double span = in->shown.empty() ? 0.0 : in->shown.back().at - in->shown.front().at;
     const double drawn = g_drawn.size() > 10 && g_drawn.back() > g_drawn.front() ? (double) (g_drawn.size() - 1) / (g_drawn.back() - g_drawn.front()) : 0.0;
     const double shown = span > 0.0 ? (double) (in->shown.size() - 1) / span : 0.0;
@@ -498,7 +534,7 @@ void Finish()
     g_drawn.clear();
 
     std::thread(
-        [in, name, drawn, shown, load]
+        [in, name, drawn, shown, load, reckoned]
         {
             SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
             FGJudge::Result r;
@@ -538,9 +574,9 @@ void Finish()
             g_rows.push_back(row);
             Write();
             g_said = r.judged > 0 && r.wrong < 0.0 ? "The picture hardly moved: measure again while turning the view." : "";
-            LOG_INFO("FG bench: {}: drawn {:.1f}, shown {:.1f}, p95 {:.1f}, p99 {:.1f}, even {:.0f}%, latency {:.1f} / {:.1f}, wrong {:.1f}% ({:.1f}% of drawn ones), unsteady {:.1f}%, detail {:.0f}%, still parts {:.2f}%, repeats {:.0f}%, GPU {:.0f}%; {} judged, {:.0f}% moving, timed on the screen: {}",
+            LOG_INFO("FG bench: {}: drawn {:.1f}, shown {:.1f}, p95 {:.1f}, p99 {:.1f}, even {:.0f}%, latency {:.1f} / {:.1f}, wrong {:.1f}% ({:.1f}% of drawn ones), unsteady {:.1f}%, detail {:.0f}%, still parts {:.2f}%, repeats {:.0f}%, GPU {:.0f}%; {} judged, {:.0f}% moving, timed on the screen: {}, reckoned from its refreshes: {}",
                      row.name, fps, r.shownFps, r.p95, r.p99, r.even * 100.0, r.latency, r.latency95, r.wrong * 100.0, r.floor * 100.0, r.jumps * 100.0, r.detail * 100.0, r.dirt * 100.0, r.same * 100.0, load, r.judged,
-                     r.moving * 100.0, r.onScreen);
+                     r.moving * 100.0, r.onScreen && !reckoned, reckoned);
         })
         .detach();
 }
@@ -552,7 +588,7 @@ bool Going(double now)
     {
         g_phase = Phase::Running;
         g_from = now;
-        g_in = {}, g_ids.clear(), g_drawn.clear();
+        g_in = {}, g_ids.clear(), g_reckoned.clear(), g_next = 0.0, g_drawn.clear();
         g_loadSum = 0.0, g_loads = 0, g_loadAt = 0.0, g_own = false;
         g_name.clear();
         MessageBeep(MB_OK);
@@ -740,7 +776,7 @@ void FGBench::Shown(IDXGISwapChain* swapChain, ID3D12CommandQueue* queue)
     }
 }
 
-void FGBench::ShownDone(IDXGISwapChain* swapChain)
+void FGBench::ShownDone(IDXGISwapChain* swapChain, UINT syncInterval)
 {
     if (g_phase != Phase::Running && g_phase != Phase::Waiting)
         return;
@@ -757,6 +793,23 @@ void FGBench::ShownDone(IDXGISwapChain* swapChain)
 
     if (id)
         g_ids.back() = last;
+
+    // With V-Sync a frame waits for the screen's next refresh, one frame each. Reckoned from there, for the case where the
+    // screen does not say when it showed them: XeFG hands over two at once, which are still shown one after the other.
+    if (double refresh = 0.0, phase = 0.0; syncInterval > 0 && Refresh(refresh, phase))
+    {
+        const double at = g_in.shown.back().at;
+        const double next = phase + (std::floor((at - phase) / refresh) + 1.0) * refresh;
+        g_next = std::max(next, g_next + refresh * syncInterval);
+
+        // Not further behind than the frames that can wait in line, whatever was missed.
+        if (g_next > next + refresh * 4.0)
+            g_next = next;
+
+        g_reckoned.push_back(g_next);
+    }
+    else
+        g_reckoned.push_back(0.0);
 
     // The last frame the screen has shown so far, and when.
     if (said)
@@ -809,7 +862,7 @@ void FGBench::Draw()
     else if (ImGui::Button("Stop##fgbench"))
     {
         g_phase = Phase::Off;
-        g_in = {}, g_ids.clear(), g_freeing = true;
+        g_in = {}, g_ids.clear(), g_reckoned.clear(), g_next = 0.0, g_freeing = true;
     }
     else
     {

@@ -452,8 +452,14 @@ ffxReturnCode_t ffxDestroyContext_Dx12FG(ffxContext* context, const ffxAllocatio
         LOG_INFO("Destroying Swapchain Context: {:X}", (size_t) State::Instance().currentFG);
         State::Instance().currentFG->ReleaseSwapchain(State::Instance().currentFG->Hwnd());
 
-        if (State::Instance().currentWrappedSwapchain != nullptr &&
-            State::Instance().currentSwapchainDesc.OutputWindow == State::Instance().currentFG->Hwnd())
+        // XeFG keeps its swapchain while the game still holds it. It goes with the game's own last release: taking ours away
+        // from under it made it be destroyed a second time, and the game crash as it closed.
+        if (State::Instance().activeFgOutput == FGOutput::XeFG && State::Instance().currentFG->SwapchainContext() != nullptr)
+        {
+            LOG_INFO("The game still holds XeFG's swapchain, it goes with it");
+        }
+        else if (State::Instance().currentWrappedSwapchain != nullptr &&
+                 State::Instance().currentSwapchainDesc.OutputWindow == State::Instance().currentFG->Hwnd())
         {
             auto refCount = State::Instance().currentWrappedSwapchain->Release();
 

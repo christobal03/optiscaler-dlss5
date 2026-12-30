@@ -554,7 +554,7 @@ static HRESULT LocalPresent(IDXGISwapChain* pSwapChain, UINT SyncInterval, UINT 
         presentResult = ((IDXGISwapChain1*) pSwapChain)->Present1(SyncInterval, Flags, pPresentParameters);
 
     if (willPresent)
-        FGBench::ShownDone(pSwapChain);
+        FGBench::ShownDone(pSwapChain, SyncInterval);
 
     DeferredRelease::Process();
 
