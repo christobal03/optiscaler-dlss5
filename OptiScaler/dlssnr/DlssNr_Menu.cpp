@@ -5463,6 +5463,8 @@ struct Choosing
     DlssNrChoose::Speeds speeds;
     double looked[2] {};                // seconds, at each of the two
     DlssNrChoose::Combo speedOf;        // what the Speed was chosen with
+    DlssNrChoose::Combo own;            // chosen by eye; best may be another one since, taken from the list
+    bool armed = false;                 // nothing is touched: the next press is for Calibrate, not for the game
     DlssNrChoose::Duels duels;
     bool second = false;                // which of the two is on the screen
     bool seen[2] {};
@@ -5528,6 +5530,7 @@ static void ChooseWalk(Choosing::At to)
 {
     g_choosing.at = to;
     g_choosing.since = ImGui::GetTime();
+    g_choosing.armed = false;
     g_hands.Forget();
 }
 
@@ -5663,7 +5666,7 @@ static void ChooseTick(const LabStatus& lab, const bool (&hit)[5])
 
     // The menu stays closed, and comes back with what Calibrate found.
     case At::Town:
-        if (ChooseLeft() <= 0.0)
+        if (c.armed && hit[2])
         {
             Config* config = Config::Instance();
             ChooseUse(config, c.best);
@@ -5793,6 +5796,7 @@ static void ChooseTick(const LabStatus& lab, const bool (&hit)[5])
 
     if (c.at == At::Result)
     {
+        c.own = c.best;
         ShowLab(ChoosePicture(lab, ChoosePicture(lab, c.best) >= 0 ? c.best : c.duels.Best()));
 
         if (hit[2])
@@ -5923,12 +5927,12 @@ void LabKeys(bool menuOpen)
 
     const bool live = g_choosing.at == At::LiveReady || g_choosing.at == At::Live;
     const bool walks = g_choosing.at == At::Walk || g_choosing.at == At::Town;
-    LabHold(walks || menuOpen ? OptiInput::Hold::None : live ? OptiInput::Hold::Buttons : OptiInput::Hold::All);
+    LabHold(g_choosing.at == At::Town && g_choosing.armed && !menuOpen ? OptiInput::Hold::Buttons : walks || menuOpen ? OptiInput::Hold::None : live ? OptiInput::Hold::Buttons : OptiInput::Hold::All);
 
     auto key = [&](int vk) { return ours && OptiInput::KeyDown(vk); };
     auto button = [&](int mask) { return ours && (pad.wButtons & mask) != 0; };
     constexpr int kStick = 16000;
-    const bool stick = ours && !live; // while playing it is what one walks with
+    const bool stick = ours && !live && !walks; // while playing it is what one walks with
     const bool down[5] = { key(VK_LEFT) || button(XINPUT_GAMEPAD_DPAD_LEFT | XINPUT_GAMEPAD_LEFT_SHOULDER) || (stick && pad.sThumbLX < -kStick),
                            key(VK_RIGHT) || button(XINPUT_GAMEPAD_DPAD_RIGHT | XINPUT_GAMEPAD_RIGHT_SHOULDER) || (stick && pad.sThumbLX > kStick),
                            key(VK_UP) || button(XINPUT_GAMEPAD_A | XINPUT_GAMEPAD_DPAD_UP),
@@ -5937,6 +5941,10 @@ void LabKeys(bool menuOpen)
 
     for (int i = 0; i < 5; ++i)
         hit[i] = down[i] && !before[i], before[i] = down[i];
+
+    // Anything but that press gives the game its buttons back.
+    if (g_choosing.at == At::Town && !down[2])
+        g_choosing.armed = g_hands.Still() > 1.5;
 
     if (choosing)
     {
@@ -6075,7 +6083,20 @@ static void DrawChoosing()
         else if (c.at == At::Town)
         {
             line("Now Calibrate. Go to a busy place, a town or a crowd: what is smooth there is smooth everywhere.");
-            count();
+
+            if (c.armed)
+            {
+                smaller(1.3f);
+                ImGui::TextColored(green, "%s", Lang::T(pad ? "A: start Calibrate" : "Up arrow: start Calibrate"));
+                smaller(0.75f);
+                line("Not there yet? Just walk on.");
+            }
+            else
+            {
+                smaller(0.75f);
+                line(pad ? "Once you are there, let go of the gamepad." : "Once you are there, let go of the keyboard and the mouse.");
+                ImGui::TextDisabled("%s", Lang::T("Opening the menu stops it."));
+            }
         }
         else if (c.at == At::Pictures)
         {
@@ -6234,65 +6255,85 @@ static void ChooseMenu(Config* config, const CostStatus& costs, const LabStatus&
         return;
     }
 
-    ImGui::TextColored(ImVec4(0.45f, 0.95f, 0.5f, 1.0f), Lang::T("Your choice: %s"), LabName(ChooseStep(c.best)).c_str());
-    const int same = (int) std::count(c.chosen.begin(), c.chosen.end(), c.best);
-    ImGui::Text(Lang::T("%.1f ms a time. Chosen at %d of %d places."), c.best.ms, same, (int) c.chosen.size());
+    if (const int same = (int) std::count(c.chosen.begin(), c.chosen.end(), c.best); c.chosen.size() > 1)
+        ImGui::Text(Lang::T("%.1f ms a time. Chosen at %d of %d places."), c.best.ms, same, (int) c.chosen.size());
 
-    // What is next to it, on both sides.
-    const DlssNrChoose::Combo *lighter = nullptr, *heavier = nullptr;
+    // What is next to it, on both sides: two lighter ones, two heavier ones, and the one chosen by eye in green between them.
+    if (c.own.ms <= 0.0)
+        c.own = c.best;
 
-    for (const auto& o : c.all)
+    std::vector<DlssNrChoose::Combo> list = c.all;
+
+    for (const auto& o : { c.own, c.best })
+        if (std::find(list.begin(), list.end(), o) == list.end())
+            list.push_back(o);
+
+    std::stable_sort(list.begin(), list.end(), [](const auto& a, const auto& b) { return a.ms < b.ms; });
+    const int own = (int) (std::find(list.begin(), list.end(), c.own) - list.begin());
+    const ImVec4 green(0.45f, 0.95f, 0.5f, 1.0f);
+    ImGui::Spacing();
+    ImGui::TextUnformatted("Lighter or heavier? In green, the one you chose by eye.");
+    ImGui::PushFontSize(ImGui::GetStyle().FontSizeBase * 1.15f);
+
+    if (ImGui::BeginTable("##beside", 5, ImGuiTableFlags_Borders | ImGuiTableFlags_SizingFixedFit))
     {
-        if (o.ms < c.best.ms - 0.2 && (lighter == nullptr || o.ms > lighter->ms))
-            lighter = &o;
-
-        if (o.ms > c.best.ms + 0.2 && (heavier == nullptr || o.ms < heavier->ms))
-            heavier = &o;
-    }
-
-    auto beside = [&](const DlssNrChoose::Combo* o, const char* word, const char* nothing)
-    {
-        if (o == nullptr)
+        for (int i = std::max(own - 2, 0); i < std::min(own + 3, (int) list.size()); ++i)
         {
-            ImGui::TextDisabled("%s", Lang::T(nothing));
-            return false;
-        }
+            const auto o = list[(size_t) i];
+            const bool mine = i == own, on = o == c.best;
+            ImGui::PushID(i);
+            ImGui::TableNextRow();
 
-        ImGui::PushID(word);
-        ImGui::Text("%s: %s, %.1f ms", Lang::T(word), LabName(ChooseStep(*o)).c_str(), o->ms);
-        const int picture = ChoosePicture(lab, *o);
-        bool taken = false;
+            if (on)
+                ImGui::TableSetBgColor(ImGuiTableBgTarget_RowBg0, ImGui::GetColorU32(ImVec4(0.45f, 0.95f, 0.5f, 0.16f)));
 
-        if (picture >= 0)
-        {
-            ImGui::SameLine();
+            if (mine)
+                ImGui::PushStyleColor(ImGuiCol_Text, green);
 
-            if (ImGui::SmallButton("See it"))
+            ImGui::TableNextColumn();
+            ImGui::AlignTextToFramePadding();
+            ImGui::TextUnformatted(Lang::T(mine ? "Your choice" : o.ms < c.own.ms ? "Lighter" : "Heavier"));
+            ImGui::TableNextColumn();
+            ImGui::TextUnformatted(LabName(ChooseStep(o)).c_str());
+            ImGui::TableNextColumn();
+
+            if (mine)
+                ImGui::Text("%.1f ms", o.ms);
+            else
+                ImGui::Text("%.1f ms (%+.0f%%)", o.ms, 100.0 * (o.ms / std::max(c.own.ms, 0.1) - 1.0));
+
+            if (mine)
+                ImGui::PopStyleColor();
+
+            ImGui::TableNextColumn();
+
+            if (const int picture = ChoosePicture(lab, o); picture >= 0 && ImGui::Button("See it"))
                 g_labFlip = false, g_labAt = picture, ShowLab(picture);
+
+            ImGui::TableNextColumn();
+
+            if (on)
+                ImGui::TextColored(green, "%s", Lang::T("Taken"));
+            else if (ImGui::Button("Take it"))
+            {
+                // Of the two that may meet at another place it is one.
+                c.other = c.best, c.two = true;
+                c.best = o;
+                c.chosen.assign(1, o);
+            }
+
+            ImGui::PopID();
         }
 
-        ImGui::SameLine();
-        taken = ImGui::SmallButton("Take it");
-        ImGui::PopID();
-        return taken;
-    };
-
-    const DlssNrChoose::Combo* taken = nullptr;
-
-    if (beside(lighter, "Lighter", "Nothing lighter was looked at."))
-        taken = lighter;
-
-    if (beside(heavier, "Heavier", "Nothing heavier fits at that Speed."))
-        taken = heavier;
-
-    if (taken != nullptr)
-    {
-        const auto now = *taken;
-        c.other = c.best, c.two = true;
-        c.best = now;
-        c.chosen.assign(1, now);
-        return;
+        ImGui::EndTable();
     }
+
+    ImGui::PopFontSize();
+
+    if (own + 1 >= (int) list.size())
+        ImGui::TextDisabled("%s", Lang::T("Nothing heavier fits at that Speed."));
+
+    ImGui::Spacing();
 
     if (c.two && c.chosen.size() < 3)
     {
@@ -6910,6 +6951,9 @@ static void DrawCountdown()
                          ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoFocusOnAppearing |
                          ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoMove))
     {
+        // To be read from a sofa too.
+        const float high = std::max(vp->WorkSize.y * 0.025f, 17.0f);
+        ImGui::PushFontSize(high);
         const auto now = DlssNr::GetRecordingStatus();
 
         const auto smooth = DlssNr::GetSmoothStatus();
@@ -6920,7 +6964,15 @@ static void DrawCountdown()
         if (const int bench = FGBench::Countdown(); bench >= 0)
             ImGui::Text("Frame generation is measured in %d: then turn the view, left and right", bench);
         else if (costs.measuring)
-            ImGui::Text("Measuring %d of %d: %s. Stand still.", costs.step, costs.steps, costs.doing.c_str());
+        {
+            ImGui::TextColored(ImVec4(0.45f, 0.95f, 0.5f, 1.0f), "Stand still");
+            ImGui::SameLine(0.0f, high);
+            ImGui::Text("Step %d of %d", costs.step, costs.steps);
+            ImGui::ProgressBar(costs.steps > 0 ? std::clamp((float) costs.step / (float) costs.steps, 0.0f, 1.0f) : 0.0f, ImVec2(high * 20.0f, high * 0.4f), "");
+            ImGui::PushFontSize(high * 0.75f);
+            ImGui::TextUnformatted(costs.doing.c_str());
+            ImGui::PopFontSize();
+        }
         else if (film.filming)
             ImGui::Text("Filming %.1f s", film.seconds);
         else if (film.waiting)
@@ -6947,6 +6999,8 @@ static void DrawCountdown()
             ImGui::TextUnformatted(costs.said.c_str());
         else
             ImGui::TextUnformatted(costs.change.c_str());
+
+        ImGui::PopFontSize();
     }
 
     ImGui::End();

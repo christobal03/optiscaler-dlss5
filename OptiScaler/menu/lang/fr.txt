@@ -524,8 +524,6 @@ DLSS 5 :|
  |  plus longue %.0f sur %.1f ms|
 =  |  VRAM full|
  |  mémoire vidéo pleine|
-= Measuring %d of %d: %s. Stand still.|
-Mesure %d sur %d : %s. Ne bouge plus.|
 = Filming %.1f s|
 En train de filmer %.1f s|
 = About to film...|
@@ -4046,8 +4044,6 @@ Mesurer toutes les tailles soi-même|
 Plus léger|
 = Heavier|
 Plus lourd|
-= Nothing lighter was looked at.|
-Rien de plus léger n'a été essayé.|
 = Nothing heavier fits at that Speed.|
 Rien de plus lourd ne passe à cette vitesse.|
 = See it|
@@ -4176,3 +4172,23 @@ Flèche haut : seule celle que je vois me va|
 LB, RB : l'autre    Y : les deux me vont    A : seulement celle-ci    B : arrêter|
 = Left, right arrow: the other one    Down: both are fine    Up: only this one    Backspace: stop|
 Flèche gauche, droite : l'autre    Bas : les deux me vont    Haut : seulement celle-ci    Retour arrière : arrêter|
+= A: start Calibrate|
+A : lancer Calibrate|
+= Up arrow: start Calibrate|
+Flèche haut : lancer Calibrate|
+= Not there yet? Just walk on.|
+Pas encore arrivé ? Continue simplement à marcher.|
+= Once you are there, let go of the gamepad.|
+Une fois arrivé, lâche la manette.|
+= Once you are there, let go of the keyboard and the mouse.|
+Une fois arrivé, lâche le clavier et la souris.|
+= Stand still|
+Ne bouge pas|
+= Step %d of %d|
+Étape %d sur %d|
+= Lighter or heavier? In green, the one you chose by eye.|
+Plus léger ou plus lourd ? En vert, celui que tu as choisi en regardant.|
+= Your choice|
+Ton choix|
+= Taken|
+Retenu|
