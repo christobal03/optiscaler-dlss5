@@ -41,6 +41,8 @@ void Reprojection_Dx12::ReleaseObjects()
 
 void Reprojection_Dx12::CreateObjects(ID3D12Device* InDevice)
 {
+    // The game's queue is the real one, it can't execute command lists of ReShade's device
+    InDevice = Util::WithoutReShade(InDevice);
     _device = InDevice;
 
     if (_uiCommandAllocator[0] != nullptr)
@@ -150,6 +152,9 @@ bool Reprojection_Dx12::ReleaseSwapchain(HWND hwnd)
 
 void Reprojection_Dx12::CreateContext(ID3D12Device* device, FG_Constants& fgConstants)
 {
+    // The game's queue is the real one, it can't execute command lists of ReShade's device
+    device = Util::WithoutReShade(device);
+
     if (_device != nullptr)
         return;
 
@@ -360,6 +365,9 @@ bool Reprojection_Dx12::SetResource(Dx12Resource* inputResource)
 {
     if (inputResource == nullptr || inputResource->resource == nullptr)
         return false;
+
+    // Our shaders and the frame generation are on the real device, ReShade's lists don't take their heaps
+    inputResource->cmdList = Util::WithoutReShade(inputResource->cmdList);
 
     auto fIndex = inputResource->frameIndex < 0 ? GetIndex() : inputResource->frameIndex;
     auto& type = inputResource->type;

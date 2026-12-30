@@ -1227,6 +1227,9 @@ bool FSRFG_Dx12::ReleaseSwapchain(HWND hwnd)
 
 void FSRFG_Dx12::CreateContext(ID3D12Device* device, FG_Constants& fgConstants)
 {
+    // The game's queue is the real one, it can't execute command lists of ReShade's device
+    device = Util::WithoutReShade(device);
+
     LOG_DEBUG("");
 
     if (device == nullptr)
@@ -1660,6 +1663,9 @@ bool FSRFG_Dx12::SetResource(Dx12Resource* inputResource)
         return false;
     }
 
+    // Our shaders and the frame generation are on the real device, ReShade's lists don't take their heaps
+    inputResource->cmdList = Util::WithoutReShade(inputResource->cmdList);
+
     // For late sent SL resources
     // we use provided frame index
     auto fIndex = inputResource->frameIndex;
@@ -1777,6 +1783,8 @@ void FSRFG_Dx12::SetCommandQueue(FG_ResourceType type, ID3D12CommandQueue* queue
 
 void FSRFG_Dx12::CreateObjects(ID3D12Device* InDevice)
 {
+    // The game's queue is the real one, it can't execute command lists of ReShade's device
+    InDevice = Util::WithoutReShade(InDevice);
     _device = InDevice;
 
     if (_fgCommandAllocator[0] != nullptr)
