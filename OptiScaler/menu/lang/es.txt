@@ -3686,3 +3686,5 @@ Inicio|
 La del juego|
 = Never under x%d, your choice or Calibrate's. Calibrate again to use the room.|
 Nunca por debajo de x%d, tu elección o la de Calibrar. Calibra de nuevo para usar el margen.|
+= XeFG freezes this game with this REFramework: FSR FG is used instead|
+XeFG bloquea este juego con este REFramework: se usa FSR FG|

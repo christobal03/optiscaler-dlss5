@@ -3686,3 +3686,5 @@ Start|
 Die des Spiels|
 = Never under x%d, your choice or Calibrate's. Calibrate again to use the room.|
 Nie unter x%d, deine Wahl oder die von Kalibrieren. Neu kalibrieren nutzt die Reserve.|
+= XeFG freezes this game with this REFramework: FSR FG is used instead|
+XeFG friert dieses Spiel mit diesem REFramework ein: stattdessen FSR FG|

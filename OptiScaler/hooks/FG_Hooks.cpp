@@ -1,4 +1,5 @@
 #include "pch.h"
+#include <fstream>
 #include "FG_Hooks.h"
 #include <Config.h>
 
@@ -195,6 +196,22 @@ static bool WaitForFGQueuesIdle()
     return WaitForQueueIdle(fgPresentQueue, presentFence, presentFenceEvent, presentFenceValue);
 }
 
+// Resident Evil Requiem makes its swapchain anew before its title, and the REFramework that draws on XeFG's frames never lets
+// go of the first one there: the game freezes at each start. Told by what its dinput8.dll exports, before it is loaded.
+static bool XeFGHeldByREFramework()
+{
+    if (_stricmp(Util::ExePath().filename().string().c_str(), "re9.exe") != 0)
+        return false;
+
+    std::ifstream file(Util::ExePath().parent_path() / L"dinput8.dll", std::ios::binary);
+
+    if (!file)
+        return false;
+
+    const std::string all((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+    return all.find("REFramework_XeFG_PreRetireSwapchainV1") != std::string::npos;
+}
+
 // Nested FG swapchain resizes would deadlock on the FG mutex
 static thread_local int resizeDepth = 0;
 
@@ -229,6 +246,16 @@ static bool CheckForFGStatus()
         return false;
 
     // Disable FG if amd dll is not found
+    if (State::Instance().activeFgOutput == FGOutput::XeFG && XeFGHeldByREFramework())
+    {
+        ImGui::InsertNotification({ ImGuiToastType::Warning, 20000,
+                                    "XeFG freezes this game with this REFramework: FSR FG is used instead" });
+
+        LOG_WARN("Resident Evil Requiem with the REFramework that draws on XeFG's frames: XeFG would freeze it, using FSR FG");
+        Config::Instance()->FGOutput.set_volatile_value(FGOutput::FSRFG);
+        State::Instance().activeFgOutput = FGOutput::FSRFG;
+    }
+
     if (State::Instance().activeFgOutput == FGOutput::FSRFG)
     {
         FfxApiProxy::InitFfxDx12();

@@ -3706,3 +3706,5 @@
       "Celle du jeu" },
     { "Never under x%d, your choice or Calibrate's. Calibrate again to use the room.",
       "Jamais sous x%d, ton choix ou celui de Calibrer. Calibre de nouveau pour utiliser la marge." },
+    { "XeFG freezes this game with this REFramework: FSR FG is used instead",
+      "XeFG bloque ce jeu avec ce REFramework : FSR FG prend sa place" },
