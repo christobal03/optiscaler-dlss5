@@ -4008,3 +4008,51 @@ Nichts zu wählen: DLSS 5 passt nicht. Erlaube ein höheres Tempo oder weniger F
 Beendet: die Kosten von DLSS 5 ließen sich nicht messen|
 = Not yet: how heavy the game is is not known. Close the menu, wait a few seconds and try again.|
 Noch nicht: wie schwer das Spiel ist, ist nicht bekannt. Menü schließen, einige Sekunden warten, noch einmal.|
+= too short|
+zu knapp|
+= Windows keeps moving things out of it to make room for others: this causes stutter. Lower the game's textures, or use 1 model pass.|
+Windows räumt ständig etwas heraus, um Platz für anderes zu machen: das ruckelt. Texturen des Spiels senken oder nur 1 Durchgang.|
+= full, without harm|
+voll, ohne Schaden|
+= Windows likes to keep it full. It only hurts when things have to be moved out for others to come in, and that is not so now.|
+Windows hält ihn gern voll. Es schadet nur, wenn etwas heraus muss, damit anderes hineinkommt, und das ist jetzt nicht so.|
+= This game: %.1f GB, of %.1f that Windows gives it|
+Dieses Spiel: %.1f GB von %.1f, die Windows ihm gibt|
+= At least %.1f GB too much|
+Mindestens %.1f GB zu viel|
+= VRAM too short|
+VRAM zu knapp|
+= Measure every size yourself|
+Selbst jede Größe messen|
+= Lighter|
+Leichter|
+= Heavier|
+Schwerer|
+= Nothing lighter was looked at.|
+Nichts Leichteres wurde angesehen.|
+= Nothing heavier fits at that Speed.|
+Nichts Schwereres passt bei diesem Tempo.|
+= See it|
+Ansehen|
+= Take it|
+Nehmen|
+= Not enough video memory for this.|
+Dafür reicht der Videospeicher nicht.|
+= At least %.1f GB are missing: the game takes %.1f, and %.1f are there for it.|
+Es fehlen mindestens %.1f GB: das Spiel nimmt %.1f, und %.1f sind für es da.|
+= %.1f of %.1f GB are taken, and Windows keeps moving things in and out.|
+%.1f von %.1f GB sind belegt, und Windows räumt ständig um.|
+= Lower the game's resolution or its textures, or use fewer passes.|
+Auflösung oder Texturen des Spiels senken, oder weniger Durchgänge.|
+= Lower the game's resolution or its textures.|
+Auflösung oder Texturen des Spiels senken.|
+= This will never run on this graphics card.|
+Das wird auf dieser Grafikkarte nie laufen.|
+= %.0f ms a frame at the very best, even at Speed x8, and %.0f are there for %.0f frames a second.|
+Bestenfalls %.0f ms pro Bild, selbst bei Tempo x8, und %.0f sind da für %.0f Bilder pro Sekunde.|
+= DLSS 5 at %d%% would fit. Or lower the game's resolution.|
+DLSS 5 bei %d%% würde passen. Oder die Auflösung des Spiels senken.|
+= Lower the game's resolution.|
+Die Auflösung des Spiels senken.|
+=  |  VRAM too short|
+ |  VRAM zu knapp|

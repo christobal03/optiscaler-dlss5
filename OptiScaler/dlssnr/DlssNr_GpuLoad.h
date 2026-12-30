@@ -45,7 +45,16 @@ class GpuLoad
         double totalGb = 0.0; // 0 when the driver does not say
         unsigned long long evictions = 0; // how many times something was moved out of it since the start of Windows
         double evictedGb = 0.0;
+        // Of this game: what Windows gives it, and what it has taken. 0 when it is not known.
+        double given = 0.0, taken = 0.0, outside = 0.0;
+        // In the last seconds: how many times something had to be moved out, and how much of it.
+        unsigned long long movedTimes = 0;
+        double movedGb = 0.0;
+
         bool Full() const { return totalGb > 0.0 && totalGb - usedGb < 0.3; }
+        // Full is what Windows likes it to be. It hurts where things have to go out for others to come in, again and again.
+        bool Short() const { return Full() && (movedGb > 0.1 || movedTimes > 20); }
+        double Over() const { return given > 0.0 ? std::max(taken - given, 0.0) : 0.0; }
     };
 
     // The first card's: with one NVIDIA card, the one the game runs on.

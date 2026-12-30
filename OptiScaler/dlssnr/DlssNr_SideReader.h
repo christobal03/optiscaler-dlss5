@@ -5,8 +5,10 @@
 // middle of a frame. A thread of its own does now, and the frame takes the last answer, a second old at most.
 
 #include "DlssNr_GpuLoad.h"
+#include "DlssNr_VideoMemory.h"
 
 #include <atomic>
+#include <deque>
 #include <filesystem>
 #include <mutex>
 #include <string>
@@ -77,6 +79,9 @@ class SideReader
     {
         SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
         GpuLoad gpu;
+        VideoMemory video;
+        std::deque<GpuLoad::Memory> before; // a second each
+        bool wasShort = false;
         double refresh = 0.0;
         unsigned int count = 0;
         static const wchar_t* const kFiles[] = { L"dlssnr-capture.trigger", L"dlssnr-tileprobe.trigger",
@@ -89,6 +94,27 @@ class SideReader
             Readings now;
             now.load = gpu.Read();
             now.memory = gpu.ReadMemory();
+            const auto use = video.Read();
+            now.memory.given = use.given, now.memory.taken = use.taken, now.memory.outside = use.outside;
+
+            if (!before.empty() && now.memory.evictions >= before.front().evictions)
+                now.memory.movedTimes = now.memory.evictions - before.front().evictions,
+                now.memory.movedGb = std::max(now.memory.evictedGb - before.front().evictedGb, 0.0);
+
+            before.push_back(now.memory);
+
+            if (before.size() > 6)
+                before.pop_front();
+
+            // On its way in and out: what it takes for it to be felt is learnt from these.
+            if (now.memory.Short() != wasShort)
+            {
+                wasShort = !wasShort;
+                LOG_INFO("Video memory {}: {:.2f} of {:.2f} GB; this game {:.2f} of the {:.2f} it is given, {:.2f} outside; moved out in 5 s: {} times, {:.2f} GB",
+                         wasShort ? "too short" : "no longer too short", now.memory.usedGb, now.memory.totalGb, now.memory.taken, now.memory.given,
+                         now.memory.outside, now.memory.movedTimes, now.memory.movedGb);
+            }
+
             now.name = gpu.Name();
             now.refresh = refresh;
 

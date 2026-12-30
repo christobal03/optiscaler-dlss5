@@ -4,6 +4,7 @@
 #include "DlssNr_ModelFile.h"
 #include "DlssNr_SmoothHook.h"
 #include "DlssNr_Upright.h"
+#include "DlssNr_Fits.h"
 #include <dlssnr/DlssNr_GpuTrace.h>
 
 #include "DlssNr.h"
@@ -815,11 +816,25 @@ static void FramesAndMemory(Config* config)
     {
         ImGui::Text("Video memory: %.1f of %.1f GB", now.memory.usedGb, now.memory.totalGb);
 
-        if (now.memory.Full())
+        if (now.memory.Short())
         {
             ImGui::SameLine();
-            ImGui::TextColored(ImVec4(1.0f, 0.65f, 0.3f, 1.0f), "nearly full");
-            HelpMarker("Nearly full: this causes stutter. Lower the game's textures, or use 1 model pass.");
+            ImGui::TextColored(ImVec4(1.0f, 0.65f, 0.3f, 1.0f), "too short");
+            HelpMarker("Windows keeps moving things out of it to make room for others: this causes stutter. Lower the game's textures, or use 1 model pass.");
+        }
+        else if (now.memory.Full())
+        {
+            ImGui::SameLine();
+            ImGui::TextDisabled("full, without harm");
+            HelpMarker("Windows likes to keep it full. It only hurts when things have to be moved out for others to come in, and that is not so now.");
+        }
+
+        if (now.memory.given > 0.0)
+        {
+            ImGui::TextDisabled(Lang::T("This game: %.1f GB, of %.1f that Windows gives it"), now.memory.taken, now.memory.given);
+
+            if (now.memory.Over() > 0.05)
+                ImGui::TextColored(ImVec4(1.0f, 0.65f, 0.3f, 1.0f), Lang::T("At least %.1f GB too much"), now.memory.Over());
         }
     }
 
@@ -5387,6 +5402,7 @@ struct Choosing
     bool turned = false;                // the first of the two is not always the one on the left
     double since = 0.0;
     std::vector<DlssNrChoose::Combo> chosen; // at every place
+    std::vector<DlssNrChoose::Combo> all;    // that fit, at the first one
     DlssNrChoose::Combo best, other;    // the two that are left
     bool two = false;
 };
@@ -5480,7 +5496,7 @@ static void ChooseTick(const LabStatus& lab, const bool (&hit)[5])
         }
 
         if (c.chosen.empty())
-            c.duels.Start(lab.combos);
+            c.all = lab.combos, c.duels.Start(lab.combos);
         else
             c.duels.Again(c.best, c.other);
 
@@ -5553,8 +5569,11 @@ static void LabLook(const LabStatus& lab)
     ShowLab(g_labAt);
 }
 
+static void TooMuchTick();
+
 void LabKeys(bool menuOpen)
 {
+    TooMuchTick();
     static bool closed = false;  // the menu, since they are looked at
     static bool letting = false; // the button that ended it is not for the game
 
@@ -5763,7 +5782,7 @@ static void DrawChoosing()
     ImGui::End();
 }
 
-static void ChooseMenu(Config* config, const CostStatus& costs)
+static void ChooseMenu(Config* config, const CostStatus& costs, const LabStatus& lab)
 {
     auto& c = g_choosing;
     static constexpr int kPace[] = { 1, 2, 3, 4, 6, 8 };
@@ -5801,6 +5820,62 @@ static void ChooseMenu(Config* config, const CostStatus& costs)
     const int same = (int) std::count(c.chosen.begin(), c.chosen.end(), c.best);
     ImGui::Text(Lang::T("%.1f ms a time. Chosen at %d of %d places."), c.best.ms, same, (int) c.chosen.size());
 
+    // What is next to it, on both sides.
+    const DlssNrChoose::Combo *lighter = nullptr, *heavier = nullptr;
+
+    for (const auto& o : c.all)
+    {
+        if (o.ms < c.best.ms - 0.2 && (lighter == nullptr || o.ms > lighter->ms))
+            lighter = &o;
+
+        if (o.ms > c.best.ms + 0.2 && (heavier == nullptr || o.ms < heavier->ms))
+            heavier = &o;
+    }
+
+    auto beside = [&](const DlssNrChoose::Combo* o, const char* word, const char* nothing)
+    {
+        if (o == nullptr)
+        {
+            ImGui::TextDisabled("%s", Lang::T(nothing));
+            return false;
+        }
+
+        ImGui::PushID(word);
+        ImGui::Text("%s: %s, %.1f ms", Lang::T(word), LabName(ChooseStep(*o)).c_str(), o->ms);
+        const int picture = ChoosePicture(lab, *o);
+        bool taken = false;
+
+        if (picture >= 0)
+        {
+            ImGui::SameLine();
+
+            if (ImGui::SmallButton("See it"))
+                g_labFlip = false, g_labAt = picture, ShowLab(picture);
+        }
+
+        ImGui::SameLine();
+        taken = ImGui::SmallButton("Take it");
+        ImGui::PopID();
+        return taken;
+    };
+
+    const DlssNrChoose::Combo* taken = nullptr;
+
+    if (beside(lighter, "Lighter", "Nothing lighter was looked at."))
+        taken = lighter;
+
+    if (beside(heavier, "Heavier", "Nothing heavier fits at that Speed."))
+        taken = heavier;
+
+    if (taken != nullptr)
+    {
+        const auto now = *taken;
+        c.other = c.best, c.two = true;
+        c.best = now;
+        c.chosen.assign(1, now);
+        return;
+    }
+
     if (c.two && c.chosen.size() < 3)
     {
         ImGui::TextWrapped("%s", Lang::T(c.chosen.size() == 1 ? "Go somewhere dark now: only the last two meet again, in half a minute."
@@ -5837,9 +5912,6 @@ void RenderLabMenu(Config* config, float menuResScale)
     const auto lab = GetLab();
     const auto& c = Costs();
     ImGui::PushItemWidth(260.0f * menuResScale);
-    ImGui::TextWrapped("%s", Lang::T("What a smaller DLSS 5 costs, and what it does to the picture. From 100% to 50%, on the same half second of the game, with everything else"
-                                     " off: no Speed, no Periphery, no corrections."));
-
     if (lab.on)
     {
         char text[256];
@@ -5855,8 +5927,22 @@ void RenderLabMenu(Config* config, float menuResScale)
         return;
     }
 
-    ChooseMenu(config, c);
-    ImGui::SeparatorText("Every size, measured");
+    ChooseMenu(config, c, lab);
+
+    if (!lab.said.empty())
+        ImGui::TextWrapped("%s", Lang::T(lab.said.c_str()));
+
+    ImGui::Spacing();
+
+    // For who wants to know more.
+    if (!ImGui::CollapsingHeader("Measure every size yourself"))
+    {
+        ImGui::PopItemWidth();
+        return;
+    }
+
+    ImGui::TextWrapped("%s", Lang::T("What a smaller DLSS 5 costs, and what it does to the picture. From 100% to 50%, on the same half second of the game, with everything else"
+                                     " off: no Speed, no Periphery, no corrections."));
     static int passes = 1, which = 1, other = 75;
     ImGui::SliderInt("Passes##lab", &passes, 1, 3);
     HelpMarker("One is DLSS 5 by itself. With more of them each works on what the one before has made.");
@@ -5888,9 +5974,6 @@ void RenderLabMenu(Config* config, float menuResScale)
     HelpMarker("Two to three minutes, standing still. The game is slow meanwhile: the model runs on every frame."
                "\nThe pictures and the numbers also go to dlssnr-recordings, in a folder of their own, lab-01 and on."
                "\nThe same thing measured in several places is put together below, by itself.");
-
-    if (!lab.said.empty())
-        ImGui::TextWrapped("%s", Lang::T(lab.said.c_str()));
 
     ImGui::TextDisabled("%s", ModelFile::Describe().c_str());
     HelpMarker("The DLSS 5 file in use, nvngx_dlssnr.dll. For another one, close the game, put it in its place, and measure again: the results of each are kept.");
@@ -6354,10 +6437,10 @@ static void DrawAutoLine(float alpha, bool belowStats)
             ImGui::TextColored(colours[2], " |  too heavy for frame generation");
         }
 
-        if (now.memory.Full())
+        if (now.memory.Short())
         {
             ImGui::SameLine();
-            ImGui::TextColored(colours[2], " |  VRAM full");
+            ImGui::TextColored(colours[2], " |  VRAM too short");
         }
     }
 
@@ -6445,7 +6528,131 @@ static void DrawCountdown()
     ImGui::End();
 }
 
-bool OverlayWanted() { return LabLooking() || OutlineWanted() || StatsWanted() || AutoLineWanted() || CountdownWanted(); }
+// ---- What will never run -------------------------------------------------------------------------------------------------
+// Said large and once for the same settings, for some seconds: who knows it sees it anyway, who does not would look for the fault
+// elsewhere.
+
+struct TooMuch
+{
+    std::string key, title, why, what;
+    double since = -1.0, until = -1.0, next = 0.0;
+    bool said = false;
+};
+
+static TooMuch g_tooMuch;
+
+static void TooMuchTick()
+{
+    auto& t = g_tooMuch;
+    const double now = ImGui::GetTime();
+
+    if (now < t.next)
+        return;
+
+    t.next = now + 0.5;
+    Config* config = Config::Instance();
+    const auto status = GetAutoStatus();
+    const auto& c = Costs();
+
+    if (c.measuring || LabLooking() || !c.valid || !status.frames.valid || c.width == 0)
+    {
+        t.since = -1.0;
+        return;
+    }
+
+    const int passes = std::clamp((int) config->DlssNrPasses.value_or_default(), 1, 3), size = (int) lroundf(config->DlssNrWorkingScale.value_or_default() * 100.0f);
+    const std::string key = std::format("{}x{} {} {} {} {}", c.width, c.height, passes, size, config->DlssNrFirstPassSmall.value_or_default(),
+                                        config->DlssNrPeriphery.value_or_default());
+
+    if (key != t.key)
+        t = {}, t.key = key, t.next = now + 0.5;
+
+    if (t.said)
+        return;
+
+    // Where nothing was asked for, thirty a second is the least.
+    const double fps = config->DlssNrCalibrateScreenFps.value_or_default() > 0 ? DrawnWanted(config) : 30.0;
+    // What it costs is of a frame, on average: all the passes once are as many times that as there are frames to a turn.
+    const float pace = config->DlssNrPace.value_or_default();
+    const int turn = !config->DlssNrCacheEnabled.value_or_default() ? 1 : std::clamp((int) lroundf(pace > 1.0f ? pace : (float) config->DlssNrCacheInterval.value_or_default()), 1, 16);
+    DlssNrFits::Asked asked;
+    asked.game = c.game, asked.run = c.mean * turn, asked.passes = passes, asked.size = std::clamp(size, 25, 100), asked.frame = 1000.0 / fps;
+    const auto answer = DlssNrFits::Look(asked);
+    const bool memory = status.memory.Short() && status.frames.fps < fps * 0.7;
+    // It was not reckoned but seen: slow it is.
+    const bool work = !memory && !answer.fits && status.frames.fps < fps * 0.95;
+
+    if (!memory && !work)
+    {
+        t.since = -1.0;
+        return;
+    }
+
+    if (t.since < 0.0)
+        t.since = now;
+
+    if (now - t.since < 6.0)
+        return;
+
+    char text[256];
+    t.said = true;
+    t.until = now + 10.0;
+
+    if (memory)
+    {
+        t.title = Lang::T("Not enough video memory for this.");
+
+        if (status.memory.Over() > 0.05)
+            snprintf(text, sizeof(text), Lang::T("At least %.1f GB are missing: the game takes %.1f, and %.1f are there for it."), status.memory.Over(), status.memory.taken,
+                     status.memory.given);
+        else
+            snprintf(text, sizeof(text), Lang::T("%.1f of %.1f GB are taken, and Windows keeps moving things in and out."), status.memory.usedGb, status.memory.totalGb);
+
+        t.why = text;
+        t.what = Lang::T(passes > 1 ? "Lower the game's resolution or its textures, or use fewer passes." : "Lower the game's resolution or its textures.");
+    }
+    else
+    {
+        t.title = Lang::T("This will never run on this graphics card.");
+        snprintf(text, sizeof(text), Lang::T("%.0f ms a frame at the very best, even at Speed x8, and %.0f are there for %.0f frames a second."), answer.best, asked.frame, fps);
+        t.why = text;
+
+        if (answer.size > 0)
+            snprintf(text, sizeof(text), Lang::T("DLSS 5 at %d%% would fit. Or lower the game's resolution."), answer.size), t.what = text;
+        else
+            t.what = Lang::T("Lower the game's resolution.");
+    }
+
+    LOG_INFO("DLSS-NR: said \"{}\" {} {} ({}; {:.1f} fps, game {:.1f} ms, passes {:.1f} ms)", t.title, t.why, t.what, key, status.frames.fps, c.game, asked.run);
+}
+
+static void DrawTooMuch()
+{
+    const auto& t = g_tooMuch;
+    const ImGuiViewport* vp = ImGui::GetMainViewport();
+    const float high = std::max(vp->WorkSize.y * 0.034f, 20.0f);
+    ImGui::SetNextWindowPos(ImVec2(vp->WorkPos.x + vp->WorkSize.x * 0.5f, vp->WorkPos.y + vp->WorkSize.y * 0.14f), ImGuiCond_Always, ImVec2(0.5f, 0.0f));
+    ImGui::SetNextWindowBgAlpha(0.85f);
+
+    if (ImGui::Begin("DlssNrTooMuch", nullptr,
+                     ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoFocusOnAppearing |
+                         ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoMove))
+    {
+        ImGui::PushFontSize(high);
+        ImGui::TextColored(ImVec4(1.0f, 0.3f, 0.25f, 1.0f), "%s", t.title.c_str());
+        ImGui::PopFontSize();
+        ImGui::PushFontSize(high * 0.62f);
+        ImGui::TextUnformatted(t.why.c_str());
+        ImGui::TextUnformatted(t.what.c_str());
+        ImGui::PopFontSize();
+    }
+
+    ImGui::End();
+}
+
+static bool TooMuchWanted() { return ImGui::GetTime() < g_tooMuch.until && !LabLooking(); }
+
+bool OverlayWanted() { return LabLooking() || TooMuchWanted() || OutlineWanted() || StatsWanted() || AutoLineWanted() || CountdownWanted(); }
 
 void RenderOverlay(float alpha)
 {
@@ -6464,6 +6671,9 @@ void RenderOverlay(float alpha)
 
     if (CountdownWanted())
         DrawCountdown();
+
+    if (TooMuchWanted())
+        DrawTooMuch();
 
     if (g_labAt >= 0)
         DrawLabLabel();

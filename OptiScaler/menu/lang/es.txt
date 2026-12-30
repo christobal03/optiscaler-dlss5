@@ -4008,3 +4008,51 @@ Nada que elegir: DLSS 5 no cabe. Permite más velocidad o pide menos FPS.|
 Parado: no se pudo medir lo que cuesta DLSS 5|
 = Not yet: how heavy the game is is not known. Close the menu, wait a few seconds and try again.|
 Aún no: no se sabe cuánto pesa el juego. Cierra el menú, espera unos segundos y prueba otra vez.|
+= too short|
+demasiado justa|
+= Windows keeps moving things out of it to make room for others: this causes stutter. Lower the game's textures, or use 1 model pass.|
+Windows no para de sacar cosas para hacer sitio a otras: eso causa tirones. Baja las texturas del juego o usa 1 sola pasada.|
+= full, without harm|
+llena, sin problema|
+= Windows likes to keep it full. It only hurts when things have to be moved out for others to come in, and that is not so now.|
+A Windows le gusta tenerla llena. Solo molesta cuando hay que sacar cosas para que entren otras, y ahora no es así.|
+= This game: %.1f GB, of %.1f that Windows gives it|
+Este juego: %.1f GB, de %.1f que le da Windows|
+= At least %.1f GB too much|
+Al menos %.1f GB de más|
+= VRAM too short|
+VRAM insuficiente|
+= Measure every size yourself|
+Medir tú mismo todos los tamaños|
+= Lighter|
+Más ligero|
+= Heavier|
+Más pesado|
+= Nothing lighter was looked at.|
+No se probó nada más ligero.|
+= Nothing heavier fits at that Speed.|
+Nada más pesado cabe a esa velocidad.|
+= See it|
+Verlo|
+= Take it|
+Elegirlo|
+= Not enough video memory for this.|
+No hay memoria de vídeo suficiente para esto.|
+= At least %.1f GB are missing: the game takes %.1f, and %.1f are there for it.|
+Faltan al menos %.1f GB: el juego ocupa %.1f y hay %.1f para él.|
+= %.1f of %.1f GB are taken, and Windows keeps moving things in and out.|
+%.1f de %.1f GB están ocupados, y Windows no para de mover cosas.|
+= Lower the game's resolution or its textures, or use fewer passes.|
+Baja la resolución o las texturas del juego, o usa menos pasadas.|
+= Lower the game's resolution or its textures.|
+Baja la resolución o las texturas del juego.|
+= This will never run on this graphics card.|
+Esto nunca funcionará en esta tarjeta gráfica.|
+= %.0f ms a frame at the very best, even at Speed x8, and %.0f are there for %.0f frames a second.|
+%.0f ms por imagen como mucho, incluso a velocidad x8, y hay %.0f para %.0f imágenes por segundo.|
+= DLSS 5 at %d%% would fit. Or lower the game's resolution.|
+DLSS 5 al %d%% cabría. O baja la resolución del juego.|
+= Lower the game's resolution.|
+Baja la resolución del juego.|
+=  |  VRAM too short|
+ |  VRAM insuficiente|
