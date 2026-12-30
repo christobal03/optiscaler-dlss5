@@ -5686,18 +5686,14 @@ static void ChooseDone(const LabStatus& lab)
     c.two = c.two && !(c.other == c.best);
     c.since = ImGui::GetTime();
 
-    // Chosen without a word, and now once with the price: the finest one that costs a fifth less, of those there is a picture of.
+    // Chosen without a word, and now once with the price: the finest one that costs a fifth less, of those there is a picture of. Of as many
+    // passes only: each of them changes the colours a little, and another number of them is another look, not the same one for less.
     if (c.chosen.size() == 1)
     {
         const DlssNrChoose::Combo* cheap = nullptr;
 
         for (const auto& o : c.all)
-            if (o.ms < c.best.ms * 0.8 && ChoosePicture(lab, o) >= 0 && (cheap == nullptr || o.ms > cheap->ms || (o.ms == cheap->ms && o.passes == c.best.passes)))
-                cheap = &o;
-
-        // Of the same number of passes there may be one that looks the same: rather that one.
-        for (const auto& o : c.all)
-            if (o.passes == c.best.passes && o.ms < c.best.ms * 0.8 && ChoosePicture(lab, o) >= 0 && (cheap == nullptr || cheap->passes != o.passes || o.ms > cheap->ms))
+            if (o.passes == c.best.passes && o.ms < c.best.ms * 0.8 && ChoosePicture(lab, o) >= 0 && (cheap == nullptr || o.ms > cheap->ms))
                 cheap = &o;
 
         if (cheap != nullptr)
@@ -5955,7 +5951,21 @@ static void LabLook(const LabStatus& lab)
 
 static void TooMuchTick();
 
-// The picture larger, to look at a face from a sofa. It stays so from one picture to the other.
+// How the picture is made larger and moved. The letters are those that are where W, A, S and D are.
+static std::string ZoomKeys(bool pad)
+{
+    if (pad)
+        return Lang::T("RT: closer    Right stick: move it to the face");
+
+    auto letter = [](UINT scan) { return (int) (MapVirtualKeyW(MapVirtualKeyW(scan, MAPVK_VSC_TO_VK), MAPVK_VK_TO_CHAR) & 0x7F); };
+    char text[160];
+    snprintf(text, sizeof(text), Lang::T("Enter: closer    %c %c %c %c: move it to the face"), letter(0x11), letter(0x1E), letter(0x1F), letter(0x20));
+    return text;
+}
+
+static double g_labZoomSaid = 0.0; // until
+
+// The picture larger, to look at a face from a sofa. It stays so from one picture to the other, and where it was moved to: the face is there.
 static void LabZoom(bool ours, const XINPUT_GAMEPAD& pad)
 {
     static int times = 1;
@@ -5966,13 +5976,16 @@ static void LabZoom(bool ours, const XINPUT_GAMEPAD& pad)
 
     // Nothing was looked at for a while: whole again.
     if (now - last > 5.0)
-        times = 1, x = 0.5f, y = 0.4f;
+        times = 1;
 
     last = now;
     const bool down = ours && (pad.bRightTrigger > 100 || OptiInput::KeyDown(VK_RETURN));
 
     if (down && !before)
+    {
         times = times % 3 + 1;
+        g_labZoomSaid = times == 2 ? now + 4.0 : 0.0;
+    }
 
     before = down;
 
@@ -6156,7 +6169,7 @@ static void DrawLabLabel()
         if (g_labPad)
             ImGui::TextDisabled("%s", keys);
 
-        ImGui::TextUnformatted(Lang::T(g_labPad ? "RT: closer, right stick: elsewhere on the picture" : "Enter: closer, the keys you walk with: elsewhere on the picture"));
+        ImGui::TextUnformatted(ZoomKeys(g_labPad).c_str());
 
         ImGui::PopFontSize();
     }
@@ -6177,8 +6190,10 @@ static void DrawChoosing()
 
     const bool pad = g_labPad;
 
-    // Two new ones: said for a moment.
-    if (c.at == At::Round && ImGui::GetTime() - c.since > 1.0)
+    // Two new ones: said for a moment. And how to move about, once it is closer.
+    const bool zoomed = ImGui::GetTime() < g_labZoomSaid;
+
+    if (c.at == At::Round && ImGui::GetTime() - c.since > 1.0 && !zoomed)
         return;
 
     // In the middle where it is read before anything is done; out of the way where the game or a picture is to be seen.
@@ -6209,14 +6224,16 @@ static void DrawChoosing()
             }
             else
             {
-                line(pad ? "Let go of the gamepad: it begins by itself." : "Let go of the keyboard and the mouse: it begins by itself.");
+                line("Let go of the controls: it begins by itself.");
                 ImGui::TextDisabled("%s", Lang::T("Opening the menu stops it."));
             }
         };
 
         ImGui::PushFontSize(high);
 
-        if (c.at == At::Round)
+        if (c.at == At::Round && zoomed)
+            ImGui::TextUnformatted(ZoomKeys(pad).c_str());
+        else if (c.at == At::Round)
             ImGui::Text("Choice %d", c.duels.Round() + 1);
         else if (c.at == At::Walk)
         {
@@ -6239,7 +6256,7 @@ static void DrawChoosing()
             else
             {
                 smaller(0.75f);
-                line(pad ? "Once you are there, let go of the gamepad." : "Once you are there, let go of the keyboard and the mouse.");
+                line("Once you are there, let go of the controls.");
                 ImGui::TextDisabled("%s", Lang::T("Opening the menu stops it."));
             }
         }
@@ -6249,20 +6266,20 @@ static void DrawChoosing()
             line("The pictures are being made");
             ImGui::ProgressBar(costs.steps > 0 ? std::clamp((float) (costs.step - 1) / (float) costs.steps, 0.0f, 1.0f) : 0.0f, ImVec2(high * 18.0f, high * 0.5f), "");
             smaller(0.75f);
-            line(pad ? "The game does not get your gamepad meanwhile. B: stop" : "Leave the mouse and the keyboard alone. Backspace: stop");
+            line(pad ? "The game does not get your controls meanwhile. B: stop" : "The game does not get your controls meanwhile. Backspace: stop");
         }
         else if (c.at == At::Ready)
         {
             line("Two pictures at a time: which one do you like better?");
             smaller(0.8f);
             ImGui::Spacing();
-            line("Left, Right: from one to the other");
-            line(pad ? "A: the one on the screen" : "Up: the one on the screen");
-            line(pad ? "Y: no difference" : "Down: no difference");
-            line(pad ? "RT: closer, right stick: elsewhere on the picture" : "Enter: closer, the keys you walk with: elsewhere on the picture");
+            line(pad ? "LB, RB: from one to the other" : "Left arrow, right arrow: from one to the other");
+            line(pad ? "A: the one on the screen" : "Up arrow: the one on the screen");
+            line(pad ? "Y: no difference" : "Down arrow: no difference");
+            ImGui::TextUnformatted(ZoomKeys(pad).c_str());
             line(pad ? "B: stop" : "Backspace: stop");
             ImGui::Spacing();
-            ImGui::TextColored(green, "%s", Lang::T(pad ? "A to begin" : "Up to begin"));
+            ImGui::TextColored(green, "%s", Lang::T(pad ? "A to begin" : "Up arrow to begin"));
         }
         else if (c.at == At::LiveReady)
         {
@@ -6282,8 +6299,8 @@ static void DrawChoosing()
             line(pad ? "LB, RB: from one to the other" : "Left arrow, right arrow: from one to the other");
             if (c.even)
             {
-                line(pad ? "A: the one on the screen" : "Up: the one on the screen");
-                line(pad ? "Y: no difference" : "Down: no difference");
+                line(pad ? "A: the one on the screen" : "Up arrow: the one on the screen");
+                line(pad ? "Y: no difference" : "Down arrow: no difference");
             }
             else
             {
@@ -6298,7 +6315,7 @@ static void DrawChoosing()
             ImGui::Spacing();
 
             if (GetLab().liveReady)
-                ImGui::TextColored(green, "%s", Lang::T(pad ? "A to begin" : "Up to begin"));
+                ImGui::TextColored(green, "%s", Lang::T(pad ? "A to begin" : "Up arrow to begin"));
             else
                 ImGui::TextDisabled("%s", Lang::T("One moment..."));
         }
@@ -6342,9 +6359,9 @@ static void DrawChoosing()
                 ImGui::Text(Lang::T("The one you chose. The other costs %.0f%% less."), less);
 
             smaller(0.75f);
-            line("Left, Right: from one to the other");
-            line(pad ? "A: keep the one on the screen" : "Up: keep the one on the screen");
-            line(pad ? "RT: closer, right stick: elsewhere on the picture" : "Enter: closer, the keys you walk with: elsewhere on the picture");
+            line(pad ? "LB, RB: from one to the other" : "Left arrow, right arrow: from one to the other");
+            line(pad ? "A: keep the one on the screen" : "Up arrow: keep the one on the screen");
+            ImGui::TextUnformatted(ZoomKeys(pad).c_str());
         }
         else
         {
@@ -6354,10 +6371,10 @@ static void DrawChoosing()
                 ImGui::TextColored(green, Lang::T("Speed: x%d at most"), Config::Instance()->DlssNrMaxPace.value_or_default());
 
             smaller(0.75f);
-            line(pad ? "A: on to Calibrate" : "Up: on to Calibrate");
+            line(pad ? "A: on to Calibrate" : "Up arrow: on to Calibrate");
 
             if (c.two && c.chosen.size() < 3)
-                line(pad ? "Y: see at another place first" : "Down: see at another place first");
+                line(pad ? "Y: see at another place first" : "Down arrow: see at another place first");
 
             line(pad ? "B: back to the menu" : "Backspace: back to the menu");
         }

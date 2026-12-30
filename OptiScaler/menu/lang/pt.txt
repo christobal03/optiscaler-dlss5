@@ -3950,24 +3950,16 @@ Comando    Esquerda, Direita: outra imagem    B: voltar ao menu|
 Escolha %d|
 = Two pictures at a time: which one do you like better?|
 Duas imagens de cada vez: de qual gostas mais?|
-= Left, Right: from one to the other|
-Esquerda, Direita: passar de uma para a outra|
 = A: the one on the screen|
 A: prefiro a que está no ecrã|
 = Y: no difference|
 Y: sem diferença|
 = B: stop|
 B: parar|
-= Up: the one on the screen|
-Cima: prefiro a que está no ecrã|
-= Down: no difference|
-Baixo: sem diferença|
 = Backspace: stop|
 Retrocesso: parar|
 = A to begin|
 A para começar|
-= Up to begin|
-Cima para começar|
 = Your choice: %s|
 A tua escolha: %s|
 = A: back to the menu|
@@ -4052,8 +4044,6 @@ Velocidade: x%d no máximo|
 Vai para um sítio escuro e não te mexas.|
 = Y: see at another place first|
 Y: ver primeiro noutro sítio|
-= Down: see at another place first|
-Baixo: ver primeiro noutro sítio|
 = B: back to the menu|
 B: voltar ao menu|
 = Backspace: back to the menu|
@@ -4082,12 +4072,6 @@ Esta custa %.0f%% menos. Chega-te?|
 A que escolheste. A outra custa %.0f%% menos.|
 = A: keep the one on the screen|
 A: ficar com a que está no ecrã|
-= Up: keep the one on the screen|
-Cima: ficar com a que está no ecrã|
-= Let go of the gamepad: it begins by itself.|
-Solta o comando: começa sozinho.|
-= Let go of the keyboard and the mouse: it begins by itself.|
-Larga o teclado e o rato: começa sozinho.|
 = Opening the menu stops it.|
 Abrir o menu para tudo.|
 = Go in front of a face, in daylight, and stand still.|
@@ -4096,10 +4080,6 @@ Fica à frente de um rosto, à luz do dia, e não te mexas.|
 Agora o Calibrate. Vai a um sítio cheio, uma cidade ou uma multidão: o que é fluido aí é fluido em todo o lado.|
 = The pictures are being made|
 As imagens estão a ser preparadas|
-= The game does not get your gamepad meanwhile. B: stop|
-O jogo não recebe o teu comando entretanto. B: parar|
-= Leave the mouse and the keyboard alone. Backspace: stop|
-Não toques no rato nem no teclado. Backspace: parar|
 = Now the Speed, in the game itself: walk, and turn the view.|
 Agora a velocidade, no próprio jogo: anda e roda a câmara.|
 = LB, RB: from one to the other|
@@ -4120,8 +4100,6 @@ LB, RB: agora a outra|
 Seta esquerda, direita: agora a outra|
 = A: on to Calibrate|
 A: passar ao Calibrate|
-= Up: on to Calibrate|
-Cima: passar ao Calibrate|
 = The Speed too, while playing|
 A velocidade também, a jogar|
 = How high Speed may go is a matter of taste as well: more of DLSS 5 fits, and more faults are seen where things move.\nAfter the pictures you walk around in your game with what you chose, and a button goes from one Speed to another.|
@@ -4144,10 +4122,6 @@ A: iniciar o Calibrate|
 Seta para cima: iniciar o Calibrate|
 = Not there yet? Just walk on.|
 Ainda não chegaste? Continua a andar.|
-= Once you are there, let go of the gamepad.|
-Quando chegares, solta o comando.|
-= Once you are there, let go of the keyboard and the mouse.|
-Quando chegares, larga o teclado e o rato.|
 = Stand still|
 Não te mexas|
 = Step %d of %d|
@@ -4194,7 +4168,27 @@ Em cada troca o jogo prende um instante: o DLSS 5 é recarregado. Isso não cont
 LB, RB: o outro    A: este    Y: sem diferença    B: parar|
 = Left, right arrow: the other one    Up: this one    Down: no difference    Backspace: stop|
 Seta esquerda, direita: o outro    Cima: este    Baixo: sem diferença    Backspace: parar|
-= RT: closer, right stick: elsewhere on the picture|
-RT: aproximar, stick direito: mover na imagem|
-= Enter: closer, the keys you walk with: elsewhere on the picture|
-Enter: aproximar, teclas de andar: mover na imagem|
+= Let go of the controls: it begins by itself.|
+Larga os comandos: começa sozinho.|
+= Once you are there, let go of the controls.|
+Quando chegares, larga os comandos.|
+= The game does not get your controls meanwhile. B: stop|
+O jogo não recebe os teus comandos entretanto. B: parar|
+= The game does not get your controls meanwhile. Backspace: stop|
+O jogo não recebe os teus comandos entretanto. Backspace: parar|
+= Up arrow: the one on the screen|
+Seta para cima: prefiro a que está no ecrã|
+= Up arrow to begin|
+Seta para cima para começar|
+= Up arrow: keep the one on the screen|
+Seta para cima: ficar com a que está no ecrã|
+= Up arrow: on to Calibrate|
+Seta para cima: passar ao Calibrate|
+= Down arrow: see at another place first|
+Seta para baixo: ver primeiro noutro sítio|
+= RT: closer    Right stick: move it to the face|
+RT: aproximar    Stick direito: ir até ao rosto|
+= Enter: closer    %c %c %c %c: move it to the face|
+Enter: aproximar    %c %c %c %c: ir até ao rosto|
+= Down arrow: no difference|
+Seta para baixo: sem diferença|

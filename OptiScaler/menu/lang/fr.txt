@@ -3970,24 +3970,16 @@ Manette    Gauche, Droite : autre image    B : retour au menu|
 Choix %d|
 = Two pictures at a time: which one do you like better?|
 Deux images à la fois : laquelle préfères-tu ?|
-= Left, Right: from one to the other|
-Gauche, Droite : passer de l'une à l'autre|
 = A: the one on the screen|
 A : je préfère celle affichée|
 = Y: no difference|
 Y : pas de différence|
 = B: stop|
 B : arrêter|
-= Up: the one on the screen|
-Haut : je préfère celle affichée|
-= Down: no difference|
-Bas : pas de différence|
 = Backspace: stop|
 Retour arrière : arrêter|
 = A to begin|
 A pour commencer|
-= Up to begin|
-Haut pour commencer|
 = Your choice: %s|
 Ton choix : %s|
 = A: back to the menu|
@@ -4072,8 +4064,6 @@ Vitesse : x%d au plus|
 Va dans un endroit sombre, et ne bouge plus.|
 = Y: see at another place first|
 Y : vérifier d'abord à un autre endroit|
-= Down: see at another place first|
-Bas : vérifier d'abord à un autre endroit|
 = B: back to the menu|
 B : retour au menu|
 = Backspace: back to the menu|
@@ -4083,7 +4073,7 @@ Deux à la fois, en plein écran, sans dire ce que c'est : tu dis laquelle tu pr
 = How long|
 Durée|
 = Everything is said on the screen, and done with the gamepad or the arrow keys: the menu closes and comes back at the end.\nBest in front of a face, in daylight. How many frames the game is to draw is taken from Calibrate, in the DLSS 5 tab.|
-Tout est expliqué à l'écran et se fait à la manette ou aux flèches : le menu se ferme et revient à la fin.\nLe mieux : devant un visage, en plein jour. Le nombre d'images que le jeu doit tenir vient de Calibrate, dans l'onglet DLSS 5.|
+Tout est expliqué à l'écran et se fait à la manette ou au clavier (les flèches) : le menu se ferme et revient à la fin.\nLe mieux : devant un visage, en plein jour. Le nombre d'images que le jeu doit tenir vient de Calibrate, dans l'onglet DLSS 5.|
 = Calibrate with it|
 Lancer Calibrate avec|
 = Calibrate has put on: %s|
@@ -4102,12 +4092,6 @@ Celle-ci coûte %.0f%% de moins. Est-ce qu'elle te suffit ?|
 Celle que tu as choisie. L'autre coûte %.0f%% de moins.|
 = A: keep the one on the screen|
 A : garder celle affichée|
-= Up: keep the one on the screen|
-Haut : garder celle affichée|
-= Let go of the gamepad: it begins by itself.|
-Lâche la manette : ça démarre tout seul.|
-= Let go of the keyboard and the mouse: it begins by itself.|
-Lâche le clavier et la souris : ça démarre tout seul.|
 = Opening the menu stops it.|
 Ouvrir le menu arrête tout.|
 = Go in front of a face, in daylight, and stand still.|
@@ -4116,10 +4100,6 @@ Place-toi devant un visage, en plein jour, et ne bouge plus.|
 Maintenant, Calibrate. Va dans un endroit chargé, une ville ou une foule : ce qui est fluide là l'est partout.|
 = The pictures are being made|
 Les images se préparent|
-= The game does not get your gamepad meanwhile. B: stop|
-Le jeu ne reçoit pas ta manette pendant ce temps. B : arrêter|
-= Leave the mouse and the keyboard alone. Backspace: stop|
-Ne touche ni à la souris ni au clavier. Retour arrière : arrêter|
 = Now the Speed, in the game itself: walk, and turn the view.|
 Maintenant la vitesse, dans le jeu lui-même : marche et tourne la caméra.|
 = LB, RB: from one to the other|
@@ -4140,8 +4120,6 @@ LB, RB : à l'autre maintenant|
 Flèche gauche, droite : à l'autre maintenant|
 = A: on to Calibrate|
 A : passer à Calibrate|
-= Up: on to Calibrate|
-Haut : passer à Calibrate|
 = The Speed too, while playing|
 La vitesse aussi, en jouant|
 = How high Speed may go is a matter of taste as well: more of DLSS 5 fits, and more faults are seen where things move.\nAfter the pictures you walk around in your game with what you chose, and a button goes from one Speed to another.|
@@ -4164,10 +4142,6 @@ A : lancer Calibrate|
 Flèche haut : lancer Calibrate|
 = Not there yet? Just walk on.|
 Pas encore arrivé ? Continue simplement à marcher.|
-= Once you are there, let go of the gamepad.|
-Une fois arrivé, lâche la manette.|
-= Once you are there, let go of the keyboard and the mouse.|
-Une fois arrivé, lâche le clavier et la souris.|
 = Stand still|
 Ne bouge pas|
 = Step %d of %d|
@@ -4214,7 +4188,27 @@ Marche, arrête-toi, regarde : les deux coûtent pareil.|
 LB, RB : l'autre    A : celle-ci    Y : pas de différence    B : arrêter|
 = Left, right arrow: the other one    Up: this one    Down: no difference    Backspace: stop|
 Flèche gauche, droite : l'autre    Haut : celle-ci    Bas : pas de différence    Retour arrière : arrêter|
-= RT: closer, right stick: elsewhere on the picture|
-RT : zoomer, stick droit : se déplacer dans l'image|
-= Enter: closer, the keys you walk with: elsewhere on the picture|
-Entrée : zoomer, touches pour marcher : se déplacer dans l'image|
+= Let go of the controls: it begins by itself.|
+Lâche les commandes : ça démarre tout seul.|
+= Once you are there, let go of the controls.|
+Une fois arrivé, lâche les commandes.|
+= The game does not get your controls meanwhile. B: stop|
+Le jeu ne reçoit pas tes commandes pendant ce temps. B : arrêter|
+= The game does not get your controls meanwhile. Backspace: stop|
+Le jeu ne reçoit pas tes commandes pendant ce temps. Retour arrière : arrêter|
+= Up arrow: the one on the screen|
+Flèche haut : je préfère celle affichée|
+= Up arrow to begin|
+Flèche haut pour commencer|
+= Up arrow: keep the one on the screen|
+Flèche haut : garder celle affichée|
+= Up arrow: on to Calibrate|
+Flèche haut : passer à Calibrate|
+= Down arrow: see at another place first|
+Flèche bas : vérifier d'abord à un autre endroit|
+= RT: closer    Right stick: move it to the face|
+RT : zoomer    Stick droit : aller sur le visage|
+= Enter: closer    %c %c %c %c: move it to the face|
+Entrée : zoomer    %c %c %c %c : aller sur le visage|
+= Down arrow: no difference|
+Flèche bas : pas de différence|
