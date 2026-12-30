@@ -4162,16 +4162,16 @@ Elegido|
 ¿Te valen las dos al jugar?|
 = A small visual concession here gives much elsewhere: a smoother game, and room for heavy scenes.|
 Una pequeña concesión visual aquí aporta mucho en lo demás: más fluidez y margen para las escenas pesadas.|
-= Now a landscape: go where there are plants and a far view, and stand still.|
-Ahora un paisaje: ve donde haya plantas y vista a lo lejos, y quédate quieto.|
-= Now a landscape, with plants and a far view: only the last two meet again, in half a minute.|
-Ahora un paisaje, con plantas y vista a lo lejos: solo los dos últimos se vuelven a comparar, en medio minuto.|
+= Now an open scene: go where you can see far, and stand still.|
+Ahora una escena abierta: ve donde se vea a lo lejos y quédate quieto.|
+= Now an open scene, where you can see far: only the last two meet again, in half a minute.|
+Ahora una escena abierta, donde se vea a lo lejos: solo los dos últimos se vuelven a comparar, en medio minuto.|
 = One more, somewhere dark.|
 Uno más, en un sitio oscuro.|
 = Quick: a face only|
 Rápido: solo una cara|
-= Thorough: a face, then a landscape|
-Completo: una cara y luego un paisaje|
+= Thorough: a face, then an open scene|
+Completo: una cara y luego una escena abierta|
 = Is the game laggy, or stuttering?|
 ¿El juego va lento o a tirones?|
 = Lighten DLSS 5 a little|

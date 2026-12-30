@@ -6092,7 +6092,7 @@ static void DrawChoosing()
         else if (c.at == At::Walk)
         {
             line(c.chosen.empty()       ? "Go in front of a face, in daylight, and stand still."
-                 : c.chosen.size() == 1 ? "Now a landscape: go where there are plants and a far view, and stand still."
+                 : c.chosen.size() == 1 ? "Now an open scene: go where you can see far, and stand still."
                                         : "Go somewhere dark, and stand still.");
             count();
         }
@@ -6249,7 +6249,7 @@ static void ChooseMenu(Config* config, const CostStatus& costs, const LabStatus&
             MaxPaceCombo(config);
 
         int length = g_chooseThorough ? 1 : 0;
-        const char* const kLength[] = { "Quick: a face only", "Thorough: a face, then a landscape" };
+        const char* const kLength[] = { "Quick: a face only", "Thorough: a face, then an open scene" };
 
         if (ImGui::Combo("How long##choose", &length, kLength, IM_ARRAYSIZE(kLength)))
             g_chooseThorough = length == 1;
@@ -6353,7 +6353,7 @@ static void ChooseMenu(Config* config, const CostStatus& costs, const LabStatus&
 
     if (c.two && c.chosen.size() < 3)
     {
-        ImGui::TextWrapped("%s", Lang::T(c.chosen.size() == 1 ? "Now a landscape, with plants and a far view: only the last two meet again, in half a minute."
+        ImGui::TextWrapped("%s", Lang::T(c.chosen.size() == 1 ? "Now an open scene, where you can see far: only the last two meet again, in half a minute."
                                                              : "One more, somewhere dark."));
         ImGui::BeginDisabled(costs.measuring || !costs.valid);
 
