@@ -679,7 +679,7 @@ Performance|
 = Upscaling|
 Upscaling|
 = Frame Gen|
-Génération|
+Frame Gen|
 = Textures|
 Textures|
 = Compatibility|

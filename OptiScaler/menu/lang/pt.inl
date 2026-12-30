@@ -2775,7 +2775,7 @@
     { "Upscaling",
       "Upscaling" },
     { "Frame Gen",
-      "Quadros" },
+      "Frame Gen" },
     { "Textures",
       "Texturas" },
     { "Compatibility",

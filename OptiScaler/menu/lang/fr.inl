@@ -679,7 +679,7 @@
     { "Upscaling",
       "Upscaling" },
     { "Frame Gen",
-      "G\303\251n\303\251ration" },
+      "Frame Gen" },
     { "Textures",
       "Textures" },
     { "Compatibility",
