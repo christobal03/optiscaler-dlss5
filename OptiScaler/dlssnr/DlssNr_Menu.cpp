@@ -6121,14 +6121,14 @@ static void DrawChoosing()
         else if (c.at == At::LiveReady)
         {
             line("Now the Speed, in the game itself: walk, and turn the view.");
-            line("Be lenient: does one of the two really bother you while playing?");
+            line("Are both fine with you while playing?");
             smaller(0.8f);
             ImGui::Spacing();
             line(pad ? "LB, RB: from one to the other" : "Left arrow, right arrow: from one to the other");
             line(pad ? "Y: both are fine" : "Down arrow: both are fine");
             line(pad ? "A: only the one that is on is fine" : "Up arrow: only the one that is on is fine");
             line(pad ? "B: stop" : "Backspace: stop");
-            ImGui::TextColored(green, "%s", Lang::T("When in doubt, both are fine: it leaves more room to stay smooth."));
+            ImGui::TextColored(green, "%s", Lang::T("A small concession here gives much elsewhere: a smoother game, and room for heavy scenes."));
             ImGui::TextDisabled("%s", Lang::T(pad ? "The sticks and triggers stay with the game, its buttons do not." : "The mouse and all other keys stay with the game."));
             ImGui::Spacing();
 
@@ -6273,7 +6273,7 @@ static void ChooseMenu(Config* config, const CostStatus& costs, const LabStatus&
     const ImVec4 green(0.45f, 0.95f, 0.5f, 1.0f);
     ImGui::Spacing();
     ImGui::TextUnformatted("Lighter or heavier? In green, the one you chose by eye.");
-    ImGui::PushFontSize(ImGui::GetStyle().FontSizeBase * 1.15f);
+    ImGui::PushFontSize(ImGui::GetFontSize() * 1.15f);
 
     if (ImGui::BeginTable("##beside", 5, ImGuiTableFlags_Borders | ImGuiTableFlags_SizingFixedFit))
     {

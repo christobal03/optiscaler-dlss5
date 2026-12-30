@@ -4136,10 +4136,6 @@ Cima: passar ao Calibrate|
 A velocidade também, a jogar|
 = How high Speed may go is a matter of taste as well: more of DLSS 5 fits, and more faults are seen where things move.\nAfter the pictures you walk around in your game with what you chose, and a button goes from one Speed to another.|
 A velocidade máxima também é uma questão de gosto: cabe mais DLSS 5, mas veem-se mais defeitos quando há movimento.\nDepois das imagens passeias no teu jogo com o que escolheste, e um botão passa de uma velocidade para outra.|
-= Be lenient: does one of the two really bother you while playing?|
-Sê tolerante: alguma das duas incomoda-te mesmo a jogar?|
-= When in doubt, both are fine: it leaves more room to stay smooth.|
-Na dúvida, as duas servem: deixa mais margem para continuar fluido.|
 = Y: both are fine|
 Y: as duas servem|
 = Down arrow: both are fine|
@@ -4172,3 +4168,7 @@ Mais leve ou mais pesado? A verde, o que escolheste a olho.|
 A tua escolha|
 = Taken|
 Escolhido|
+= Are both fine with you while playing?|
+As duas servem-te a jogar?|
+= A small concession here gives much elsewhere: a smoother game, and room for heavy scenes.|
+Uma pequena concessão aqui rende muito no resto: mais fluidez e margem para as cenas pesadas.|
