@@ -1,4 +1,5 @@
 #include "pch.h"
+#include <dlssnr/DlssNr_Upright.h>
 #include "dllmain.h"
 
 #include "Util.h"
@@ -2226,6 +2227,14 @@ BOOL APIENTRY DllMain(HMODULE hModule, DWORD ul_reason_for_call, LPVOID lpReserv
             State::Instance().gameEngine == GameEngineType::Unity && !Config::Instance()->FGResourceFlip.has_value())
         {
             LOG_WARN("Unity detected with Upscaler input, but FGResourceFlip is not set. Enabling it");
+            Config::Instance()->FGResourceFlip.set_volatile_value(true);
+        }
+
+        // Its depth and motion are upside down next to the picture on the screen
+        if (State::Instance().activeFgInput == FGInput::Upscaler && DlssNr::UprightByGame() &&
+            !Config::Instance()->FGResourceFlip.has_value())
+        {
+            LOG_INFO("This game draws upside down: depth and motion are turned over for the frame generation");
             Config::Instance()->FGResourceFlip.set_volatile_value(true);
         }
 

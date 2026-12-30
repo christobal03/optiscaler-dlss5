@@ -991,12 +991,13 @@ bool IFeature_VkwDx12::WaitForPreviousUpscale(uint32_t InFrame)
         return true;
     }
 
-    // Only wait if we're more than 1 frame behind (triple buffering protection)
-    uint64_t lastFrameToWaitFor = (_frameCount > 1) ? (_frameCount - 1) : 0;
+    // The frame that last used this slot has to be over, and the one after it is only over when that one is. No later one:
+    // the game would wait for the picture before, each time.
+    constexpr uint64_t behind = VKDX12_BUFFER_COUNT - 1;
+    uint64_t lastFrameToWaitFor = (uint64_t) _frameCount > behind ? _frameCount - behind : 0;
     bool waitAborted = false;
     if (Dx12Fence->GetCompletedValue() < lastFrameToWaitFor)
     {
-        // Only wait for N-1 frame, not current frame
         Dx12Fence->SetEventOnCompletion(lastFrameToWaitFor, Dx12FenceEvent);
         if (WaitForSingleObject(Dx12FenceEvent, 1000) != WAIT_OBJECT_0)
         {
