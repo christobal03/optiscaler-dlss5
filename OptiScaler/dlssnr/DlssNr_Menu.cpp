@@ -6620,7 +6620,7 @@ static void ChooseMenu(Config* config, const CostStatus& costs, const LabStatus&
     }
 }
 
-// "Is the game laggy?", above every tab: DLSS 5 one step lighter, and nothing else changed.
+// "Is the game laggy?", above every tab: what is next to DLSS 5 as it is, lighter and heavier, and nothing else changed.
 struct Lightened
 {
     decltype(Config::DlssNrPasses) passes;
@@ -6643,7 +6643,10 @@ static DlssNrChoose::Combo ComboNow(Config* config, bool own)
 
 void RenderLighten(Config* config, float menuResScale)
 {
-    static std::vector<Lightened> before; // a click each
+    // Of where it was begun: a step to the right and one to the left is what there was before.
+    static std::vector<DlssNrChoose::Combo> ladder;
+    static size_t start = 0;
+    static Lightened kept;
     const auto& costs = Costs();
 
     if (!config->DlssNrEnabled.value_or_default() || !costs.valid || costs.measuring || LabLooking())
@@ -6658,65 +6661,136 @@ void RenderLighten(Config* config, float menuResScale)
 
     const int passes = std::clamp((int) config->DlssNrPasses.value_or_default(), 1, 3);
     const float pace = !config->DlssNrCacheEnabled.value_or_default() ? 1.0f : std::max(config->DlssNrPace.value_or_default(), (float) config->DlssNrCacheInterval.value_or_default());
-    const bool own = config->DlssNrSpreadPasses.value_or_default() && pace >= (float) passes;
+    const bool own = config->DlssNrSpreadPasses.value_or_default() && config->DlssNrSharePasses.value_or_default() == 0 && pace >= (float) passes;
     const auto now = ComboNow(config, own);
-    DlssNrChoose::Combo next;
-    const bool lighter = DlssNrChoose::Lower(now, cost, own, next);
+    auto here = std::find(ladder.begin(), ladder.end(), now);
 
-    ImGui::AlignTextToFramePadding();
-    ImGui::TextColored(ImVec4(1.0f, 0.75f, 0.3f, 1.0f), "%s", Lang::T("Is the game laggy, or stuttering?"));
-    ImGui::SameLine();
-    ImGui::BeginDisabled(!lighter);
-
-    if (ImGui::Button(lighter ? "Lighten DLSS 5 a little" : "DLSS 5 is as light as it gets"))
+    // Something else was set meanwhile, here or by Calibrate: from there.
+    if (here == ladder.end())
     {
-        before.push_back({ config->DlssNrPasses, config->DlssNrWorkingScale, config->DlssNrFirstPassSmall, config->DlssNrFirstPassHalf, config->DlssNrFirstPassRatio });
+        ladder = DlssNrChoose::Ladder(now, cost, own, start);
+        kept = { config->DlssNrPasses, config->DlssNrWorkingScale, config->DlssNrFirstPassSmall, config->DlssNrFirstPassHalf, config->DlssNrFirstPassRatio };
+        here = ladder.begin() + (ptrdiff_t) start;
+    }
+
+    const int at = (int) (here - ladder.begin()), last = (int) ladder.size() - 1;
+    int go = -1;
+    const ImVec4 orange(1.0f, 0.75f, 0.3f, 1.0f), green(0.45f, 0.95f, 0.5f, 1.0f);
+    ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(1.0f, 0.6f, 0.1f, 0.10f));
+    ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(1.0f, 0.7f, 0.2f, 0.65f));
+
+    if (ImGui::BeginChild("##lighten", ImVec2(0.0f, 0.0f), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_NavFlattened))
+    {
+        ImGui::PushFontSize(ImGui::GetFontSize() * 1.25f);
+        ImGui::TextColored(orange, "%s", Lang::T("Is the game laggy, or stuttering?"));
+        ImGui::PopFontSize();
+        ImGui::SameLine();
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextUnformatted("Go to the right, one step at a time: only DLSS 5 gets lighter.");
+
+        const float high = ImGui::GetTextLineHeight() * 2.0f + ImGui::GetStyle().FramePadding.y * 2.0f, arrow = 46.0f * menuResScale;
+        ImGui::BeginDisabled(at == 0);
+
+        if (ImGui::Button("<##back", ImVec2(arrow, high)))
+            go = at - 1;
+
+        ImGui::EndDisabled();
+
+        if (at > 0 && ImGui::IsItemHovered())
+            ImGui::SetTooltip("%s", Lang::T("Back: finer, and heavier"));
+
+        // Five of them, this one in the middle where there are as many on both sides.
+        const int from = std::clamp(at - 2, 0, std::max(last - 4, 0)), to = std::min(from + 4, last);
+        const float wide = std::max((ImGui::GetContentRegionAvail().x - arrow * 2.0f - ImGui::GetStyle().ItemSpacing.x * (float) (to - from + 3)) / (float) (to - from + 1), 80.0f * menuResScale);
+
+        for (int i = from; i <= to; ++i)
+        {
+            const auto& o = ladder[(size_t) i];
+            const bool on = i == at, first = i == (int) start;
+            char name[64], text[128];
+            snprintf(name, sizeof(name), Lang::T(o.passes < 2 ? "%d pass" : "%d passes"), o.passes);
+
+            if (first)
+                snprintf(text, sizeof(text), "%s, %d%%\n%s", name, o.size, Lang::T("start"));
+            else
+                snprintf(text, sizeof(text), "%s, %d%%\n%+.0f%%", name, o.size, 100.0 * (o.ms / std::max(ladder[start].ms, 0.1) - 1.0));
+
+            ImGui::SameLine();
+            ImGui::PushID(i);
+
+            if (on)
+                ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.75f, 0.45f, 0.05f, 1.0f)), ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.85f, 0.52f, 0.08f, 1.0f));
+
+            if (first && !on)
+                ImGui::PushStyleColor(ImGuiCol_Text, green);
+
+            if (ImGui::Button(text, ImVec2(wide, high)) && !on)
+                go = i;
+
+            if (first && !on)
+                ImGui::PopStyleColor();
+
+            if (on)
+                ImGui::PopStyleColor(2);
+
+            if (ImGui::IsItemHovered())
+            {
+                std::string all = LabName(ChooseStep(o));
+
+                if (o.passes != ladder[start].passes)
+                    all += std::string("\n") + Lang::T("Another number of passes: the look changes too.");
+
+                ImGui::SetTooltip("%s", all.c_str());
+            }
+
+            ImGui::PopID();
+        }
+
+        ImGui::SameLine();
+        ImGui::BeginDisabled(at == last);
+
+        if (ImGui::Button(">##forward", ImVec2(arrow, high)))
+            go = at + 1;
+
+        ImGui::EndDisabled();
+
+        if (at < last && ImGui::IsItemHovered())
+            ImGui::SetTooltip("%s", Lang::T("Forward: lighter"));
+
+        // Lighter does not help where it is not the graphics card one waits for.
+        const auto status = GetAutoStatus();
+
+        if (at > (int) start && status.load >= 0.0 && status.load < 75.0 && !status.memory.Short())
+            ImGui::TextDisabled(Lang::T("Your graphics card is at %.0f%% only: something else than DLSS 5 may be slowing the game down."), status.load);
+        else if (at == last)
+            ImGui::TextDisabled("%s", Lang::T("DLSS 5 is as light as it gets. Lower the settings of the game itself."));
+    }
+
+    ImGui::EndChild();
+    ImGui::PopStyleColor(2);
+
+    if (go < 0)
+        return;
+
+    if (go == (int) start)
+    {
+        config->DlssNrPasses = kept.passes, config->DlssNrWorkingScale = kept.scale;
+        config->DlssNrFirstPassSmall = kept.small_, config->DlssNrFirstPassHalf = kept.half, config->DlssNrFirstPassRatio = kept.ratio;
+    }
+    else
+    {
+        const auto& next = ladder[(size_t) go];
         config->DlssNrPasses = (uint32_t) next.passes;
         config->DlssNrWorkingScale = next.size * 0.01f;
-        const bool first = next.passes >= 2 && next.first < next.size;
-        config->DlssNrFirstPassSmall = first;
+        const bool small_ = next.passes >= 2 && next.first < next.size;
+        config->DlssNrFirstPassSmall = small_;
         config->DlssNrFirstPassHalf = false;
-        config->DlssNrFirstPassRatio = first ? (float) next.first / (float) next.size : 0.0f;
-        config->SaveIni();
-        RequestSettleReset();
-        LOG_INFO("DLSS-NR: lightened from passes {}, {}%, first {}% to passes {}, {}%, first {}%", now.passes, now.size, now.first, next.passes, next.size, next.first);
+        config->DlssNrFirstPassRatio = small_ ? (float) next.first / (float) next.size : 0.0f;
     }
 
-    ImGui::EndDisabled();
-
-    if (lighter && ImGui::IsItemHovered())
-    {
-        ImGui::BeginTooltip();
-        ImGui::Text(Lang::T("Next: %s, about %.0f%% lighter. Nothing else is changed."), LabName(ChooseStep(next)).c_str(),
-                    100.0 * (1.0 - cost.Of(next) / std::max(cost.Of(now), 0.1)));
-        ImGui::EndTooltip();
-    }
-
-    if (!before.empty())
-    {
-        ImGui::SameLine();
-
-        if (ImGui::Button("Undo##lighten"))
-        {
-            const auto& b = before.back();
-            config->DlssNrPasses = b.passes, config->DlssNrWorkingScale = b.scale;
-            config->DlssNrFirstPassSmall = b.small_, config->DlssNrFirstPassHalf = b.half, config->DlssNrFirstPassRatio = b.ratio;
-            before.pop_back();
-            config->SaveIni();
-            RequestSettleReset();
-        }
-    }
-
-    ImGui::SameLine();
-    ImGui::TextDisabled(Lang::T("Now: %s"), LabName(ChooseStep(now)).c_str());
-
-    // Lighter does not help where it is not the graphics card one waits for.
-    const auto status = GetAutoStatus();
-
-    if (!before.empty() && status.load >= 0.0 && status.load < 75.0 && !status.memory.Short())
-        ImGui::TextDisabled(Lang::T("Your graphics card is at %.0f%% only: something else than DLSS 5 may be slowing the game down."), status.load);
-
-    ImGui::Separator();
+    LOG_INFO("DLSS-NR: from step {} to {} of {}: passes {}, {}%, first {}%", at, go, last, ladder[(size_t) go].passes, ladder[(size_t) go].size, ladder[(size_t) go].first);
+    config->SaveIni();
+    RequestSettleReset();
 }
 
 void RenderLabMenu(Config* config, float menuResScale)

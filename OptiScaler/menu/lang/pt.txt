@@ -4148,14 +4148,6 @@ Rápido: só um rosto|
 Completo: um rosto e depois uma cena aberta|
 = Is the game laggy, or stuttering?|
 O jogo está lento ou aos soluços?|
-= Lighten DLSS 5 a little|
-Aliviar um pouco o DLSS 5|
-= DLSS 5 is as light as it gets|
-O DLSS 5 já está no mínimo|
-= Next: %s, about %.0f%% lighter. Nothing else is changed.|
-A seguir: %s, cerca de %.0f%% mais leve. Nada mais muda.|
-= Now: %s|
-Agora: %s|
 = Your graphics card is at %.0f%% only: something else than DLSS 5 may be slowing the game down.|
 A tua placa gráfica está só a %.0f%%: talvez não seja o DLSS 5 que atrasa o jogo.|
 = One last question, in the game itself: which one do you like better?|
@@ -4202,3 +4194,15 @@ mesmo aspeto|
 aspeto parecido|
 = another look|
 outro aspeto|
+= Go to the right, one step at a time: only DLSS 5 gets lighter.|
+Vai para a direita, um passo de cada vez: só o DLSS 5 fica mais leve.|
+= Back: finer, and heavier|
+Atrás: mais fino e mais pesado|
+= Forward: lighter|
+Seguinte: mais leve|
+= start|
+início|
+= Another number of passes: the look changes too.|
+Outro número de passagens: o aspeto também muda.|
+= DLSS 5 is as light as it gets. Lower the settings of the game itself.|
+O DLSS 5 já está no mínimo. Baixa as definições do próprio jogo.|

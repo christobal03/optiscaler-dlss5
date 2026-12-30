@@ -429,6 +429,29 @@ inline bool Lower(const Combo& now, const Cost& cost, bool own, Combo& next)
     return next.ms < cost.Of(now);
 }
 
+// What is next to it on both sides, the heaviest first: of as many passes up to the whole size, and down as Lower goes. at: where it is.
+inline std::vector<Combo> Ladder(const Combo& now, const Cost& cost, bool own, size_t& at)
+{
+    std::vector<Combo> all;
+
+    for (int size : { 100, 90, 80, 70, 60, 50 })
+        if (size >= now.size + 5)
+        {
+            Combo c { now.passes, now.passes >= 2 && own && now.first < now.size ? now.first : size, size };
+            c.ms = cost.Of(c);
+            all.push_back(c);
+        }
+
+    at = all.size();
+    all.push_back(now);
+    all.back().ms = cost.Of(now);
+
+    for (Combo next; all.size() < 40 && Lower(all.back(), cost, own, next);)
+        all.push_back(next);
+
+    return all;
+}
+
 // Of what was chosen at every place: the one chosen most often, the lighter one where that is even.
 inline Combo Most(const std::vector<Combo>& chosen)
 {
