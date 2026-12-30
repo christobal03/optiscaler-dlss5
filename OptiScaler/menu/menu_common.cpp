@@ -5140,7 +5140,7 @@ static void RenderFGOverlap(State& state, Config* config, float menuResScale)
 }
 
 // Whether the frame generation is given the picture without the interface: what "Disable HUDless" is, where it can be found.
-static void RenderInterfaceChoice(State& state, Config* config, bool given)
+static void RenderInterfaceChoice(State& state, Config* config, bool given, void (*tooltip)(const char*))
 {
     const bool gameInput = state.activeFgInput == FGInput::DLSSG || state.activeFgInput == FGInput::FSRFG ||
                            state.activeFgInput == FGInput::FSRFG30 || state.activeFgInput == FGInput::XeFG;
@@ -5166,7 +5166,7 @@ static void RenderInterfaceChoice(State& state, Config* config, bool given)
         ImGui::EndCombo();
     }
 
-    ShowTooltip("Texts and icons of the game in the frames that are made up.\n\n"
+    tooltip("Texts and icons of the game in the frames that are made up.\n\n"
                 "They tremble when you turn the view: Kept steady.\n"
                 "It looks like half the frames, as if nothing was made up: Made up like the rest.\n"
                 "Automatic: kept steady, unless ReShade changes the colours of the whole screen.");
@@ -5751,7 +5751,7 @@ void MenuCommon::RenderFrameGenerationSelection(RenderMenuContext& ctx)
             ShowTooltip("Needs HUDless texture to compare with final image.\n"
                         "UI elements and ONLY UI elements should have a pink tint!");
 
-            RenderInterfaceChoice(state, config, fgOutput->IsUsingHudlessAny());
+            RenderInterfaceChoice(state, config, fgOutput->IsUsingHudlessAny(), &MenuCommon::ShowTooltip);
         }
 
         const auto isUsingUIAny = fgOutput->IsUsingUIAny();
