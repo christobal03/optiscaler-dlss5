@@ -6100,13 +6100,14 @@ static void DrawChoosing()
         else if (c.at == At::LiveReady)
         {
             line("Now the Speed, in the game itself: walk, and turn the view.");
-            line("Which one is cleaner where it moves?");
+            line("Be lenient: does one of the two really bother you while playing?");
             smaller(0.8f);
             ImGui::Spacing();
             line(pad ? "LB, RB: from one to the other" : "Left arrow, right arrow: from one to the other");
-            line(pad ? "A: the one that is on" : "Up arrow: the one that is on");
-            line(pad ? "Y: no difference" : "Down arrow: no difference");
+            line(pad ? "Y: both are fine" : "Down arrow: both are fine");
+            line(pad ? "A: only the one that is on is fine" : "Up arrow: only the one that is on is fine");
             line(pad ? "B: stop" : "Backspace: stop");
+            ImGui::TextColored(green, "%s", Lang::T("When in doubt, both are fine: it leaves more room to stay smooth."));
             ImGui::TextDisabled("%s", Lang::T(pad ? "The sticks and triggers stay with the game, its buttons do not." : "The mouse and all other keys stay with the game."));
             ImGui::Spacing();
 
@@ -6137,8 +6138,8 @@ static void DrawChoosing()
             if (!enough)
                 line(c.looked[c.second] < kChooseLook ? "Move, and look..." : pad ? "LB, RB: now the other one" : "Left, right arrow: now the other one");
             else
-                line(pad ? "LB, RB: the other one    A: this one    Y: no difference    B: stop"
-                         : "Left, right arrow: the other one    Up: this one    Down: no difference    Backspace: stop");
+                line(pad ? "LB, RB: the other one    Y: both are fine    A: only this one    B: stop"
+                         : "Left, right arrow: the other one    Down: both are fine    Up: only this one    Backspace: stop");
         }
         else if (c.at == At::Price)
         {

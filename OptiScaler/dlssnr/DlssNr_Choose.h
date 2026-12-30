@@ -374,12 +374,12 @@ class Speeds
     bool _on = false;
 };
 
-// Of this one, those that fit.
+// Of this one, those that fit. Not the highest there is: that one stays in reserve for heavier scenes.
 inline std::vector<int> SpeedsOf(const Combo& c, const Cost& cost, const Room& room)
 {
     std::vector<int> fit;
 
-    for (int pace : { 2, 3, 4, 6, 8 })
+    for (int pace : { 2, 3, 4, 6 })
         if (room.FitsAt(c, cost, pace))
             fit.push_back(pace);
 

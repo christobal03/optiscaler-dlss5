@@ -4116,18 +4116,10 @@ El juego no recibe tu mando mientras tanto. B: parar|
 No toques el ratón ni el teclado. Retroceso: parar|
 = Now the Speed, in the game itself: walk, and turn the view.|
 Ahora la velocidad, en el propio juego: camina y gira la cámara.|
-= Which one is cleaner where it moves?|
-¿Cuál se ve más limpia cuando algo se mueve?|
 = LB, RB: from one to the other|
 LB, RB: de una a otra|
 = Left arrow, right arrow: from one to the other|
 Flecha izquierda, flecha derecha: de una a otra|
-= A: the one that is on|
-A: la que estoy viendo|
-= Up arrow: the one that is on|
-Flecha arriba: la que estoy viendo|
-= Down arrow: no difference|
-Flecha abajo: sin diferencia|
 = The sticks and triggers stay with the game, its buttons do not.|
 El juego conserva los sticks y los gatillos, pero no los botones.|
 = The mouse and all other keys stay with the game.|
@@ -4140,10 +4132,6 @@ Muévete y mira...|
 LB, RB: ahora la otra|
 = Left, right arrow: now the other one|
 Flecha izquierda, derecha: ahora la otra|
-= LB, RB: the other one    A: this one    Y: no difference    B: stop|
-LB, RB: la otra    A: esta    Y: sin diferencia    B: parar|
-= Left, right arrow: the other one    Up: this one    Down: no difference    Backspace: stop|
-Flecha izquierda, derecha: la otra    Arriba: esta    Abajo: sin diferencia    Retroceso: parar|
 = A: on to Calibrate|
 A: pasar a Calibrate|
 = Up: on to Calibrate|
@@ -4152,3 +4140,19 @@ Arriba: pasar a Calibrate|
 También la velocidad, jugando|
 = How high Speed may go is a matter of taste as well: more of DLSS 5 fits, and more faults are seen where things move.\nAfter the pictures you walk around in your game with what you chose, and a button goes from one Speed to another.|
 La velocidad máxima también es cuestión de gusto: cabe más DLSS 5, pero se ven más defectos cuando algo se mueve.\nDespués de las imágenes te paseas por tu juego con lo que elegiste, y un botón pasa de una velocidad a otra.|
+= Be lenient: does one of the two really bother you while playing?|
+Sé indulgente: ¿alguna de las dos te molesta de verdad al jugar?|
+= When in doubt, both are fine: it leaves more room to stay smooth.|
+En la duda, las dos valen: deja más margen para seguir fluido.|
+= Y: both are fine|
+Y: las dos me valen|
+= Down arrow: both are fine|
+Flecha abajo: las dos me valen|
+= A: only the one that is on is fine|
+A: solo me vale la que estoy viendo|
+= Up arrow: only the one that is on is fine|
+Flecha arriba: solo me vale la que estoy viendo|
+= LB, RB: the other one    Y: both are fine    A: only this one    B: stop|
+LB, RB: la otra    Y: las dos me valen    A: solo esta    B: parar|
+= Left, right arrow: the other one    Down: both are fine    Up: only this one    Backspace: stop|
+Flecha izquierda, derecha: la otra    Abajo: las dos me valen    Arriba: solo esta    Retroceso: parar|

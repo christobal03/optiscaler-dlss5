@@ -4116,18 +4116,10 @@ O jogo não recebe o teu comando entretanto. B: parar|
 Não toques no rato nem no teclado. Backspace: parar|
 = Now the Speed, in the game itself: walk, and turn the view.|
 Agora a velocidade, no próprio jogo: anda e roda a câmara.|
-= Which one is cleaner where it moves?|
-Qual fica mais limpa quando há movimento?|
 = LB, RB: from one to the other|
 LB, RB: de uma para a outra|
 = Left arrow, right arrow: from one to the other|
 Seta esquerda, seta direita: de uma para a outra|
-= A: the one that is on|
-A: a que estou a ver|
-= Up arrow: the one that is on|
-Seta para cima: a que estou a ver|
-= Down arrow: no difference|
-Seta para baixo: sem diferença|
 = The sticks and triggers stay with the game, its buttons do not.|
 O jogo fica com os sticks e os gatilhos, mas não com os botões.|
 = The mouse and all other keys stay with the game.|
@@ -4140,10 +4132,6 @@ Mexe-te e olha...|
 LB, RB: agora a outra|
 = Left, right arrow: now the other one|
 Seta esquerda, direita: agora a outra|
-= LB, RB: the other one    A: this one    Y: no difference    B: stop|
-LB, RB: a outra    A: esta    Y: sem diferença    B: parar|
-= Left, right arrow: the other one    Up: this one    Down: no difference    Backspace: stop|
-Seta esquerda, direita: a outra    Cima: esta    Baixo: sem diferença    Backspace: parar|
 = A: on to Calibrate|
 A: passar ao Calibrate|
 = Up: on to Calibrate|
@@ -4152,3 +4140,19 @@ Cima: passar ao Calibrate|
 A velocidade também, a jogar|
 = How high Speed may go is a matter of taste as well: more of DLSS 5 fits, and more faults are seen where things move.\nAfter the pictures you walk around in your game with what you chose, and a button goes from one Speed to another.|
 A velocidade máxima também é uma questão de gosto: cabe mais DLSS 5, mas veem-se mais defeitos quando há movimento.\nDepois das imagens passeias no teu jogo com o que escolheste, e um botão passa de uma velocidade para outra.|
+= Be lenient: does one of the two really bother you while playing?|
+Sê tolerante: alguma das duas incomoda-te mesmo a jogar?|
+= When in doubt, both are fine: it leaves more room to stay smooth.|
+Na dúvida, as duas servem: deixa mais margem para continuar fluido.|
+= Y: both are fine|
+Y: as duas servem|
+= Down arrow: both are fine|
+Seta para baixo: as duas servem|
+= A: only the one that is on is fine|
+A: só serve a que estou a ver|
+= Up arrow: only the one that is on is fine|
+Seta para cima: só serve a que estou a ver|
+= LB, RB: the other one    Y: both are fine    A: only this one    B: stop|
+LB, RB: a outra    Y: as duas servem    A: só esta    B: parar|
+= Left, right arrow: the other one    Down: both are fine    Up: only this one    Backspace: stop|
+Seta esquerda, direita: a outra    Baixo: as duas servem    Cima: só esta    Backspace: parar|

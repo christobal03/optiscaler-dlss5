@@ -4136,18 +4136,10 @@ Le jeu ne reçoit pas ta manette pendant ce temps. B : arrêter|
 Ne touche ni à la souris ni au clavier. Retour arrière : arrêter|
 = Now the Speed, in the game itself: walk, and turn the view.|
 Maintenant la vitesse, dans le jeu lui-même : marche et tourne la caméra.|
-= Which one is cleaner where it moves?|
-Laquelle est la plus propre quand ça bouge ?|
 = LB, RB: from one to the other|
 LB, RB : passer de l'une à l'autre|
 = Left arrow, right arrow: from one to the other|
 Flèche gauche, flèche droite : passer de l'une à l'autre|
-= A: the one that is on|
-A : celle que je vois|
-= Up arrow: the one that is on|
-Flèche haut : celle que je vois|
-= Down arrow: no difference|
-Flèche bas : pas de différence|
 = The sticks and triggers stay with the game, its buttons do not.|
 Le jeu garde les sticks et les gâchettes, mais pas les boutons.|
 = The mouse and all other keys stay with the game.|
@@ -4160,10 +4152,6 @@ Bouge, et regarde...|
 LB, RB : à l'autre maintenant|
 = Left, right arrow: now the other one|
 Flèche gauche, droite : à l'autre maintenant|
-= LB, RB: the other one    A: this one    Y: no difference    B: stop|
-LB, RB : l'autre    A : celle-ci    Y : pas de différence    B : arrêter|
-= Left, right arrow: the other one    Up: this one    Down: no difference    Backspace: stop|
-Flèche gauche, droite : l'autre    Haut : celle-ci    Bas : pas de différence    Retour arrière : arrêter|
 = A: on to Calibrate|
 A : passer à Calibrate|
 = Up: on to Calibrate|
@@ -4172,3 +4160,19 @@ Haut : passer à Calibrate|
 La vitesse aussi, en jouant|
 = How high Speed may go is a matter of taste as well: more of DLSS 5 fits, and more faults are seen where things move.\nAfter the pictures you walk around in your game with what you chose, and a button goes from one Speed to another.|
 La vitesse maximale est aussi une affaire de goût : on peut mettre plus de DLSS 5, mais on voit plus de défauts quand ça bouge.\nAprès les images, tu te promènes dans ton jeu avec ce que tu as choisi, et un bouton passe d'une vitesse à l'autre.|
+= Be lenient: does one of the two really bother you while playing?|
+Sois indulgent : est-ce que l'une des deux te gêne vraiment en jouant ?|
+= When in doubt, both are fine: it leaves more room to stay smooth.|
+Dans le doute, les deux me vont : ça laisse plus de marge pour rester fluide.|
+= Y: both are fine|
+Y : les deux me vont|
+= Down arrow: both are fine|
+Flèche bas : les deux me vont|
+= A: only the one that is on is fine|
+A : seule celle que je vois me va|
+= Up arrow: only the one that is on is fine|
+Flèche haut : seule celle que je vois me va|
+= LB, RB: the other one    Y: both are fine    A: only this one    B: stop|
+LB, RB : l'autre    Y : les deux me vont    A : seulement celle-ci    B : arrêter|
+= Left, right arrow: the other one    Down: both are fine    Up: only this one    Backspace: stop|
+Flèche gauche, droite : l'autre    Bas : les deux me vont    Haut : seulement celle-ci    Retour arrière : arrêter|

@@ -4116,18 +4116,10 @@ Das Spiel bekommt dein Gamepad so lange nicht. B: beenden|
 Lass Maus und Tastatur in Ruhe. Rücktaste: beenden|
 = Now the Speed, in the game itself: walk, and turn the view.|
 Jetzt die Geschwindigkeit, im Spiel selbst: Geh herum und dreh die Kamera.|
-= Which one is cleaner where it moves?|
-Welche ist sauberer, wenn sich etwas bewegt?|
 = LB, RB: from one to the other|
 LB, RB: von einer zur anderen|
 = Left arrow, right arrow: from one to the other|
 Pfeil links, Pfeil rechts: von einer zur anderen|
-= A: the one that is on|
-A: die, die ich gerade sehe|
-= Up arrow: the one that is on|
-Pfeil hoch: die, die ich gerade sehe|
-= Down arrow: no difference|
-Pfeil runter: kein Unterschied|
 = The sticks and triggers stay with the game, its buttons do not.|
 Sticks und Trigger bleiben beim Spiel, die Tasten nicht.|
 = The mouse and all other keys stay with the game.|
@@ -4140,10 +4132,6 @@ Beweg dich und schau hin...|
 LB, RB: jetzt die andere|
 = Left, right arrow: now the other one|
 Pfeil links, rechts: jetzt die andere|
-= LB, RB: the other one    A: this one    Y: no difference    B: stop|
-LB, RB: die andere    A: diese    Y: kein Unterschied    B: beenden|
-= Left, right arrow: the other one    Up: this one    Down: no difference    Backspace: stop|
-Pfeil links, rechts: die andere    Hoch: diese    Runter: kein Unterschied    Rücktaste: beenden|
 = A: on to Calibrate|
 A: weiter zu Calibrate|
 = Up: on to Calibrate|
@@ -4152,3 +4140,19 @@ Hoch: weiter zu Calibrate|
 Auch die Geschwindigkeit, beim Spielen|
 = How high Speed may go is a matter of taste as well: more of DLSS 5 fits, and more faults are seen where things move.\nAfter the pictures you walk around in your game with what you chose, and a button goes from one Speed to another.|
 Auch die höchste Geschwindigkeit ist Geschmackssache: Es passt mehr DLSS 5 hinein, aber bei Bewegung sieht man mehr Fehler.\nNach den Bildern gehst du mit deiner Wahl im Spiel herum, und eine Taste wechselt von einer Geschwindigkeit zur anderen.|
+= Be lenient: does one of the two really bother you while playing?|
+Sei nachsichtig: Stört dich eine der beiden beim Spielen wirklich?|
+= When in doubt, both are fine: it leaves more room to stay smooth.|
+Im Zweifel sind beide in Ordnung: So bleibt mehr Spielraum, um flüssig zu bleiben.|
+= Y: both are fine|
+Y: beide sind in Ordnung|
+= Down arrow: both are fine|
+Pfeil runter: beide sind in Ordnung|
+= A: only the one that is on is fine|
+A: nur die, die ich gerade sehe, ist in Ordnung|
+= Up arrow: only the one that is on is fine|
+Pfeil hoch: nur die, die ich gerade sehe, ist in Ordnung|
+= LB, RB: the other one    Y: both are fine    A: only this one    B: stop|
+LB, RB: die andere    Y: beide in Ordnung    A: nur diese    B: beenden|
+= Left, right arrow: the other one    Down: both are fine    Up: only this one    Backspace: stop|
+Pfeil links, rechts: die andere    Runter: beide in Ordnung    Hoch: nur diese    Rücktaste: beenden|
