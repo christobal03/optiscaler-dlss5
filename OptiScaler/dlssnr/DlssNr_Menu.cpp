@@ -7134,7 +7134,11 @@ void RenderStyleMenu(Config* config, float menuResScale)
     ImGui::TextWrapped("%s", Lang::T("All that changes how the picture looks. What makes it smoother or lighter is in the tab DLSS 5."));
 
     if (const int key = config->DlssNrCompareKey.value_or_default(); key >= VK_F1 && key <= VK_F24)
-        ImGui::TextDisabled(Lang::T("F%d in the game: your settings, DLSS 5 as it was made, and without it, in turn."), key - VK_F1 + 1);
+    {
+        ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+        ImGui::TextWrapped(Lang::T("F%d in the game: your settings, DLSS 5 as it was made, and without it, in turn."), key - VK_F1 + 1);
+        ImGui::PopStyleColor();
+    }
 
     ImGui::BeginDisabled(!config->DlssNrEnabled.value_or_default());
 
