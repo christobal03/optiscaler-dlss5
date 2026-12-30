@@ -5344,11 +5344,14 @@ void MenuCommon::RenderFrameGenerationSelection(RenderMenuContext& ctx)
         { FGOutput::DLSSG, "DLSSG", "DLSSG output\nCan be used in conjuction with Nukem's for example" },
         { FGOutput::XeFG, "XeFG", "XeFG - heaviest, but best universal FG\n\nXeFG 3 overall deals best with HUD\n\nEnable UI Composition if HUD ghosting" },
         { FGOutput::Reprojection, "Reprojection (WIP)", "Moves the finished image to where the camera looks right now\nPerceived latency improvement\n\n- REQUIRES DLSSG VIA STREAMLINE AS INPUT\n- With frame generation: pick DLSSG via Nvngx as input, or DLSSG or Flip Meter as output, then turn on Reprojection in its settings\n- Best with a mouse in first person games\n- Controllers and third person need the game camera, mostly Unreal Engine games\n- If possible, disable any mouse/camera smoothing in the game\n" },
-        { FGOutput::FlipMeter, "Flip Meter (WIP)", "Frames of a FG Nvngx Replacement, paced by AMD's driver flip metering\n\n- AMD only, needs driver support\n- Only generates in exclusive or borderless fullscreen\n- Works with Anti-Lag 2" },
         { FGOutput::Synced, "Synced FG (DLSS 5 Optimised)", "OptiScaler's own frame generation and multi frame generation:\n1 to 3 frames generated between real frames from the motion vectors and depth,\npresented by a swapchain of its own. No vendor runtime, any D3D12 GPU.\n\nExperimental. Use with FG input: Upscaler. Frame count under DLSS 5 > Performance." },
+        { FGOutput::FlipMeter, "Flip Meter (WIP)", "Frames of a FG Nvngx Replacement, paced by AMD's driver flip metering\n\n- AMD only, needs driver support\n- Only generates in exclusive or borderless fullscreen\n- Works with Anti-Lag 2" },
     };
 
     // clang-format on
+
+    // Each is found below by its number: the list is in the order of the enum, whatever is added to it.
+    std::ranges::sort(outputOptions, {}, [](const auto& o) { return (uint32_t) o.value; });
 
     // DLSSG output requirements
     auto constexpr dlssgOutputIndex = (uint32_t) FGOutput::DLSSG;
