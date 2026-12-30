@@ -135,6 +135,70 @@ inline float Floor(const std::vector<float>& lights)
     return std::max((float) std::exp2(sum / (double) std::max<size_t>(lights.size(), 1)) * 0.02f, 1e-7f);
 }
 
+// The look of a picture: how light it is and of what colour, in cells of thirty-two pixels. Nothing of its detail.
+struct Tone
+{
+    int w = 0, h = 0;
+    float floor = 0.0f;
+    std::vector<float> v; // light, red and blue against green, log2
+};
+
+// rows: called with y and room for w * 3 floats. floor: of the one it is compared with; 0: its own.
+template <typename Rows> inline Tone ToneOf(int w, int h, float floor, Rows&& rows)
+{
+    constexpr int kCell = 32, kEvery = 4;
+    Tone t;
+    t.w = w / kCell, t.h = h / kCell;
+    std::vector<double> sum((size_t) t.w * t.h * 3, 0.0);
+    std::vector<float> row((size_t) w * 3);
+
+    for (int y = 0; y < t.h * kCell; y += kEvery)
+    {
+        rows(y, row.data());
+
+        for (int x = 0; x < t.w * kCell; x += kEvery)
+            for (int k = 0; k < 3; ++k)
+                if (const float c = row[(size_t) x * 3 + k]; c > 0.0f && c < 1e6f)
+                    sum[((size_t) (y / kCell) * t.w + x / kCell) * 3 + k] += c;
+    }
+
+    constexpr double part = (double) (kEvery * kEvery) / (kCell * kCell);
+    std::vector<float> lights;
+
+    for (size_t i = 0; i < sum.size(); i += 3)
+        lights.push_back((float) ((0.2126 * sum[i] + 0.7152 * sum[i + 1] + 0.0722 * sum[i + 2]) * part));
+
+    t.floor = floor > 0.0f ? floor : Floor(lights);
+    t.v.resize(sum.size());
+
+    for (size_t i = 0; i < sum.size(); i += 3)
+    {
+        const double r = sum[i] * part + t.floor, g = sum[i + 1] * part + t.floor, b = sum[i + 2] * part + t.floor;
+        t.v[i] = (float) std::log2(0.2126 * r + 0.7152 * g + 0.0722 * b);
+        t.v[i + 1] = (float) std::log2(r / g), t.v[i + 2] = (float) std::log2(b / g);
+    }
+
+    return t;
+}
+
+// On how much of the picture they are visibly not of the same light or colour, percent; -1 not known. Measured: another size of the
+// passes 3 to 28, another number of them 43 to 81.
+inline double Unlike(const Tone& a, const Tone& b)
+{
+    if (a.v.empty() || a.v.size() != b.v.size() || a.floor != b.floor)
+        return -1.0;
+
+    size_t seen = 0;
+
+    for (size_t i = 0; i < a.v.size(); i += 3)
+        if (std::fabs(a.v[i] - b.v[i]) + std::fabs(a.v[i + 1] - b.v[i + 1]) + std::fabs(a.v[i + 2] - b.v[i + 2]) > 0.25f)
+            ++seen;
+
+    return 100.0 * (double) seen / (double) (a.v.size() / 3);
+}
+
+constexpr double kSameLook = 15.0, kCloseLook = 35.0;
+
 inline std::vector<float> Blur(const std::vector<float>& from, int w, int h, float sigma)
 {
     const int r = (int) std::ceil(sigma * 2.5f);

@@ -4212,7 +4212,13 @@ RT : zoomer    Stick droit : aller sur le visage|
 Entrée : zoomer    %c %c %c %c : aller sur le visage|
 = Down arrow: no difference|
 Flèche bas : pas de différence|
-= Another number of passes is another look: colours and contrast change too, not only the detail.|
-Un autre nombre de passes donne un autre rendu : les couleurs et le contraste changent aussi, pas seulement les détails.|
 = Picture: it differs from what you chose by eye on about %.0f%% of it.|
 Image : elle diffère de ce que tu as choisi en regardant sur environ %.0f %% de sa surface.|
+= The look is compared on your own pictures: colours and contrast. Another number of passes is mostly another one.|
+Le rendu est comparé sur tes propres images : couleurs et contraste. Un autre nombre de passes donne presque toujours un autre rendu.|
+= same look|
+même rendu|
+= close look|
+rendu proche|
+= another look|
+autre rendu|

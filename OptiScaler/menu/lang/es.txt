@@ -4192,7 +4192,13 @@ RT: acercar    Stick derecho: ir a la cara|
 Intro: acercar    %c %c %c %c: ir a la cara|
 = Down arrow: no difference|
 Flecha abajo: sin diferencia|
-= Another number of passes is another look: colours and contrast change too, not only the detail.|
-Otro número de pasadas da otro aspecto: también cambian los colores y el contraste, no solo el detalle.|
 = Picture: it differs from what you chose by eye on about %.0f%% of it.|
 Imagen: difiere de lo que elegiste a ojo en un %.0f %% aproximadamente.|
+= The look is compared on your own pictures: colours and contrast. Another number of passes is mostly another one.|
+El aspecto se compara en tus propias imágenes: colores y contraste. Otro número de pasadas casi siempre da otro.|
+= same look|
+mismo aspecto|
+= close look|
+aspecto parecido|
+= another look|
+otro aspecto|

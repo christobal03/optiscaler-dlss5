@@ -46,6 +46,7 @@ class DlssNrLab_Dx12
     void Zoom(int times, float x, float y) { _times = times, _zoomX = x, _zoomY = y; }
     std::vector<DlssNrLab::Step> Pictures() const; // the ones there is a picture of
     int Step(size_t picture) const;    // of Pictures
+    double Unlike(int step, int other) const; // DlssNrLab::Unlike; -1 not known
     static void LeaveOut(const std::string& folder, bool out); // of the averages
     static std::vector<DlssNrLab::Run> Runs(); // every one there is a results.txt of, the newest first
 
@@ -56,6 +57,7 @@ class DlssNrLab_Dx12
         std::mutex mutex;
         DlssNrLab::Run run;
         std::vector<char> there;
+        std::vector<DlssNrLab::Tone> tones; // of those only to be shown
         DlssNrLab::Frame whole, bare; // bare: as the game drew it
         DlssNrLab::Added added;       // by the whole one
         std::vector<std::vector<float>> game; // light, every second pixel

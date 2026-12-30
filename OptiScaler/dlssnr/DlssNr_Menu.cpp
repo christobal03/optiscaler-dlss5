@@ -5687,15 +5687,23 @@ static void ChooseDone(const LabStatus& lab)
     c.two = c.two && !(c.other == c.best);
     c.since = ImGui::GetTime();
 
-    // Chosen without a word, and now once with the price: the finest one that costs a fifth less, of those there is a picture of. Of as many
-    // passes only: each of them changes the colours a little, and another number of them is another look, not the same one for less.
+    // Chosen without a word, and now once with the price: the finest one that costs a fifth less, of those there is a picture of. And only one
+    // that looks like it, in colour and in light: mostly of as many passes, each of them changes both.
     if (c.chosen.size() == 1)
     {
         const DlssNrChoose::Combo* cheap = nullptr;
+        const int mine = ChoosePicture(lab, c.best);
 
         for (const auto& o : c.all)
-            if (o.passes == c.best.passes && o.ms < c.best.ms * 0.8 && ChoosePicture(lab, o) >= 0 && (cheap == nullptr || o.ms > cheap->ms))
+        {
+            const int picture = ChoosePicture(lab, o);
+            const double unlike = LabUnlike(mine, picture);
+            LOG_INFO("  against the choice, passes {}, last {}%, first {}%: {:.1f} ms, another look on {:.0f}% of it", o.passes, o.size, o.first, o.ms, unlike);
+
+            if (picture >= 0 && o.ms < c.best.ms * 0.8 && (unlike < 0.0 ? o.passes == c.best.passes : unlike <= DlssNrLab::kCloseLook) &&
+                (cheap == nullptr || o.ms > cheap->ms))
                 cheap = &o;
+        }
 
         if (cheap != nullptr)
             c.cheap = *cheap, c.second = false, c.at = Choosing::At::Price;
@@ -6462,17 +6470,47 @@ static void ChooseMenu(Config* config, const CostStatus& costs, const LabStatus&
         if (std::find(list.begin(), list.end(), o) == list.end())
             list.push_back(o);
 
+    // Of the lighter ones the two that look most like it, and of the heavier ones: what they cost alone says nothing of that.
+    const int mineAt = ChoosePicture(lab, c.own);
+    auto unlike = [&](const DlssNrChoose::Combo& o) { return LabUnlike(mineAt, ChoosePicture(lab, o)); };
+    auto nearest = [&](bool lighter)
+    {
+        std::vector<std::pair<double, DlssNrChoose::Combo>> of;
+
+        for (const auto& o : list)
+            if (!(o == c.own) && (lighter ? o.ms < c.own.ms : o.ms >= c.own.ms))
+            {
+                const double far_ = unlike(o);
+                // One that saves nothing is not worth another look; where it is not known the cost is all there is.
+                of.push_back({ (far_ < 0.0 ? 50.0 : far_) + (std::fabs(o.ms / std::max(c.own.ms, 0.1) - 1.0) < 0.05 ? 30.0 : 0.0) + std::fabs(o.ms - c.own.ms) * 0.2, o });
+            }
+
+        std::stable_sort(of.begin(), of.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+        of.resize(std::min<size_t>(of.size(), 2));
+        return of;
+    };
+    std::vector<DlssNrChoose::Combo> rows { c.own };
+
+    for (bool lighter : { true, false })
+        for (const auto& o : nearest(lighter))
+            rows.push_back(o.second);
+
+    if (std::find(rows.begin(), rows.end(), c.best) == rows.end())
+        rows.push_back(c.best);
+
+    const bool heaviest = std::none_of(list.begin(), list.end(), [&](const auto& o) { return o.ms > c.own.ms; });
+    list = rows;
     std::stable_sort(list.begin(), list.end(), [](const auto& a, const auto& b) { return a.ms < b.ms; });
     const int own = (int) (std::find(list.begin(), list.end(), c.own) - list.begin());
     const ImVec4 green(0.45f, 0.95f, 0.5f, 1.0f);
     ImGui::Spacing();
     ImGui::TextUnformatted("Lighter or heavier? In green, the one you chose by eye.");
-    ImGui::TextDisabled("%s", Lang::T("Another number of passes is another look: colours and contrast change too, not only the detail."));
+    ImGui::TextDisabled("%s", Lang::T("The look is compared on your own pictures: colours and contrast. Another number of passes is mostly another one."));
     ImGui::PushFontSize(ImGui::GetFontSize() * 1.15f);
 
-    if (ImGui::BeginTable("##beside", 5, ImGuiTableFlags_Borders | ImGuiTableFlags_SizingFixedFit))
+    if (ImGui::BeginTable("##beside", 6, ImGuiTableFlags_Borders | ImGuiTableFlags_SizingFixedFit))
     {
-        for (int i = std::max(own - 2, 0); i < std::min(own + 3, (int) list.size()); ++i)
+        for (int i = 0; i < (int) list.size(); ++i)
         {
             const auto o = list[(size_t) i];
             const bool mine = i == own, on = o == c.best;
@@ -6502,6 +6540,18 @@ static void ChooseMenu(Config* config, const CostStatus& costs, const LabStatus&
 
             ImGui::TableNextColumn();
 
+            if (const double far_ = mine ? -1.0 : unlike(o); far_ >= 0.0)
+            {
+                if (far_ <= DlssNrLab::kSameLook)
+                    ImGui::TextColored(green, "%s", Lang::T("same look"));
+                else if (far_ <= DlssNrLab::kCloseLook)
+                    ImGui::TextColored(ImVec4(1.0f, 0.85f, 0.35f, 1.0f), "%s", Lang::T("close look"));
+                else
+                    ImGui::TextDisabled("%s", Lang::T("another look"));
+            }
+
+            ImGui::TableNextColumn();
+
             // From there the others are a press away.
             if (const int picture = ChoosePicture(lab, o); picture >= 0 && ImGui::Button("See it"))
                 g_labFlip = false, g_labAt = picture, ShowLab(picture);
@@ -6526,7 +6576,7 @@ static void ChooseMenu(Config* config, const CostStatus& costs, const LabStatus&
 
     ImGui::PopFontSize();
 
-    if (own + 1 >= (int) list.size())
+    if (heaviest)
         ImGui::TextDisabled("%s", Lang::T("Nothing heavier fits at that Speed."));
 
     ImGui::Spacing();

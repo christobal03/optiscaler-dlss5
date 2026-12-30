@@ -10417,6 +10417,8 @@ void LabAt(int place)
     g_labPlace = place;
 }
 
+double LabUnlike(int picture, int other) { return picture < 0 || other < 0 ? -1.0 : TheLab().Unlike(TheLab().Step((size_t) picture), TheLab().Step((size_t) other)); }
+
 void ShowLab(int picture) { TheLab().Show(picture < 0 ? -1 : TheLab().Step((size_t) picture)); }
 
 void LeaveOutLab(const std::string& folder, bool out)

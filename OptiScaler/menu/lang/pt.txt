@@ -4192,7 +4192,13 @@ RT: aproximar    Stick direito: ir até ao rosto|
 Enter: aproximar    %c %c %c %c: ir até ao rosto|
 = Down arrow: no difference|
 Seta para baixo: sem diferença|
-= Another number of passes is another look: colours and contrast change too, not only the detail.|
-Outro número de passagens dá outro aspeto: mudam também as cores e o contraste, não só o detalhe.|
 = Picture: it differs from what you chose by eye on about %.0f%% of it.|
 Imagem: difere do que escolheste a olho em cerca de %.0f %%.|
+= The look is compared on your own pictures: colours and contrast. Another number of passes is mostly another one.|
+O aspeto é comparado nas tuas próprias imagens: cores e contraste. Outro número de passagens dá quase sempre outro.|
+= same look|
+mesmo aspeto|
+= close look|
+aspeto parecido|
+= another look|
+outro aspeto|

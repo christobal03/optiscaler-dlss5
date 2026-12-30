@@ -326,6 +326,16 @@ DlssNrLab_Dx12::Buffer* DlssNrLab_Dx12::Larger(ID3D12Resource* target, int show,
     return &b;
 }
 
+double DlssNrLab_Dx12::Unlike(int step, int other) const
+{
+    if (_shared == nullptr || step < 0 || other < 0)
+        return -1.0;
+
+    std::lock_guard<std::mutex> lock(_shared->mutex);
+    const auto& t = _shared->tones;
+    return (size_t) step < t.size() && (size_t) other < t.size() ? DlssNrLab::Unlike(t[(size_t) step], t[(size_t) other]) : -1.0;
+}
+
 // The pictures of a step, on a thread of its own.
 void DlssNrLab_Dx12::Look(int step)
 {
@@ -335,7 +345,24 @@ void DlssNrLab_Dx12::Look(int step)
     // Only to be shown.
     if (_folder.empty())
     {
+        DlssNrLab::Tone tone;
+
+        if (void* mapped = nullptr; SUCCEEDED(_pictures[(size_t) step].r->Map(0, nullptr, &mapped)) && mapped != nullptr)
+        {
+            const uint8_t* const data = (const uint8_t*) mapped + _layout.Offset;
+            const float floor = _shared->floor;
+            tone = DlssNrLab::ToneOf((int) _desc.Width, (int) _desc.Height, floor,
+                                     [&](int y, float* rgb) { DlssNrShot::ReadRow(data + (size_t) y * _layout.Footprint.RowPitch, _desc.Format, (unsigned int) _desc.Width, rgb); });
+            _shared->floor = tone.floor;
+            _pictures[(size_t) step].r->Unmap(0, nullptr);
+        }
+
         std::lock_guard<std::mutex> lock(_shared->mutex);
+
+        if (_shared->tones.size() < _pictures.size())
+            _shared->tones.resize(_pictures.size());
+
+        _shared->tones[(size_t) step] = std::move(tone);
         _shared->there[(size_t) step] = 1;
         return;
     }

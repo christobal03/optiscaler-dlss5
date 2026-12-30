@@ -4192,7 +4192,13 @@ RT: näher    Rechter Stick: zum Gesicht bewegen|
 Eingabe: näher    %c %c %c %c: zum Gesicht bewegen|
 = Down arrow: no difference|
 Pfeil runter: kein Unterschied|
-= Another number of passes is another look: colours and contrast change too, not only the detail.|
-Eine andere Zahl von Durchgängen ergibt ein anderes Bild: Auch Farben und Kontrast ändern sich, nicht nur die Details.|
 = Picture: it differs from what you chose by eye on about %.0f%% of it.|
 Bild: Es weicht auf etwa %.0f %% von dem ab, was du nach Augenmaß gewählt hast.|
+= The look is compared on your own pictures: colours and contrast. Another number of passes is mostly another one.|
+Verglichen wird auf deinen eigenen Bildern: Farben und Kontrast. Eine andere Zahl von Durchgängen sieht meist anders aus.|
+= same look|
+gleiches Bild|
+= close look|
+ähnliches Bild|
+= another look|
+anderes Bild|
