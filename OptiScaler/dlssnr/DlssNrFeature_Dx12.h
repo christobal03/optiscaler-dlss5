@@ -4,6 +4,7 @@
 #include <dlssnr/DlssNr_Auto.h>
 #include <dlssnr/DlssNr_Costs.h>
 #include <dlssnr/DlssNr_Calibrate.h>
+#include <dlssnr/DlssNr_LabLook.h>
 #include <dlssnr/DlssNr_GpuLoad.h>
 #include <string>
 
@@ -110,6 +111,8 @@ void RenderOverlay(float alpha);
 // The settings panel, drawn inside OptiScaler's menu.
 void RenderMenu(::Config* config, float menuResScale);
 void RenderPeripheryMenu(::Config* config, float menuResScale);
+void RenderLabMenu(::Config* config, float menuResScale);
+void LabKeys(bool menuOpen); // every frame
 
 // Auto (keep the GPU's load under a limit) and what the frames look like, for the menu and the line on screen.
 struct AutoStatus
@@ -188,7 +191,23 @@ double ScreenRate();
 // the least, puts them on and saves them. fps: frames the game draws, before frame generation. UndoCalibration brings back the
 // settings from before it.
 bool StartCalibration(int passes, double fps, const std::string& notes = {});
-bool Calibrating();
+bool Calibrating(); // or DLSS 5 Lab
+
+// DLSS 5 Lab: the model alone, from the whole size down to half of it, on the same half second of the game. model: whose it is, for the
+// results.
+struct LabStatus
+{
+    bool on = false;
+    std::string said;           // how it ended, or why it did not begin
+    std::vector<int> pictures;  // the sizes there is a picture of: 0 without DLSS 5, -100 the whole one again
+    int shown = -1;             // which of them is on the screen
+    std::vector<DlssNrLab::Run> runs; // the newest first
+};
+
+bool StartLab(int passes, const std::string& model);
+LabStatus GetLab();
+void ShowLab(int picture); // of LabStatus::pictures; -1: the game
+void LetGoLab();
 void UndoCalibration();
 bool StartMeasure(const std::string& notes = {});
 void CancelMeasure();

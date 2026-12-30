@@ -5103,6 +5103,305 @@ static bool PercentSlider(const char* label, CustomOptional<float>& option, int 
     return active;
 }
 
+// ---- DLSS 5 Lab ----------------------------------------------------------------------------------------------------------
+
+static std::string LabName(int size)
+{
+    if (size == 0)
+        return Lang::T("without DLSS 5");
+
+    char text[64];
+    snprintf(text, sizeof(text), size < 0 ? Lang::T("%d%%, once more") : "%d%%", std::abs(size));
+    return text;
+}
+
+static void LabTable(const DlssNrLab::Run& run, const char* id)
+{
+    double whole = -1.0;
+
+    for (const auto& r : run.rows)
+        if (r.size == 100 && !r.again)
+            whole = r.ms;
+
+    ImGui::TextDisabled("%s", (run.when + "  " + run.model).c_str());
+    ImGui::TextDisabled(Lang::T("%d x %d, passes: %d"), run.width, run.height, run.passes);
+
+    if (!ImGui::BeginTable(id, 8, ImGuiTableFlags_BordersInnerH | ImGuiTableFlags_SizingFixedFit))
+        return;
+
+    static constexpr struct { const char *name, *tip; } kHeads[] = {
+        { "Size", "Width and height of what the model is given, against the picture's. At 70% it has half the pixels." },
+        { "Cost", "On the GPU, a frame, with the model on every frame." },
+        { "Saved", "Against the whole size." },
+        { "Light", "How much of the picture is at least a tenth lighter or darker than at the whole size." },
+        { "Colour", "How much of it has a colour at least a twentieth away." },
+        { "Detail", "Fine detail, 100% is what the whole size has. Less is softer, more is harsher." },
+        { "Same detail", "How far it is the same detail in the same places, and not other detail." },
+        { "Flicker", "How much what DLSS 5 adds changes from one frame to the next. Lower is steadier." }
+    };
+    ImGui::TableNextRow();
+
+    for (const auto& h : kHeads)
+    {
+        ImGui::TableNextColumn();
+        ImGui::TextDisabled("%s", h.name);
+
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("%s", Lang::T(h.tip));
+    }
+
+    auto cell = [](double v, const char* format)
+    {
+        ImGui::TableNextColumn();
+
+        if (v < 0.0)
+            ImGui::TextDisabled("-");
+        else
+            ImGui::Text(format, v);
+    };
+
+    for (const auto& r : run.rows)
+    {
+        if (r.size == 0)
+            continue;
+
+        ImGui::TableNextRow();
+        ImGui::TableNextColumn();
+        ImGui::TextUnformatted(LabName(r.again ? -r.size : r.size).c_str());
+        cell(r.ms, "%.1f ms");
+        ImGui::TableNextColumn();
+
+        if (whole > 0.0 && r.ms > 0.0 && r.size < 100)
+            ImGui::Text("%.1f ms", whole - r.ms);
+        else
+            ImGui::TextDisabled("-");
+
+        const bool itself = r.size == 100 && !r.again; // held against itself
+        cell(itself ? -1.0 : r.light, "%.1f%%");
+        cell(itself ? -1.0 : r.tint, "%.1f%%");
+        cell(itself ? 100.0 : r.detail, "%.0f%%");
+        cell(itself ? -1.0 : r.same, "%.0f%%");
+        cell(r.flicker, "%.2f%%");
+    }
+
+    ImGui::EndTable();
+    const int lowest = DlssNrLab::Lowest(run);
+
+    if (lowest == 100)
+        ImGui::TextWrapped("The very first step already changes the picture more than DLSS 5 changes by itself. Look at the pictures: another one is not always a worse one.");
+    else if (lowest > 0)
+        for (const auto& r : run.rows)
+            if (r.size == lowest && !r.again)
+                ImGui::TextWrapped(Lang::T("Down to %d%% the picture changes no more than DLSS 5 does by itself: %.1f ms saved."), lowest, std::max(whole - r.ms, 0.0));
+}
+
+// Which picture is on the screen, and the way back and forth from it to the whole size.
+static int g_labAt = -1;
+static bool g_labFlip = false;
+static double g_labFlipAt = 0.0;
+
+static int LabWhole(const LabStatus& lab)
+{
+    for (size_t i = 0; i < lab.pictures.size(); ++i)
+        if (lab.pictures[i] == 100)
+            return (int) i;
+
+    return -1;
+}
+
+void LabKeys(bool menuOpen)
+{
+    if (g_labAt < 0)
+        return;
+
+    const auto lab = GetLab();
+
+    if (lab.on || lab.pictures.empty())
+    {
+        g_labAt = -1;
+        return;
+    }
+
+    const int last = (int) lab.pictures.size() - 1, whole = LabWhole(lab);
+    g_labAt = std::min(g_labAt, last);
+    DWORD foreground = 0;
+    GetWindowThreadProcessId(GetForegroundWindow(), &foreground);
+    static bool before[5] {};
+    static constexpr int kKeys[5] = { VK_LEFT, VK_RIGHT, VK_UP, VK_DOWN, VK_END };
+    bool down[5] {}, hit[5] {};
+
+    for (int i = 0; i < 5; ++i)
+    {
+        down[i] = !menuOpen && foreground == GetCurrentProcessId() && (GetAsyncKeyState(kKeys[i]) & 0x8000) != 0;
+        hit[i] = down[i] && !before[i];
+        before[i] = down[i];
+    }
+
+    if (hit[4])
+    {
+        g_labAt = -1;
+        ShowLab(-1);
+        return;
+    }
+
+    if (hit[0]) g_labAt = std::max(g_labAt - 1, 0);
+    if (hit[1]) g_labAt = std::min(g_labAt + 1, last);
+    if (hit[3]) g_labFlip = !g_labFlip, g_labFlipAt = ImGui::GetTime();
+
+    const bool other = whole >= 0 && (down[2] || (g_labFlip && std::fmod(ImGui::GetTime() - g_labFlipAt, 2.0) < 1.0));
+    ShowLab(other ? whole : g_labAt);
+}
+
+static void DrawLabLabel()
+{
+    const auto lab = GetLab();
+
+    if (lab.shown < 0 || lab.shown >= (int) lab.pictures.size())
+        return;
+
+    const ImGuiViewport* vp = ImGui::GetMainViewport();
+    ImGui::SetNextWindowPos(ImVec2(vp->WorkPos.x + vp->WorkSize.x * 0.5f, vp->WorkPos.y + vp->WorkSize.y - 14.0f), ImGuiCond_Always, ImVec2(0.5f, 1.0f));
+    ImGui::SetNextWindowBgAlpha(0.7f);
+
+    if (ImGui::Begin("DlssNrLabLabel", nullptr,
+                     ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoFocusOnAppearing |
+                         ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoMove))
+    {
+        ImGui::Text("DLSS 5: %s", LabName(lab.pictures[(size_t) lab.shown]).c_str());
+        ImGui::TextDisabled("%s", Lang::T("Left, Right: another size    Up: hold for 100%    Down: back and forth    End: the game"));
+    }
+
+    ImGui::End();
+}
+
+void RenderLabMenu(Config* config, float menuResScale)
+{
+    const auto lab = GetLab();
+    const auto& c = Costs();
+    ImGui::PushItemWidth(260.0f * menuResScale);
+    ImGui::TextWrapped("%s", Lang::T("What a smaller DLSS 5 costs, and what it does to the picture. From 100% to 50%, on the same half second of the game, with everything else"
+                                     " off: no Speed, no Periphery, no corrections."));
+
+    if (lab.on)
+    {
+        char text[256];
+        snprintf(text, sizeof(text), Lang::T("%d of %d: %s"), c.step, c.steps, Lang::T(c.doing.c_str()));
+        ImGui::ProgressBar((float) c.step / (float) std::max(c.steps, 1), ImVec2(ImGui::GetFontSize() * 24.0f, 0.0f), text);
+        ImGui::SameLine();
+
+        if (ImGui::SmallButton("Stop##lab"))
+            CancelMeasure();
+
+        ImGui::TextWrapped("Stand still. The menu closes meanwhile and comes back at the end; open it to stop.");
+        ImGui::PopItemWidth();
+        return;
+    }
+
+    static int passes = 1;
+    ImGui::SliderInt("Passes##lab", &passes, 1, 3);
+    HelpMarker("One is DLSS 5 by itself. With more of them each works on what the one before has made.");
+    ImGui::BeginDisabled(c.measuring || !c.valid);
+
+    if (ImGui::Button("Measure every size"))
+    {
+        g_labAt = -1;
+        ShowLab(-1);
+        StartLab(passes, ModelFile::Describe());
+    }
+
+    ImGui::EndDisabled();
+    HelpMarker("Two to three minutes, standing still. The game is slow meanwhile: the model runs on every frame."
+               "\nThe pictures and the numbers also go to dlssnr-recordings, in a folder of their own, lab-01 and on.");
+
+    if (!lab.said.empty())
+        ImGui::TextWrapped("%s", Lang::T(lab.said.c_str()));
+
+    ImGui::TextDisabled("%s", ModelFile::Describe().c_str());
+    HelpMarker("The DLSS 5 file in use, nvngx_dlssnr.dll. For another one, close the game, put it in its place, and measure again: the results of each are kept.");
+
+    if (!lab.pictures.empty())
+    {
+        ImGui::SeparatorText("Pictures");
+        bool on = g_labAt >= 0;
+
+        if (ImGui::Checkbox("Show them on the whole screen", &on))
+        {
+            g_labAt = on ? std::max(LabWhole(lab), 0) : -1;
+            g_labFlip = false;
+            ShowLab(g_labAt);
+        }
+
+        HelpMarker("Every one is of the very same frame. Close the menu and go from one to the other with the arrow keys:"
+                   "\nLeft and Right: another size. Up, held: the whole size. Down: back and forth between the two, every second. End: back to the game."
+                   "\nThe game goes on behind them: stand still.");
+
+        if (on && g_labAt >= 0)
+        {
+            int at = std::min(g_labAt, (int) lab.pictures.size() - 1);
+            std::string label = LabName(lab.pictures[(size_t) at]);
+
+            // The slider takes it for a format.
+            if (const auto percent = label.find('%'); percent != std::string::npos)
+                label.insert(percent, "%");
+
+
+            if (ImGui::SliderInt("Size##lab", &at, 0, (int) lab.pictures.size() - 1, label.c_str(), ImGuiSliderFlags_NoInput))
+                g_labAt = at;
+
+            ImGui::Checkbox("Back and forth with 100%, every second", &g_labFlip);
+        }
+
+        if (ImGui::SmallButton("Let go of them"))
+            g_labAt = -1, LetGoLab();
+
+        HelpMarker("They take some hundreds of megabytes of the computer's memory. The ones in the folder stay.");
+    }
+
+    if (!lab.runs.empty())
+    {
+        ImGui::SeparatorText("Results");
+        static int first = 0, second = -1;
+        first = std::clamp(first, 0, (int) lab.runs.size() - 1);
+        second = std::min(second, (int) lab.runs.size() - 1);
+        auto name = [&](int i) { return i < 0 ? std::string(Lang::T("none")) : lab.runs[(size_t) i].when + "  " + lab.runs[(size_t) i].model.substr(0, 40); };
+        auto choose = [&](const char* label, int& at, bool none)
+        {
+            if (ImGui::BeginCombo(label, name(at).c_str()))
+            {
+                for (int i = none ? -1 : 0; i < (int) lab.runs.size(); ++i)
+                {
+                    ImGui::PushID(i);
+
+                    if (ImGui::Selectable(name(i).c_str(), i == at))
+                        at = i;
+
+                    ImGui::PopID();
+                }
+
+                ImGui::EndCombo();
+            }
+        };
+        choose("Measured", first, false);
+
+        if (lab.runs.size() > 1)
+            choose("Next to it", second, true);
+
+        LabTable(lab.runs[(size_t) first], "##lab1");
+
+        if (second >= 0 && second != first)
+        {
+            ImGui::Spacing();
+            LabTable(lab.runs[(size_t) second], "##lab2");
+        }
+
+        ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+        ImGui::TextWrapped("%s", Lang::T("The line at the end is the whole size measured twice: how far DLSS 5 is from itself. What is no more than that says nothing."));
+        ImGui::PopStyleColor();
+    }
+
+    ImGui::PopItemWidth();
+}
+
 void RenderPeripheryMenu(Config* config, float menuResScale)
 {
     ImGui::PushItemWidth(220.0f * menuResScale);
@@ -5480,7 +5779,7 @@ static void DrawCountdown()
     ImGui::End();
 }
 
-bool OverlayWanted() { return OutlineWanted() || StatsWanted() || AutoLineWanted() || CountdownWanted(); }
+bool OverlayWanted() { return g_labAt >= 0 || OutlineWanted() || StatsWanted() || AutoLineWanted() || CountdownWanted(); }
 
 void RenderOverlay(float alpha)
 {
@@ -5492,6 +5791,9 @@ void RenderOverlay(float alpha)
 
     if (CountdownWanted())
         DrawCountdown();
+
+    if (g_labAt >= 0)
+        DrawLabLabel();
 
     if (!StatsWanted())
         return;

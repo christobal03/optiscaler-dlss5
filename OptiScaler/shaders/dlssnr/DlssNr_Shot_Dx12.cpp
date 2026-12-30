@@ -649,3 +649,39 @@ void Shutdown()
     g_job = {};
 }
 } // namespace DlssNrShot
+
+bool DlssNrShot::Readable(DXGI_FORMAT format) { return KindOf(format) != Kind::Unsupported; }
+
+void DlssNrShot::ReadRow(const unsigned char* row, DXGI_FORMAT format, unsigned int width, float* rgb)
+{
+    const Kind kind = KindOf(format);
+    const unsigned int bpp = BytesPerPixel(kind);
+
+    for (unsigned int x = 0; x < width; ++x)
+        ReadPixel(row + (size_t) x * bpp, kind, rgb + (size_t) x * 3);
+}
+
+bool DlssNrShot::Save(const std::filesystem::path& png, const unsigned char* data, size_t pitch, unsigned int width, unsigned int height, DXGI_FORMAT format,
+                      float exposure)
+{
+    const bool linear = IsLinear(KindOf(format));
+    std::vector<uint8_t> bgr((size_t) width * height * 3);
+    std::vector<float> row((size_t) width * 3);
+
+    for (unsigned int y = 0; y < height; ++y)
+    {
+        ReadRow(data + (size_t) y * pitch, format, width, row.data());
+        uint8_t* out = bgr.data() + (size_t) y * width * 3;
+
+        for (unsigned int x = 0; x < width; ++x)
+            for (int c = 0; c < 3; ++c)
+            {
+                const float v = row[(size_t) x * 3 + c];
+                out[x * 3 + (2 - c)] = linear ? Develop(v * exposure) : (uint8_t) std::lround(std::clamp(v, 0.0f, 1.0f) * 255.0f);
+            }
+    }
+
+    std::error_code error;
+    std::filesystem::create_directories(png.parent_path(), error);
+    return WritePng(png, width, height, bgr);
+}

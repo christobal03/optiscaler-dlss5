@@ -46,4 +46,9 @@ void Reset();
 void Tick(ID3D12GraphicsCommandList* cmd, ID3D12Resource* output, D3D12_RESOURCE_STATES state);
 
 void Shutdown();
+
+// For whoever keeps frames of its own: one row as red, green and blue, and a PNG of it all as a screen would show it.
+bool Readable(DXGI_FORMAT format);
+void ReadRow(const unsigned char* row, DXGI_FORMAT format, unsigned int width, float* rgb);
+bool Save(const std::filesystem::path& png, const unsigned char* data, size_t pitch, unsigned int width, unsigned int height, DXGI_FORMAT format, float exposure);
 } // namespace DlssNrShot

@@ -110,6 +110,8 @@ static bool hasGamepad = false;
 namespace DlssNr
 {
 bool Calibrating(); // DlssNrFeature_Dx12.h
+void LabKeys(bool menuOpen);
+void RenderLabMenu(Config* config, float menuResScale);
 }
 
 static bool ffxInitTried = false;
@@ -2861,6 +2863,7 @@ void MenuCommon::HandleMenuShortcuts(RenderMenuContext& ctx)
             }
 
             before = calibrating;
+            DlssNr::LabKeys(_isVisible);
         }
 
         if (inputMenu)
@@ -11539,6 +11542,7 @@ const MenuCommon::MenuBox* MenuCommon::GetMenuBoxes(size_t& count)
 
         { "dlss5", "DLSS 5", "DLSS 5 Neural Rendering", [](RenderMenuContext& c) { RenderCard(c, RenderDlssNrSettings); } },
         { "periphery", "Periphery", "Periphery", [](RenderMenuContext& c) { RenderCard(c, RenderPeripherySettings); } },
+        { "dlss5_lab", "DLSS 5 Lab", "DLSS 5 Lab", [](RenderMenuContext& c) { RenderCard(c, [](RenderMenuContext& c) { DlssNr::RenderLabMenu(c.config, c.menuResScale); }); } },
 
         { "fg_find", "Frame Gen", "Find one that works", [](RenderMenuContext& c) { RenderCard(c, RenderFindFrameGeneration); } },
         { "fg_selection", "Frame Gen", "Frame Generation", [](RenderMenuContext& c) { RenderCard(c, RenderFrameGenerationSelection); } },
@@ -11858,6 +11862,7 @@ void MenuCommon::RenderMainMenuTabs(RenderMenuContext& ctx)
         { "main", "Upscaling", RenderUpscalerStateMessage },
         { "main", "DLSS 5" },
         { "main", "Periphery" },
+        { "main", "DLSS 5 Lab" },
         { "main", "Frame Gen" },
         { "main", "Latency" },
         { "system", "Textures", nullptr, [](RenderMenuContext& c) { return c.state.swapchainApi != Vulkan; } },

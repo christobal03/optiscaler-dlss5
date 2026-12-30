@@ -39,6 +39,7 @@
 #include "DlssNr_DepthSense_Dx12.h"
 #include "DlssNr_Film_Dx12.h"
 #include "DlssNr_Replay_Dx12.h"
+#include "DlssNr_Lab_Dx12.h"
 #include "DlssNr_Steps_Dx12.h"
 #include <dlssnr/DlssNr_Upright.h>
 #include "DlssNr_Turn_Dx12.h"
@@ -4292,6 +4293,36 @@ std::atomic<int> g_measureAsk = -1;
 std::atomic<bool> g_measurePicturing = false;
 std::unique_ptr<DlssNrFilm_Dx12> g_measureFilm;
 DlssNrReplay_Dx12 g_replay; // on the render thread only
+
+// DLSS 5 Lab (dlssnr/DlssNr_LabLook.h): the model alone, at one size after the other. Under g_costMutex but for g_lab, which is the
+// render thread's.
+enum class LabStage
+{
+    Off,
+    Moment, // half a second of the game is kept, to be given to every size
+    Build,  // the model of this size
+    Cost,
+    Picture
+};
+
+struct Lab
+{
+    LabStage stage = LabStage::Off;
+    std::vector<int> sizes;
+    size_t at = 0;
+    int passes = 1;
+    double since = 0.0, stepSince = 0.0, seen = 0.0;
+    bool begun = false; // there is room for its pictures
+};
+
+DlssNrLab_Dx12 g_lab;
+Lab g_labNow;
+std::string g_labSaid;
+std::atomic<bool> g_labLetGo = false;
+std::vector<DlssNrLab::Run> g_labRuns;
+DlssNrLab::Run g_labAbout;
+std::atomic<bool> g_labAsked = false; // the render thread makes room for the pictures, and keeps a moment of the game
+bool g_labRunsRead = false;
 int g_replayStep = -1;      // the step whose pictures wait for it
 std::atomic<bool> g_replayStop = false;
 DlssNrCosts::Verdict g_shareVerdict;
@@ -4458,6 +4489,7 @@ void MeasureEnd(Config& cfg, const std::string& said)
     g_measureKept.reset();
     g_measure.Cancel();
     DlssNrEffects::gpuClock.alone = false;
+    g_labNow.stage = LabStage::Off;
     g_cal.stage = CalStage::Off;
     g_replayStop = true;
     g_measuring = false;
@@ -5040,6 +5072,130 @@ void CalTick(Config& cfg, double now, int turn, bool building)
     }
 }
 
+// ---- DLSS 5 Lab ----------------------------------------------------------------------------------------------------------
+// Under g_costMutex. Nothing but the model: on every frame, without Periphery, without what is carried or corrected.
+void LabApply(Config& cfg)
+{
+    const int size = g_labNow.sizes[g_labNow.at];
+    DlssNrCalibrate::Set s;
+    s.passes = g_labNow.passes, s.pace = 1;
+    CalApply(cfg, s);
+    cfg.DlssNrWorkingScale.set_volatile_value(size == 0 ? 1.0f : (float) std::abs(size) * 0.01f);
+    cfg.DlssNrCleanOutlines.set_volatile_value(0.0f);
+}
+
+void LabEnd(Config& cfg, bool complete, const std::string& said)
+{
+    g_lab.End(complete);
+    g_labSaid = said;
+    g_labRunsRead = false;
+    MeasureEnd(cfg, said);
+}
+
+void LabTick(Config& cfg, double now, int turn, bool building)
+{
+    Lab& l = g_labNow;
+    const double span = now - l.seen;
+    l.seen = now;
+
+    // The game was away: this one from its beginning.
+    if (span > 1.0 && l.stage != LabStage::Moment)
+        l.since = l.stepSince = now, l.stage = l.stage == LabStage::Cost ? LabStage::Build : l.stage;
+
+    if (g_lab.Failed() && l.begun)
+    {
+        LabEnd(cfg, false, "Stopped: the game changed its resolution");
+        return;
+    }
+
+    if (now - l.stepSince > 90.0)
+    {
+        LabEnd(cfg, false, "Stopped by itself: the game hardly moved any more");
+        return;
+    }
+
+    switch (l.stage)
+    {
+    case LabStage::Moment:
+        if (g_labAsked)
+            break;
+
+        if (g_replay.Recording())
+        {
+            if (now - l.since > 15.0)
+                LabEnd(cfg, false, "Stopped: this game's pictures cannot be kept");
+
+            break;
+        }
+
+        if (!g_replay.Ready() || !l.begun)
+        {
+            if (g_replay.Failed() || g_lab.Failed())
+                LabEnd(cfg, false, "Stopped: too little of the computer's memory is free, or this game's pictures cannot be kept");
+
+            break;
+        }
+
+        LabApply(cfg);
+        l.stage = LabStage::Build;
+        l.since = l.stepSince = now;
+        break;
+
+    case LabStage::Build:
+        if (building)
+            l.since = now;
+
+        if (now - l.since >= DlssNrCosts::Measurer::kSettleBuilt)
+        {
+            g_costStream.Clear();
+            l.stage = LabStage::Cost;
+            l.since = now;
+        }
+
+        break;
+
+    case LabStage::Cost:
+    {
+        const auto window = g_costStream.Read(turn);
+
+        if ((!window.valid || now - l.since < 2.5) && now - l.since < 15.0)
+            break;
+
+        if (window.valid && l.sizes[l.at] != 0)
+            g_lab.Cost((int) l.at, window.mean, g_memoryRead.usedGb);
+
+        g_lab.Want((int) l.at);
+        g_replay.Play();
+        l.stage = LabStage::Picture;
+        l.since = now;
+        break;
+    }
+    case LabStage::Picture:
+        if (g_lab.Busy())
+        {
+            // A frame of it went by without the pass: once more.
+            if (!g_replay.Playing() && now - l.since > 4.0 && g_lab.Wanting())
+                g_replay.Play(), l.since = now;
+
+            break;
+        }
+
+        if (++l.at >= l.sizes.size())
+        {
+            LabEnd(cfg, true, "Done: the results are in DLSS 5 Lab");
+            break;
+        }
+
+        // Without DLSS 5 and the whole size are the same model.
+        LabApply(cfg);
+        l.stage = LabStage::Build;
+        l.since = l.stepSince = now;
+        break;
+
+    default: break;
+    }
+}
+
 void CostTick()
 {
     Config& cfg = *Config::Instance();
@@ -5051,7 +5207,9 @@ void CostTick()
     if (turn != g_costTurn)
         g_costLately.Clear();
 
-    if (g_cal.stage != CalStage::Off)
+    if (g_labNow.stage != LabStage::Off)
+        LabTick(cfg, now, turn, building);
+    else if (g_cal.stage != CalStage::Off)
         CalTick(cfg, now, turn, building);
     else if (g_measure.active)
     {
@@ -9773,7 +9931,7 @@ CostStatus GetCosts()
     s.change = g_costChange;
     s.changeNew = now < g_costChangeAt + 8.0;
     s.looking = g_costWatch.Busy() && !g_measure.active;
-    s.measuring = g_measure.active || (g_cal.stage != CalStage::Off);
+    s.measuring = g_measure.active || g_cal.stage != CalStage::Off || g_labNow.stage != LabStage::Off;
     s.calibrating = g_cal.stage != CalStage::Off;
     s.chosen = g_calWords, s.verdict = g_calVerdict;
     s.undo = g_calUndo.has_value();
@@ -9781,7 +9939,13 @@ CostStatus GetCosts()
     s.width = g_nr.width, s.height = g_nr.height;
     s.picture = g_picture, s.pictureReckoned = g_pictureReckoned, s.pictureNoise = g_pictureNoise;
 
-    if (s.measuring)
+    if (g_labNow.stage != LabStage::Off)
+    {
+        const int size = g_labNow.sizes[std::min(g_labNow.at, g_labNow.sizes.size() - 1)];
+        s.step = (int) g_labNow.at + 1, s.steps = (int) g_labNow.sizes.size();
+        s.doing = size == 0 ? std::string("the picture without DLSS 5") : std::format("DLSS 5 at {}%", std::abs(size));
+    }
+    else if (s.measuring)
     {
         if (g_measure.Steps() > 0)
             s.step = g_measure.At(), s.steps = g_measure.Steps(), s.doing = g_measure.Doing();
@@ -9812,7 +9976,8 @@ CostStatus GetCosts()
 // Under g_costMutex. Yours are put aside. False: there is nothing to measure now.
 static bool MeasureKeep(Config& cfg)
 {
-    if (g_measure.active || g_cal.stage != CalStage::Off || g_benchCompare >= 0 || ActiveCompare() != 0 || !EffEnabled(cfg) || !g_costNow.valid ||
+    if (g_measure.active || g_cal.stage != CalStage::Off || g_labNow.stage != LabStage::Off || g_benchCompare >= 0 || ActiveCompare() != 0 ||
+        !EffEnabled(cfg) || !g_costNow.valid ||
         SmoothClock() - g_costReadAt > 3.0 || g_cacheHeld)
         return false;
 
@@ -9823,7 +9988,81 @@ static bool MeasureKeep(Config& cfg)
 bool Calibrating()
 {
     std::lock_guard<std::mutex> lock(g_costMutex);
-    return g_cal.stage != CalStage::Off;
+    return g_cal.stage != CalStage::Off || g_labNow.stage != LabStage::Off;
+}
+
+bool StartLab(int passes, const std::string& model)
+{
+    Config& cfg = *Config::Instance();
+    std::lock_guard<std::mutex> lock(g_costMutex);
+    g_labSaid.clear();
+
+    if (EffPreSr(cfg))
+    {
+        g_labSaid = "Not possible while DLSS 5 runs before the upscaler.";
+        return false;
+    }
+
+    if (!MeasureKeep(cfg))
+    {
+        g_labSaid = "Not now: DLSS 5 has to be running, and nothing else being measured.";
+        return false;
+    }
+
+    SYSTEMTIME t {};
+    GetLocalTime(&t);
+    g_labAbout = {};
+    g_labAbout.when = std::format("{:02}/{:02} {:02}:{:02}", t.wDay, t.wMonth, t.wHour, t.wMinute);
+    g_labAbout.model = model;
+    g_labAbout.passes = std::clamp(passes, 1, 3);
+    g_labNow = {};
+    g_labNow.passes = g_labAbout.passes;
+    g_labNow.sizes = { 0 };
+
+    for (int size = 100; size >= 50; size -= 5)
+        g_labNow.sizes.push_back(size);
+
+    g_labNow.sizes.push_back(-100);
+    g_labNow.since = g_labNow.stepSince = g_labNow.seen = SmoothClock();
+    g_labNow.stage = LabStage::Moment;
+    g_labAsked = true;
+    g_measuring = true;
+    g_measureFilmStop = false;
+    g_costWatch.Forget();
+    LOG_INFO("DLSS 5 Lab: {} pass(es), {}", g_labNow.passes, model);
+    return true;
+}
+
+LabStatus GetLab()
+{
+    std::lock_guard<std::mutex> lock(g_costMutex);
+    LabStatus s;
+    s.on = g_labNow.stage != LabStage::Off;
+    s.said = g_labSaid;
+
+    if (!g_labRunsRead && !s.on)
+        g_labRuns = DlssNrLab_Dx12::Runs(), g_labRunsRead = true;
+
+    s.runs = g_labRuns;
+
+    if (!s.on)
+        s.pictures = g_lab.Pictures();
+
+    s.shown = -1;
+
+    for (size_t i = 0; i < s.pictures.size(); ++i)
+        if (g_lab.Step(i) == g_lab.Shown())
+            s.shown = (int) i;
+
+    return s;
+}
+
+void ShowLab(int picture) { g_lab.Show(picture < 0 ? -1 : g_lab.Step((size_t) picture)); }
+
+void LetGoLab()
+{
+    g_lab.Show(-1);
+    g_labLetGo = true;
 }
 
 bool StartCalibration(int passes, double fps, const std::string& notes)
@@ -9831,7 +10070,7 @@ bool StartCalibration(int passes, double fps, const std::string& notes)
     Config& cfg = *Config::Instance();
     std::lock_guard<std::mutex> lock(g_costMutex);
 
-    if (g_measure.active || g_cal.stage != CalStage::Off)
+    if (g_measure.active || g_cal.stage != CalStage::Off || g_labNow.stage != LabStage::Off)
         return false;
 
     g_calProblem.clear();
@@ -9990,7 +10229,9 @@ void CancelMeasure()
 {
     std::lock_guard<std::mutex> lock(g_costMutex);
 
-    if (g_measure.active || g_cal.stage != CalStage::Off)
+    if (g_labNow.stage != LabStage::Off)
+        LabEnd(*Config::Instance(), false, "Stopped: your settings are back");
+    else if (g_measure.active || g_cal.stage != CalStage::Off)
     {
         g_measureFilmStop = true;
         MeasureEnd(*Config::Instance(), "Stopped: your settings are back");
@@ -10782,6 +11023,23 @@ void EvaluateAfterUpscale(ID3D12GraphicsCommandList* cmdList, NVSDK_NGX_Paramete
     if (g_replayStop.exchange(false))
         g_replay.LetGo(), g_replayStep = -1;
 
+    if (g_labLetGo.exchange(false))
+        g_lab.LetGo();
+
+    if (target != nullptr && g_labAsked.exchange(false))
+    {
+        std::lock_guard<std::mutex> lock(g_costMutex);
+        std::error_code error;
+        const auto beside = Util::DllPath().remove_filename() / "dlssnr-recordings";
+        int n = 1;
+
+        while (n < 999 && std::filesystem::exists(beside / std::format("lab-{:02}", n), error))
+            ++n;
+
+        if (g_labNow.stage != LabStage::Off)
+            g_labNow.begun = g_lab.Begin(target, g_labNow.sizes, g_labAbout, beside / std::format("lab-{:02}", n)) && g_replay.Record();
+    }
+
     if (target != nullptr && depth != nullptr && motion != nullptr)
     {
         if (g_replay.Recording() || g_replay.Playing())
@@ -10795,6 +11053,9 @@ void EvaluateAfterUpscale(ID3D12GraphicsCommandList* cmdList, NVSDK_NGX_Paramete
                                 : D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
         const bool reset = frame.Reset;
         g_replay.Frame(cmdList, target, OutputRestState(), guides, depth, motion, frame);
+
+        // As the game drew it.
+        g_lab.Take(cmdList, target, OutputRestState(), g_replay.At(), (int) DlssNrReplay_Dx12::kFrames, true);
 
         if (!frameRead && frame.Reset && !reset)
         {
@@ -10834,6 +11095,8 @@ void EvaluateAfterUpscale(ID3D12GraphicsCommandList* cmdList, NVSDK_NGX_Paramete
             return;
 
         DlssNrShot::Tick(cmdList, target, OutputRestState());
+        g_lab.Take(cmdList, target, OutputRestState(), g_replay.At(), (int) DlssNrReplay_Dx12::kFrames, false);
+        g_lab.Tick(cmdList, target, OutputRestState());
 
         const bool measured = g_measureFilm != nullptr && g_measureFilm->Filming();
 

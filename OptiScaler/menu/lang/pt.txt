@@ -3756,3 +3756,91 @@ Falta amd_fidelityfx_framegeneration_dx12.dll à FSR FG: usa-se XeFG|
 Não te mexas. O menu fecha e volta no fim; abre-o para parar. O mesmo meio segundo repete-se: é assim que as definições são comparadas.|
 = The view turned too fast for the picture to be judged: measure again, half as fast.|
 A vista rodou depressa demais para avaliar a imagem: mede de novo, a metade da velocidade.|
+= without DLSS 5|
+sem DLSS 5|
+= %d%%, once more|
+%d%%, outra vez|
+= %d x %d, passes: %d|
+%d x %d, passagens: %d|
+= Cost|
+Custo|
+= Saved|
+Poupado|
+= Detail|
+Detalhe|
+= Same detail|
+Mesmo detalhe|
+= Width and height of what the model is given, against the picture's. At 70% it has half the pixels.|
+Largura e altura do que o modelo recebe, face à imagem. A 70 % tem metade dos píxeis.|
+= On the GPU, a frame, with the model on every frame.|
+Na GPU, por imagem, com o modelo em cada imagem.|
+= Against the whole size.|
+Face ao tamanho inteiro.|
+= How much of the picture is at least a tenth lighter or darker than at the whole size.|
+Que parte da imagem é pelo menos um décimo mais clara ou escura do que no tamanho inteiro.|
+= How much of it has a colour at least a twentieth away.|
+Que parte tem uma cor pelo menos um vigésimo diferente.|
+= Fine detail, 100% is what the whole size has. Less is softer, more is harsher.|
+Detalhe fino; 100 % é o do tamanho inteiro. Menos é mais suave, mais é mais duro.|
+= How far it is the same detail in the same places, and not other detail.|
+Até que ponto é o mesmo detalhe nos mesmos sítios, e não outro.|
+= How much what DLSS 5 adds changes from one frame to the next. Lower is steadier.|
+Quanto muda o que o DLSS 5 acrescenta de uma imagem para a outra. Menos é mais estável.|
+= The very first step already changes the picture more than DLSS 5 changes by itself. Look at the pictures: another one is not always a worse one.|
+Logo o primeiro passo muda a imagem mais do que o DLSS 5 muda sozinho. Vê as imagens: outra nem sempre é pior.|
+= Down to %d%% the picture changes no more than DLSS 5 does by itself: %.1f ms saved.|
+Até %d%% a imagem não muda mais do que o DLSS 5 muda sozinho: %.1f ms poupados.|
+= DLSS 5: %s|
+DLSS 5: %s|
+= Left, Right: another size    Up: hold for 100%    Down: back and forth    End: the game|
+Esquerda, Direita: outro tamanho    Cima: manter para 100 %    Baixo: alternar    Fim: o jogo|
+= What a smaller DLSS 5 costs, and what it does to the picture. From 100% to 50%, on the same half second of the game, with everything else off: no Speed, no Periphery, no corrections.|
+O que custa um DLSS 5 mais pequeno e o que faz à imagem. De 100 % a 50 %, no mesmo meio segundo do jogo, com tudo o resto desligado: sem velocidade, sem Periphery, sem correções.|
+= Stand still. The menu closes meanwhile and comes back at the end; open it to stop.|
+Não te mexas. O menu fecha e volta no fim; abre-o para parar.|
+= One is DLSS 5 by itself. With more of them each works on what the one before has made.|
+Uma é o DLSS 5 tal como é. Com mais, cada uma trabalha sobre o que a anterior fez.|
+= Measure every size|
+Medir todos os tamanhos|
+= Two to three minutes, standing still. The game is slow meanwhile: the model runs on every frame.\nThe pictures and the numbers also go to dlssnr-recordings, in a folder of their own, lab-01 and on.|
+Dois a três minutos, sem mexer. O jogo fica lento: o modelo corre em cada imagem.\nAs imagens e os números vão também para dlssnr-recordings, numa pasta própria, lab-01 e seguintes.|
+= The DLSS 5 file in use, nvngx_dlssnr.dll. For another one, close the game, put it in its place, and measure again: the results of each are kept.|
+O ficheiro DLSS 5 em uso, nvngx_dlssnr.dll. Para outro, fecha o jogo, põe-no no lugar e mede de novo: os resultados de cada um ficam guardados.|
+= Pictures|
+Imagens|
+= Show them on the whole screen|
+Mostrá-las em ecrã inteiro|
+= Every one is of the very same frame. Close the menu and go from one to the other with the arrow keys:\nLeft and Right: another size. Up, held: the whole size. Down: back and forth between the two, every second. End: back to the game.\nThe game goes on behind them: stand still.|
+Todas são exatamente da mesma imagem. Fecha o menu e passa de uma para a outra com as setas:\nEsquerda e Direita: outro tamanho. Cima, mantida: o tamanho inteiro. Baixo: alternar a cada segundo. Fim: voltar ao jogo.\nO jogo continua por trás: não te mexas.|
+= Back and forth with 100%, every second|
+Alternar com 100 %, a cada segundo|
+= Let go of them|
+Libertá-las|
+= They take some hundreds of megabytes of the computer's memory. The ones in the folder stay.|
+Ocupam algumas centenas de megabytes da memória do computador. As da pasta ficam.|
+= Results|
+Resultados|
+= none|
+nenhum|
+= Measured|
+Medido|
+= Next to it|
+Ao lado|
+= The line at the end is the whole size measured twice: how far DLSS 5 is from itself. What is no more than that says nothing.|
+A última linha é o tamanho inteiro medido duas vezes: quanto o DLSS 5 se afasta de si próprio. O que não for maior não diz nada.|
+= Done: the results are in DLSS 5 Lab|
+Pronto: os resultados estão em DLSS 5 Lab|
+= Not possible while DLSS 5 runs before the upscaler.|
+Impossível enquanto o DLSS 5 correr antes do upscaler.|
+= Not now: DLSS 5 has to be running, and nothing else being measured.|
+Agora não: o DLSS 5 tem de estar a correr e nada mais a ser medido.|
+= Stopped: too little of the computer's memory is free, or this game's pictures cannot be kept|
+Parado: há pouca memória livre no computador, ou as imagens deste jogo não podem ser guardadas|
+= Stopped: the game changed its resolution|
+Parado: o jogo mudou de resolução|
+= Stopped by itself: the game hardly moved any more|
+Parou sozinho: o jogo quase não avançava|
+= Stopped: this game's pictures cannot be kept|
+Parado: as imagens deste jogo não podem ser guardadas|
+= the picture without DLSS 5|
+a imagem sem DLSS 5|
