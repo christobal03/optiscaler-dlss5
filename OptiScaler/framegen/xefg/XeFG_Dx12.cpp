@@ -4,12 +4,16 @@
 
 #include <psapi.h>
 
+#include <atomic>
+#include <thread>
+
 #include <framegen/CameraProjection.h>
 #include <hudfix/Hudfix_Dx11.h>
 #include <hudfix/Hudfix_Dx12.h>
 
 #include <menu/menu_overlay_dx.h>
 #include <misc/DeferredRelease.h>
+#include <misc/HangLog.h>
 #include <resource_tracking/ResTrack_dx12.h>
 
 #include <magic_enum.hpp>
@@ -187,20 +191,38 @@ static void TellREFramework(IUnknown* swapChain, void* context, HWND hwnd)
             preRetire = (PreRetire) GetProcAddress(modules[i], "REFramework_XeFG_PreRetireSwapchainV1");
 
         if (preRetire == nullptr)
+        {
+            LOG_DEBUG("No REFramework that draws on XeFG's frames");
             return;
+        }
     }
 
-    uint32_t status = 2;
+    LOG_INFO("REFramework is asked to let go of XeFG's swapchain");
 
-    for (int i = 0; i < 50 && status > 1; ++i)
+    // From another thread: one of its own may be waiting for an answer of this one's window meanwhile, and gets it here.
+    std::atomic<uint32_t> status = 2;
+    std::thread asking(
+        [&]
+        {
+            for (int i = 0; i < 50 && status > 1; ++i)
+            {
+                if (i > 0)
+                    Sleep(10);
+
+                status = preRetire(swapChain, context, hwnd);
+            }
+        });
+    HANDLE done = asking.native_handle();
+
+    while (MsgWaitForMultipleObjects(1, &done, FALSE, INFINITE, QS_SENDMESSAGE) == WAIT_OBJECT_0 + 1)
     {
-        if (i > 0)
-            Sleep(10);
-
-        status = preRetire(swapChain, context, hwnd);
+        MSG message;
+        PeekMessageW(&message, nullptr, 0, 0, PM_NOREMOVE | PM_QS_SENDMESSAGE);
     }
 
-    LOG_INFO("REFramework told that XeFG's swapchain goes: {}", status == 0 ? "it had none" : status == 1 ? "it let go of it" : "it keeps it");
+    asking.join();
+
+    LOG_INFO("REFramework told that XeFG's swapchain goes: {}", status.load() == 0 ? "it had none" : status.load() == 1 ? "it let go of it" : "it keeps it");
 }
 
 bool XeFG_Dx12::DestroySwapchainContext()
@@ -1782,6 +1804,8 @@ bool XeFG_Dx12::ReleaseSwapchain(HWND hwnd)
         return false;
 
     LOG_DEBUG("");
+
+    HangLog watch("The end of XeFG's swapchain", 6000);
 
     // Before the mutex: it may be in one of its Presents
     if (_swapChainContext != nullptr && _swapChain != nullptr && !State::Instance().isShuttingDown && Mutex.getOwner() != 1)
