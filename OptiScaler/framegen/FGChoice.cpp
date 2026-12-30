@@ -12,6 +12,8 @@
 #include <imgui/imgui.h>
 
 #include <algorithm>
+#include <atomic>
+#include <thread>
 #include <chrono>
 #include <cmath>
 #include <filesystem>
@@ -235,12 +237,21 @@ void Health()
         }
     }
 
-    if (double draws = 0.0, wanted = 0.0; DlssNr::FrameGenStarved(draws, wanted))
+    // One line, always there while frames are made: one that came and went would push what is below.
+    if (!Running())
+        return;
+
+    double draws = 0.0, wanted = 0.0;
+
+    if (!DlssNr::FrameGenStarved(draws, wanted))
+        ImGui::TextDisabled("The game draws enough frames for it.");
+    else
     {
-        ImGui::PushStyleColor(ImGuiCol_Text, orange);
-        ImGui::TextWrapped(Lang::T("The GPU is full: the game draws %.0f frames and frame generation needs %.0f. The screen repeats some, and what moves trembles."
-                                   " Calibrate here, or lower the game's settings."), draws, wanted);
-        ImGui::PopStyleColor();
+        ImGui::TextColored(orange, "The GPU is full: the screen repeats frames. (?)");
+
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip(Lang::T("The game draws %.0f frames and frame generation needs %.0f. What moves trembles.\nCalibrate here, or lower the game's settings."),
+                              draws, wanted);
     }
 }
 
@@ -306,8 +317,81 @@ void Begin(Config* config, bool take = false)
 }
 } // namespace
 
+namespace
+{
+std::atomic<bool> g_dlssgFile = false, g_fsrFile = false, g_xefgFile = false;
+
+void LookForFiles()
+{
+    try
+    {
+        namespace fs = std::filesystem;
+        const fs::path ours = Util::DllPath().parent_path();
+        fs::path root = Util::ExePath().parent_path();
+
+        // Game/Binaries/Win64, and beside Game the Engine that has the plugins; Bin/Win64.
+        const std::wstring above = root.parent_path().filename().wstring();
+
+        if (_wcsicmp(above.c_str(), L"Binaries") == 0)
+            root = root.parent_path().parent_path().parent_path();
+        else if (_wcsicmp(above.c_str(), L"Bin") == 0)
+            root = root.parent_path();
+
+        // Never a whole drive.
+        if (!root.has_relative_path())
+            root = Util::ExePath().parent_path();
+
+        std::error_code error;
+        int left = 40000;
+
+        for (fs::recursive_directory_iterator at(root, fs::directory_options::skip_permission_denied, error), end; !error && at != end && left > 0;
+             at.increment(error), --left)
+        {
+            if (at.depth() > 9)
+                at.disable_recursion_pending();
+
+            const std::wstring name = at->path().filename().wstring();
+
+            // OptiScaler brings these two itself.
+            const bool mine = at->path().parent_path() == ours;
+
+            if (_wcsicmp(name.c_str(), L"nvngx_dlssg.dll") == 0 || _wcsicmp(name.c_str(), L"sl.dlss_g.dll") == 0)
+                g_dlssgFile = g_dlssgFile || !mine || name[0] == L's' || name[0] == L'S';
+            else if (!mine && _wcsicmp(name.c_str(), L"amd_fidelityfx_framegeneration_dx12.dll") == 0)
+                g_fsrFile = true;
+            else if (!mine && _wcsicmp(name.c_str(), L"libxess_fg.dll") == 0)
+                g_xefgFile = true;
+        }
+
+        LOG_INFO("The game's own frame generation, by its files: DLSS {}, FSR {}, XeSS {}", g_dlssgFile.load(), g_fsrFile.load(), g_xefgFile.load());
+    }
+    catch (...)
+    {
+    }
+}
+} // namespace
+
 namespace FGChoice
 {
+Own GameHas()
+{
+    static const bool looking = []
+    {
+        std::thread(LookForFiles).detach();
+        return true;
+    }();
+    (void) looking;
+
+    const auto& state = State::Instance();
+    const auto input = state.activeFgInput;
+    const bool running = Running();
+    return { g_dlssgFile || state.dlssgGameNative || (running && (input == FGInput::DLSSG || input == FGInput::NvngxFG)),
+             g_fsrFile || state.ffxGameFgOpen || (running && (input == FGInput::FSRFG || input == FGInput::FSRFG30)),
+             g_xefgFile || (running && input == FGInput::XeFG) };
+}
+
+bool AtWork() { return Running(); }
+
 void AtStart(Config* config)
 {
     std::lock_guard<std::mutex> lock(g_mutex);

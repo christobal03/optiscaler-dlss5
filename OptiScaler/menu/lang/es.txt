@@ -3700,3 +3700,51 @@ Automático|
 Textos e iconos del juego en las imágenes inventadas.\n\nTiemblan al girar la vista: Mantenida fija.\nParece la mitad de imágenes, como si no se inventara nada: Inventada como el resto.\nAutomático: fija, salvo si ReShade cambia los colores de toda la pantalla.|
 = ReShade changes the whole picture: the interface is made up like the rest, and can tremble a little.|
 ReShade cambia toda la imagen: la interfaz se inventa como el resto y puede temblar un poco.|
+= The game draws enough frames for it.|
+El juego calcula suficientes imágenes.|
+= The GPU is full: the screen repeats frames. (?)|
+GPU llena: la pantalla repite imágenes. (?)|
+= The game draws %.0f frames and frame generation needs %.0f. What moves trembles.\nCalibrate here, or lower the game's settings.|
+El juego calcula %.0f imágenes y hacen falta %.0f. Lo que se mueve tiembla.\nCalibra aquí o baja los ajustes del juego.|
+= not seen yet: turn it on in the game|
+aún no vista: actívala en el juego|
+= this game has it|
+este juego la tiene|
+= older games only|
+solo juegos antiguos|
+= needs an upscaler on in the game|
+necesita un escalador activo en el juego|
+= at work: advised here|
+en marcha: aconsejado aquí|
+= the game's own is at work|
+la del juego está en marcha|
+= advised here|
+aconsejado aquí|
+= advised, unless the game has its own|
+aconsejado, salvo si el juego tiene la suya|
+= freezes this game with this REFramework|
+bloquea este juego con este REFramework|
+= RTX 40 or newer only|
+solo RTX 40 o más|
+= RTX 40 or newer; here only through a replacement|
+RTX 40 o más; aquí solo con un sustituto|
+= advised: the lighter one|
+aconsejado: la más ligera|
+= advised: compare it with FSR FG|
+aconsejado: compárala con FSR FG|
+= makes no frames: less delay with a mouse|
+no crea imágenes: menos retraso con ratón|
+= needs DLSSG via Streamline as input|
+necesita DLSSG via Streamline de entrada|
+= experimental: can freeze|
+experimental: puede bloquearse|
+= Holding: never under x%d.|
+Estable: nunca bajo x%d.|
+= GPU still full at x8.|
+GPU aún llena en x8.|
+= Calibrate here, lower the game's settings, or set a frame limit.|
+Calibra aquí, baja los ajustes del juego o pon un límite de imágenes.|
+= Frames: measuring...|
+Imágenes: midiendo...|
+= nearly full|
+casi llena|

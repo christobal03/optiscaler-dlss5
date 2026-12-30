@@ -777,17 +777,28 @@ static void SpeedByItself(Config* config)
         snprintf(room, sizeof(room), Lang::T("x%d would put the GPU at about %.0f%%."), now.slower, now.expected);
         note = now.expected > 0.0 ? room : "Measuring...";
         break;
-    case DlssNrAuto::State::AtLimit: note = "GPU still full at x8: calibrate here, lower the game's settings, or set a frame limit."; break;
+    case DlssNrAuto::State::AtLimit: note = "GPU still full at x8."; break;
     case DlssNrAuto::State::NoReading: note = "The driver gives no GPU load: Speed stays as it is."; break;
+    }
+
+    // Room left, and it stays: that is where it was put. On the same line, or all that is below would jump.
+    char floor[160], more[320] = "";
+
+    if (const int usual = (int) kPaces[UsualPace(config)];
+        now.state == DlssNrAuto::State::Holding && usual > 1 && now.pace <= usual && now.load >= 0.0 && now.load < 80.0)
+    {
+        snprintf(floor, sizeof(floor), Lang::T("Holding: never under x%d."), usual);
+        snprintf(more, sizeof(more), Lang::T("Never under x%d, your choice or Calibrate's. Calibrate again to use the room."), usual);
+        note = floor;
     }
 
     ImGui::SameLine();
     ImGui::TextDisabled("%s", note);
 
-    // Room left, and it stays: that is where it was put.
-    if (const int usual = (int) kPaces[UsualPace(config)];
-        now.state == DlssNrAuto::State::Holding && usual > 1 && now.pace <= usual && now.load >= 0.0 && now.load < 80.0)
-        ImGui::TextWrapped("Never under x%d, your choice or Calibrate's. Calibrate again to use the room.", usual);
+    if (more[0] != 0)
+        HelpMarker(more);
+    else if (now.state == DlssNrAuto::State::AtLimit)
+        HelpMarker("Calibrate here, lower the game's settings, or set a frame limit.");
 }
 
 static void FramesAndMemory(Config* config)
@@ -796,14 +807,19 @@ static void FramesAndMemory(Config* config)
 
     if (now.frames.valid)
         ImGui::Text("Frames: %.0f a second, %s", now.frames.fps, EvennessText(now.frames, now.load).c_str());
+    else
+        ImGui::TextDisabled("Frames: measuring...");
 
     if (now.memory.totalGb > 0.0)
     {
         ImGui::Text("Video memory: %.1f of %.1f GB", now.memory.usedGb, now.memory.totalGb);
 
         if (now.memory.Full())
-            ImGui::TextColored(ImVec4(1.0f, 0.65f, 0.3f, 1.0f),
-                               "Nearly full: this causes stutter. Lower the game's textures, or use 1 model pass.");
+        {
+            ImGui::SameLine();
+            ImGui::TextColored(ImVec4(1.0f, 0.65f, 0.3f, 1.0f), "nearly full");
+            HelpMarker("Nearly full: this causes stutter. Lower the game's textures, or use 1 model pass.");
+        }
     }
 
     bool onScreen = config->DlssNrStatusLine.value_or_default();

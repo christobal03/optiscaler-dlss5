@@ -108,6 +108,7 @@ constexpr uint64_t debounceThreshold = 1000;
 
 static bool hasGamepad = false;
 static bool ffxInitTried = false;
+static ImVec4 StatusOk();
 static bool ffxVkInitTried = false;
 static bool xefgInitTried = false;
 static std::string windowTitle;
@@ -1929,12 +1930,28 @@ void MenuCommon::PopulateCombo(const std::string& name, TStorage& currentValue,
                 ImGui::BeginDisabled();
 
             bool isSelected = (currentVal == opt.value);
+            if (opt.dim)
+                ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+
             if (ImGui::Selectable(opt.label.c_str(), isSelected))
                 currentValue = opt.value;
+
+            if (opt.dim)
+                ImGui::PopStyleColor();
 
             // Show tooltip for the individual item if it exists
             if (!opt.tooltip.empty() && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
                 ImGui::SetTooltip("%s", opt.tooltip.c_str());
+
+            if (!opt.mark.empty())
+            {
+                ImGui::SameLine();
+
+                if (opt.good)
+                    ImGui::TextColored(StatusOk(), "%s", Lang::T(opt.mark.c_str()));
+                else
+                    ImGui::TextDisabled("%s", Lang::T(opt.mark.c_str()));
+            }
 
             if (opt.disabled)
                 ImGui::EndDisabled();
@@ -5139,6 +5156,73 @@ static void RenderFGOverlap(State& state, Config* config, float menuResScale)
     ImGui::Spacing();
 }
 
+bool XeFGHeldByREFramework(); // FG_Hooks.cpp
+
+// Beside each choice, what is known of it for this game and this card: advised, needs something, or why it cannot work.
+template <typename Name>
+static void MarkFrameGenerations(State& state, Config* config, const Name& gpuName, std::vector<MenuOption<FGInput>>& inputs,
+                                 std::vector<MenuOption<FGOutput>>& outputs)
+{
+    auto in = [&](FGInput i) -> MenuOption<FGInput>& { return inputs[(size_t) i]; };
+    auto out = [&](FGOutput o) -> MenuOption<FGOutput>& { return outputs[(size_t) o]; };
+
+    // Inputs
+    const auto game = FGChoice::GameHas();
+    const bool working = FGChoice::AtWork();
+    const bool gamesOwnOn = state.FfxGameFg() || (state.DlssgDetectedInterpolationCount() > 0 && !working);
+    const char* const turnOn = "not seen yet: turn it on in the game";
+    const char* const has = "this game has it";
+
+    in(FGInput::DLSSG).set_mark(game.dlssg ? has : turnOn, false, !game.dlssg);
+    in(FGInput::NvngxFG).set_mark(game.dlssg ? has : turnOn, false, !game.dlssg);
+    in(FGInput::FSRFG).set_mark(game.fsr ? has : turnOn, false, !game.fsr);
+    in(FGInput::FSRFG30).set_mark("older games only", false, true);
+    in(FGInput::XeFG).set_mark(game.xefg ? has : turnOn, false, !game.xefg);
+    in(FGInput::Upscaler).set_mark("needs an upscaler on in the game");
+
+    if (working)
+        in(state.activeFgInput).set_mark("at work: advised here", true);
+    else if (gamesOwnOn && state.activeFgInput == FGInput::NoFG)
+        in(FGInput::NoFG).set_mark("the game's own is at work", true);
+    else if (game.fsr && !in(FGInput::FSRFG).disabled)
+        in(FGInput::FSRFG).set_mark("advised here", true);
+    else if (game.xefg && !in(FGInput::XeFG).disabled)
+        in(FGInput::XeFG).set_mark("advised here", true);
+    else if (!in(FGInput::Upscaler).disabled)
+        in(FGInput::Upscaler).set_mark("advised, unless the game has its own", true);
+
+    // Outputs
+    const std::string gpu(gpuName.begin(), gpuName.end());
+    const bool nvidiaBefore40 = gpu.find("GTX") != std::string::npos || gpu.find("RTX 20") != std::string::npos || gpu.find("RTX 30") != std::string::npos;
+
+    if (state.swapchainApi == API::DX12)
+        out(FGOutput::XeFG).set_disabled(XeFGHeldByREFramework(), "freezes this game with this REFramework");
+
+    if (nvidiaBefore40)
+    {
+        const bool replacement = state.nukemsFgFileAvailable || state.artursFgFileAvailable || FfxApiProxy::IsFGReady(false) ||
+                                 !CustomProviders::List(CustomProviders::Kind::Dlssg).empty();
+        out(FGOutput::DLSSG).set_disabled(!replacement, "RTX 40 or newer only");
+        out(FGOutput::DLSSG).set_mark("RTX 40 or newer; here only through a replacement", false, true);
+    }
+
+    out(FGOutput::FSRFG).set_mark("advised: the lighter one", true);
+    out(FGOutput::XeFG).set_mark("advised: compare it with FSR FG", true);
+
+    const bool streamline = config->FGInput.value_or_default() == FGInput::DLSSG;
+    out(FGOutput::Reprojection).set_mark(streamline ? "makes no frames: less delay with a mouse" : "needs DLSSG via Streamline as input", false, !streamline);
+    out(FGOutput::Synced).set_mark("experimental: can freeze", false, true);
+
+    // What cannot be chosen says why.
+    auto why = [](auto& options)
+    {
+        for (auto& o : options)
+            if (o.disabled)
+                o.set_mark(o.tooltip);
+    };
+    why(inputs), why(outputs);
+}
+
 // Whether the frame generation is given the picture without the interface: what "Disable HUDless" is, where it can be found.
 static void RenderInterfaceChoice(State& state, Config* config, bool given, void (*tooltip)(const char*))
 {
@@ -5538,6 +5622,8 @@ void MenuCommon::RenderFrameGenerationSelection(RenderMenuContext& ctx)
                                 optionLabel(current).c_str());
         ImGui::InsertNotification(notification);
     };
+
+    MarkFrameGenerations(state, config, primaryGpu.name, inputOptions, outputOptions);
 
     SectionTitle("Frame Generation");
     ShowTooltip("Which copium do you choose?");

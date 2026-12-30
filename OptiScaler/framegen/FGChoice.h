@@ -16,6 +16,17 @@ void AtStart(Config* config);
 // Every frame, with the menu closed or not.
 void Tick(Config* config, bool menuOpen);
 
+// The frame generations this game comes with, by its files (looked for once, on a thread) and by what it has done so far. False is
+// not a no: one can be inside the game's own file, or have OptiScaler's beside it.
+struct Own
+{
+    bool dlssg = false, fsr = false, xefg = false;
+};
+Own GameHas();
+
+// One of OptiScaler's makes frames right now.
+bool AtWork();
+
 // The box in the menu.
 void Draw(Config* config);
 } // namespace FGChoice

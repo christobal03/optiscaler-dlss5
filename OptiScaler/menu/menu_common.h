@@ -100,6 +100,15 @@ template <typename T> struct MenuOption
     std::string tooltip;
     bool disabled = false;
     bool hidden = false;
+    std::string mark = {}; // a word beside it in the list
+    bool good = false;     // the mark is green
+    bool dim = false;      // grey, and can still be chosen
+
+    MenuOption& set_mark(const std::string& text, bool isGood = false, bool isDim = false)
+    {
+        mark = text, good = isGood, dim = isDim;
+        return *this;
+    }
 
     MenuOption& set_disabled(bool condition, const std::string& reason = "")
     {

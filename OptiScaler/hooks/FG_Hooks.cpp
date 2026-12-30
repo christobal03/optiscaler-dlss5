@@ -198,7 +198,7 @@ static bool WaitForFGQueuesIdle()
 
 // Resident Evil Requiem makes its swapchain anew before its title, and the REFramework that draws on XeFG's frames never lets
 // go of the first one there: the game freezes at each start. Told by what its dinput8.dll exports, before it is loaded.
-static bool XeFGHeldByREFramework()
+static bool HeldByREFramework()
 {
     if (_stricmp(Util::ExePath().filename().string().c_str(), "re9.exe") != 0)
         return false;
@@ -210,6 +210,12 @@ static bool XeFGHeldByREFramework()
 
     const std::string all((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
     return all.find("REFramework_XeFG_PreRetireSwapchainV1") != std::string::npos;
+}
+
+bool XeFGHeldByREFramework()
+{
+    static const bool held = HeldByREFramework();
+    return held;
 }
 
 // Nested FG swapchain resizes would deadlock on the FG mutex
