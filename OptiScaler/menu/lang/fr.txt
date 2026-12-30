@@ -3854,8 +3854,8 @@ Terminé : les résultats sont dans DLSS 5 Lab|
 Impossible tant que DLSS 5 tourne avant l'upscaler.|
 = Not now: DLSS 5 has to be running, and nothing else being measured.|
 Pas maintenant : DLSS 5 doit tourner, et rien d'autre ne doit être en cours de mesure.|
-= Stopped: too little of the computer's memory is free, or this game's pictures cannot be kept|
-Arrêté : trop peu de mémoire libre sur l'ordinateur, ou images de ce jeu impossibles à garder|
+= Stopped: too little of the computer's memory is free|
+Arrêté : trop peu de mémoire libre sur l'ordinateur|
 = Stopped: the game changed its resolution|
 Arrêté : le jeu a changé de résolution|
 = Stopped by itself: the game hardly moved any more|

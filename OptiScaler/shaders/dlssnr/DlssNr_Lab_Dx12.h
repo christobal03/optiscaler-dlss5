@@ -26,6 +26,7 @@ class DlssNrLab_Dx12
     bool Busy() const { return _want >= 0 || _wait > 0 || (_shared != nullptr && _shared->working); }
     bool Wanting() const { return _want >= 0; }
     bool Failed() const { return _failed; }
+    bool Unreadable() const { return _unreadable; } // and not that there is no room
     void Cost(int step, double ms, double memory);
     // All of it, to results.txt.
     void End(bool complete);
@@ -73,7 +74,7 @@ class DlssNrLab_Dx12
     std::filesystem::path _folder;
     int _want = -1, _wait = 0, _looked = -1;
     unsigned int _taken = 0;
-    bool _failed = false;
+    bool _failed = false, _unreadable = false;
     std::atomic<int> _show = -1;
     std::vector<std::pair<ID3D12Resource*, int>> _old;
 };

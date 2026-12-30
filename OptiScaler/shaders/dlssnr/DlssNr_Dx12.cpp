@@ -5131,7 +5131,9 @@ void LabTick(Config& cfg, double now, int turn, bool building)
         if (!g_replay.Ready() || !l.begun)
         {
             if (g_replay.Failed() || g_lab.Failed())
-                LabEnd(cfg, false, "Stopped: too little of the computer's memory is free, or this game's pictures cannot be kept");
+                LabEnd(cfg, false,
+                       (g_replay.Failed() && g_replay.Unreadable()) || g_lab.Unreadable() ? "Stopped: this game's pictures cannot be kept"
+                                                                                          : "Stopped: too little of the computer's memory is free");
 
             break;
         }

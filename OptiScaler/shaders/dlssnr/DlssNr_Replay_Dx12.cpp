@@ -32,10 +32,31 @@ static DXGI_FORMAT ReplayFormat(DXGI_FORMAT f, bool& known)
     case DXGI_FORMAT_R32G32_FLOAT:
     case DXGI_FORMAT_R16G16_FLOAT:
     case DXGI_FORMAT_R16G16B16A16_FLOAT:
-    case DXGI_FORMAT_R32G32B32A32_FLOAT: return f;
-    // 24 bits of depth cannot be laid into a texture without a stencil.
+    case DXGI_FORMAT_R32G32B32A32_FLOAT:
+    case DXGI_FORMAT_R16G16_UNORM:
+    case DXGI_FORMAT_R16G16_SNORM:
+    case DXGI_FORMAT_R16G16B16A16_UNORM:
+    case DXGI_FORMAT_R16G16B16A16_SNORM:
+    case DXGI_FORMAT_R16_SNORM:
+    case DXGI_FORMAT_R32G32B32_FLOAT:
+    case DXGI_FORMAT_R11G11B10_FLOAT:
+    case DXGI_FORMAT_R10G10B10A2_UNORM:
+    case DXGI_FORMAT_R8G8B8A8_UNORM:
+    case DXGI_FORMAT_R8G8B8A8_SNORM:
+    case DXGI_FORMAT_R8G8_UNORM:
+    case DXGI_FORMAT_R8G8_SNORM: return f;
+    case DXGI_FORMAT_R10G10B10A2_TYPELESS: return DXGI_FORMAT_R10G10B10A2_UNORM;
+    // 24 bits of depth, which cannot be laid into a texture without a stencil: made into 32 of them once they are kept.
+    case DXGI_FORMAT_R24G8_TYPELESS:
+    case DXGI_FORMAT_D24_UNORM_S8_UINT:
+    case DXGI_FORMAT_R24_UNORM_X8_TYPELESS: return DXGI_FORMAT_R32_FLOAT;
     default: known = false; return f;
     }
+}
+
+static bool ReplayIs24(DXGI_FORMAT f)
+{
+    return f == DXGI_FORMAT_R24G8_TYPELESS || f == DXGI_FORMAT_D24_UNORM_S8_UINT || f == DXGI_FORMAT_R24_UNORM_X8_TYPELESS;
 }
 
 static void ReplayBarrier(ID3D12GraphicsCommandList* list, ID3D12Resource* r, D3D12_RESOURCE_STATES from, D3D12_RESOURCE_STATES to)
@@ -65,6 +86,7 @@ bool DlssNrReplay_Dx12::Record()
 {
     LetGo();
     _at = 0;
+    _unreadable = false;
     MEMORYSTATUSEX memory { sizeof(memory) };
 
     // Some 30 to 50 MB a frame at 2560 x 1440.
@@ -112,6 +134,14 @@ void DlssNrReplay_Dx12::LetGo()
 bool DlssNrReplay_Dx12::Shape(ID3D12Device* device, ID3D12Resource* const (&from)[kParts])
 {
     unsigned long long at = 0;
+    static constexpr const char* kNames[kParts] = { "picture", "depth", "motion", "exposure" };
+    // The exposure alone can do without: the game's own is there while the rest is played.
+    auto without = [&](int p)
+    {
+        LOG_INFO("DLSS-NR replay: the {} is of a kind that cannot be kept: format {}, dimension {}, samples {}, {} x {}", kNames[p], (int) _part[p].desc.Format,
+                 (int) _part[p].desc.Dimension, _part[p].desc.SampleDesc.Count, _part[p].desc.Width, _part[p].desc.Height);
+        return p == kExposure;
+    };
 
     for (int p = 0; p < kParts; ++p)
     {
@@ -129,20 +159,39 @@ bool DlssNrReplay_Dx12::Shape(ID3D12Device* device, ID3D12Resource* const (&from
         part.desc = from[p]->GetDesc();
 
         if (part.desc.Dimension != D3D12_RESOURCE_DIMENSION_TEXTURE2D || part.desc.SampleDesc.Count != 1)
+        {
+            if (without(p))
+                continue;
+
             return false;
+        }
 
         bool known = false;
         const DXGI_FORMAT readable = ReplayFormat(part.desc.Format, known);
 
         // The picture goes back to where it came from: whatever it is, it is the same there.
         if (p != kPicture && !known)
+        {
+            if (without(p))
+                continue;
+
             return false;
+        }
 
         UINT64 bytes = 0;
         device->GetCopyableFootprints(&part.desc, 0, 1, 0, &part.layout, nullptr, nullptr, &bytes);
 
         if (bytes == 0 || bytes == UINT64_MAX)
+        {
+            if (without(p))
+                continue;
+
             return false;
+        }
+
+        // 24 bits go out as the 32 they are laid in, and are made into a number later.
+        part.as24 = p != kPicture && ReplayIs24(part.desc.Format);
+        part.out = part.as24 ? part.layout.Footprint.Format : p == kPicture ? part.layout.Footprint.Format : readable;
 
         if (p != kPicture)
             part.layout.Footprint.Format = readable;
@@ -172,6 +221,48 @@ bool DlssNrReplay_Dx12::Fits(ID3D12Resource* const (&from)[kParts]) const
 
         if (d.Width != _part[p].desc.Width || d.Height != _part[p].desc.Height || d.Format != _part[p].desc.Format)
             return false;
+    }
+
+    return true;
+}
+
+void DlssNrReplay_Dx12::Done()
+{
+    _mode = Mode::Ready;
+    LOG_INFO("DLSS-NR replay: {} frames kept, {:.0f} MB, formats {} {} {} {}", _kept.size(), (double) (_bytes * _kept.size()) / 1e6, (int) _part[kPicture].desc.Format,
+             (int) _part[kDepth].desc.Format, (int) _part[kMotion].desc.Format, _part[kExposure].there ? (int) _part[kExposure].desc.Format : 0);
+}
+
+// 24 bits, the low ones of 32, into the number they stand for, in their place.
+bool DlssNrReplay_Dx12::Widen()
+{
+    for (Kept& kept : _kept)
+    {
+        void* mapped = nullptr;
+
+        if (FAILED(kept.buffer->Map(0, nullptr, &mapped)) || mapped == nullptr)
+            return false;
+
+        for (const Part& part : _part)
+        {
+            if (!part.there || !part.as24)
+                continue;
+
+            for (UINT y = 0; y < part.layout.Footprint.Height; ++y)
+            {
+                uint8_t* row = (uint8_t*) mapped + part.layout.Offset + (size_t) y * part.layout.Footprint.RowPitch;
+                uint32_t* whole = (uint32_t*) row;
+                float* number = (float*) row;
+
+                for (UINT x = 0; x < part.layout.Footprint.Width; ++x)
+                {
+                    const uint32_t v = whole[x] & 0xFFFFFFu;
+                    number[x] = (float) ((double) v / 16777215.0);
+                }
+            }
+        }
+
+        kept.buffer->Unmap(0, nullptr);
     }
 
     return true;
@@ -207,11 +298,26 @@ void DlssNrReplay_Dx12::Frame(ID3D12GraphicsCommandList* list, ID3D12Resource* p
 
     if (_mode == Mode::Recording)
     {
+        if (_kept.size() >= kFrames)
+        {
+            // The GPU is done with all of them.
+            if (--_settle <= 0)
+            {
+                if (Widen())
+                    Done();
+                else
+                    Fail("what was kept cannot be read");
+            }
+
+            return over();
+        }
+
         if (_kept.empty())
         {
             if (!Shape(device, from))
             {
                 Fail("this game's pictures cannot be kept");
+                _unreadable = true;
                 return over();
             }
         }
@@ -255,6 +361,7 @@ void DlssNrReplay_Dx12::Frame(ID3D12GraphicsCommandList* list, ID3D12Resource* p
             to.pResource = kept.buffer;
             to.Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;
             to.PlacedFootprint = _part[p].layout;
+            to.PlacedFootprint.Footprint.Format = _part[p].out;
             of.pResource = from[p];
             of.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
             ReplayBarrier(list, from[p], state, D3D12_RESOURCE_STATE_COPY_SOURCE);
@@ -267,8 +374,10 @@ void DlssNrReplay_Dx12::Frame(ID3D12GraphicsCommandList* list, ID3D12Resource* p
 
         if (_kept.size() >= kFrames)
         {
-            _mode = Mode::Ready;
-            LOG_INFO("DLSS-NR replay: {} frames kept, {:.0f} MB", _kept.size(), (double) (_bytes * _kept.size()) / 1e6);
+            _settle = kReplayBehind;
+
+            if (!_part[kDepth].as24 && !_part[kMotion].as24 && !_part[kExposure].as24)
+                Done();
         }
 
         return over();
@@ -343,8 +452,13 @@ void DlssNrReplay_Dx12::Frame(ID3D12GraphicsCommandList* list, ID3D12Resource* p
     }
 
     depth = _guide[kDepth][_turn], motion = _guide[kMotion][_turn];
+    auto* const exposure = info.ExposureTexture; // the game's, of this frame
     info = kept.info;
-    info.ExposureTexture = kept.info.ExposureTexture != nullptr && _part[kExposure].there ? _guide[kExposure][_turn] : nullptr;
+
+    if (!_part[kExposure].there)
+        info.ExposureTexture = exposure;
+    else
+        info.ExposureTexture = kept.info.ExposureTexture != nullptr && _part[kExposure].there ? _guide[kExposure][_turn] : nullptr;
 
     // Each time from the same beginning.
     if (_at == 0)

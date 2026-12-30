@@ -24,6 +24,7 @@ class DlssNrReplay_Dx12
     bool Recording() const { return _mode == Mode::Recording; }
     bool Ready() const { return _mode == Mode::Ready || _mode == Mode::Playing; }
     bool Failed() const { return _mode == Mode::Failed; }
+    bool Unreadable() const { return _unreadable; } // it failed for what the game hands over, not for want of room
     bool Playing() const { return _mode == Mode::Playing; }
 
     // Once through, from the next frame on.
@@ -63,7 +64,9 @@ class DlssNrReplay_Dx12
     {
         D3D12_PLACED_SUBRESOURCE_FOOTPRINT layout {};
         D3D12_RESOURCE_DESC desc {}; // of the game's texture
+        DXGI_FORMAT out = DXGI_FORMAT_UNKNOWN; // what it is copied out as
         bool there = false;
+        bool as24 = false;
     };
 
     struct Kept
@@ -76,13 +79,17 @@ class DlssNrReplay_Dx12
     bool Shape(ID3D12Device* device, ID3D12Resource* const (&from)[kParts]);
     bool Fits(ID3D12Resource* const (&from)[kParts]) const;
     void Fail(const char* why);
+    void Done();
+    bool Widen();
 
     Mode _mode = Mode::Off;
     unsigned int _at = 0, _turn = 0;
+    int _settle = 0; // frames until what was kept can be looked at
     unsigned long long _bytes = 0;
     Part _part[kParts];
     std::vector<Kept> _kept;
     ID3D12Resource* _guide[kParts][kRing] {};
+    bool _unreadable = false;
     bool _after = false; // the first frame of the game's own after it
     std::vector<std::pair<ID3D12Resource*, int>> _old; // let go, and for how many frames yet they are kept
 };

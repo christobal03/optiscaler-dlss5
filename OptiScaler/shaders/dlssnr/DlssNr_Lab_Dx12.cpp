@@ -55,6 +55,7 @@ bool DlssNrLab_Dx12::Begin(ID3D12Resource* target, const std::vector<int>& sizes
 {
     LetGo();
     _failed = true;
+    _unreadable = false;
 
     if (target == nullptr || sizes.empty())
         return false;
@@ -64,6 +65,7 @@ bool DlssNrLab_Dx12::Begin(ID3D12Resource* target, const std::vector<int>& sizes
     if (_desc.Dimension != D3D12_RESOURCE_DIMENSION_TEXTURE2D || _desc.SampleDesc.Count != 1 || !DlssNrShot::Readable(_desc.Format))
     {
         LOG_WARN("DLSS 5 Lab: this game's pictures cannot be read, format {}", (int) _desc.Format);
+        _unreadable = true;
         return false;
     }
 

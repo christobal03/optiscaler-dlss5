@@ -3834,8 +3834,8 @@ Listo: los resultados están en DLSS 5 Lab|
 Imposible mientras DLSS 5 funcione antes del escalador.|
 = Not now: DLSS 5 has to be running, and nothing else being measured.|
 Ahora no: DLSS 5 debe estar funcionando y no debe medirse nada más.|
-= Stopped: too little of the computer's memory is free, or this game's pictures cannot be kept|
-Parado: hay poca memoria libre en el ordenador, o las imágenes de este juego no se pueden guardar|
+= Stopped: too little of the computer's memory is free|
+Parado: hay poca memoria libre en el ordenador|
 = Stopped: the game changed its resolution|
 Parado: el juego cambió de resolución|
 = Stopped by itself: the game hardly moved any more|
