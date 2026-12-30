@@ -4270,3 +4270,71 @@ Ton choix à l'oeil : passes : %d, %d%%. Calibrate le garde, et cherche la vites
 Oublier mon choix|
 = Calibrate then chooses the size of the passes as well. Nothing changes before the next one.\nTo choose by eye again: DLSS 5 Lab, Help me choose.|
 Calibrate choisira alors aussi la taille des passes. Rien ne change avant le prochain.\nPour rechoisir en regardant : DLSS 5 Lab, Aide-moi à choisir.|
+= Help me choose the style|
+Aide-moi à choisir le style|
+= By hand|
+À la main|
+= Two pictures at a time, on the whole screen: you say which one you like better, and the sliders below are set for you.|
+Deux images à la fois, en plein écran : tu dis laquelle tu préfères, et les curseurs plus bas se règlent pour toi.|
+= It begins with your settings of now: something else is only taken when you like it better, and at the end you see both once more.\nWhere there is nothing to see between two pictures you are not asked.\nIt costs no frames, but for Clean outlines, a little. Best after Help me choose of DLSS 5 Lab: the number of passes changes the look as well.|
+On part de tes réglages actuels : autre chose n'est pris que si tu le préfères, et à la fin tu revois les deux.\nQuand il n'y a rien à voir entre deux images, la question n'est pas posée.\nÇa ne coûte pas d'images par seconde, sauf Contours propres, un peu. À faire de préférence après l'Aide-moi à choisir de DLSS 5 Lab : le nombre de passes change aussi l'aspect.|
+= Found, and not put on yet: %s|
+Trouvé, mais pas encore mis : %s|
+= Put it on|
+Le mettre|
+= strength|
+force|
+= contrast|
+contraste|
+= colour|
+couleur|
+= relief|
+relief|
+= skin|
+peau|
+= outlines cleaned|
+contours propres|
+= the character of the picture|
+le caractère de l'image|
+= how much DLSS 5 changes|
+la force de DLSS 5|
+= light and shade|
+les ombres et la lumière|
+= the colours|
+les couleurs|
+= the relief of things|
+le relief des choses|
+= the skin: come closer to the face|
+la peau : zoome sur le visage|
+= the edges of the characters|
+le bord des personnages|
+= the whole picture|
+l'image entière|
+= Only one choice there: what you found, or what you had.|
+Un seul choix là-bas : ce que tu as trouvé, ou ce que tu avais.|
+= One of them is what you have now. What changes is said, but not which is which.|
+L'une des deux est ce que tu as déjà. On te dit ce qui change, mais pas laquelle est laquelle.|
+= B: enough, on to the last question|
+B : ça suffit, passer à la dernière question|
+= Backspace: enough, on to the last question|
+Retour arrière : ça suffit, passer à la dernière question|
+= Nothing was better than what you have: it stays.|
+Rien ne t'a plu davantage que ce que tu as : on n'y touche pas.|
+= Up arrow: back to the menu|
+Flèche haut : retour au menu|
+= What you had before:|
+Ce que tu avais avant :|
+= What you found:|
+Ce que tu as trouvé :|
+= In the open scene you did not like it better than what you had.|
+Dans la scène ouverte, tu ne l'as pas préféré à ce que tu avais.|
+= LB, RB: before, after|
+LB, RB : avant, après|
+= Left arrow, right arrow: before, after|
+Flèche gauche, flèche droite : avant, après|
+= B: change nothing|
+B : ne rien changer|
+= Backspace: change nothing|
+Retour arrière : ne rien changer|
+= Stopped: DLSS 5 did not take the settings that were to be compared|
+Arrêté : DLSS 5 n'a pas pris les réglages à comparer|

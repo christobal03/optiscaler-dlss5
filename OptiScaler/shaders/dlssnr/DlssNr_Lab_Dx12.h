@@ -25,6 +25,11 @@ class DlssNrLab_Dx12
     void Steps(const std::vector<DlssNrLab::Step>& sizes);
     // The pictures of this one are taken from the next moment played.
     void Want(int step);
+    // Its picture goes, another one is to take its place. And of these the detail is to be compared as well.
+    void Anew(int step);
+    void Points() { _points = true; }
+    bool There(int step) const;
+    double Differs(int step, int other) const; // DlssNrLab::Differs; -1 not known
     bool Busy() const { return _want >= 0 || _wait > 0 || (_shared != nullptr && _shared->working); }
     bool Wanting() const { return _want >= 0; }
     bool Failed() const { return _failed; }
@@ -83,7 +88,7 @@ class DlssNrLab_Dx12
     std::filesystem::path _folder;
     int _want = -1, _wait = 0, _looked = -1;
     unsigned int _taken = 0;
-    bool _failed = false, _unreadable = false;
+    bool _failed = false, _unreadable = false, _points = false;
     std::atomic<int> _show = -1, _times = 1;
     std::atomic<float> _zoomX = 0.5f, _zoomY = 0.5f;
     // The larger one, made anew when it is of something else: another one each time, the GPU may still be at the last.

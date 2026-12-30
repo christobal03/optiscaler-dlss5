@@ -141,10 +141,11 @@ struct Tone
     int w = 0, h = 0;
     float floor = 0.0f;
     std::vector<float> v; // light, red and blue against green, log2
+    std::vector<float> points; // the same of every sixteenth pixel, its detail included; only where it is asked for
 };
 
 // rows: called with y and room for w * 3 floats. floor: of the one it is compared with; 0: its own.
-template <typename Rows> inline Tone ToneOf(int w, int h, float floor, Rows&& rows)
+template <typename Rows> inline Tone ToneOf(int w, int h, float floor, Rows&& rows, bool points = false)
 {
     constexpr int kCell = 32, kEvery = 4;
     Tone t;
@@ -155,6 +156,14 @@ template <typename Rows> inline Tone ToneOf(int w, int h, float floor, Rows&& ro
     for (int y = 0; y < t.h * kCell; y += kEvery)
     {
         rows(y, row.data());
+
+        if (points)
+            for (int x = 0; x < t.w * kCell; x += kEvery)
+                for (int k = 0; k < 3; ++k)
+                    if (const float c = row[(size_t) x * 3 + k]; c > 0.0f && c < 1e6f)
+                        t.points.push_back(c);
+                    else
+                        t.points.push_back(0.0f);
 
         for (int x = 0; x < t.w * kCell; x += kEvery)
             for (int k = 0; k < 3; ++k)
@@ -178,7 +187,29 @@ template <typename Rows> inline Tone ToneOf(int w, int h, float floor, Rows&& ro
         t.v[i + 1] = (float) std::log2(r / g), t.v[i + 2] = (float) std::log2(b / g);
     }
 
+    for (size_t i = 0; i < t.points.size(); i += 3)
+    {
+        const float r = t.points[i] + t.floor, g = t.points[i + 1] + t.floor, b = t.points[i + 2] + t.floor;
+        t.points[i] = std::log2(0.2126f * r + 0.7152f * g + 0.0722f * b);
+        t.points[i + 1] = std::log2(r / g), t.points[i + 2] = std::log2(b / g);
+    }
+
     return t;
+}
+
+// On how much of the picture there is anything to see between two of them, detail included, percent; -1 not known.
+inline double Differs(const Tone& a, const Tone& b)
+{
+    if (a.points.empty() || a.points.size() != b.points.size() || a.floor != b.floor)
+        return -1.0;
+
+    size_t seen = 0;
+
+    for (size_t i = 0; i < a.points.size(); i += 3)
+        if (std::fabs(a.points[i] - b.points[i]) + std::fabs(a.points[i + 1] - b.points[i + 1]) + std::fabs(a.points[i + 2] - b.points[i + 2]) > 0.1f)
+            ++seen;
+
+    return 100.0 * (double) seen / (double) (a.points.size() / 3);
 }
 
 // On how much of the picture they are visibly not of the same light or colour, percent; -1 not known. Measured: another size of the

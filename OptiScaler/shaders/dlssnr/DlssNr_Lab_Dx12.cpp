@@ -136,6 +136,7 @@ bool DlssNrLab_Dx12::Begin(ID3D12Resource* target, const std::vector<DlssNrLab::
     _shared->run = about;
     _shared->run.width = (int) _desc.Width, _shared->run.height = (int) _desc.Height;
     _shared->there.assign(sizes.size(), 0);
+    _points = false;
 
     for (const auto& step : sizes)
     {
@@ -152,6 +153,43 @@ void DlssNrLab_Dx12::Want(int step)
 {
     _want = step;
     _taken = 0;
+}
+
+void DlssNrLab_Dx12::Anew(int step)
+{
+    if (_shared == nullptr || step < 0)
+        return;
+
+    if (_largerOf[0] == step)
+        _largerOf[0] = -1;
+
+    std::lock_guard<std::mutex> lock(_shared->mutex);
+
+    if ((size_t) step < _shared->there.size())
+        _shared->there[(size_t) step] = 0;
+}
+
+bool DlssNrLab_Dx12::There(int step) const
+{
+    const auto shared = _shared;
+
+    if (shared == nullptr || step < 0)
+        return false;
+
+    std::lock_guard<std::mutex> lock(shared->mutex);
+    return (size_t) step < shared->there.size() && shared->there[(size_t) step];
+}
+
+double DlssNrLab_Dx12::Differs(int step, int other) const
+{
+    const auto shared = _shared;
+
+    if (shared == nullptr || step < 0 || other < 0)
+        return -1.0;
+
+    std::lock_guard<std::mutex> lock(shared->mutex);
+    const auto& t = shared->tones;
+    return (size_t) step < t.size() && (size_t) other < t.size() ? DlssNrLab::Differs(t[(size_t) step], t[(size_t) other]) : -1.0;
 }
 
 void DlssNrLab_Dx12::Copy(ID3D12GraphicsCommandList* list, ID3D12Resource* target, D3D12_RESOURCE_STATES state, Buffer& b, bool back)
@@ -352,7 +390,7 @@ void DlssNrLab_Dx12::Look(int step)
             const uint8_t* const data = (const uint8_t*) mapped + _layout.Offset;
             const float floor = _shared->floor;
             tone = DlssNrLab::ToneOf((int) _desc.Width, (int) _desc.Height, floor,
-                                     [&](int y, float* rgb) { DlssNrShot::ReadRow(data + (size_t) y * _layout.Footprint.RowPitch, _desc.Format, (unsigned int) _desc.Width, rgb); });
+                                     [&](int y, float* rgb) { DlssNrShot::ReadRow(data + (size_t) y * _layout.Footprint.RowPitch, _desc.Format, (unsigned int) _desc.Width, rgb); }, _points);
             _shared->floor = tone.floor;
             _pictures[(size_t) step].r->Unmap(0, nullptr);
         }

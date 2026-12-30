@@ -6,6 +6,7 @@
 #include <dlssnr/DlssNr_Calibrate.h>
 #include <dlssnr/DlssNr_LabLook.h>
 #include <dlssnr/DlssNr_Choose.h>
+#include <dlssnr/DlssNr_StyleQuest.h>
 #include <dlssnr/DlssNr_GpuLoad.h>
 #include <string>
 
@@ -204,6 +205,7 @@ struct LabStatus
     std::string said;           // how it ended, or why it did not begin
     std::vector<DlssNrLab::Step> pictures;
     int shown = -1;             // which of them is on the screen
+    bool style = false;                      // StartLabStyle is at it, and the moment is kept
     bool live = false;                       // what was chosen is on, while playing
     bool liveReady = false;                  // nothing of it is being built any more
     DlssNrChoose::Cost cost;                 // of one pass, and the room there is for it
@@ -219,6 +221,14 @@ bool StartLabChoose(int pace, double fps, bool thorough, const std::vector<DlssN
 // This one in the game itself, at that Speed; again for another Speed. Your own settings come back with EndLabLive.
 bool LabLive(const DlssNrChoose::Combo& c, int pace);
 void EndLabLive();
+// The same moment with every look that is wanted, the most urgent first, at the sizes that are given: they are made one after the other
+// while others are looked at. Wanted anew at any time; what is not wanted any more makes room. All of it is over with EndLabStyle.
+bool StartLabStyle(const DlssNrChoose::Combo& sizes, const std::vector<DlssNrStyle::Look>& wants);
+void WantLabStyle(const std::vector<DlssNrStyle::Look>& wants);
+void EndLabStyle();
+bool LabStyleThere(const DlssNrStyle::Look& look);
+void ShowLabStyle(const DlssNrStyle::Look& look); // the game itself where there is no picture of it
+double LabStyleDiffers(const DlssNrStyle::Look& a, const DlssNrStyle::Look& b); // DlssNrLab::Differs
 void LeaveOutLab(const std::string& folder, bool out);
 LabStatus GetLab();
 void LabAt(int place); // whose pictures are looked at: 0 of the first place, 1 of the one after it

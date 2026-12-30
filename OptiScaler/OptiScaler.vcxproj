@@ -437,6 +437,7 @@ copy NUL "$(SolutionDir)x64\Release\a\!! EXTRACT ALL FILES TO GAME FOLDER !!" /Y
     <ClInclude Include="shaders\dlssnr\DlssNr_Film_Dx12.h" />
     <ClInclude Include="shaders\dlssnr\DlssNr_Lab_Dx12.h" />
     <ClInclude Include="dlssnr\DlssNr_LabLook.h" />
+    <ClInclude Include="dlssnr\DlssNr_StyleQuest.h" />
     <ClInclude Include="shaders\dlssnr\DlssNr_Replay_Dx12.h" />
     <ClInclude Include="shaders\dlssnr\DlssNr_Steps_Dx12.h" />
     <ClInclude Include="shaders\dlssnr\DlssNr_DepthSense_Dx12.h" />

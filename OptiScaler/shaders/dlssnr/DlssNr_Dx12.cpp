@@ -41,6 +41,7 @@
 #include "DlssNr_Replay_Dx12.h"
 #include "DlssNr_Lab_Dx12.h"
 #include <dlssnr/DlssNr_Choose.h>
+#include <dlssnr/DlssNr_StyleQuest.h>
 #include "DlssNr_Steps_Dx12.h"
 #include <dlssnr/DlssNr_Upright.h>
 #include "DlssNr_Turn_Dx12.h"
@@ -4308,7 +4309,8 @@ enum class LabStage
     Build,  // the model of this size
     Cost,
     Picture,
-    Live // what was chosen, while playing
+    Live, // what was chosen, while playing
+    Idle  // of the style: every look that is wanted is there
 };
 
 struct Lab
@@ -4325,12 +4327,19 @@ struct Lab
     DlssNrChoose::Room room;
     std::vector<DlssNrChoose::Combo> combos; // known beforehand at another place
     double measured[2] = { -1.0, -1.0 };
+
+    // "Help me choose the style": looks[i] is what picture i is of, or is to be of.
+    bool style = false;
+    std::vector<DlssNrStyle::Look> wants;
+    std::vector<std::optional<DlssNrStyle::Look>> looks;
+    std::optional<DlssNrStyle::Look> on; // what the model has now
+    bool builds = false;                 // for the one that is made
 };
 
 constexpr size_t kChoosePictures = 13; // Combos() has no more
 DlssNrChoose::Cost g_labCost;          // of one pass, as measured at the first place
 DlssNrChoose::Room g_labRoom;
-std::vector<DlssNrChoose::Combo> g_labCombos[2]; // what there are pictures of, to choose from
+std::vector<DlssNrChoose::Combo> g_labCombos[3]; // what there are pictures of, to choose from
 
 DlssNrLab::Step LabStep(const DlssNrChoose::Combo& c)
 {
@@ -4340,8 +4349,11 @@ DlssNrLab::Step LabStep(const DlssNrChoose::Combo& c)
 }
 
 // Those of the first place stay while the last two meet at another one: all of them can be looked at in the end.
-DlssNrLab_Dx12 g_labs[2];
+// The third is the style's.
+DlssNrLab_Dx12 g_labs[3];
+constexpr int kStylePlace = 2;
 std::atomic<int> g_labPlace = 0; // the one that is at work, or looked at
+std::atomic<bool> g_styleLetGo = false;
 
 DlssNrLab_Dx12& TheLab() { return g_labs[g_labPlace]; }
 Lab g_labNow;
@@ -4446,11 +4458,32 @@ void MeasurePut(Config& cfg, const MeasureKept& k)
         g_cache->Invalidate();
 }
 
+// How it looks, whole as well. Only "Help me choose the style" touches it.
+struct LooksKept
+{
+    decltype(Config::DlssNrStyle) style;
+    decltype(Config::DlssNrPassStyles) passes;
+    decltype(Config::DlssNrTransferStrength) strength;
+    decltype(Config::DlssNrLocalTone) tone;
+    decltype(Config::DlssNrColourStrength) colour;
+    decltype(Config::DlssNrLocalStructure) structure;
+    decltype(Config::DlssNrSkinStructure) skin;
+};
+
+std::optional<LooksKept> g_looksKept;
+
 // Under g_costMutex.
 void MeasureRestore(Config& cfg)
 {
     if (g_measureKept.has_value())
         MeasurePut(cfg, *g_measureKept);
+
+    if (g_looksKept.has_value())
+    {
+        const auto& k = *g_looksKept;
+        cfg.DlssNrStyle = k.style, cfg.DlssNrPassStyles = k.passes, cfg.DlssNrTransferStrength = k.strength, cfg.DlssNrLocalTone = k.tone;
+        cfg.DlssNrColourStrength = k.colour, cfg.DlssNrLocalStructure = k.structure, cfg.DlssNrSkinStructure = k.skin;
+    }
 }
 
 void MeasureBase(Config& cfg);
@@ -4527,6 +4560,7 @@ void MeasureEnd(Config& cfg, const std::string& said)
 {
     MeasureRestore(cfg);
     g_measureKept.reset();
+    g_looksKept.reset();
     g_measure.Cancel();
     DlssNrEffects::gpuClock.alone = false;
     g_labNow.stage = LabStage::Off;
@@ -5225,6 +5259,114 @@ void LabNext(Config& cfg, double now)
     l.since = l.stepSince = now;
 }
 
+// ---- the style: the same moment with one look after the other ----
+
+void StyleApply(Config& cfg, const DlssNrStyle::Look& look)
+{
+    LabApply(cfg);
+    cfg.DlssNrStyle.set_volatile_value((uint32_t) std::clamp(look.style, 0, 2));
+    cfg.DlssNrPassStyles.set_volatile_value(look.passes);
+    cfg.DlssNrTransferStrength.set_volatile_value(look.strength);
+    cfg.DlssNrLocalTone.set_volatile_value(look.tone);
+    cfg.DlssNrColourStrength.set_volatile_value(look.colour);
+    cfg.DlssNrLocalStructure.set_volatile_value(look.structure);
+    cfg.DlssNrSkinStructure.set_volatile_value(look.skin < 0.0f ? -1.0f : look.skin);
+    cfg.DlssNrCleanOutlines.set_volatile_value(look.outlines);
+}
+
+void StyleTick(Config& cfg, double now, bool building)
+{
+    Lab& l = g_labNow;
+    auto wanted = [&](const DlssNrStyle::Look& look) { return std::find(l.wants.begin(), l.wants.end(), look) != l.wants.end(); };
+
+    switch (l.stage)
+    {
+    case LabStage::Idle:
+    {
+        const DlssNrStyle::Look* next = nullptr;
+
+        for (const auto& w : l.wants)
+            if (std::none_of(l.looks.begin(), l.looks.end(), [&](const auto& have) { return have.has_value() && *have == w; }))
+            {
+                next = &w;
+                break;
+            }
+
+        if (next == nullptr)
+            break;
+
+        // Where there is nothing, or nothing that is wanted.
+        size_t at = l.looks.size();
+
+        for (size_t i = 0; i < l.looks.size(); ++i)
+            if (!l.looks[i].has_value() || !wanted(*l.looks[i]))
+            {
+                at = i;
+
+                if (!l.looks[i].has_value())
+                    break;
+            }
+
+        if (at == l.looks.size())
+            break;
+
+        TheLab().Anew((int) at);
+        l.builds = !l.on.has_value() || l.on->Builds(*next);
+        l.looks[at] = l.on = *next;
+        l.at = at;
+        StyleApply(cfg, *next);
+        l.stage = LabStage::Build;
+        l.since = l.stepSince = now;
+        break;
+    }
+
+    case LabStage::Build:
+        if (building)
+            l.since = now;
+
+        // Not wanted any more, before it was made.
+        if (!wanted(*l.looks[l.at]))
+        {
+            l.looks[l.at].reset();
+            l.stage = LabStage::Idle;
+            break;
+        }
+
+        if (const auto& s = l.sizes[l.at]; now - l.since < (l.builds ? 1.2 : 0.3) || !TuningMatchesFeature(cfg) || (s.first < s.size) != g_nr.firstWasSmall)
+        {
+            if (now - l.stepSince > 30.0)
+                LabEnd(cfg, false, "Stopped: DLSS 5 did not take the settings that were to be compared");
+
+            break;
+        }
+
+        TheLab().Want((int) l.at);
+        g_replay.Play();
+        l.stage = LabStage::Picture;
+        l.since = now;
+        break;
+
+    case LabStage::Picture:
+        if (TheLab().Busy())
+        {
+            if (!g_replay.Playing() && now - l.since > 4.0 && TheLab().Wanting())
+                g_replay.Play(), l.since = now;
+
+            if (now - l.stepSince > 60.0)
+                LabEnd(cfg, false, "Stopped by itself: the game hardly moved any more");
+
+            break;
+        }
+
+        LOG_INFO("DLSS 5 style: picture {} after {:.1f} s: style {} [{}], strength {:.2f}, tone {:.2f}, colour {:.2f}, structure {:.2f}, skin {:.2f}, outlines {:.2f}", l.at,
+                 now - l.stepSince, l.on->style, l.on->passes, l.on->strength, l.on->tone, l.on->colour, l.on->structure, l.on->skin, l.on->outlines);
+        l.stage = LabStage::Idle;
+        break;
+
+    default: break;
+    }
+}
+
 void LabTick(Config& cfg, double now, int turn, bool building)
 {
     Lab& l = g_labNow;
@@ -5247,6 +5389,12 @@ void LabTick(Config& cfg, double now, int turn, bool building)
     if (TheLab().Failed() && l.begun)
     {
         LabEnd(cfg, false, "Stopped: the game changed its resolution");
+        return;
+    }
+
+    if (l.style && l.stage != LabStage::Moment)
+    {
+        StyleTick(cfg, now, building);
         return;
     }
 
@@ -5286,6 +5434,14 @@ void LabTick(Config& cfg, double now, int turn, bool building)
                        (g_replay.Failed() && g_replay.Unreadable()) || TheLab().Unreadable() ? "Stopped: this game's pictures cannot be kept"
                                                                                           : "Stopped: too little of the computer's memory is free");
 
+            break;
+        }
+
+        if (l.style)
+        {
+            TheLab().Points();
+            l.stage = LabStage::Idle;
+            l.since = l.stepSince = now;
             break;
         }
 
@@ -10339,6 +10495,100 @@ bool StartLabChoose(int pace, double fps, bool thorough, const std::vector<DlssN
     return true;
 }
 
+bool StartLabStyle(const DlssNrChoose::Combo& sizes, const std::vector<DlssNrStyle::Look>& wants)
+{
+    Config& cfg = *Config::Instance();
+    std::lock_guard<std::mutex> lock(g_costMutex);
+    g_labSaid.clear();
+    TheLab().Show(-1);
+
+    if (EffPreSr(cfg))
+    {
+        g_labSaid = "Not possible while DLSS 5 runs before the upscaler.";
+        return false;
+    }
+
+    if (!MeasureKeep(cfg))
+    {
+        g_labSaid = "Not now: DLSS 5 has to be running, and nothing else being measured.";
+        return false;
+    }
+
+    g_looksKept.emplace(LooksKept { cfg.DlssNrStyle, cfg.DlssNrPassStyles, cfg.DlssNrTransferStrength, cfg.DlssNrLocalTone, cfg.DlssNrColourStrength,
+                                    cfg.DlssNrLocalStructure, cfg.DlssNrSkinStructure });
+    g_labPlace = kStylePlace;
+    g_labAbout = {};
+    g_labNow = {};
+    g_labNow.choose = g_labNow.style = true;
+    g_labNow.passes = sizes.passes;
+    g_labNow.combos.assign(1, sizes); // known: there is nothing to measure, and room for no more than what follows
+    g_labNow.sizes.assign(DlssNrStyle::Quest::kMost, LabStep(sizes));
+    g_labNow.looks.resize(DlssNrStyle::Quest::kMost);
+    g_labNow.wants = wants;
+    g_labNow.since = g_labNow.stepSince = g_labNow.seen = SmoothClock();
+    g_labNow.stage = LabStage::Moment;
+    g_styleLetGo = false;
+    g_labAsked = true;
+    g_measuring = true;
+    g_measureFilmStop = false;
+    g_costWatch.Forget();
+    LOG_INFO("DLSS 5 style: to choose from, passes {}, last {}%, first {}%", sizes.passes, sizes.size, sizes.first);
+    return true;
+}
+
+void WantLabStyle(const std::vector<DlssNrStyle::Look>& wants)
+{
+    std::lock_guard<std::mutex> lock(g_costMutex);
+
+    if (g_labNow.style && g_labNow.stage != LabStage::Off)
+        g_labNow.wants = wants;
+}
+
+void EndLabStyle()
+{
+    std::lock_guard<std::mutex> lock(g_costMutex);
+
+    if (g_labPlace != kStylePlace)
+        return;
+
+    TheLab().Show(-1);
+
+    if (g_labNow.stage != LabStage::Off && g_labNow.style)
+        LabEnd(*Config::Instance(), false, "");
+
+    g_styleLetGo = true;
+    g_labPlace = 0;
+}
+
+// Under g_costMutex.
+static int StyleSlot(const DlssNrStyle::Look& look)
+{
+    if (g_labPlace == kStylePlace && g_labNow.style)
+        for (size_t i = 0; i < g_labNow.looks.size(); ++i)
+            if (g_labNow.looks[i].has_value() && *g_labNow.looks[i] == look && TheLab().There((int) i))
+                return (int) i;
+
+    return -1;
+}
+
+bool LabStyleThere(const DlssNrStyle::Look& look)
+{
+    std::lock_guard<std::mutex> lock(g_costMutex);
+    return StyleSlot(look) >= 0;
+}
+
+void ShowLabStyle(const DlssNrStyle::Look& look)
+{
+    std::lock_guard<std::mutex> lock(g_costMutex);
+    TheLab().Show(StyleSlot(look));
+}
+
+double LabStyleDiffers(const DlssNrStyle::Look& a, const DlssNrStyle::Look& b)
+{
+    std::lock_guard<std::mutex> lock(g_costMutex);
+    return TheLab().Differs(StyleSlot(a), StyleSlot(b));
+}
+
 bool StartLab(int passes, int which, int other, const std::string& model)
 {
     Config& cfg = *Config::Instance();
@@ -10394,6 +10644,7 @@ LabStatus GetLab()
     if (!s.on)
         s.pictures = TheLab().Pictures(), s.combos = g_labCombos[g_labPlace];
 
+    s.style = s.on && g_labNow.style;
     s.live = g_labNow.stage == LabStage::Live;
     s.liveReady = s.live && SmoothClock() - g_labNow.since > 0.8;
     s.cost = g_labCost, s.room = g_labRoom;
@@ -11410,6 +11661,9 @@ void EvaluateAfterUpscale(ID3D12GraphicsCommandList* cmdList, NVSDK_NGX_Paramete
     if (g_labLetGo.exchange(false))
         for (auto& lab : g_labs)
             lab.LetGo();
+
+    if (g_styleLetGo.exchange(false))
+        g_labs[kStylePlace].LetGo();
 
     if (target != nullptr && g_labAsked.exchange(false))
     {

@@ -5236,7 +5236,8 @@ static bool g_chooseThorough = true;
 
 static bool g_chooseSpeed = true; // the Speed too, while playing
 
-bool LabLooking() { return g_labAt >= 0 || g_choosing.at != Choosing::At::Off; }
+static bool StylingOn();
+bool LabLooking() { return g_labAt >= 0 || g_choosing.at != Choosing::At::Off || StylingOn(); }
 
 static DlssNrLab::Step ChooseStep(const DlssNrChoose::Combo& c)
 {
@@ -5297,16 +5298,13 @@ static void ChooseOff()
 
 // How long nothing is to be touched before it begins by itself, and what is left of it. At first there is something to read; and to another
 // place one has to have gone.
-static double ChooseLeft()
+static double LeftToBegin(bool elsewhere)
 {
-    const auto& c = g_choosing;
     const bool went = g_hands.moved > 2.0;
-
-    if (!went && c.at == Choosing::At::Walk && !c.chosen.empty())
-        return 1000.0;
-
-    return (went ? 5.0 : 9.0) - g_hands.Still();
+    return !went && elsewhere ? 1000.0 : (went ? 5.0 : 9.0) - g_hands.Still();
 }
+
+static double ChooseLeft() { return LeftToBegin(g_choosing.at == Choosing::At::Walk && !g_choosing.chosen.empty()); }
 
 // The one or the other of the two, in the game itself.
 static bool ChooseLive(bool high)
@@ -5762,6 +5760,457 @@ static void LabZoom(bool ours, const XINPUT_GAMEPAD& pad)
     ZoomLab(times, x, y);
 }
 
+// ---- "Help me choose the style" (DlssNr_StyleQuest.h has the rounds) ----
+
+struct Styling
+{
+    enum class At
+    {
+        Off,
+        Walk,   // to where the pictures are to be of; the game has its gamepad
+        First,  // the first two are being made
+        Ready,  // what to press is said
+        Round,  // two pictures, and not a word
+        Result
+    };
+    At at = At::Off;
+    DlssNrStyle::Quest quest;
+    DlssNrStyle::Look yours, found;
+    int place = 0;              // 0 a face, 1 an open scene
+    int liked[2] = { -1, -1 };  // at each place: 1 what was found, 0 what there was, -1 not asked
+    bool second = false;        // which of the two is on the screen
+    bool seen[2] {};
+    bool turned = false;        // the first of the two is not always the one there was
+    bool shown = false;         // both of them are there
+    bool old = false;           // at the end: what there was is on
+    int choice = 0;             // rounds asked, at both places
+    double since = 0.0;
+};
+
+static Styling g_styling;
+static bool g_styleThorough = true;
+static std::optional<DlssNrStyle::Look> g_styleBefore; // what the last choice has replaced
+static std::optional<DlssNrStyle::Look> g_styleFound;  // and not decided on: it was stopped before the end
+
+static DlssNrStyle::Look LookNow(Config* config)
+{
+    DlssNrStyle::Look l;
+    l.style = (int) std::min(config->DlssNrStyle.value_or_default(), 2u);
+    l.passes = config->DlssNrPasses.value_or_default() > 1 ? config->DlssNrPassStyles.value_or_default() : std::string();
+    l.strength = config->DlssNrTransferStrength.value_or_default(), l.tone = config->DlssNrLocalTone.value_or_default();
+    l.colour = config->DlssNrColourStrength.value_or_default(), l.structure = config->DlssNrLocalStructure.value_or_default();
+    l.skin = config->DlssNrSkinStructure.value_or_default(), l.outlines = config->DlssNrCleanOutlines.value_or_default();
+    return l;
+}
+
+// Only what is another one: what was never set stays so.
+static void LookPut(Config* config, const DlssNrStyle::Look& l)
+{
+    const auto now = LookNow(config);
+
+    if (l.style != now.style) config->DlssNrStyle = (uint32_t) l.style;
+    if (l.passes != now.passes) config->DlssNrPassStyles = l.passes;
+    if (l.strength != now.strength) config->DlssNrTransferStrength = l.strength;
+    if (l.tone != now.tone) config->DlssNrLocalTone = l.tone;
+    if (l.colour != now.colour) config->DlssNrColourStrength = l.colour;
+    if (l.structure != now.structure) config->DlssNrLocalStructure = l.structure;
+    if (l.skin != now.skin) config->DlssNrSkinStructure = l.skin;
+    if (l.outlines != now.outlines) config->DlssNrCleanOutlines = l.outlines;
+
+    config->SaveIni();
+    RequestSettleReset();
+}
+
+static std::string LookSaid(const DlssNrStyle::Look& l)
+{
+    static const char* const kStyle[] = { "Default", "Natural", "Cinematic" };
+    auto part = [](const char* name, float v) { return std::string(Lang::T(name)) + " " + std::to_string((int) lroundf(v * 100.0f)) + "%"; };
+    std::string s = std::string(Lang::T(kStyle[std::clamp(l.style, 0, 2)])) + ", " + part("strength", l.strength) + ", " + part("contrast", l.tone) + ", " +
+                    part("colour", l.colour) + ", " + part("relief", l.structure);
+
+    if (l.skin >= 0.0f)
+        s += ", " + part("skin", l.skin);
+
+    if (l.outlines > 0.0f)
+        s += std::string(", ") + Lang::T("outlines cleaned");
+
+    return s;
+}
+
+static void StyleOff()
+{
+    if (g_styling.at == Styling::At::Off)
+        return;
+
+    EndLabStyle();
+    g_styling.at = Styling::At::Off;
+}
+
+static void StyleWalk(int place)
+{
+    auto& s = g_styling;
+    s.at = Styling::At::Walk, s.place = place;
+    s.since = ImGui::GetTime();
+    g_hands.Forget();
+}
+
+static void StyleRound()
+{
+    auto& s = g_styling;
+    s.at = Styling::At::Round;
+    s.second = false, s.shown = false;
+    s.seen[0] = true, s.seen[1] = false;
+    s.turned = (GetTickCount64() / 7 + (unsigned long long) s.choice * 3) % 2 == 1;
+    s.since = ImGui::GetTime();
+    WantLabStyle(s.quest.Wants());
+}
+
+// Everything of this place was asked.
+static void StyleDone()
+{
+    auto& s = g_styling;
+
+    if (s.place == 0)
+    {
+        s.found = s.quest.Kept();
+        g_styleFound = s.found == s.yours ? std::nullopt : std::optional(s.found);
+    }
+    else
+        s.liked[1] = s.quest.Changed() ? 1 : 0;
+
+    LOG_INFO("DLSS 5 style: place {}, {} rounds: {}", s.place + 1, s.choice, LookSaid(s.quest.Kept()));
+
+    // What pleases on a face is to please in the distance as well.
+    if (s.place == 0 && g_styleThorough && !(s.found == s.yours))
+    {
+        EndLabStyle();
+        StyleWalk(1);
+        return;
+    }
+
+    s.at = Styling::At::Result;
+    s.old = false;
+    WantLabStyle({ s.found, s.yours });
+}
+
+static bool StyleWalks() { return g_styling.at == Styling::At::Walk; }
+
+// The first pass at the size it really has.
+static DlssNrChoose::Combo ComboNow(Config* config, bool own);
+
+static DlssNrChoose::Combo StyleSizes(Config* config)
+{
+    const int passes = std::clamp((int) config->DlssNrPasses.value_or_default(), 1, 3);
+    const float pace = !config->DlssNrCacheEnabled.value_or_default() ? 1.0f : std::max(config->DlssNrPace.value_or_default(), (float) config->DlssNrCacheInterval.value_or_default());
+    return ComboNow(config, config->DlssNrSpreadPasses.value_or_default() && config->DlssNrSharePasses.value_or_default() == 0 && pace >= (float) passes);
+}
+
+// hit: left, right, this one, no difference, back.
+static void StyleTick(const LabStatus& lab, const bool (&hit)[5])
+{
+    using At = Styling::At;
+    auto& s = g_styling;
+
+    if (s.at == At::Walk)
+    {
+        if (LeftToBegin(s.place > 0) > 0.0)
+            return;
+
+        if (s.place == 0)
+            s.quest.Start(s.yours);
+        else
+            s.quest.Again(s.found, s.yours);
+
+        if (StartLabStyle(StyleSizes(Config::Instance()), s.quest.Wants()))
+            s.at = At::First, s.since = ImGui::GetTime();
+        else
+            StyleOff();
+
+        return;
+    }
+
+    // It came to nothing: the menu comes back and says why.
+    if (!lab.style)
+    {
+        StyleOff();
+        return;
+    }
+
+    if (s.at == At::First)
+    {
+        if (hit[4])
+            StyleOff();
+        else if (LabStyleThere(s.quest.Kept()) && LabStyleThere(s.quest.Other()))
+        {
+            if (s.place == 0)
+                s.at = At::Ready;
+            else
+                StyleRound();
+        }
+
+        return;
+    }
+
+    if (s.at == At::Ready)
+    {
+        ShowLabStyle(s.quest.Kept());
+
+        if (hit[4])
+            StyleOff();
+        else if (hit[2])
+            StyleRound();
+
+        return;
+    }
+
+    if (s.at == At::Result)
+    {
+        if (hit[0] || hit[1])
+            s.old = !s.old;
+
+        ShowLabStyle(s.old ? s.yours : s.found);
+
+        // A: the one that is on the screen.
+        if (hit[2])
+        {
+            const auto take = s.old ? s.yours : s.found, yours = s.yours;
+            StyleOff();
+            g_styleFound.reset();
+
+            if (!(take == yours))
+            {
+                g_styleBefore = yours;
+                LookPut(Config::Instance(), take);
+                LOG_INFO("DLSS 5 style: taken: {}", LookSaid(take));
+            }
+        }
+        else if (hit[4])
+            StyleOff(), g_styleFound.reset();
+
+        return;
+    }
+
+    // Enough of it: what was found so far is held against what there was.
+    if (hit[4])
+    {
+        s.quest.Enough();
+        s.quest.On() ? StyleRound() : StyleDone();
+        return;
+    }
+
+    if (!s.shown)
+    {
+        ShowLabStyle(s.quest.Kept());
+
+        if (!LabStyleThere(s.quest.Kept()) || !LabStyleThere(s.quest.Other()))
+            return;
+
+        const double differs = LabStyleDiffers(s.quest.Kept(), s.quest.Other());
+        LOG_INFO("DLSS 5 style: question {}, {} against {}: something to see on {:.2f}% of the picture", (int) s.quest.Asking(), LookSaid(s.quest.Kept()),
+                 LookSaid(s.quest.Other()), differs);
+
+        // Nobody can choose between two that are the same.
+        if (differs >= 0.0 && differs < DlssNrStyle::kSeen)
+        {
+            s.quest.Say(DlssNrStyle::Answer::Unseen);
+            s.quest.On() ? StyleRound() : StyleDone();
+            return;
+        }
+
+        s.shown = true;
+        s.since = ImGui::GetTime();
+        ++s.choice;
+    }
+
+    if (hit[0] || hit[1])
+        s.second = !s.second, s.seen[s.second] = true;
+
+    // Only once both were looked at.
+    if (hit[2] && !s.seen[1])
+        s.second = s.seen[1] = true;
+    else if (hit[2] || hit[3])
+    {
+        const bool other = s.second != s.turned;
+        LOG_INFO("DLSS 5 style: question {}: {}", (int) s.quest.Asking(), hit[3] ? "no difference" : other ? "the other one" : "what there was");
+        s.quest.Say(hit[3] ? DlssNrStyle::Answer::Same : other ? DlssNrStyle::Answer::Other : DlssNrStyle::Answer::Kept);
+        s.quest.On() ? StyleRound() : StyleDone();
+        return;
+    }
+
+    ShowLabStyle(s.second != s.turned ? s.quest.Other() : s.quest.Kept());
+}
+
+static void DrawStyling()
+{
+    using At = Styling::At;
+    using Ask = DlssNrStyle::Ask;
+    const auto& s = g_styling;
+    const ImGuiViewport* vp = ImGui::GetMainViewport();
+    const float high = std::max(vp->WorkSize.y * 0.032f, 20.0f);
+    const bool pad = g_labPad, zoomed = ImGui::GetTime() < g_labZoomSaid;
+
+    if (s.at == At::Off || (s.at == At::Round && s.shown && ImGui::GetTime() - s.since > 1.8 && !zoomed))
+        return;
+
+    const bool above = s.at == At::Walk || s.at == At::First;
+    const bool below = s.at == At::Round || s.at == At::Result;
+    ImGui::SetNextWindowPos(ImVec2(vp->WorkPos.x + vp->WorkSize.x * 0.5f, vp->WorkPos.y + vp->WorkSize.y * (above ? 0.08f : below ? 0.98f : 0.5f)), ImGuiCond_Always,
+                            ImVec2(0.5f, above ? 0.0f : below ? 1.0f : 0.5f));
+    ImGui::SetNextWindowBgAlpha(s.at == At::Round ? 0.6f : 0.85f);
+
+    if (ImGui::Begin("DlssNrStyling", nullptr,
+                     ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoFocusOnAppearing |
+                         ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoMove))
+    {
+        const ImVec4 green(0.45f, 0.95f, 0.5f, 1.0f);
+        auto line = [](const char* text) { ImGui::TextUnformatted(Lang::T(text)); };
+        auto smaller = [&](float by) { ImGui::PopFontSize(), ImGui::PushFontSize(high * by); };
+        ImGui::PushFontSize(high);
+
+        if (s.at == At::Round && zoomed)
+            ImGui::TextUnformatted(ZoomKeys(pad).c_str());
+        else if (s.at == At::Round && !s.shown)
+            line("One moment...");
+        else if (s.at == At::Round)
+        {
+            // Where to look, and nothing of what they are.
+            static const char* const kWhere[] = { "the character of the picture", "how much DLSS 5 changes", "light and shade", "the colours",      "the relief of things",
+                                                  "the skin: come closer to the face", "the edges of the characters", "the whole picture" };
+            ImGui::Text("Choice %d", s.choice);
+            ImGui::SameLine(0.0f, high);
+            ImGui::TextColored(green, "%s", Lang::T(kWhere[std::min((int) s.quest.Asking(), (int) Ask::Whole)]));
+        }
+        else if (s.at == At::Walk)
+        {
+            line(s.place == 0 ? "Go in front of a face, in daylight, and stand still." : "Now an open scene: go where you can see far, some pretty scenery, and stand still.");
+            const double left = LeftToBegin(s.place > 0);
+            smaller(0.75f);
+
+            if (left <= 3.0)
+            {
+                smaller(2.0f);
+                ImGui::TextColored(green, "%d", std::max((int) std::ceil(left), 1));
+            }
+            else
+            {
+                if (s.place > 0)
+                    line("Only one choice there: what you found, or what you had.");
+
+                line("Let go of the controls: it begins by itself.");
+                ImGui::TextDisabled("%s", Lang::T("Opening the menu stops it."));
+            }
+        }
+        else if (s.at == At::First)
+        {
+            line("The pictures are being made");
+            // Some eight seconds: the moment, then two of them.
+            const float t = (float) (ImGui::GetTime() - s.since);
+            ImGui::ProgressBar(1.0f - std::exp(-t / 5.0f), ImVec2(high * 18.0f, high * 0.5f), "");
+            smaller(0.75f);
+            line(pad ? "The game does not get your controls meanwhile. B: stop" : "The game does not get your controls meanwhile. Backspace: stop");
+        }
+        else if (s.at == At::Ready)
+        {
+            line("Two pictures at a time: which one do you like better?");
+            smaller(0.8f);
+            line("One of them is what you have now. What changes is said, but not which is which.");
+            ImGui::Spacing();
+            line(pad ? "LB, RB: from one to the other" : "Left arrow, right arrow: from one to the other");
+            line(pad ? "A: the one on the screen" : "Up arrow: the one on the screen");
+            line(pad ? "Y: no difference" : "Down arrow: no difference");
+            ImGui::TextUnformatted(ZoomKeys(pad).c_str());
+            line(pad ? "B: enough, on to the last question" : "Backspace: enough, on to the last question");
+            ImGui::Spacing();
+            ImGui::TextColored(green, "%s", Lang::T(pad ? "A to begin" : "Up arrow to begin"));
+        }
+        else if (s.found == s.yours)
+        {
+            ImGui::TextColored(green, "%s", Lang::T("Nothing was better than what you have: it stays."));
+            smaller(0.75f);
+            ImGui::TextUnformatted(LookSaid(s.yours).c_str());
+            line(pad ? "A: back to the menu" : "Up arrow: back to the menu");
+        }
+        else
+        {
+            if (s.old)
+                line("What you had before:");
+            else
+                ImGui::TextColored(green, "%s", Lang::T("What you found:"));
+
+            smaller(0.75f);
+            ImGui::TextUnformatted(LookSaid(s.old ? s.yours : s.found).c_str());
+
+            // Without knowing which it was.
+            if (s.liked[1] == 0)
+                ImGui::TextColored(ImVec4(1.0f, 0.75f, 0.3f, 1.0f), "%s", Lang::T("In the open scene you did not like it better than what you had."));
+
+            ImGui::Spacing();
+            line(pad ? "LB, RB: before, after" : "Left arrow, right arrow: before, after");
+            line(pad ? "A: keep the one on the screen" : "Up arrow: keep the one on the screen");
+            line(pad ? "B: change nothing" : "Backspace: change nothing");
+        }
+
+        ImGui::PopFontSize();
+    }
+
+    ImGui::End();
+}
+
+// In the tab DLSS 5 Style, on top of it.
+static void StyleHelp(Config* config, const CostStatus& costs, const LabStatus& lab)
+{
+    auto& s = g_styling;
+    ImGui::TextWrapped("%s", Lang::T("Two pictures at a time, on the whole screen: you say which one you like better, and the sliders below are set for you."));
+
+    int length = g_styleThorough ? 1 : 0;
+    const char* const kLength[] = { "Quick: a face only", "Thorough: a face, then an open scene" };
+
+    if (ImGui::Combo("How long##style", &length, kLength, IM_ARRAYSIZE(kLength)))
+        g_styleThorough = length == 1;
+
+    ImGui::BeginDisabled(costs.measuring || !costs.valid || LabLooking());
+
+    if (ImGui::Button("Help me choose the style"))
+    {
+        g_labAt = -1;
+        ShowLab(-1);
+        s = {};
+        s.yours = s.found = LookNow(config);
+        g_styleFound.reset();
+        StyleWalk(0);
+    }
+
+    ImGui::EndDisabled();
+    HelpMarker("It begins with your settings of now: something else is only taken when you like it better, and at the end you see both once more."
+               "\nWhere there is nothing to see between two pictures you are not asked."
+               "\nIt costs no frames, but for Clean outlines, a little. Best after Help me choose of DLSS 5 Lab: the number of passes changes the look as well.");
+
+    if (g_styleBefore.has_value())
+    {
+        ImGui::SameLine();
+
+        if (ImGui::Button("Undo##style"))
+            LookPut(config, *g_styleBefore), g_styleBefore.reset();
+    }
+
+    if (g_styleFound.has_value() && !LabLooking())
+    {
+        ImGui::TextWrapped(Lang::T("Found, and not put on yet: %s"), LookSaid(*g_styleFound).c_str());
+
+        if (ImGui::Button("Put it on"))
+        {
+            g_styleBefore = LookNow(config);
+            LookPut(config, *g_styleFound);
+            g_styleFound.reset();
+        }
+    }
+
+    if (!lab.said.empty())
+        ImGui::TextWrapped("%s", Lang::T(lab.said.c_str()));
+}
+
+static bool StylingOn() { return g_styling.at != Styling::At::Off; }
+
 // What the game is not given. Never let go of while a button is down: the one that ended it is not for the game.
 static bool LabPressed()
 {
@@ -5793,9 +6242,9 @@ void LabKeys(bool menuOpen)
     static bool letting = false;
     static bool before[5] {};
 
-    const bool choosing = g_choosing.at != At::Off;
+    const bool choosing = g_choosing.at != At::Off, styling = StylingOn();
 
-    if (g_labAt < 0 && !choosing)
+    if (g_labAt < 0 && !choosing && !styling)
     {
         closed = false;
 
@@ -5823,13 +6272,14 @@ void LabKeys(bool menuOpen)
 
     // Opened again: that is the end of it. So is what is being made on its own, from the menu.
     const bool own = choosing && (g_choosing.at == At::Pictures || g_choosing.at == At::LiveReady || g_choosing.at == At::Live);
-    const bool without = own || g_choosing.at == At::Walk || g_choosing.at == At::Town; // the pictures are not needed
+    const bool without = own || g_choosing.at == At::Walk || g_choosing.at == At::Town || styling; // the pictures are not needed
 
-    if ((lab.on && !own) || (lab.pictures.empty() && !without) || (menuOpen && closed))
+    if ((lab.on && !own && !styling) || (lab.pictures.empty() && !without) || (menuOpen && closed))
     {
         if (g_choosing.at == At::Pictures && lab.on)
             CancelMeasure();
 
+        StyleOff();
         ChooseOff();
         g_labAt = -1;
         LabHold(OptiInput::Hold::None);
@@ -5837,7 +6287,7 @@ void LabKeys(bool menuOpen)
     }
 
     const bool live = g_choosing.at == At::LiveReady || g_choosing.at == At::Live;
-    const bool walks = g_choosing.at == At::Walk || g_choosing.at == At::Town;
+    const bool walks = g_choosing.at == At::Walk || g_choosing.at == At::Town || StyleWalks();
     LabHold(g_choosing.at == At::Town && g_choosing.armed && !menuOpen ? OptiInput::Hold::Buttons : walks || menuOpen ? OptiInput::Hold::None : live ? OptiInput::Hold::Buttons : OptiInput::Hold::All);
 
     auto key = [&](int vk) { return ours && OptiInput::KeyDown(vk); };
@@ -5847,7 +6297,7 @@ void LabKeys(bool menuOpen)
     const bool down[5] = { key(VK_LEFT) || button(XINPUT_GAMEPAD_DPAD_LEFT | XINPUT_GAMEPAD_LEFT_SHOULDER) || (stick && pad.sThumbLX < -kStick),
                            key(VK_RIGHT) || button(XINPUT_GAMEPAD_DPAD_RIGHT | XINPUT_GAMEPAD_RIGHT_SHOULDER) || (stick && pad.sThumbLX > kStick),
                            key(VK_UP) || button(XINPUT_GAMEPAD_A | XINPUT_GAMEPAD_DPAD_UP),
-                           key(VK_DOWN) || button((choosing ? XINPUT_GAMEPAD_Y : XINPUT_GAMEPAD_X) | XINPUT_GAMEPAD_DPAD_DOWN), key(VK_BACK) || button(XINPUT_GAMEPAD_B) };
+                           key(VK_DOWN) || button((choosing || styling ? XINPUT_GAMEPAD_Y : XINPUT_GAMEPAD_X) | XINPUT_GAMEPAD_DPAD_DOWN), key(VK_BACK) || button(XINPUT_GAMEPAD_B) };
     bool hit[5] {};
 
     for (int i = 0; i < 5; ++i)
@@ -5859,6 +6309,12 @@ void LabKeys(bool menuOpen)
 
     if (!live && !walks)
         LabZoom(ours, pad);
+
+    if (styling)
+    {
+        StyleTick(lab, hit);
+        return;
+    }
 
     if (choosing)
     {
@@ -7143,6 +7599,9 @@ void RenderStyleMenu(Config* config, float menuResScale)
     }
 
     ImGui::BeginDisabled(!config->DlssNrEnabled.value_or_default());
+    ImGui::SeparatorText("Help me choose the style");
+    StyleHelp(config, Costs(), GetLab());
+    ImGui::SeparatorText("By hand");
 
     if (ImGui::Button("Everything here as it was made"))
     {
@@ -7645,6 +8104,12 @@ bool OverlayWanted() { return LabLooking() || TooMuchWanted() || OutlineWanted()
 void RenderOverlay(float alpha)
 {
     // Nothing else on the pictures one is to choose from.
+    if (StylingOn())
+    {
+        DrawStyling();
+        return;
+    }
+
     if (g_choosing.at != Choosing::At::Off)
     {
         DrawChoosing();
