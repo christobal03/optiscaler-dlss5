@@ -26,14 +26,17 @@ HRESULT STDMETHODCALLTYPE hkPresent(IDXGISwapChain* self, UINT syncInterval, UIN
 
     if (real)
     {
-        DlssNr::SmoothShown(self);
+        DlssNr::SmoothShown(self, syncInterval > 0);
         FGMeter::BeforePresent(syncInterval, flags);
     }
 
     const HRESULT result = o_Present(self, syncInterval, flags);
 
     if (real)
+    {
+        DlssNr::SmoothScreen(self);
         FGMeter::AfterPresent(self);
+    }
 
     return result;
 }
@@ -45,14 +48,17 @@ HRESULT STDMETHODCALLTYPE hkPresent1(IDXGISwapChain1* self, UINT syncInterval, U
 
     if (real)
     {
-        DlssNr::SmoothShown(self);
+        DlssNr::SmoothShown(self, syncInterval > 0);
         FGMeter::BeforePresent(syncInterval, flags);
     }
 
     const HRESULT result = o_Present1(self, syncInterval, flags, parameters);
 
     if (real)
+    {
+        DlssNr::SmoothScreen(self);
         FGMeter::AfterPresent(self);
+    }
 
     return result;
 }

@@ -200,6 +200,31 @@ static void SectionStatus(Config* config)
     }
 }
 
+static const char* g_tabWanted = nullptr;
+const char* TabWanted() { return std::exchange(g_tabWanted, nullptr); }
+
+// The way through it, for who opens this for the first time.
+static void SectionSteps()
+{
+    ImGui::Spacing();
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextUnformatted("First time in a game:");
+    ImGui::SameLine();
+
+    if (ImGui::Button("1. Help me choose"))
+        g_tabWanted = "DLSS 5 Lab";
+
+    ImGui::SameLine();
+    ImGui::TextUnformatted("2. Calibrate");
+    ImGui::SameLine();
+
+    if (ImGui::Button("3. Choose the style"))
+        g_tabWanted = "DLSS 5 Style";
+
+    HelpMarker("1: you say which picture you like better, and it finds how large and how strong DLSS 5 is to be. 2: it finds how often it can"
+               "\nrun so that the game stays smooth. 3: the colours, the contrast, the skin. Each of them can be done alone, and again at any time.");
+}
+
 // ---- Speed and Trails/Stability -----------------------------------------------------------------
 
 static const float kPaces[] = { 1.0f, 2.0f, 3.0f, 4.0f, 6.0f, 8.0f };
@@ -1050,6 +1075,8 @@ static void SectionCalibrate(Config* config)
     FramesAndMemory(config);
 }
 
+static void SectionManual(Config* config);
+
 static void SectionSimple(Config* config)
 {
     if (DlssNr::HeldForLevel())
@@ -1084,9 +1111,19 @@ static void SectionSimple(Config* config)
     }
 
     SectionCalibrate(config);
+    ImGui::Spacing();
+
+    if (ImGui::TreeNodeEx("By hand", ImGuiTreeNodeFlags_Framed | ImGuiTreeNodeFlags_SpanAvailWidth))
+    {
+        SectionManual(config);
+        ImGui::TreePop();
+    }
+}
+
+static void SectionManual(Config* config)
+{
     const bool measuring = Costs().measuring;
     ImGui::BeginDisabled(measuring);
-    ImGui::SeparatorText("Manual");
 
     const bool automatic = config->DlssNrAuto.value_or_default();
     int pace = PaceIndex(config);
@@ -1251,7 +1288,6 @@ static void SectionSimple(Config* config)
             ImGui::TextDisabled("All passes on one frame now. Evener from x%d, after the upscaler.", passes);
     }
 
-    ImGui::TextDisabled("%s", Lang::T("How it looks, Clean outlines included, is set in the tab DLSS 5 Style."));
     SectionAdvanced(config);
     ImGui::EndDisabled();
     SectionCosts();
@@ -1970,6 +2006,14 @@ static void DrawFilmPicker(Config* config)
 
 void FilmNow(Config* config) { ToggleFilm(ReportText(config)); }
 
+// As wide as what is written in it, in any language: a slider cuts what does not fit.
+static float SliderWide(const char* format, int most)
+{
+    char text[128];
+    snprintf(text, sizeof(text), Lang::T(format), most);
+    return ImGui::CalcTextSize(text).x + ImGui::GetFontSize() * 3.0f;
+}
+
 static void SectionFilm(Config* config)
 {
     const auto film = DlssNr::GetFilmStatus();
@@ -1991,13 +2035,13 @@ static void SectionFilm(Config* config)
         config->DlssNrFilmWidth = 1.0f, config->DlssNrFilmHeight = 1.0f;
     }
 
-    HelpMarker("For a defect that shows at Speed 2 and above: films the area at its full size, at the speed of the game and with"
+    HelpMarker("For a defect you see: films the area at its full size, at the speed of the game and with"
                "\nyour settings, beside the picture DLSS 5 was given on the same frame. Close the menu and press the key: a"
                "\nsound when it begins. The key again ends it sooner. Another sound when it is saved, in dlssnr-recordings."
                "\nA smaller area makes a longer film, of up to 1.5 GB of memory and some hundreds of MB on the disk.");
 
     int seconds = std::clamp(config->DlssNrFilmSeconds.value_or_default(), 1, 15);
-    ImGui::SetNextItemWidth(160.0f);
+    ImGui::SetNextItemWidth(SliderWide("%d s at most", 15));
 
     if (ImGui::SliderInt("##filmseconds", &seconds, 1, 15, "%d s at most"))
         config->DlssNrFilmSeconds = seconds;
@@ -2016,10 +2060,10 @@ static void SectionFilm(Config* config)
         ImGui::TextDisabled("%s starts it.", keyName);
 }
 
-// While DLSS 5 is being tuned: recordings to send, effects read again from a file, and what they are tuned with.
+// While DLSS 5 is being tuned: what a defect is tracked down with. First what one is asked for, then the rest, folded away.
 static void SectionTest(Config* config)
 {
-    if (!ImGui::TreeNode("Test tools"))
+    if (!ImGui::TreeNodeEx("Test tools", ImGuiTreeNodeFlags_DefaultOpen))
         return;
 
     const auto now = DlssNr::GetRecordingStatus();
@@ -2028,6 +2072,62 @@ static void SectionTest(Config* config)
     static int frames = 3; // 3: a whole cycle
     static bool onMotion = false;
     DlssNrEffects::gpuClock.wanted = true;
+
+    ImGui::SeparatorText("A defect in the picture");
+    SectionFilm(config);
+    ImGui::SeparatorText("The game stutters");
+
+    // How even the frames are, over some minutes of play, and what goes on at every hitch.
+    {
+        const auto smooth = DlssNr::GetSmoothStatus();
+        int minutes = std::clamp(config->DlssNrSmoothMinutes.value_or_default(), 1, 30);
+
+        if (smooth.waiting || smooth.running)
+        {
+            if (ImGui::Button("Stop measuring"))
+                DlssNr::StopSmooth();
+
+            ImGui::SameLine();
+            ImGui::TextDisabled(smooth.waiting ? "Starts in %.0f s: close the menu." : "%.0f s left: play as usual.", ceil(smooth.seconds));
+        }
+        else
+        {
+            ImGui::BeginDisabled(smooth.writing);
+
+            if (ImGui::Button("Measure smoothness"))
+                DlssNr::StartSmooth(6.0, minutes, ReportText(config));
+
+            ImGui::EndDisabled();
+            ImGui::SameLine();
+            ImGui::SetNextItemWidth(SliderWide("for %d min", 15));
+
+            if (ImGui::SliderInt("##minutes", &minutes, 1, 15, "for %d min"))
+                config->DlssNrSmoothMinutes = minutes;
+        }
+
+        HelpMarker("Looks at every frame while you play: how even they are, every hitch, how long, when, and what was going on"
+                   "\nat that moment: Speed changing, a pass that took longer, our own code, the disk, the video memory. It"
+                   "\nworks with DLSS 5 off too: measure once with and once without, at the same place, to compare."
+                   "\nOne sound at the start, another at the end; the key below starts and stops it. Close the menu meanwhile."
+                   "\nIt is saved in dlssnr-recordings, beside OptiScaler.");
+
+        if (!smooth.text.empty() && ImGui::Button("Copy smoothness report"))
+            ImGui::SetClipboardText(smooth.text.c_str());
+    }
+
+    if (ImGui::TreeNode("Other recordings"))
+    {
+        // Before the buttons, not after them: it is why they are grey.
+        if (!can)
+            ImGui::TextWrapped("%s", Lang::T("Only for a Speed above 1: these look at what is carried from one frame to the next, and at Speed 1 nothing is."));
+        else if (now.running)
+            ImGui::TextDisabled("Recording...");
+        else if (now.forMotion)
+            ImGui::TextDisabled("Waiting for the view to move: close the menu and turn.");
+        else if (now.wait > 0.0)
+            ImGui::TextDisabled("Starts in %.0f s: close the menu.", ceil(now.wait));
+        else if (!now.said.empty())
+            ImGui::TextDisabled("%s", now.said.c_str());
 
     ImGui::BeginDisabled(!can || now.running || now.wait > 0.0);
 
@@ -2054,7 +2154,7 @@ static void SectionTest(Config* config)
                "\nThe same countdown and folder; the key below starts one at once, without the menu."
                "\nIt is written beside the game, in one file of 150 MB or so, and takes 0.5 GB of memory meanwhile.");
     ImGui::SameLine();
-    ImGui::SetNextItemWidth(120.0f);
+    ImGui::SetNextItemWidth(SliderWide("after %d s", 15));
     ImGui::SliderInt("##delay", &delay, 2, 15, "after %d s");
 
     // Several of them without being asked, at the hard moments.
@@ -2084,62 +2184,22 @@ static void SectionTest(Config* config)
     HelpMarker("For what only shows while turning: after the countdown it waits for the view to move. Keep turning the"
                "\nsame way until the second sound.");
     ImGui::SameLine();
-    ImGui::SetNextItemWidth(120.0f);
+    ImGui::SetNextItemWidth(std::max(SliderWide("%d frames", 12), SliderWide("whole cycle", 0)));
     ImGui::SliderInt("##frames", &frames, 3, 12, frames < 4 ? "whole cycle" : "%d frames");
     HelpMarker("How many frames it keeps. Whole cycle: from one run of the model to the next, whatever the Speed (4 frames at"
                "\nx3, 5 at x4, 9 at x8). Each one is about 100 MB on the disk at 1080p, before it is zipped.");
-
-    SectionFilm(config);
-
-    if (!can)
-        ImGui::TextDisabled("Needs DLSS 5 on and Speed above 1.");
-    else if (now.running)
-        ImGui::TextDisabled("Recording...");
-    else if (now.forMotion)
-        ImGui::TextDisabled("Waiting for the view to move: close the menu and turn.");
-    else if (now.wait > 0.0)
-        ImGui::TextDisabled("Starts in %.0f s: close the menu.", ceil(now.wait));
-    else if (!now.said.empty())
-        ImGui::TextDisabled("%s", now.said.c_str());
-
-    // How even the frames are, over some minutes of play, and what goes on at every hitch.
-    {
-        const auto smooth = DlssNr::GetSmoothStatus();
-        int minutes = std::clamp(config->DlssNrSmoothMinutes.value_or_default(), 1, 30);
-
-        if (smooth.waiting || smooth.running)
-        {
-            if (ImGui::Button("Stop measuring"))
-                DlssNr::StopSmooth();
-
-            ImGui::SameLine();
-            ImGui::TextDisabled(smooth.waiting ? "Starts in %.0f s: close the menu." : "%.0f s left: play as usual.", ceil(smooth.seconds));
-        }
-        else
-        {
-            ImGui::BeginDisabled(smooth.writing);
-
-            if (ImGui::Button("Measure smoothness"))
-                DlssNr::StartSmooth(6.0, minutes, ReportText(config));
-
-            ImGui::EndDisabled();
-            ImGui::SameLine();
-            ImGui::SetNextItemWidth(120.0f);
-
-            if (ImGui::SliderInt("##minutes", &minutes, 1, 15, "for %d min"))
-                config->DlssNrSmoothMinutes = minutes;
-        }
-
-        HelpMarker("Looks at every frame while you play: how even they are, every hitch, how long, when, and what was going on"
-                   "\nat that moment: Speed changing, a pass that took longer, our own code, the disk, the video memory. It"
-                   "\nworks with DLSS 5 off too: measure once with and once without, at the same place, to compare."
-                   "\nOne sound at the start, another at the end; the key below starts and stops it. Close the menu meanwhile."
-                   "\nIt is saved in dlssnr-recordings, beside OptiScaler.");
-
-        if (!smooth.text.empty() && ImGui::Button("Copy smoothness report"))
-            ImGui::SetClipboardText(smooth.text.c_str());
+        ImGui::TreePop();
     }
 
+    // For who writes the effects: they are there with the folder these are read from.
+    static const bool writes = []
+    {
+        std::error_code error;
+        return std::filesystem::exists(Util::DllPath().remove_filename() / "dlssnr-effects", error);
+    }();
+
+    if (writes && ImGui::TreeNode("For who writes the effects"))
+    {
     bool follow = DlssNrEffects::followLight;
 
     if (ImGui::Checkbox("Moving light corrections", &follow))
@@ -2196,6 +2256,8 @@ static void SectionTest(Config* config)
         DlssNrEffects::edgeWidth = 1.0f;
         DlssNrEffects::reach = 1.0f;
         DlssNrEffects::edgeDetail = 1.0f;
+    }
+        ImGui::TreePop();
     }
 
     ImGui::TreePop();
@@ -2676,7 +2738,7 @@ static void SectionFrameGen(Config* config)
 
         if (cleanup)
         {
-            ImGui::SameLine(0.0f, 16.0f);
+            ImGui::SameLine(0.0f, ImGui::GetFontSize() * 0.9f);
             bool debug = config->FGSpeckleCleanupDebug.value_or_default();
 
             if (ImGui::Checkbox("Show it##checker", &debug))
@@ -2844,7 +2906,7 @@ static void SectionFrameGen(Config* config)
 
         if (state.dlssgMfgMax.has_value())
         {
-            ImGui::SameLine(0.0f, 16.0f);
+            ImGui::SameLine(0.0f, ImGui::GetFontSize() * 0.9f);
             ImGui::TextDisabled("NVIDIA allows up to %dx here", state.dlssgMfgMax.value() + 1);
 
             // More than NVIDIA allows (a value saved on another GPU, or in the ini): Streamline refuses it and stays at
@@ -2878,7 +2940,7 @@ static void SectionFrameGen(Config* config)
             if (autoOn)
             {
                 const FGMeter::Snapshot m = FGMeter::Get();
-                ImGui::SameLine(0.0f, 16.0f);
+                ImGui::SameLine(0.0f, ImGui::GetFontSize() * 0.9f);
 
                 if (m.autoMultiplier > 0)
                     ImGui::TextColored(ImVec4(0.4f, 0.85f, 0.4f, 1.0f), "now %dx (target %.0f fps)", m.autoMultiplier,
@@ -2928,7 +2990,7 @@ static void SectionFrameGen(Config* config)
 
                     if (m.refresh > 0.0)
                     {
-                        ImGui::SameLine(0.0f, 12.0f);
+                        ImGui::SameLine(0.0f, ImGui::GetFontSize() * 0.9f);
 
                         if (m.shownFps > m.refresh * 1.01)
                             ImGui::TextColored(ImVec4(1.0f, 0.5f, 0.3f, 1.0f), "above the %.0f Hz display!", m.refresh);
@@ -2949,14 +3011,14 @@ static void SectionFrameGen(Config* config)
                     {
                         ImGui::TextColored(m.onTime >= 0.9 ? good : m.onTime >= 0.75 ? warn : bad, "On time %.0f%%",
                                            m.onTime * 100.0);
-                        ImGui::SameLine(0.0f, 12.0f);
+                        ImGui::SameLine(0.0f, ImGui::GetFontSize() * 0.9f);
                         ImGui::TextColored(m.stacked <= 0.02 ? good : m.stacked <= 0.08 ? warn : bad,
                                            "stacked %.0f%%", m.stacked * 100.0);
-                        ImGui::SameLine(0.0f, 12.0f);
+                        ImGui::SameLine(0.0f, ImGui::GetFontSize() * 0.9f);
                         ImGui::TextDisabled("late %.0f%%", m.late * 100.0);
                     }
 
-                    ImGui::SameLine(0.0f, 12.0f);
+                    ImGui::SameLine(0.0f, ImGui::GetFontSize() * 0.9f);
 
                     if (m.duplicatesKnown)
                         ImGui::TextColored(m.duplicates <= 0.05 ? good : m.duplicates <= 0.2 ? warn : bad,
@@ -2966,14 +3028,14 @@ static void SectionFrameGen(Config* config)
 
                     if (m.queued >= 0)
                     {
-                        ImGui::SameLine(0.0f, 12.0f);
+                        ImGui::SameLine(0.0f, ImGui::GetFontSize() * 0.9f);
                         ImGui::TextDisabled("queued %d", m.queued);
                     }
 
                     // Tearing: a frame flipped while the display is still drawing the one before.
                     ImGui::TextColored(m.tearRisk <= 0.01 ? good : m.tearRisk <= 0.05 ? warn : bad,
                                        "Tear risk %.0f%%", m.tearRisk * 100.0);
-                    ImGui::SameLine(0.0f, 12.0f);
+                    ImGui::SameLine(0.0f, ImGui::GetFontSize() * 0.9f);
                     ImGui::TextDisabled("tearing allowed %.0f%%, faster than one refresh %.0f%%, sync interval %d",
                                         m.tearingAllowed * 100.0, m.fasterThanScan * 100.0, m.syncInterval);
                 }
@@ -3024,7 +3086,7 @@ static void SectionFrameGen(Config* config)
             else
                 ImGui::TextColored(ImVec4(1.0f, 0.75f, 0.3f, 1.0f), "G-SYNC off right now");
 
-            ImGui::SameLine(0.0f, 12.0f);
+            ImGui::SameLine(0.0f, ImGui::GetFontSize() * 0.9f);
             ImGui::TextDisabled("V-Sync %s, %s, driver V-Sync: %s, dropped out %d times",
                                 Lang::T(state.slVsyncOn == 1 ? "on" : state.slVsyncOn == 0 ? "off" : "?"),
                                 Lang::T(state.slIndependentFlip == 1   ? "straight to the screen"
@@ -7347,23 +7409,33 @@ void RenderMenu(Config* config, float menuResScale)
     // DLSS Neural Rendering -----------------------------
     // The essentials first -- on or off, a preset, the look -- then everything else folded away.
     ImGui::Spacing();
-    if (auto ch = ScopedCollapsingHeader("DLSS Neural Rendering"); ch.IsHeaderOpen())
     {
-        ScopedIndent indent {};
-        ImGui::Spacing();
-
         SectionStatus(config);
+        SectionSteps();
 
         ImGui::Spacing();
         ImGui::PushItemWidth(220.0f * menuResScale);
 
         SectionSimple(config);
         ImGui::Spacing();
-        SectionReport(config);
-        SectionProfiles(config);
 
-        if (config->DlssNrTestTools.value_or_default())
-            SectionTest(config);
+        if (ImGui::TreeNodeEx("Report, profiles, tests", ImGuiTreeNodeFlags_Framed | ImGuiTreeNodeFlags_SpanAvailWidth))
+        {
+            SectionReport(config);
+            SectionProfiles(config);
+            bool tools = config->DlssNrTestTools.value_or_default();
+
+            if (ImGui::Checkbox("Show Test tools", &tools))
+                config->DlssNrTestTools = tools;
+
+            HelpMarker("Films, measurements and recordings, for tracking a defect down. Nothing in there is needed to play."
+                       "\nTheir keys work only while this is on.");
+
+            if (tools)
+                SectionTest(config);
+
+            ImGui::TreePop();
+        }
 
         ImGui::Spacing();
 
@@ -7372,14 +7444,6 @@ void RenderMenu(Config* config, float menuResScale)
             ImGui::PopItemWidth();
             return;
         }
-
-        bool tools = config->DlssNrTestTools.value_or_default();
-
-        if (ImGui::Checkbox("Show Test tools", &tools))
-            config->DlssNrTestTools = tools;
-
-        HelpMarker("Recordings, what each effect costs, and switches to compare with, above. For tracking a defect down: nothing"
-                   "\nin there is needed to play. The recording key works only while this is on.");
 
         ImGui::SeparatorText("Quick setup");
         SectionQuickSetup(config);
@@ -7831,11 +7895,14 @@ static bool AutoLineWanted()
            DlssNr::GetAutoStatus().frames.valid;
 }
 
+// Over the game: of the same size on every screen, and to be read from a sofa.
+static float OverlayText(const ImGuiViewport* vp) { return std::max(vp->WorkSize.y * 0.018f, 14.0f); }
+
 static void DrawAutoLine(float alpha, bool belowStats)
 {
     const DlssNr::AutoStatus now = DlssNr::GetAutoStatus();
     const ImGuiViewport* vp = ImGui::GetMainViewport();
-    ImGui::SetNextWindowPos(ImVec2(vp->WorkPos.x + vp->WorkSize.x * 0.5f, vp->WorkPos.y + (belowStats ? 62.0f : 14.0f)),
+    ImGui::SetNextWindowPos(ImVec2(vp->WorkPos.x + vp->WorkSize.x * 0.5f, vp->WorkPos.y + vp->WorkSize.y * (belowStats ? 0.045f : 0.008f)),
                             ImGuiCond_Always, ImVec2(0.5f, 0.0f));
     ImGui::SetNextWindowBgAlpha(std::max(alpha, 0.6f));
 
@@ -7844,6 +7911,7 @@ static void DrawAutoLine(float alpha, bool belowStats)
                          ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoFocusOnAppearing |
                          ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoMove))
     {
+        ImGui::PushFontSize(OverlayText(vp));
         // Counted over the last frames, to the nearest twentieth.
         ImGui::Text("%s x%g  |  %.0f fps", now.active ? "Auto:" : "DLSS 5:", round(now.frames.pace * 20.0) / 20.0,
                     now.frames.fps);
@@ -7876,6 +7944,8 @@ static void DrawAutoLine(float alpha, bool belowStats)
             ImGui::SameLine();
             ImGui::TextColored(colours[2], " |  VRAM too short");
         }
+
+        ImGui::PopFontSize();
     }
 
     ImGui::End();
@@ -8159,6 +8229,8 @@ void RenderOverlay(float alpha)
                          ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoFocusOnAppearing |
                          ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoMove))
     {
+        ImGui::PushFontSize(OverlayText(vp));
+
         if (live.benchmark)
             ImGui::TextColored(tint, "DLSS 5 benchmark - %s - stand still", Lang::T(live.mode));
         else
@@ -8242,6 +8314,8 @@ void RenderOverlay(float alpha)
                 }
             }
         }
+
+        ImGui::PopFontSize();
     }
 
     ImGui::End();

@@ -115,6 +115,7 @@ bool LabLooking();
 void RenderLabMenu(Config* config, float menuResScale);
 void RenderLighten(Config* config, float menuResScale);
 void RenderStyleMenu(Config* config, float menuResScale);
+const char* TabWanted(); // one of its pages sends to another one; nullptr: none
 }
 
 static bool ffxInitTried = false;
@@ -2253,6 +2254,8 @@ static void MenuHdrCheck(ImGuiIO io)
     }
 }
 
+static constexpr float kMenuSize = 1.2f; // against 14 pixels of text at 1080 lines
+
 static float MenuResolutionScale(ImGuiIO io)
 {
     auto snap = [](float scale) { return modernTheme ? (float) ModernMenuScale(scale) : scale; };
@@ -2266,18 +2269,15 @@ static float MenuResolutionScale(ImGuiIO io)
     if (io.DisplaySize.y != 0)
         y = (float) io.DisplaySize.y;
 
-    // 1000p is minimum for 1.0 menu ratio
-    float result = (float) ((int) (y / 108.0f)) / 10.0f;
+    // A narrow window has less room than its height says.
+    if (io.DisplaySize.x != 0)
+        y = std::min(y, (float) io.DisplaySize.x * 9.0f / 16.0f);
 
-    result = std::round(result * 10.0f) / 10.0f;
+    if (modernTheme)
+        return snap(y / 1080.0f);
 
-    if (result < 0.5f)
-        result = 0.5f;
-
-    if (result > 2.0f)
-        result = 2.0f;
-
-    return snap(result);
+    // The same part of the screen whatever its resolution: to be read from a sofa as well as from a desk.
+    return std::clamp(std::round(y / 1080.0f * kMenuSize * 20.0f) / 20.0f, 0.5f, 5.0f);
 }
 
 inline static std::string GetSourceString(UINT source)
@@ -3186,10 +3186,8 @@ void MenuCommon::RenderNotifications(RenderMenuContext& ctx)
     if (io.DisplaySize.y != 0)
         screenHeight = io.DisplaySize.y;
 
-    // Map resolution height to scale, 0.5 for 480p, 2.0 for 1440p
-    constexpr float slope = (2.0f - 0.5f) / (1440.f - 480.f);
-    float notificationScale = 0.5f + slope * (screenHeight - 480.f);
-    notificationScale = std::clamp(notificationScale, 0.5f, 2.0f);
+    // As large on every screen: 2.0 at 1440 lines
+    const float notificationScale = std::clamp(screenHeight / 720.0f, 0.5f, 5.0f);
 
     if (UsesHQFont())
         ImGui::PushFontSize(MenuFontSize(notificationScale));
@@ -4158,7 +4156,7 @@ void MenuCommon::RenderMainMenuHeaderMessages(RenderMenuContext& ctx)
 
     if (config->MenuScale.has_value())
     {
-        _selectedScale = ((int) (menuResScale * 10.0f)) - 4;
+        _selectedScale = (int) std::lround(menuResScale * 10.0f) - 4;
     }
     else
     {
@@ -9441,21 +9439,33 @@ static void SharedKeys(Config* config)
 void MenuCommon::RenderDlssNrSettings(RenderMenuContext& ctx)
 {
     DlssNr::RenderMenu(ctx.config, ctx.menuResScale);
-
     ImGui::Spacing();
+
+    // A key that has two uses is said even where they are folded away.
+    SharedKeys(ctx.config);
+
+    if (!ImGui::TreeNodeEx("Keys", ImGuiTreeNodeFlags_Framed | ImGuiTreeNodeFlags_SpanAvailWidth))
+        return;
+
     static auto paceKey = Keybind("Next speed", 17);
     paceKey.Render(ctx.config->DlssNrPaceKey);
     static auto trailKey = Keybind("Next Trails/Stability step", 18);
     trailKey.Render(ctx.config->DlssNrTrailKey);
     static auto flipKey = Keybind("Last changed setting, before / after", 23);
     flipKey.Render(ctx.config->DlssNrFlipKey);
-    static auto recordKey = Keybind("Record a reference", 19);
-    recordKey.Render(ctx.config->DlssNrRecordKey);
-    static auto smoothKey = Keybind("Measure smoothness", 21);
-    smoothKey.Render(ctx.config->DlssNrSmoothKey);
-    static auto filmKey = Keybind("Film what I see", 22);
-    filmKey.Render(ctx.config->DlssNrFilmKey);
-    SharedKeys(ctx.config);
+
+    // They work only while the test tools are shown.
+    if (ctx.config->DlssNrTestTools.value_or_default())
+    {
+        static auto recordKey = Keybind("Record a reference", 19);
+        recordKey.Render(ctx.config->DlssNrRecordKey);
+        static auto smoothKey = Keybind("Measure smoothness", 21);
+        smoothKey.Render(ctx.config->DlssNrSmoothKey);
+        static auto filmKey = Keybind("Film what I see", 22);
+        filmKey.Render(ctx.config->DlssNrFilmKey);
+    }
+
+    ImGui::TreePop();
 }
 
 void MenuCommon::RenderPeripherySettings(RenderMenuContext& ctx)
@@ -11129,9 +11139,11 @@ void MenuCommon::RenderMenuScaleSettings(RenderMenuContext& ctx)
     auto autoText = config->MenuScale.has_value() ? "Auto" : StrFmt(Lang::T("Auto (%3.1f)"), menuResScale);
     // clang-format off
     const char* uiScales[] = { autoText.c_str(), "0.5", "0.6", "0.7", "0.8", "0.9", "1.0", "1.1",
-                               "1.2", "1.3", "1.4", "1.5", "1.6", "1.7", "1.8", "1.9", "2.0" };
+                               "1.2", "1.3", "1.4", "1.5", "1.6", "1.7", "1.8", "1.9", "2.0", "2.1", "2.2", "2.3", "2.4", "2.5",
+                               "2.6", "2.7", "2.8", "2.9", "3.0" };
     // clang-format on
 
+    _selectedScale = std::clamp(_selectedScale, 0, (int) std::size(uiScales) - 1);
     const char* selectedScaleName = uiScales[_selectedScale];
 
     if (ImGui::BeginCombo("Menu Scale", selectedScaleName))
@@ -11880,14 +11892,14 @@ void MenuCommon::RenderMainMenuTabs(RenderMenuContext& ctx)
     // Boxes of a tab come from GetMenuBoxes, by the label of the tab
     // clang-format off
     static const Tab tabs[] = {
-        { "main", "Custom", RenderCustomTab },
+        { "dlss5", "DLSS 5" },
+        { "dlss5", "DLSS 5 Lab" },
+        { "dlss5", "DLSS 5 Style" },
+        { "dlss5", "Periphery" },
         { "main", "Upscaling", RenderUpscalerStateMessage },
-        { "main", "DLSS 5" },
-        { "main", "DLSS 5 Style" },
-        { "main", "Periphery" },
-        { "main", "DLSS 5 Lab" },
         { "main", "Frame Gen" },
         { "main", "Latency" },
+        { "main", "Custom", RenderCustomTab },
         { "system", "Textures", nullptr, [](RenderMenuContext& c) { return c.state.swapchainApi != Vulkan; } },
         { "system", "Compatibility" },
         { "advanced", "Menu" },
@@ -11898,7 +11910,7 @@ void MenuCommon::RenderMainMenuTabs(RenderMenuContext& ctx)
     };
     // clang-format on
 
-    constexpr int customTab = 0;
+    static const int customTab = (int) (std::find_if(std::begin(tabs), std::end(tabs), [](const Tab& t) { return strcmp(t.label, "Custom") == 0; }) - std::begin(tabs));
     const bool customTabEnabled = config->CustomTabEnabled.value_or_default();
 
     // Tabs registered by plugins come after the built-in ones
@@ -11914,6 +11926,9 @@ void MenuCommon::RenderMainMenuTabs(RenderMenuContext& ctx)
             return customTabEnabled;
         return tabs[i].visible == nullptr || tabs[i].visible(ctx);
     };
+
+    if (const char* const wanted = DlssNr::TabWanted(); wanted != nullptr)
+        requestedMenuTab = wanted;
 
     if (requestedMenuTab != nullptr)
     {
@@ -12729,7 +12744,7 @@ void MenuCommon::RenderMainMenuWindow(RenderMenuContext& ctx)
                                  ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse;
 
     const float maxMenuWidth = io.DisplaySize.x - 20.0f;
-    const float minMenuWidth = std::min((modernTheme ? 560.0f : 680.0f) * menuResScale, maxMenuWidth);
+    const float minMenuWidth = std::min((modernTheme ? 560.0f : 760.0f) * menuResScale, maxMenuWidth);
     const float menuWidth = std::clamp(config->MenuWidth.value_or(0.0f) * menuResScale, minMenuWidth, maxMenuWidth);
     const float maxMenuHeight = io.DisplaySize.y - 20.0f;
     const float minMenuHeight = std::min(300.0f * menuResScale, maxMenuHeight);

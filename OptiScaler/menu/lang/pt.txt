@@ -2458,8 +2458,8 @@ Filmar o que vejo:|
 Escolher a zona|
 = Whole screen|
 Ecrã inteiro|
-= For a defect that shows at Speed 2 and above: films the area at its full size, at the speed of the game and with\nyour settings, beside the picture DLSS 5 was given on the same frame. Close the menu and press the key: a\nsound when it begins. The key again ends it sooner. Another sound when it is saved, in dlssnr-recordings.\nA smaller area makes a longer film, of up to 1.5 GB of memory and some hundreds of MB on the disk.|
-Para um defeito que se vê desde Speed 2: filma a zona em tamanho real, à velocidade do jogo e com as suas opções, ao lado da imagem que o\nDLSS 5 recebeu. Feche o menu e carregue na tecla: som ao começar. De novo para acabar mais cedo. Outro som quando fica guardado em\ndlssnr-recordings.\nUma zona mais pequena dá um filme mais longo, até 1.5 GB de memória e algumas centenas de MB no disco.|
+= For a defect you see: films the area at its full size, at the speed of the game and with\nyour settings, beside the picture DLSS 5 was given on the same frame. Close the menu and press the key: a\nsound when it begins. The key again ends it sooner. Another sound when it is saved, in dlssnr-recordings.\nA smaller area makes a longer film, of up to 1.5 GB of memory and some hundreds of MB on the disk.|
+Para um defeito que vês: filma a zona em tamanho real, à velocidade do jogo e com as suas opções, ao lado da imagem que o\nDLSS 5 recebeu. Feche o menu e carregue na tecla: som ao começar. De novo para acabar mais cedo. Outro som quando fica guardado em\ndlssnr-recordings.\nUma zona mais pequena dá um filme mais longo, até 1.5 GB de memória e algumas centenas de MB no disco.|
 = %d s at most|
 %d s no máximo|
 = Filming...|
@@ -4318,3 +4318,29 @@ B: não mudar nada|
 Retrocesso: não mudar nada|
 = Stopped: DLSS 5 did not take the settings that were to be compared|
 Parado: o DLSS 5 não aceitou as definições a comparar|
+= Keys|
+Teclas|
+= Report, profiles, tests|
+Relatório, perfis, testes|
+= First time in a game:|
+Primeira vez num jogo:|
+= 1. Help me choose|
+1. Ajuda-me a escolher|
+= 2. Calibrate|
+2. Calibrar|
+= 3. Choose the style|
+3. Escolher o estilo|
+= 1: you say which picture you like better, and it finds how large and how strong DLSS 5 is to be. 2: it finds how often it can\nrun so that the game stays smooth. 3: the colours, the contrast, the skin. Each of them can be done alone, and again at any time.|
+1: dizes que imagem preferes, e encontra o tamanho e a força do DLSS 5. 2: encontra com que frequência pode funcionar\npara o jogo continuar fluido. 3: as cores, o contraste, a pele. Cada passo pode ser feito sozinho, e repetido quando quiseres.|
+= A defect in the picture|
+Um defeito na imagem|
+= The game stutters|
+O jogo engasga|
+= Other recordings|
+Outras gravações|
+= Only for a Speed above 1: these look at what is carried from one frame to the next, and at Speed 1 nothing is.|
+Só para uma velocidade acima de 1: estas ferramentas olham para o que passa de uma imagem para a seguinte, e na velocidade 1 nada passa.|
+= For who writes the effects|
+Para quem escreve os efeitos|
+= Films, measurements and recordings, for tracking a defect down. Nothing in there is needed to play.\nTheir keys work only while this is on.|
+Filmes, medições e gravações, para procurar um defeito. Nada disto é preciso para jogar.\nAs teclas só funcionam enquanto isto estiver ligado.|

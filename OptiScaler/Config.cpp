@@ -725,7 +725,7 @@ bool Config::Reload(std::filesystem::path iniPath)
         // Menu
         {
             if (auto setting = readFloat("Menu", "Scale"); setting.has_value())
-                MenuScale.set_from_config(std::clamp(setting.value(), 0.5f, 2.0f));
+                MenuScale.set_from_config(std::clamp(setting.value(), 0.5f, 3.0f));
 
             if (auto setting = readFloat("Menu", "Width"); setting.has_value())
                 MenuWidth.set_from_config(std::max(setting.value(), 300.0f));

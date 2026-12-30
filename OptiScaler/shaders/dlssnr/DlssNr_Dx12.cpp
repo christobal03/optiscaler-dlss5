@@ -10188,10 +10188,19 @@ SmoothStatus GetSmoothStatus()
 }
 
 // A frame handed to the screen, on whatever thread does it.
-void SmoothShown(const void* swapChain)
+void SmoothShown(const void* swapChain, bool synced)
 {
     if (g_smoothState == SmoothState::Running)
-        g_smooth.Shown(SmoothClock() - g_smoothAt, swapChain);
+        g_smooth.Shown(SmoothClock() - g_smoothAt, swapChain, synced);
+}
+
+void SmoothScreen(IDXGISwapChain* swapChain)
+{
+    if (g_smoothState != SmoothState::Running || swapChain == nullptr)
+        return;
+
+    if (DXGI_FRAME_STATISTICS stats {}; swapChain->GetFrameStatistics(&stats) == S_OK && stats.SyncQPCTime.QuadPart != 0)
+        g_smooth.Screen(SmoothClock() - g_smoothAt, swapChain, stats.PresentCount, stats.PresentRefreshCount);
 }
 
 static void SmoothWrite()

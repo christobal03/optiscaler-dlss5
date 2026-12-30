@@ -48,6 +48,9 @@ class Smoothness
         _frames.reserve((size_t) (seconds * 260.0));
         _shown.clear();
         _shown.reserve((size_t) (seconds * 520.0));
+        _screen.clear();
+        _screen.reserve((size_t) (seconds * 520.0));
+        _synced = 0;
         _length = seconds;
         _running = true;
     }
@@ -66,10 +69,19 @@ class Smoothness
     }
 
     // Any thread that presents: seconds since the start, and to which swapchain.
-    void Shown(double at, const void* where)
+    // synced: it waits for the screen's next refresh.
+    void Shown(double at, const void* where, bool synced)
     {
         if (_shown.size() < _shown.capacity())
-            _shown.push_back({ at, where });
+            _shown.push_back({ at, where }), _synced += synced ? 1 : 0;
+    }
+
+    // Right after it: the last picture the screen itself says it has shown, and at which of its refreshes. When a frame was handed over
+    // is not when it was seen.
+    void Screen(double at, const void* where, uint32_t picture, uint32_t refresh)
+    {
+        if (_screen.size() < _screen.capacity() && (_screen.empty() || _screen.back().picture != picture || _screen.back().where != where))
+            _screen.push_back({ at, where, picture, refresh });
     }
 
     std::string Report() const
@@ -266,7 +278,14 @@ class Smoothness
             }
         }
 
+        size_t small_ = 0;
+
+        for (float v : sorted)
+            small_ += v > usual + 3.0 ? 1 : 0;
+
+        line("Frames that came three milliseconds late or more: %u, one every %.0f s", (unsigned) small_, small_ > 0 ? sum / 1000.0 / small_ : 0.0);
         ShownReport(line);
+        ScreenReport(line, usual);
         return text;
     }
 
@@ -468,12 +487,96 @@ class Smoothness
             tight += g < usual * 0.4 ? 1 : 0;
         }
 
+        const bool synced = _synced * 2 > _shown.size();
+
+        // XeFG: both at once. The screen shows them one after the other, if it is asked to wait for its refreshes.
+        if (tight * 5 > gaps.size() * 2)
+        {
+            line("Frames handed to the screen, frame generation included: %.1f a second, two at a time. %s", 1000.0 / usual,
+                 synced ? "V-Sync spaces them: how even they are is said below" : "V-Sync is OFF: they are seen as one, and frame generation is worth nothing");
+            return;
+        }
+
         line("Frames handed to the screen, frame generation included: %.1f a second, %.1f%% evenly spaced, %.2f%% late, %.2f%% right "
              "behind another, longest gap %.1f ms",
              1000.0 / usual, 100.0 * even / gaps.size(), 100.0 * late / gaps.size(), 100.0 * tight / gaps.size(), sorted.back());
     }
 
+    // What the screen says: a picture that stays for more refreshes than the others is what is seen as a small jerk.
+    template <typename Line> void ScreenReport(Line&& line, double usualMs) const
+    {
+        std::vector<double> per;
+
+        for (size_t i = 1; i < _screen.size(); ++i)
+            if (const auto &a = _screen[i - 1], &b = _screen[i]; a.where == b.where && b.picture > a.picture && b.refresh >= a.refresh && b.at - a.at < 1.0)
+                per.push_back((double) (b.refresh - a.refresh) / (double) (b.picture - a.picture));
+
+        if (per.size() < 200)
+        {
+            line("On the screen itself: it does not say when it shows a picture");
+            return;
+        }
+
+        std::sort(per.begin(), per.end());
+        const double usual = std::max(1.0, std::round(per[per.size() / 2]));
+        struct Miss
+        {
+            double at;
+            int refreshes;
+        };
+        std::vector<Miss> misses;
+        double behind = 0.0, seconds = 0.0;
+        int most = 0;
+
+        for (size_t i = 1; i < _screen.size(); ++i)
+        {
+            const auto &a = _screen[i - 1], &b = _screen[i];
+
+            if (a.where != b.where || b.picture <= a.picture || b.refresh < a.refresh || b.at - a.at >= 1.0)
+            {
+                behind = 0.0;
+                continue;
+            }
+
+            seconds += b.at - a.at;
+            // It is told late now and then, and made up for with the next one.
+            behind += (double) (b.refresh - a.refresh) - usual * (double) (b.picture - a.picture);
+
+            if (behind >= 1.0)
+                misses.push_back({ b.at, (int) behind }), most = std::max(most, (int) behind), behind = 0.0;
+            else if (behind < -1.0)
+                behind = -1.0;
+        }
+
+        line("On the screen itself: a picture every %.0f refresh(es), V-Sync %s; %u times one stayed too long (%.1f a minute), %d refresh(es) at most", usual,
+             _synced * 2 > _shown.size() ? "on" : "OFF", (unsigned) misses.size(), misses.size() * 60.0 / std::max(seconds, 1.0), most);
+
+        for (size_t i = 0; i < misses.size() && i < 40; ++i)
+        {
+            // The longest frame of the game's just before: it takes two or three to get there.
+            const Frame* slow = nullptr;
+
+            for (const Frame& f : _frames)
+                if (f.at > misses[i].at - 0.16 && f.at < misses[i].at + 0.01 && (slow == nullptr || f.ms > slow->ms))
+                    slow = &f;
+
+            if (slow != nullptr)
+                line("  %2d:%04.1f  %d refresh(es) too long; the game's longest frame before it %.1f ms (usually %.1f), ours %.1f, DLSS 5 %.1f, load %.0f%%, disk %.1f MB%s",
+                     (int) (misses[i].at / 60.0), std::floor(std::fmod(misses[i].at, 60.0) * 10.0) / 10.0, misses[i].refreshes, slow->ms, usualMs, slow->ours, slow->gpu,
+                     slow->load, slow->readMb, slow->ms < usualMs + 2.0 ? ": the game was on time" : "");
+        }
+    }
+
     std::vector<Frame> _frames;
+    struct OnScreen
+    {
+        double at;
+        const void* where;
+        uint32_t picture, refresh;
+    };
+
+    std::vector<OnScreen> _screen;
+    size_t _synced = 0;
     struct ShownAt
     {
         double at;
