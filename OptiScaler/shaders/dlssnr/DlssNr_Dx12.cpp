@@ -10395,7 +10395,7 @@ LabStatus GetLab()
         s.pictures = TheLab().Pictures(), s.combos = g_labCombos[g_labPlace];
 
     s.live = g_labNow.stage == LabStage::Live;
-    s.liveReady = s.live && SmoothClock() - g_labNow.since > 1.5;
+    s.liveReady = s.live && SmoothClock() - g_labNow.since > 0.8;
     s.cost = g_labCost, s.room = g_labRoom;
 
     s.shown = -1;

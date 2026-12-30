@@ -5231,7 +5231,7 @@ struct Choosing
 };
 
 static Choosing g_choosing;
-static constexpr double kChooseLook = 3.0; // seconds each of two Speeds is to be looked at
+static constexpr double kChooseLook = 2.5; // seconds each of two Speeds is to be looked at
 static bool g_chooseThorough = true;
 
 static bool g_chooseSpeed = true; // the Speed too, while playing
@@ -5608,7 +5608,7 @@ static void ChooseTick(const LabStatus& lab, const bool (&hit)[5])
             if (c.at == At::Result)
                 EndLabLive();
         }
-        else if (hit[0] || hit[1] || ((hit[2] || hit[3]) && c.looked[!c.second] < kChooseLook))
+        else if (hit[0] || hit[1] || ((hit[2] || hit[3]) && c.looked[c.second] >= kChooseLook)) // an answer too early is none, and goes nowhere
         {
             c.second = !c.second;
             ChooseLive(c.second != c.turned);
@@ -6098,8 +6098,10 @@ static void DrawChoosing()
 
             if (!GetLab().liveReady)
                 line("One moment...");
+            else if (!enough && c.looked[c.second] < kChooseLook)
+                ImGui::Text(Lang::T("Move, and look... %.0f"), std::ceil(kChooseLook - c.looked[c.second]));
             else if (!enough)
-                line(c.looked[c.second] < kChooseLook ? "Move, and look..." : pad ? "LB, RB: now the other one" : "Left, right arrow: now the other one");
+                line(pad ? "LB, RB: now the other one" : "Left, right arrow: now the other one");
             else if (c.even)
                 line(pad ? "LB, RB: the other one    A: this one    Y: no difference    B: stop"
                          : "Left, right arrow: the other one    Up: this one    Down: no difference    Backspace: stop");

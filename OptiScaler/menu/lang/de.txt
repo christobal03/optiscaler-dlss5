@@ -4086,8 +4086,8 @@ Sticks und Trigger bleiben beim Spiel, die Tasten nicht.|
 Die Maus und alle anderen Tasten bleiben beim Spiel.|
 = One moment...|
 Einen Moment...|
-= Move, and look...|
-Beweg dich und schau hin...|
+= Move, and look... %.0f|
+Beweg dich und schau hin... %.0f|
 = LB, RB: now the other one|
 LB, RB: jetzt die andere|
 = Left, right arrow: now the other one|

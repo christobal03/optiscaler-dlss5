@@ -4086,8 +4086,8 @@ El juego conserva los sticks y los gatillos, pero no los botones.|
 El juego conserva el ratón y todas las demás teclas.|
 = One moment...|
 Un momento...|
-= Move, and look...|
-Muévete y mira...|
+= Move, and look... %.0f|
+Muévete y mira... %.0f|
 = LB, RB: now the other one|
 LB, RB: ahora la otra|
 = Left, right arrow: now the other one|
