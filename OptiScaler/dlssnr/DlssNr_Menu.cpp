@@ -5598,6 +5598,8 @@ static void ChooseUse(Config* config, const DlssNrChoose::Combo& c)
 
 static int ChoosePicture(const LabStatus& lab, const DlssNrChoose::Combo& c);
 
+static void ChooseNext(const LabStatus& lab);
+
 static void ChooseDone(const LabStatus& lab)
 {
     auto& c = g_choosing;
@@ -5643,6 +5645,20 @@ static void ChooseDone(const LabStatus& lab)
              c.duels.Best().first, c.duels.Best().ms);
 
     if (c.at == Choosing::At::Result)
+        ChooseNext(lab);
+}
+
+// After a face a landscape, with only the two that are left: the one shows the look of DLSS 5, the other how fine it is.
+static void ChooseNext(const LabStatus& lab)
+{
+    auto& c = g_choosing;
+
+    if (g_chooseThorough && c.chosen.size() == 1 && c.two)
+    {
+        ShowLab(-1);
+        ChooseWalk(Choosing::At::Walk);
+    }
+    else
         ChooseSpeed(lab);
 }
 
@@ -5788,7 +5804,7 @@ static void ChooseTick(const LabStatus& lab, const bool (&hit)[5])
             }
 
             LOG_INFO("DLSS 5 Lab: with the price: passes {}, last {}%, first {}%, {:.1f} ms", c.best.passes, c.best.size, c.best.first, c.best.ms);
-            ChooseSpeed(lab);
+            ChooseNext(lab);
         }
 
         return;
@@ -6076,8 +6092,8 @@ static void DrawChoosing()
         else if (c.at == At::Walk)
         {
             line(c.chosen.empty()       ? "Go in front of a face, in daylight, and stand still."
-                 : c.chosen.size() == 1 ? "Go somewhere dark, and stand still."
-                                        : "Go where there is much detail, plants or a crowd, and stand still.");
+                 : c.chosen.size() == 1 ? "Now a landscape: go where there are plants and a far view, and stand still."
+                                        : "Go somewhere dark, and stand still.");
             count();
         }
         else if (c.at == At::Town)
@@ -6128,7 +6144,7 @@ static void DrawChoosing()
             line(pad ? "Y: both are fine" : "Down arrow: both are fine");
             line(pad ? "A: only the one that is on is fine" : "Up arrow: only the one that is on is fine");
             line(pad ? "B: stop" : "Backspace: stop");
-            ImGui::TextColored(green, "%s", Lang::T("A small concession here gives much elsewhere: a smoother game, and room for heavy scenes."));
+            ImGui::TextColored(green, "%s", Lang::T("A small visual concession here gives much elsewhere: a smoother game, and room for heavy scenes."));
             ImGui::TextDisabled("%s", Lang::T(pad ? "The sticks and triggers stay with the game, its buttons do not." : "The mouse and all other keys stay with the game."));
             ImGui::Spacing();
 
@@ -6233,7 +6249,7 @@ static void ChooseMenu(Config* config, const CostStatus& costs, const LabStatus&
             MaxPaceCombo(config);
 
         int length = g_chooseThorough ? 1 : 0;
-        const char* const kLength[] = { "Quick: 4 or 5 choices", "Thorough: 5 to 7 choices" };
+        const char* const kLength[] = { "Quick: a face only", "Thorough: a face, then a landscape" };
 
         if (ImGui::Combo("How long##choose", &length, kLength, IM_ARRAYSIZE(kLength)))
             g_chooseThorough = length == 1;
@@ -6337,8 +6353,8 @@ static void ChooseMenu(Config* config, const CostStatus& costs, const LabStatus&
 
     if (c.two && c.chosen.size() < 3)
     {
-        ImGui::TextWrapped("%s", Lang::T(c.chosen.size() == 1 ? "Go somewhere dark now: only the last two meet again, in half a minute."
-                                                             : "One more, where there is much detail: plants, a crowd, a far view."));
+        ImGui::TextWrapped("%s", Lang::T(c.chosen.size() == 1 ? "Now a landscape, with plants and a far view: only the last two meet again, in half a minute."
+                                                             : "One more, somewhere dark."));
         ImGui::BeginDisabled(costs.measuring || !costs.valid);
 
         if (ImGui::Button("At another place"))
@@ -6370,6 +6386,105 @@ static void ChooseMenu(Config* config, const CostStatus& costs, const LabStatus&
         if (!costs.verdict.empty())
             ImGui::TextWrapped("%s", costs.verdict.c_str());
     }
+}
+
+// "Is the game laggy?", above every tab: DLSS 5 one step lighter, and nothing else changed.
+struct Lightened
+{
+    decltype(Config::DlssNrPasses) passes;
+    decltype(Config::DlssNrWorkingScale) scale;
+    decltype(Config::DlssNrFirstPassSmall) small_;
+    decltype(Config::DlssNrFirstPassHalf) half;
+    decltype(Config::DlssNrFirstPassRatio) ratio;
+};
+
+static DlssNrChoose::Combo ComboNow(Config* config, bool own)
+{
+    DlssNrChoose::Combo now;
+    now.passes = std::clamp((int) config->DlssNrPasses.value_or_default(), 1, 3);
+    now.size = std::max((int) lroundf(config->DlssNrWorkingScale.value_or_default() * 100.0f), 25);
+    const float ratio = config->DlssNrFirstPassRatio.value_or_default();
+    const float first = !own || !config->DlssNrFirstPassSmall.value_or_default() ? 1.0f : ratio > 0.0f ? ratio : config->DlssNrFirstPassHalf.value_or_default() ? 0.5f : 2.0f / 3.0f;
+    now.first = now.passes < 2 ? now.size : (int) lroundf(now.size * first);
+    return now;
+}
+
+void RenderLighten(Config* config, float menuResScale)
+{
+    static std::vector<Lightened> before; // a click each
+    const auto& costs = Costs();
+
+    if (!config->DlssNrEnabled.value_or_default() || !costs.valid || costs.measuring || LabLooking())
+        return;
+
+    // Of this graphics card where it was measured. Else what it is on others: only how the sizes compare matters.
+    const auto lab = GetLab();
+    DlssNrChoose::Cost cost = lab.cost;
+
+    if (cost.pixels <= 0.0)
+        cost.still = 2.2, cost.pixels = 13.9;
+
+    const int passes = std::clamp((int) config->DlssNrPasses.value_or_default(), 1, 3);
+    const float pace = !config->DlssNrCacheEnabled.value_or_default() ? 1.0f : std::max(config->DlssNrPace.value_or_default(), (float) config->DlssNrCacheInterval.value_or_default());
+    const bool own = config->DlssNrSpreadPasses.value_or_default() && pace >= (float) passes;
+    const auto now = ComboNow(config, own);
+    DlssNrChoose::Combo next;
+    const bool lighter = DlssNrChoose::Lower(now, cost, own, next);
+
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextColored(ImVec4(1.0f, 0.75f, 0.3f, 1.0f), "%s", Lang::T("Is the game laggy, or stuttering?"));
+    ImGui::SameLine();
+    ImGui::BeginDisabled(!lighter);
+
+    if (ImGui::Button(lighter ? "Lighten DLSS 5 a little" : "DLSS 5 is as light as it gets"))
+    {
+        before.push_back({ config->DlssNrPasses, config->DlssNrWorkingScale, config->DlssNrFirstPassSmall, config->DlssNrFirstPassHalf, config->DlssNrFirstPassRatio });
+        config->DlssNrPasses = (uint32_t) next.passes;
+        config->DlssNrWorkingScale = next.size * 0.01f;
+        const bool first = next.passes >= 2 && next.first < next.size;
+        config->DlssNrFirstPassSmall = first;
+        config->DlssNrFirstPassHalf = false;
+        config->DlssNrFirstPassRatio = first ? (float) next.first / (float) next.size : 0.0f;
+        config->SaveIni();
+        RequestSettleReset();
+        LOG_INFO("DLSS-NR: lightened from passes {}, {}%, first {}% to passes {}, {}%, first {}%", now.passes, now.size, now.first, next.passes, next.size, next.first);
+    }
+
+    ImGui::EndDisabled();
+
+    if (lighter && ImGui::IsItemHovered())
+    {
+        ImGui::BeginTooltip();
+        ImGui::Text(Lang::T("Next: %s, about %.0f%% lighter. Nothing else is changed."), LabName(ChooseStep(next)).c_str(),
+                    100.0 * (1.0 - cost.Of(next) / std::max(cost.Of(now), 0.1)));
+        ImGui::EndTooltip();
+    }
+
+    if (!before.empty())
+    {
+        ImGui::SameLine();
+
+        if (ImGui::Button("Undo##lighten"))
+        {
+            const auto& b = before.back();
+            config->DlssNrPasses = b.passes, config->DlssNrWorkingScale = b.scale;
+            config->DlssNrFirstPassSmall = b.small_, config->DlssNrFirstPassHalf = b.half, config->DlssNrFirstPassRatio = b.ratio;
+            before.pop_back();
+            config->SaveIni();
+            RequestSettleReset();
+        }
+    }
+
+    ImGui::SameLine();
+    ImGui::TextDisabled(Lang::T("Now: %s"), LabName(ChooseStep(now)).c_str());
+
+    // Lighter does not help where it is not the graphics card one waits for.
+    const auto status = GetAutoStatus();
+
+    if (!before.empty() && status.load >= 0.0 && status.load < 75.0 && !status.memory.Short())
+        ImGui::TextDisabled(Lang::T("Your graphics card is at %.0f%% only: something else than DLSS 5 may be slowing the game down."), status.load);
+
+    ImGui::Separator();
 }
 
 void RenderLabMenu(Config* config, float menuResScale)

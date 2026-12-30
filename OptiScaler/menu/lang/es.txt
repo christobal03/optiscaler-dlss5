@@ -3984,10 +3984,6 @@ Velocidad, como máximo|
 Alrededor de un minuto para las imágenes, sin moverse, y luego la elección. Mejor ante una cara, de día.\nCuántas imágenes debe dibujar el juego se toma de Calibrate, en la pestaña DLSS 5.|
 = %.1f ms a time. Chosen at %d of %d places.|
 %.1f ms cada vez. Elegido en %d de %d sitios.|
-= Go somewhere dark now: only the last two meet again, in half a minute.|
-Ve ahora a un sitio oscuro: solo se enfrentan otra vez las dos últimas, en medio minuto.|
-= One more, where there is much detail: plants, a crowd, a far view.|
-Uno más, donde haya mucho detalle: plantas, gente, un paisaje lejano.|
 = At another place|
 En otro sitio|
 = Start over|
@@ -4054,8 +4050,6 @@ Baja la resolución del juego.|
 Velocidad: x%d como máximo|
 = Go somewhere dark, and stand still.|
 Ve a un sitio oscuro y no te muevas.|
-= Go where there is much detail, plants or a crowd, and stand still.|
-Ve donde haya mucho detalle, plantas o gente, y no te muevas.|
 = Y: see at another place first|
 Y: verlo antes en otro sitio|
 = Down: see at another place first|
@@ -4068,10 +4062,6 @@ Retroceso: volver al menú|
 De dos en dos, a pantalla completa, sin decir qué son: dices cuál te gusta más y Calibrate hace el resto. Solo se muestra lo que tu tarjeta gráfica puede con ello.|
 = How long|
 Duración|
-= Quick: 4 or 5 choices|
-Rápido: 4 o 5 elecciones|
-= Thorough: 5 to 7 choices|
-Completo: de 5 a 7 elecciones|
 = Everything is said on the screen, and done with the gamepad or the arrow keys: the menu closes and comes back at the end.\nBest in front of a face, in daylight. How many frames the game is to draw is taken from Calibrate, in the DLSS 5 tab.|
 Todo se explica en pantalla y se hace con el mando o las flechas: el menú se cierra y vuelve al final.\nMejor ante una cara, de día. Cuántas imágenes debe dibujar el juego se toma de Calibrate, en la pestaña DLSS 5.|
 = Calibrate with it|
@@ -4170,5 +4160,27 @@ Tu elección|
 Elegido|
 = Are both fine with you while playing?|
 ¿Te valen las dos al jugar?|
-= A small concession here gives much elsewhere: a smoother game, and room for heavy scenes.|
-Una pequeña concesión aquí aporta mucho en lo demás: más fluidez y margen para las escenas pesadas.|
+= A small visual concession here gives much elsewhere: a smoother game, and room for heavy scenes.|
+Una pequeña concesión visual aquí aporta mucho en lo demás: más fluidez y margen para las escenas pesadas.|
+= Now a landscape: go where there are plants and a far view, and stand still.|
+Ahora un paisaje: ve donde haya plantas y vista a lo lejos, y quédate quieto.|
+= Now a landscape, with plants and a far view: only the last two meet again, in half a minute.|
+Ahora un paisaje, con plantas y vista a lo lejos: solo los dos últimos se vuelven a comparar, en medio minuto.|
+= One more, somewhere dark.|
+Uno más, en un sitio oscuro.|
+= Quick: a face only|
+Rápido: solo una cara|
+= Thorough: a face, then a landscape|
+Completo: una cara y luego un paisaje|
+= Is the game laggy, or stuttering?|
+¿El juego va lento o a tirones?|
+= Lighten DLSS 5 a little|
+Aligerar un poco DLSS 5|
+= DLSS 5 is as light as it gets|
+DLSS 5 ya está al mínimo|
+= Next: %s, about %.0f%% lighter. Nothing else is changed.|
+Siguiente: %s, un %.0f%% más ligero aproximadamente. No cambia nada más.|
+= Now: %s|
+Ahora: %s|
+= Your graphics card is at %.0f%% only: something else than DLSS 5 may be slowing the game down.|
+Tu tarjeta gráfica está solo al %.0f%%: quizá lo que frena el juego no sea DLSS 5.|

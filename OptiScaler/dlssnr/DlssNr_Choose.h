@@ -386,6 +386,46 @@ inline std::vector<int> SpeedsOf(const Combo& c, const Cost& cost, const Room& r
     return fit;
 }
 
+// The next lighter one, and as close to it as is worth it: a first pass that is whole is made half first, that is hardly seen; then the
+// size, a tenth at a time; and at half of it a pass less. own: a first pass may have a size of its own. False: there is none.
+inline bool Lower(const Combo& now, const Cost& cost, bool own, Combo& next)
+{
+    next = now;
+
+    if (now.passes >= 2 && own && now.first > 50 && now.size > 50)
+        next.first = 50;
+    else if (now.size > 50)
+    {
+        for (int size : { 100, 90, 80, 70, 60, 50 })
+            if (size <= now.size - 5)
+            {
+                next.size = size;
+                break;
+            }
+
+        next.first = now.passes >= 2 && own ? std::min(now.first, next.size) : next.size;
+    }
+    else
+    {
+        if (now.passes < 2)
+            return false;
+
+        const double most = cost.Of(now) * 0.93;
+        next.passes = now.passes - 1;
+
+        for (int size : { 100, 90, 80, 70, 60, 50 })
+        {
+            next.size = size, next.first = next.passes >= 2 && own ? 50 : size;
+
+            if (cost.Of(next) <= most)
+                break;
+        }
+    }
+
+    next.ms = cost.Of(next);
+    return next.ms < cost.Of(now);
+}
+
 // Of what was chosen at every place: the one chosen most often, the lighter one where that is even.
 inline Combo Most(const std::vector<Combo>& chosen)
 {
@@ -393,7 +433,7 @@ inline Combo Most(const std::vector<Combo>& chosen)
     int most = 0;
 
     for (const Combo& c : chosen)
-        if (const int n = (int) std::count(chosen.begin(), chosen.end(), c); n > most || (n == most && c.ms < best.ms))
+        if (const int n = (int) std::count(chosen.begin(), chosen.end(), c); n > most || (n == most && c.ms > best.ms)) // where it is even, the one that is good enough at both
             best = c, most = n;
 
     return best;

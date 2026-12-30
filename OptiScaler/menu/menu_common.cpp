@@ -113,6 +113,7 @@ bool Calibrating(); // DlssNrFeature_Dx12.h
 void LabKeys(bool menuOpen);
 bool LabLooking();
 void RenderLabMenu(Config* config, float menuResScale);
+void RenderLighten(Config* config, float menuResScale);
 }
 
 static bool ffxInitTried = false;
@@ -11960,6 +11961,8 @@ void MenuCommon::RenderMainMenuTabs(RenderMenuContext& ctx)
             lastSource = boxes[i].source;
         }
     };
+
+    DlssNr::RenderLighten(config, menuResScale);
 
     // Tabs on top of the content instead of a sidebar
     if (ModernTheme::IsActive())
