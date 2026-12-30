@@ -3635,11 +3635,11 @@ Repor o separador próprio|
 = Range: %.2f ms - %.2f ms|
 De %.2f ms a %.2f ms|
 = Frametime: %.2fms / %.1ffps (avg: %.1ffps)|
-Tempo de quadro: %.2fms / %.1ffps (média: %.1ffps)|
+Quadro: %.2fms / %.1ffps (média: %.1f)|
 = Upscalers (%zu): %.2fms (avg: %.2fms)|
 Upscalers (%zu): %.2fms (média: %.2fms)|
 = Upscaler GPU time: %.2fms (avg: %.2fms)|
-Tempo do upscaler: %.2fms (média: %.2fms)|
+Upscaler: %.2fms (média: %.2fms)|
 = Compatibility list, known issues and FG options explained|
 Jogos compatíveis, problemas conhecidos e opções de FG explicadas|
 = Status|
@@ -3682,3 +3682,5 @@ Ordem|
 Linha|
 = Startup|
 Arranque|
+= The game's own|
+A do jogo|

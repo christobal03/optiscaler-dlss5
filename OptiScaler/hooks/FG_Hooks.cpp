@@ -1718,7 +1718,14 @@ HRESULT FGHooks::FGPresent(IDXGISwapChain* This, UINT SyncInterval, UINT Flags,
     }
 
     if (willPresent && fgFeatureActive && state.swapchainInteropApi == SwapchainInteropApi::None)
-        FGBench::GameFrame(This, state.currentCommandQueue);
+    {
+        // On the queue the game draws with: the state's is the one the frame generation presents with, where the game's
+        // frame may not be drawn yet.
+        auto* drawnBy = state.currentFG;
+        auto* drawnOn = drawnBy != nullptr ? drawnBy->GetCommandQueue() : nullptr;
+        FGBench::GameFrame(This, drawnOn != nullptr ? drawnOn : state.currentCommandQueue);
+        FGBench::WatchHudless(This, drawnOn, drawnBy);
+    }
 
     // The game's FSR FG present callback draws its UI on every present, also while frame generation is off
     // (menus, pause): AMD's swapchain calls it on that path too. Present() submits the UI command list.

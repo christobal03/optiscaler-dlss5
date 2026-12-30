@@ -3655,11 +3655,11 @@ Remettre l'onglet perso|
 = Range: %.2f ms - %.2f ms|
 De %.2f ms à %.2f ms|
 = Frametime: %.2fms / %.1ffps (avg: %.1ffps)|
-Durée d'image : %.2fms / %.1f ips (moy. : %.1f ips)|
+Image : %.2fms / %.1f ips (moy. : %.1f)|
 = Upscalers (%zu): %.2fms (avg: %.2fms)|
 Upscalers (%zu) : %.2fms (moy. : %.2fms)|
 = Upscaler GPU time: %.2fms (avg: %.2fms)|
-Durée de l'upscaler : %.2fms (moy. : %.2fms)|
+Upscaler : %.2fms (moy. : %.2fms)|
 = Compatibility list, known issues and FG options explained|
 Jeux compatibles, problèmes connus et options de FG expliquées|
 = Status|
@@ -3702,3 +3702,5 @@ Ordre|
 Ligne|
 = Startup|
 Démarrage|
+= The game's own|
+Celle du jeu|

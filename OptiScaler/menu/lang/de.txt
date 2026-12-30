@@ -3635,11 +3635,11 @@ Eigenen Reiter zurücksetzen|
 = Range: %.2f ms - %.2f ms|
 Von %.2f ms bis %.2f ms|
 = Frametime: %.2fms / %.1ffps (avg: %.1ffps)|
-Bildzeit: %.2fms / %.1ffps (Schnitt: %.1ffps)|
+Bild: %.2fms / %.1ffps (Schnitt: %.1f)|
 = Upscalers (%zu): %.2fms (avg: %.2fms)|
 Upscaler (%zu): %.2fms (Schnitt: %.2fms)|
 = Upscaler GPU time: %.2fms (avg: %.2fms)|
-GPU-Zeit des Upscalers: %.2fms (Schnitt: %.2fms)|
+Upscaler: %.2fms (Schnitt: %.2fms)|
 = Compatibility list, known issues and FG options explained|
 Spieleliste, bekannte Probleme und erklärte FG-Optionen|
 = Status|
@@ -3682,3 +3682,5 @@ Reihenfolge|
 Zeile|
 = Startup|
 Start|
+= The game's own|
+Die des Spiels|

@@ -3,6 +3,7 @@
 #include "FGJudge.h"
 
 #include <Config.h>
+#include <framegen/IFGFeature_Dx12.h>
 #include <State.h>
 #include <Util.h>
 #include <dlssnr/DlssNr_SideReader.h>
@@ -106,9 +107,16 @@ class Taker
         if (picture == nullptr)
             return false;
 
-        const bool taken = TakeFrom(picture, queue, type, to);
+        const bool taken = TakeFrom(picture, queue, type, D3D12_RESOURCE_STATE_PRESENT, to);
         picture->Release();
         return taken;
+    }
+
+    // Any picture, in the state it is in.
+    bool Take(ID3D12Resource* picture, D3D12_RESOURCE_STATES state, ID3D12CommandQueue* queue, size_t to)
+    {
+        return !_failed && picture != nullptr && queue != nullptr && queue->GetDesc().Type == D3D12_COMMAND_LIST_TYPE_DIRECT &&
+               TakeFrom(picture, queue, D3D12_COMMAND_LIST_TYPE_DIRECT, state, to);
     }
 
     // Whatever has arrived. sink(to, rows)
@@ -233,7 +241,7 @@ class Taker
         }
     }
 
-    bool TakeFrom(ID3D12Resource* picture, ID3D12CommandQueue* queue, D3D12_COMMAND_LIST_TYPE type, size_t to)
+    bool TakeFrom(ID3D12Resource* picture, ID3D12CommandQueue* queue, D3D12_COMMAND_LIST_TYPE type, D3D12_RESOURCE_STATES state, size_t to)
     {
         ID3D12Device* device = nullptr;
 
@@ -283,20 +291,25 @@ class Taker
 
             const auto turn = [&](ID3D12Resource* r, D3D12_RESOURCE_STATES a, D3D12_RESOURCE_STATES b)
             {
+                if (a == b)
+                    return;
+
                 const auto barrier = CD3DX12_RESOURCE_BARRIER::Transition(r, a, b);
                 s.list->ResourceBarrier(1, &barrier);
             };
             const bool pq = State::Instance().hdrOutputActive && format == DXGI_FORMAT_R10G10B10A2_UNORM;
             const UINT c[5] = { (UINT) desc.Width, desc.Height, kW, kH, format == DXGI_FORMAT_R16G16B16A16_FLOAT ? 1u : pq ? 2u : 0u };
 
-            turn(picture, D3D12_RESOURCE_STATE_PRESENT, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+            // One that can be read already stays as it is.
+            const auto read = (state & D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE) != 0 ? state : D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
+            turn(picture, state, read);
             s.list->SetDescriptorHeaps(1, &_heap);
             s.list->SetComputeRootSignature(_root);
             s.list->SetPipelineState(_pso);
             s.list->SetComputeRootDescriptorTable(0, gpu);
             s.list->SetComputeRoot32BitConstants(1, 5, c, 0);
             s.list->Dispatch((kW + 7) / 8, (kH + 7) / 8, 1);
-            turn(picture, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_PRESENT);
+            turn(picture, read, state);
             turn(_small, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_COPY_SOURCE);
 
             const D3D12_PLACED_SUBRESOURCE_FOOTPRINT rows { 0, { DXGI_FORMAT_R8_UNORM, kW, kH, 1, kPitch } };
@@ -569,6 +582,95 @@ void FGBench::GameFrame(IDXGISwapChain* swapChain, ID3D12CommandQueue* queue)
     g_gameTaker.Take(swapChain, queue, g_in.game.size() - 1);
 }
 
+void FGBench::WatchHudless(IDXGISwapChain* swapChain, ID3D12CommandQueue* queue, IFGFeature_Dx12* fg)
+{
+    // The thread of the game's Present only.
+    static Taker taker;
+    static std::vector<uint8_t> little[2];
+    static double last = 0.0;
+    static int looks = 0, all = 0;
+    static bool over = false;
+    constexpr int kInARow = 6, kLooks = 240;
+
+    if (over)
+    {
+        taker.Free();
+        return;
+    }
+
+    auto* config = Config::Instance();
+
+    if (swapChain == nullptr || queue == nullptr || fg == nullptr || config->FGDisableHudless.value_or_default() || !fg->IsGenerating())
+        return;
+
+    taker.Bring(
+        [](size_t to, const uint8_t* rows)
+        {
+            little[to].resize((size_t) kW * kH);
+
+            for (UINT y = 0; y < kH; ++y)
+                memcpy(&little[to][(size_t) y * kW], rows + (size_t) y * kPitch, kW);
+        });
+
+    if (!little[0].empty() && !little[1].empty())
+    {
+        size_t apart = 0, lit = 0;
+
+        for (size_t i = 0; i < little[0].size(); ++i)
+        {
+            const int a = little[0][i], b = little[1][i];
+
+            // Black stays black whatever is done to the colours.
+            if (std::max(a, b) < 10)
+                continue;
+
+            ++lit;
+            apart += std::abs(a - b) >= 3;
+        }
+
+        little[0].clear(), little[1].clear();
+
+        // A dark screen says nothing.
+        if (lit > (size_t) kW * kH / 5)
+        {
+            all = apart > lit * 7 / 10 ? all + 1 : 0;
+            ++looks;
+        }
+
+        if (all >= kInARow)
+        {
+            LOG_WARN("The whole screen differs from the picture without the interface (ReShade?): it is no longer given to the frame generation");
+            config->FGDisableHudless.set_volatile_value(true);
+            over = true;
+        }
+        else if (looks >= kLooks)
+            over = true;
+
+        return;
+    }
+
+    const double now = Clock();
+
+    if (now - last < 0.5)
+        return;
+
+    ID3D12Resource* picture = nullptr;
+    D3D12_RESOURCE_STATES state {};
+    bool taken = false;
+
+    if (auto hudless = fg->GetResource(FG_ResourceType::HudlessColor))
+    {
+        picture = hudless->GetResource(), state = hudless->state;
+        taken = taker.Take(picture, state, queue, 0);
+    }
+
+    if (taken)
+    {
+        last = now;
+        taker.Take(swapChain, queue, 1);
+    }
+}
+
 void FGBench::GameFrameDone()
 {
     if (g_phase == Phase::Running || g_phase == Phase::Waiting)
@@ -759,7 +861,10 @@ void FGBench::Draw()
         {
             const Row& r = g_rows[(size_t) (first + c)];
             ImGui::TableNextColumn();
-            ImGui::TextWrapped("%s", r.name.c_str());
+            // "x2" behind it stays as it is.
+            constexpr std::string_view kOwn = "The game's own";
+            const std::string title = r.name.starts_with(kOwn) ? Lang::T(kOwn.data()) + r.name.substr(kOwn.size()) : r.name;
+            ImGui::TextWrapped("%s", title.c_str());
             ImGui::TextDisabled("%s", r.when.c_str());
             ImGui::PushID(c);
 
