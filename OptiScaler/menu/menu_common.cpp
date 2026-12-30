@@ -5317,7 +5317,7 @@ void MenuCommon::RenderFrameGenerationSelection(RenderMenuContext& ctx)
 
     for (uint32_t i = 0; i < customFgs.size(); i++)
         nvngxOptions.push_back({ (FGNvngxReplacement) (fgNvngxCustomIndex + i), customFgs[i],
-                                 StrFmt("Custom DLSSG from custom\\%s\\dlssg", customFgs[i].c_str()) });
+                                 StrFmt(Lang::T("Custom DLSSG from custom\\%s\\dlssg"), customFgs[i].c_str()) });
 
     bool replaceFgOutputWithNvngx = false;
     bool showNvngxFgDowndown = false;
@@ -6900,7 +6900,7 @@ void MenuCommon::RenderFrameGenerationRuntimeSettings(RenderMenuContext& ctx)
                 ImGui::TextColored(StatusOk(), "Constant %.0f FPS, paced by %s", targetFps,
                                    !status.metering       ? "OptiScaler"
                                    : status.ofVkd3dProton ? "vkd3d-proton"
-                                                          : "the driver");
+                                                          : Lang::T("the driver"));
 
                 ImGui::Text("Latency: %.1f ms", status.latencyMs);
                 ShowTooltip("Time from when the game started a frame until it's shown.\n"
@@ -7036,7 +7036,7 @@ void MenuCommon::RenderFrameGenerationRuntimeSettings(RenderMenuContext& ctx)
         }
         else if (activeNvngxFg == FGNvngxReplacement::Custom)
         {
-            SeparatorWithHelpMarker(StrFmt("Frame Generation (%s)", ActiveNvngxCustomName(state).c_str()).c_str(),
+            SeparatorWithHelpMarker(StrFmt(Lang::T("Frame Generation (%s)"), ActiveNvngxCustomName(state).c_str()).c_str(),
                                     "Custom DLSSG from the custom folder");
         }
 
@@ -8674,7 +8674,7 @@ void MenuCommon::RenderActiveImageSettings(RenderMenuContext& ctx)
                             float presetSharpness =
                                 config->LimiterSharpness[i].value_or(config->Sharpness.value_or_default());
 
-                            if (ImGui::SliderFloat(StrFmt("Strength %s", RCAS_Common::LimiterPresetNames[i]).c_str(),
+                            if (ImGui::SliderFloat(StrFmt(Lang::T("Strength %s"), RCAS_Common::LimiterPresetNames[i]).c_str(),
                                                    &presetSharpness, 0.0f, 1.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp))
                                 config->LimiterSharpness[i] = presetSharpness;
 
@@ -9860,7 +9860,7 @@ void MenuCommon::RenderFpsOverlaySettings(RenderMenuContext& ctx)
         int currentIndex = config->FpsScale.has_value()
                                ? std::clamp((int) std::lround(config->FpsScale.value() * 10.0f) - 4, 1, 26)
                                : 0;
-        auto scaleText = currentIndex == 0 ? StrFmt("Same as menu (%.1f)", ctx.menuResScale)
+        auto scaleText = currentIndex == 0 ? StrFmt(Lang::T("Same as menu (%.1f)"), ctx.menuResScale)
                                            : StrFmt("%.1f", 0.4f + currentIndex / 10.0f);
 
         if (ImGui::SliderInt("Scale", &currentIndex, 0, 26, scaleText.c_str(), ImGuiSliderFlags_ClampOnInput))
@@ -9897,7 +9897,7 @@ void MenuCommon::RenderFpsOverlaySettings(RenderMenuContext& ctx)
 
             if (!custom)
             {
-                statusText(StrFmt("The rows of %s, set Overlay Type to Custom to change them.", fpsType[currentType]));
+                statusText(StrFmt(Lang::T("The rows of %s, set Overlay Type to Custom to change them."), fpsType[currentType]));
             }
 
             ImGui::BeginDisabled(!custom);
@@ -10931,7 +10931,7 @@ void MenuCommon::RenderMenuScaleSettings(RenderMenuContext& ctx)
 
     if (modernTheme)
     {
-        const auto autoScale = config->MenuScale.has_value() ? "Auto" : StrFmt("Auto (%dx)", (int) menuResScale);
+        const auto autoScale = config->MenuScale.has_value() ? "Auto" : StrFmt(Lang::T("Auto (%dx)"), (int) menuResScale);
         const char* scales[] = { autoScale.c_str(), "1x", "2x" };
         int selected = config->MenuScale.has_value() ? (int) menuResScale : 0;
 

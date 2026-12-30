@@ -680,34 +680,20 @@ Performance|
 Upscaling|
 = Frame Gen|
 Génération|
-= Latency & FPS|
-Latence et FPS|
 = Textures|
 Textures|
 = Compatibility|
 Compatibilité|
 = Menu|
 Menu|
-= Help / Status|
-Aide / État|
 = Language|
 Langue|
-= MAIN|
-PRINCIPAL|
-= SYSTEM|
-SYSTÈME|
-= ADVANCED|
-AVANCÉ|
 = Open Wiki|
 Ouvrir le wiki|
 = Save Settings|
 Enregistrer les réglages|
 = Close|
 Fermer|
-= Frame time: %.2f ms / %.1f fps|
-Temps d'image : %.2f ms / %.1f ips|
-= Upscaler GPU time: %.2f ms|
-Temps de l'upscaler : %.2f ms|
 = Menu language|
 Langue du menu|
 = Find one that works|
@@ -1750,32 +1736,14 @@ OptiScaler - %s pour le menu|
 DLSS 5 : ACTIVÉ|
 = DLSS NR : OFF|
 DLSS 5 : DÉSACTIVÉ|
-= FPS: %6.1f/%5.1f, %7.2f ms|
-Ips : %6.1f/%5.1f, %7.2f ms|
-= FPS: %6.1f/%5.1f, Avg: %6.1f|
-Ips : %6.1f/%5.1f, moy. : %6.1f|
-= FPS: %6.1f, %7.2f ms|
-Ips : %6.1f, %7.2f ms|
-= FPS: %6.1f, Avg: %6.1f|
-Ips : %6.1f, moy. : %6.1f|
-= Frame Time: %7.2f ms, Avg: %7.2f ms|
-Durée d'image : %7.2f ms, moy. : %7.2f ms|
-= Upscaler Time: %7.2f ms, Avg: %7.2f ms|
-Upscaler : %7.2f ms, moy. : %7.2f ms|
-= Low latency timings, whole frame: %.1fms|
-Latence réduite, image entière : %.1fms|
 = Driver|
 Pilote|
-= Reflex timings, whole frame: %.1fms|
-Mesures Reflex, image entière : %.1fms|
 = Update available: %s (current %s)|
 Mise à jour disponible : %s (actuelle : %s)|
 = nvngx.ini detected, please move over to using OptiScaler.ini and delete the old config|
 nvngx.ini trouvé : utilise plutôt OptiScaler.ini et supprime l'ancien fichier|
 =  or |
  ou |
-= Please select %s as upscaler from game\noptions and load a save game to enable Opti settings.\nUpscalers don't always work in menus.|
-Choisis %s comme upscaler dans les options\ndu jeu et charge une partie pour activer Opti.\nLes upscalers ne marchent pas toujours dans les menus.|
 = Can't find nvngx.dll and libxess.dll and FSR inputs\nUpscaling support will NOT work.|
 nvngx.dll, libxess.dll et les entrées FSR sont introuvables\nL'upscaling ne marchera PAS.|
 = %s active, but currently not used by the game\nPlease load into the game|
@@ -1838,8 +1806,6 @@ En haut à gauche : vecteurs de mouvement dilatés\nEn haut à droite : mélange
 En haut à gauche : vecteurs dilatés\nEn haut au milieu : zones protégées\nEn haut à droite : profondeur dilatée\nAu milieu : image agrandie\nEn bas à gauche : décor découvert\nEn bas au milieu : réactivité\nEn bas à droite : protection du détail|
 = Watermark|
 Filigrane|
-= After changing this option, please Save Settings.\nIt will be applied on next launch.|
-Après ce changement, enregistre les réglages.\nIl s'appliquera au prochain démarrage.|
 = FSR 3.1 Presets:|
 Presets FSR 3.1 :|
 = Stability|
@@ -1876,10 +1842,6 @@ C'est le plus souvent à cause d'outils\ncomme Nvidia App ou Nvidia Inspector|
 Forcer les presets de rendu|
 = Each render preset has it strengths and weaknesses\nOverride to potentially improve image quality\nPress apply after enable/disable|
 Chaque preset a ses forces et ses faiblesses\nEn forcer un peut améliorer l'image\nAppuie sur Appliquer après l'avoir changé|
-= Current Preset: Default|
-Preset actuel : par défaut|
-= Current Preset: %c|
-Preset actuel : %c|
 = Override Preset|
 Forcer un preset|
 = Each render preset has it strengths and weaknesses\nOverride to potentially improve image quality\nPress Apply after enable/disable|
@@ -1918,8 +1880,6 @@ DLSSG par Nvngx|
 Seulement les variantes de FSR FG\n\nActive DLSS-FG dans les réglages du jeu\nL'interface est gérée d'elle-même\nLa cadence passe par Streamline|
 = Can be used with any FG Output\n\nRequires enabling FSR-FG in game settings\nSupports HUDless out of the box|
 Marche avec toutes les sorties\n\nActive FSR-FG dans les réglages du jeu\nL'interface est gérée d'elle-même|
-= Support not implemented, they meant FG Output|
-Pas encore prévu, ils parlaient de la sortie|
 = Unsupported API|
 API non prise en charge|
 = amd_fidelityfx_dx12.dll is missing|
@@ -1934,8 +1894,6 @@ Sortie DLSSG\nPar exemple avec celui de Nukem|
 XeFG : la plus lourde, mais la meilleure partout\n\nXeFG 3 gère le mieux l'interface\n\nActive UI Composition si l'interface laisse des traînées|
 = Reprojection (WIP)|
 Reprojection (en travaux)|
-= Reprojects the game image using new mouse data\nKinda like Reflex 2, perceived latency improvement\n\n- REQUIRES DLSSG VIA STREAMLINE AS INPUT\n- Only works with first person perspective games\n- Only mouse, no controller\n- If possible, disable any mouse/camera smoothing in the game\n|
-Recale l'image du jeu avec les derniers mouvements de la souris\nUn peu comme Reflex 2 : la latence ressentie baisse\n\n- DEMANDE DLSSG PAR STREAMLINE EN ENTRÉE\n- Seulement les jeux à la première personne\n- Souris seulement, pas de manette\n- Si possible, coupe le lissage de la souris et de la caméra\n|
 = OptiScaler's own frame generation and multi frame generation:\n1 to 3 frames generated between real frames from the motion vectors and depth,\npresented by a swapchain of its own. No vendor runtime, any D3D12 GPU.\n\nExperimental. Use with FG input: Upscaler. Frame count under DLSS 5 > Performance.|
 La génération d'images d'OptiScaler : 1 à 3 images entre deux vraies, à partir du mouvement et de la profondeur, avec sa propre\nchaîne d'affichage. Toute carte D3D12.\n\nExpérimental. À utiliser avec l'entrée Upscaler. Nombre d'images sous DLSS 5 > Performance.|
 = No real DLSSG, unsupported hardware\nOnly Nvngx FG replacements available|
@@ -1948,8 +1906,6 @@ Aucun (vrai DLSSG)|
 Vrai DLSSG, pour RTX 40 et plus|
 = FSR 3/4 FG using the FFX upgrade\n\nPartially based on Nukems, uses SL swapchain\nPossibly better performance and frame pacing compared to FSR-FG output|
 FSR 3/4 FG par la mise à niveau FFX\n\nInspiré de Nukem, chaîne d'affichage SL\nPeut être plus rapide et plus régulier que FSR-FG|
-= Use if FSR4-FG is supported, otherwise stick to Enabler\n\nFFX used for the middle fake frame, Enabler for the rest\n\n2x - FFX\n3x - Enabler\n4x - FFX + Enabler\n5x - Enabler\n6x - FFX + Enabler\n\nDue to pacing, only odd number of fake frames are able to use FFX|
-Si FSR4-FG est pris en charge ; sinon reste sur Enabler\n\nFFX fait l'image du milieu, Enabler les autres\n\n2x - FFX\n3x - Enabler\n4x - FFX + Enabler\n5x - Enabler\n6x - FFX + Enabler\n\nÀ cause de la cadence, FFX ne sert qu'avec un nombre impair d'images inventées|
 = Unsupported hardware|
 Carte non prise en charge|
 = Which copium do you choose?|
@@ -1978,18 +1934,12 @@ Dessiner l'interface par-dessus|
 Dessine l'interface sur l'image finale\nÀ activer si elle ne se voit pas !|
 = UI Premult. alpha|
 Alpha prémultiplié|
-= If UI is too faint, disable this option|
-Si l'interface est trop pâle, désactive ceci|
 = Advanced FG Settings|
 Réglages avancés de FG|
 = Disable UI texture|
 Ignorer la texture d'interface|
-= For when the game sends a UI texture, but you want to disable it|
-Quand le jeu envoie une texture d'interface et que tu n'en veux pas|
 = Disable HUDless|
 Ignorer l'image sans interface|
-= For when the game sends HUDless, but you want to disable it|
-Quand le jeu l'envoie et que tu n'en veux pas|
 = Depth as ValidNow|
 Profondeur copiée aussitôt|
 = Will use more VRAM, but Uniscaler needs this\nMaybe some other games might need too|
@@ -2034,8 +1984,6 @@ Coupe la transparence de l'interface pour aider l'interpolation\nAfficher l'inte
 Réglages FSR FG|
 = List of FGs reported by FFX SDK|
 Les FG annoncées par FFX SDK|
-= Change FG|
-Changer de FG|
 = Active|
 Active|
 = Enable Frame Generation|
@@ -2050,10 +1998,6 @@ Vue de contrôle|
 Vue de contrôle de FSR3.1-FG\n\nEn haut à gauche : mouvement du jeu\nEn haut au milieu : sa profondeur\nEn haut à droite : flux optique\nAu milieu : image inventée seule\nEn bas à gauche : décor découvert\nEn bas au milieu : source (sans interface)\nEn bas à droite : image sans interface|
 = Enable Watermark|
 Afficher le filigrane|
-= After changing this option, please Save Settings\nIt will be applied on next launch.|
-Après ce changement, enregistre les réglages\nIl s'appliquera au prochain démarrage.|
-= Extended FSR FG Settings|
-Autres réglages FSR FG|
 = FG Only Generated|
 Images inventées seulement|
 = Display only FSR 3.1 Generated frames|
@@ -2126,8 +2070,6 @@ XeFG n'accepte que le HDR10|
 Ignorer les contrôles de départ|
 = Ignores all prechecks for XeFG\nDon't use this option to skip MV size warning for UE games!\nIt might cause crashes and bad IQ!|
 Ignore tous les contrôles de XeFG\nÀ ne pas utiliser contre l'alerte de taille des vecteurs dans les jeux UE !\nPeut planter et abîmer l'image !|
-= Set XeFG interpolation count|
-Nombre d'images inventées par XeFG|
 = Disable HUD/UI interpolation\nReverts back to previous XeFG 2 behaviour\n\nFixes artifacting transparent HUD/UI|
 Coupe l'interpolation de l'interface\nRevient au comportement de XeFG 2\n\nCorrige les défauts des interfaces transparentes|
 = Enable XeFG Debug view|
@@ -2156,46 +2098,22 @@ Expérimental, peut planter (HUDFix bloquait la carte graphique dans The Last of
 Réglages DLSSG|
 = DLSSG only supports HDR10|
 DLSSG n'accepte que le HDR10|
-= Current DLSSG state:|
-État de DLSSG :|
-= Set DLSSG interpolation count|
-Nombre d'images inventées par DLSSG|
 = Use Game's Reflex Markers|
 Utiliser les repères Reflex du jeu|
 = Reprojection Settings|
 Réglages de la reprojection|
-= Updated camera rotation by: %.1fms|
-Rotation de la caméra corrigée de : %.1fms|
-= Not updating camera rotation|
-Rotation de la caméra non corrigée|
-= Enable reprojection|
-Activer la reprojection|
 = Show static elements|
 Montrer ce qui reste fixe|
-= For fine tuning the depth cutoff\nShows UI and depth cutoff areas\nAdjust depth cutoff so that only stuff like your gun and hands are marked|
-Pour régler la distance de coupure\nMontre l'interface et les zones coupées\nRègle jusqu'à ce que seuls ton arme et tes mains soient marqués|
 = Strech edge|
 Étirer le bord|
 = Dithering|
 Trame|
 = Noise|
 Bruit|
-= Edge fill mode|
-Remplissage du bord|
-= You want either dither or noise\nThose two use the unprojected image as fill\nand then some blending on the edges to fool the eye|
-Prends la trame ou le bruit\nLes deux remplissent avec l'image non recalée\npuis mélangent les bords pour tromper l'oeil|
 = Depth cutoff|
 Distance de coupure|
-= Selects how many elements close to the camera\nshould be shown over the reprojected image.\nThis prevents your gun from being moved in weird ways.\n\nUse \"Show static elements\" to help you adjust it\nUnreal Engine games are usually around 0.10\nCyberpunk is around 0.02|
-Ce qui, près de la caméra, reste par-dessus l'image recalée :\nton arme ne bouge plus bizarrement.\n\nAide-toi de \"Montrer ce qui reste fixe\"\nUnreal Engine : environ 0.10\nCyberpunk : environ 0.02|
 = Cutoff expand|
 Élargir la coupure|
-= Expands the cutoff area by this many depth pixels\nUse only when you see an outline left by the cutoff process|
-Élargit la zone coupée d'autant de pixels de profondeur\nSeulement si un contour reste visible|
-= Late latch mouse|
-Lire la souris au dernier moment|
-= Reads the mouse right when the GPU starts the reprojection\ninstead of when the frame is presented on the CPU.\nLowers latency, especially when GPU bound|
-Lit la souris quand la carte graphique commence la reprojection\nau lieu du moment où l'image est envoyée.\nMoins de latence, surtout quand la carte est pleine|
 = OptiFG Settings|
 Réglages OptiFG|
 = Enable HUD stability fix, might cause crashes!|
@@ -2290,14 +2208,6 @@ Ne pas suivre Dispatch|
 Ne suit pas Dispatch\nPeut écarter de mauvaises images sans interface|
 = Resource Settings|
 Réglages des textures|
-= FG Make MV Copies|
-Copier le mouvement pour la FG|
-= Make a copy of motion vectors to use with OptiFG\nFor preventing corruptions that might happen|
-Copie les vecteurs de mouvement pour OptiFG\nÉvite des images abîmées|
-= FG Make Depth Copies|
-Copier la profondeur pour la FG|
-= Make a copy of depth to use with OptiFG\nFor preventing corruptions that might happen|
-Copie la profondeur pour OptiFG\nÉvite des images abîmées|
 = FG Scale Depth Max|
 Profondeur maximale de la FG|
 = Depth values will be divided to this value|
@@ -2330,22 +2240,12 @@ Utilise une partie des fonctions de DLSS Enabler|
 Génération d'images (FSRFG par FFX)|
 = FFX using the DLSSG swapchain|
 FFX avec la chaîne d'affichage de DLSSG|
-= Frame Generation (Enabler + FFX)|
-Génération d'images (Enabler + FFX)|
-= FFX for middle fake frames, and Enabler for the rest\n\n2x - FFX\n3x - Enabler\n4x - FFX + Enabler\n5x - Enabler\n6x - FFX + Enabler|
-FFX pour l'image du milieu, Enabler pour les autres\n\n2x - FFX\n3x - Enabler\n4x - FFX + Enabler\n5x - Enabler\n6x - FFX + Enabler|
 = Reflex not hooked|
 Reflex non accroché|
-= If you are using an AMD/Intel GPU, then make sure you have Fakenvapi|
-Avec une carte AMD ou Intel, il faut Fakenvapi|
-= Please select DLSS Frame Generation in the game options\nYou might need to select DLSS first|
-Choisis DLSS Frame Generation dans les options du jeu\nIl faut peut-être choisir DLSS d'abord|
 = Fix broken visuals|
 Réparer une image cassée|
 = Makes a copy of the depth buffer\nCan fix broken visuals in some games on AMD GPUs under Windows\nCan cause stutters, so best to use only when necessary|
 Copie la profondeur\nPeut réparer l'image de certains jeux sur AMD sous Windows\nPeut saccader : seulement si nécessaire|
-= DLSSG is purposefully disabled when this menu is visible|
-DLSSG est coupé exprès tant que ce menu est ouvert|
 = Antighosting (GB)|
 Anti-traînées (GB)|
 = Enable anti-ghosting correction|
@@ -2404,18 +2304,6 @@ Rares|
 Activer la vue de contrôle|
 = Interpolated frames only|
 Images inventées seulement|
-= Might be required for some sets of DispatchFlags|
-Peut être nécessaire avec certains DispatchFlags|
-= Frame Generation (FSR-FG Inputs)|
-Génération d'images (entrées FSR-FG)|
-= Select FSR-FG in-game|
-Choisis FSR-FG dans le jeu|
-= Current FSR-FG state:|
-État de FSR-FG :|
-= ACTIVATE FG|
-ACTIVER LA FG|
-= Please select FSR Frame Generation in the game options\nYou might need to select FSR first|
-Choisis FSR Frame Generation dans les options du jeu\nIl faut peut-être choisir FSR d'abord|
 = Skip Config for HUDless|
 Ignorer l'image sans interface de Config|
 = Do not use HUDless set at ffxConfig|
@@ -2424,14 +2312,8 @@ N'utilise pas l'image sans interface donnée par ffxConfig|
 Ignorer l'image sans interface de Dispatch|
 = Do not use HUDless set at ffxDispatch|
 N'utilise pas l'image sans interface donnée par ffxDispatch|
-= Frame Generation (Streamline FG Inputs)|
-Génération d'images (entrées Streamline FG)|
-= Select DLSS-FG in-game|
-Choisis DLSS-FG dans le jeu|
 = If you are using an AMD/Intel GPU, then make sure you have fakenvapi|
 Avec une carte AMD ou Intel, il faut fakenvapi|
-= Current Streamline FG state:|
-État de Streamline FG :|
 = FSR Common Settings|
 Réglages communs de FSR|
 = Affects both FSR-FG & Upscalers|
@@ -2464,14 +2346,10 @@ Près : %.1f Loin : %.1f|
 Images par seconde|
 = Uses Reflex when possible\nOn AMD/Intel cards, you can use Fakenvapi to substitute Reflex|
 Utilise Reflex si possible\nSur AMD ou Intel, Fakenvapi peut le remplacer|
-= Using RTSS Reflex injection with FSR Anti-Lag 2.0 and FSR FG might cause issues|
-Reflex injecté par RTSS avec FSR Anti-Lag 2.0 et FSR FG peut poser problème|
 = Game's XeLL|
 XeLL du jeu|
 = Fallback|
 Solution de repli|
-=  (inactive)|
- (inactif)|
 = Current method: %s|
 Méthode actuelle : %s|
 = FSR Anti-Lag 2.0 is the new name for AntiLag 2\nDon't ask me why|
@@ -2492,16 +2370,6 @@ Fréquence de l'écran|
 Limite calculée : %.1f|
 = Set as FPS Limit|
 L'utiliser comme limite|
-= Force LatencyFlex|
-Forcer LatencyFlex|
-= By default, FSR Anti-Lag 2.0/XeLL is used when available.\nThis setting lets you force LatencyFlex instead|
-D'habitude, FSR Anti-Lag 2.0 ou XeLL est utilisé s'il existe.\nCeci force LatencyFlex à la place|
-= Force XeLL|
-Forcer XeLL|
-= Allows XeLL to work without FG on non-Intel cards.\n\nDisables FG options\n\nRequires a restart|
-Permet XeLL sans FG sur les cartes autres qu'Intel.\n\nCoupe les options de FG\n\nDemande un redémarrage|
-= Save INI and restart to apply the changes|
-Enregistre et relance le jeu pour appliquer|
 = Conservative|
 Prudent|
 = The safest, but might not reduce latency well|
@@ -2512,26 +2380,18 @@ Agressif|
 Réduit la latence, parfois avec plus d'ips perdues que prévu|
 = Best when can be used, some games are not compatible (e.g. Cyberpunk)\nand will fallback to Aggressive|
 Le meilleur quand il marche ; certains jeux ne l'acceptent pas (Cyberpunk)\net repassent en Agressif|
-= LatencyFlex mode|
-Mode LatencyFlex|
 = Follow in-game|
 Comme dans le jeu|
 = Force Disable|
 Forcer l'arrêt|
 = Force Enable|
 Forcer l'activation|
-= Force Reflex|
-Forcer Reflex|
 = Low Latency|
 Latence réduite|
-= None (Off)|
-Aucune|
 = Active input: %s|
 Entrée active : %s|
 = Active output: %s|
 Sortie active : %s|
-= No support|
-Non pris en charge|
 = Output|
 Sortie|
 = Force State|
@@ -2554,8 +2414,6 @@ Selon la profondeur (RCAS)|
 Selon la profondeur (DAS)|
 = Method|
 Méthode|
-= Select the sharpening filter to apply.\n\nUpscaler's default: Uses the sharpening provided by the upscaler.\nRCAS: AMD's RCAS, modified for Contrast and MAS.\nDepth Aware: Smarter sharpening with fewer artifacts (heavier).\n\nBy default uses a sharpening value provided by the game.\nSelect 'Override' under 'Sharpness' and adjust the slider to change it.|
-Le filtre de netteté.\n\nCelle de l'upscaler : la sienne.\nRCAS : celui d'AMD, adapté au contraste et au mouvement.\nSelon la profondeur : plus fin, moins de défauts, plus lourd.\n\nLa valeur vient du jeu : coche 'Remplacer' sous 'Netteté' pour la changer.|
 = Enable Motion Adaptive Sharpness|
 Netteté selon le mouvement|
 = Enables sharpness adjustments according to the motion|
@@ -2568,8 +2426,6 @@ Vues de contrôle DA + MAS\nBleu : contours trouvés\n\nPlus rouge : plus de net
 Réglages DA avancés|
 = Clamp Output|
 Borner la sortie|
-= Clamps the final image to the [0, 1] range.\n\nPrevents overshoot artifacts such as bright halos or negative colors.\nRecommended for LDR pipelines; optional for HDR depending on tone-mapping.\n\nWhen not set OptiScaler controls it via upscalers HDR flag|
-Garde l'image finale entre 0 et 1.\n\nÉvite les halos clairs et les couleurs négatives.\nConseillé sans HDR ; en HDR, selon le jeu.\n\nSans choix, OptiScaler décide d'après le HDR de l'upscaler|
 = Depth Bias|
 Marge de profondeur|
 = Ignores small depth differences before edge detection.\n\nHigher values reduce flickering and noise from minor depth changes, but may soften real geometry edges.\nLower values preserve fine detail but can cause unstable or noisy edge detection.|
@@ -2586,8 +2442,6 @@ Tenir compte du contraste|
 Règle la netteté des zones très contrastées.|
 = Contrast|
 Contraste|
-= Positive values decrease sharpness at high contrast areas.\nNegative values increase sharpness at high contrast areas.|
-Positif : moins de netteté dans les zones très contrastées.\nNégatif : plus de netteté.|
 = MAS Debug|
 Contrôle MAS|
 = Areas that are more red will have more sharpness applied\nGreen areas will get reduced sharpness|
@@ -2612,22 +2466,6 @@ Change le rapport de chaque mode\nTous les jeux n'ont pas tous les modes\n\n1.5x
 Tous les rapports|
 = Enable|
 Activer|
-= Default option.\nGood enough image quality and very fast.|
-Le choix par défaut.\nAssez belle image, très rapide.|
-= Fastest traditional option.\nProduces a very soft/blurry image, but might be okay for downscaling.|
-Le plus rapide des filtres classiques.\nImage très douce, mais acceptable pour réduire.|
-= Designed primarily for downscaling.\nRetains good contrast with minimal artefacts, but softer than Lanczos.|
-Fait surtout pour réduire.\nBon contraste, peu de défauts, plus doux que Lanczos.|
-= Lighter and faster than Lanczos3.\nLess prone to ringing artefacts, but slightly blurrier.|
-Plus léger et plus rapide que Lanczos3.\nMoins de halos, un peu plus flou.|
-= Heavier version of Lanczos2.\nOffers the sharpest image, but is the most prone to ringing.\nConsidered the best along with Kaiser3.|
-Version plus lourde de Lanczos2.\nLe plus net, mais avec le plus de halos.\nUn des deux meilleurs avec Kaiser3.|
-= Similar to Lanczos2.\nSmoother and less prone to artefacts than Lanczos, but slightly blurrier.|
-Proche de Lanczos2.\nPlus doux, moins de défauts, un peu plus flou.|
-= Similar to Lanczos3.\nFar less prone to artefacting than Lanczos3, but much heavier on the GPU.\nConsidered the best along with Lanczos3.|
-Proche de Lanczos3.\nBien moins de défauts, mais bien plus lourd.\nUn des deux meilleurs avec Lanczos3.|
-= Specialised to prevent artifacts.\nEliminates harsh halos for a natural look, but can appear slightly soft.|
-Conçu contre les défauts.\nSans halos durs, naturel, parfois un peu doux.|
 = Only FSR1 and Bicubic are supported when Ratio is below 1.0.|
 En dessous de 1.0, seulement FSR1 et Bicubic.|
 = Downscaler|
@@ -2721,9 +2559,7 @@ Décalage X|
 = Cursor Offset Y|
 Décalage Y|
 = Active Quirks|
-Adaptations au jeu|
-= Spoofing / Hooking|
-Imitation / accrochage|
+Adaptations actives|
 = DXGI Spoofing|
 Imiter une carte NVIDIA (DXGI)|
 = Enable Nvidia GPU spoofing for DXGI adapter\nDetailed modifications available in the INI|
@@ -2744,8 +2580,6 @@ Annonce les extensions Nvidia à Vulkan\nLes détails se règlent dans l'INI|
 Couper les surcouches|
 = Disable supported overlays (autoenabled with OptiFG)\nIncluding Steam Input (controller issues)|
 Coupe les surcouches connues (automatique avec OptiFG)\nY compris Steam Input (manette)|
-= Plugins / Startup|
-Modules / démarrage|
 = Load ASI plugins|
 Charger les modules ASI|
 = Let OptiScaler load *.asi files from plugins folder|
@@ -2758,8 +2592,6 @@ Coupe le message du démarrage (en bas à gauche)|
 Chercher les mises à jour|
 = Enable checking Github for latest version\nOnly works on stable/final releases|
 Cherche la dernière version sur Github\nSeulement avec les versions finales|
-= Shaders / Limits|
-Shaders / limites|
 = Use Precompiled Shaders|
 Shaders déjà compilés|
 = Enable Extended Limits|
@@ -2806,8 +2638,6 @@ Erreur|
 Niveau du journal|
 = Menu Theme and Color|
 Thème et couleurs du menu|
-= Light Theme|
-Thème clair|
 = Accent Colour|
 Couleur principale|
 = Blue|
@@ -2864,16 +2694,10 @@ Détaillé + courbe|
 Complet|
 = Full + Graph|
 Complet + courbe|
-= Reflex timings|
-Mesures Reflex|
 = Overlay Type|
 Type d'affichage|
-= Same as menu|
-Comme le menu|
 = Scale|
 Échelle|
-= Use Theme Colors|
-Couleurs du thème|
 = Upscaler Inputs|
 Entrées de l'upscaler|
 = Use|
@@ -3004,8 +2828,6 @@ Rapport forcé|
 Finesse mipmap|
 = Anisotropy|
 Anisotropie|
-= Hooks / Config|
-Accroches / réglages|
 = DXGI spoofing|
 Imitation DXGI|
 = VLK spoofing|
@@ -3048,10 +2870,6 @@ V-Sync forcée|
 Durée de chaque shader|
 = Nvngx FG replacement|
 Remplaçant FG Nvngx|
-= FSR-FG Inputs|
-Entrées FSR-FG|
-= Streamline FG Inputs|
-Entrées Streamline FG|
 = Theme and Color|
 Thème et couleurs|
 = Custom Tab|
@@ -3068,34 +2886,10 @@ Montrer l'onglet perso|
 Ajoute en haut un onglet avec seulement les blocs choisis|
 = Boxes to show|
 Blocs à montrer|
-= Boxes picked in Menu > Custom Tab.|
-Les blocs choisis dans Menu > Onglet perso.|
-= Backend, sharpness and output scaling.|
-Moteur, netteté et taille de sortie.|
-= Neural Rendering: presets, live comparison (F6) and benchmark.|
-Neural Rendering : préréglages, comparaison en direct (F6) et test.|
-= Cheaper DLSS 5: lighter or no processing at the screen edges.|
-DLSS 5 moins cher : traitement léger ou nul sur les bords de l'écran.|
-= Frame generation source, output and pacing.|
-Génération d'images : source, sortie et cadence.|
-= Frame limiter, low latency and V-Sync.|
-Limite d'images, latence réduite et V-Sync.|
-= Mipmap bias and anisotropic filtering.|
-Finesse des textures et filtrage anisotrope.|
-= Init flags, hooks, plugins and game specific workarounds.|
-Options de départ, accroches, modules et adaptations aux jeux.|
-= Menu scale, theme, FPS overlay and keybinds.|
-Taille, thème, affichage des ips et touches.|
-= Support info. Filled dot: on or found, hollow dot: off or missing.|
-Pour obtenir de l'aide. Rond plein : activé ou trouvé ; rond vide : désactivé ou absent.|
-= The language of this menu.|
-La langue de ce menu.|
 = Idle|
 En attente|
 = Extra shaders:|
 Autres shaders :|
-= Click to open the OptiScaler Wiki page\nin your default browser\n\nCompatibility list with known game issues\nand workarounds, FG options explained\nand other useful info|
-Ouvre le wiki d'OptiScaler\ndans ton navigateur\n\nJeux compatibles, problèmes connus\net solutions, options de FG expliquées\net autres informations utiles|
 = Display Width|
 Largeur de l'écran|
 = Upscaler Quality|
@@ -3178,8 +2972,6 @@ DLSS 5, tes réglages, 2 passes|
 DLSS 5, tes réglages, 1 passe|
 = Save Settings keeps it. The names of the settings themselves are in English in the guides.|
 Enregistrer les réglages la garde pour ce jeu. Dans les guides, les réglages portent leur nom anglais.|
-= Missing amd_fidelityfx_framegeneration_dx12.dll\nor missing dlss-enabler-headless.dll|
-Il manque amd_fidelityfx_framegeneration_dx12.dll\nou dlss-enabler-headless.dll|
 = Missing amd_fidelityfx_framegeneration_dx12.dll|
 Il manque amd_fidelityfx_framegeneration_dx12.dll|
 = Missing dlssg_to_fsr3_amd_is_better.dll|
@@ -3266,3 +3058,615 @@ Enlever|
 En vert : le meilleur de chaque ligne, et ce qui le vaut.|
 = Frame generation is measured in %d: then turn the view, left and right|
 Mesure de la génération d'images dans %d : tourne ensuite la vue, à gauche et à droite|
+= Upscale Ratio|
+Rapport d'agrandissement|
+= Frame Time|
+Durée d'image|
+= Frame Time Graph|
+Courbe des durées d'image|
+= Upscaler Time|
+Durée de l'upscaler|
+= Upscaler Time Graph|
+Courbe de l'upscaler|
+= Low Latency Timings|
+Mesures de latence|
+= The FPS, the frame generation and the upscaler, FPS Row below sets what's shown|
+Les ips, la génération d'images et l'upscaler ; Ligne des ips, plus bas, règle ce qui est montré|
+= Render -> output resolution and upscale ratio, while upscaling|
+Résolution de rendu -> de sortie et rapport, pendant l'agrandissement|
+= The last frame time and the average|
+La dernière durée d'image et la moyenne|
+= The frame times of the last frames|
+Les durées des dernières images|
+= The upscaler's last time and the average|
+La dernière durée de l'upscaler et la moyenne|
+= The upscaler's times of the last frames|
+Les durées de l'upscaler sur les dernières images|
+= Timings of the frame from the low latency markers, while there are any|
+Les étapes d'une image d'après les repères de latence, quand il y en a|
+= The game runs multiple upscalers at the same time:|
+Le jeu fait tourner plusieurs upscalers en même temps :|
+= No denoise|
+Sans débruitage|
+= Upscaler used when Ray Reconstruction is turned on in the game.|
+L'upscaler utilisé quand Ray Reconstruction est activé dans le jeu.|
+= No DLSSD can run on this GPU, so the game doesn't offer Ray Reconstruction.\nPicking an upscaler here lets you turn it on in the game.|
+Aucun DLSSD ne tourne sur cette carte : le jeu ne propose donc pas Ray Reconstruction.\nEn choisir un ici permet de l'activer dans le jeu.|
+= This upscaler can't denoise.\nWith DLSSD on in the game, image may look grainy or noisy.|
+Cet upscaler ne débruite pas.\nAvec DLSSD activé dans le jeu, l'image peut être granuleuse.|
+= Save Settings and restart the game to apply|
+Enregistre les réglages et relance le jeu pour appliquer|
+= MacType detected|
+MacType détecté|
+= MacType is known to cause performance issues,\nespecially with high polling rate mice.\nPlease disable it while playing.|
+MacType est connu pour ralentir les jeux,\nsurtout avec une souris très rapide.\nCoupe-le pendant que tu joues.|
+= Low latency timings, whole frame: |
+Mesures de latence, image entière : |
+= Please select %s as upscaler from game options and load a save game to enable Opti settings.\nUpscalers don't always work in menus.|
+Choisis %s comme upscaler dans les options du jeu et charge une partie pour débloquer les réglages.\nLes upscalers ne tournent pas toujours dans les menus.|
+= DLSSD is on in the game, but this upscaler can't denoise.\nImage may look grainy or noisy.|
+DLSSD est activé dans le jeu, mais cet upscaler ne débruite pas.\nL'image peut être granuleuse.|
+= FSR4 Model|
+Modèle FSR4|
+= FSR 4 network to run.\nAuto lets FFX pick the best one the GPU supports.|
+Le réseau FSR 4 à utiliser.\nAuto laisse FFX prendre le meilleur pour la carte.|
+= (Active: %s)|
+(Actif : %s)|
+= (the replacement supports up to %dx)|
+(le remplaçant va jusqu'à %dx)|
+= Please select %s Frame Generation in the game options\nYou might need to select %s first|
+Choisis %s Frame Generation dans les options du jeu\nIl faut peut-être choisir %s d'abord|
+= FG Overlap (experimental)|
+FG en parallèle (expérimental)|
+= Starts the game's next frame while the generated frames are still being made.\nCan raise the frame rate when the GPU is the limit.|
+Commence l'image suivante du jeu pendant que les images inventées se font encore.\nPeut donner plus d'ips quand la carte graphique est la limite.|
+= Not available with NVIDIA's own DLSSG, pick an FG Nvngx Replacement|
+Pas avec le vrai DLSSG de NVIDIA : choisis un remplaçant FG Nvngx|
+= Not available with this FG Nvngx Replacement|
+Pas disponible avec ce remplaçant FG Nvngx|
+= Not available while the reprojection is on|
+Pas disponible quand la reprojection est activée|
+= Safe (3X and up)|
+Prudent (3X et plus)|
+= Aggressive (2X too)|
+Agressif (2X aussi)|
+= Max overlapped frames|
+Images en parallèle au plus|
+= No limit|
+Sans limite|
+= Only matters at 5X and up: overlapping more generated frames\nthan this tends to lower the frame rate. Default 3.|
+Ne compte qu'à partir de 5X : au-delà de ce nombre,\nles ips ont tendance à baisser. 3 par défaut.|
+= Inputs are copied by the FG replacement|
+Le remplaçant FG copie les données|
+= Inputs are copied by OptiScaler (uses more VRAM)|
+OptiScaler copie les données (plus de mémoire vidéo)|
+= Turned on while the game runs: frame pacing is off.\nSave the settings and restart the game.|
+Activé en cours de jeu : les images ne sont pas espacées.\nEnregistre les réglages et relance le jeu.|
+= Can be used with any FG Output\n\nRequires enabling XeSS-FG in game settings\nSupports HUDless out of the box|
+Va avec toutes les sorties FG\n\nDemande d'activer XeSS-FG dans le jeu\nImage sans interface fournie d'office|
+= Moves the finished image to where the camera looks right now\nPerceived latency improvement\n\n- REQUIRES DLSSG VIA STREAMLINE AS INPUT\n- With frame generation: pick DLSSG via Nvngx as input, or DLSSG or Flip Meter as output, then turn on Reprojection in its settings\n- Best with a mouse in first person games\n- Controllers and third person need the game camera, mostly Unreal Engine games\n- If possible, disable any mouse/camera smoothing in the game\n|
+Décale l'image finie vers là où la caméra regarde maintenant\nLe jeu semble répondre plus vite\n\n- DEMANDE DLSSG PAR STREAMLINE EN ENTRÉE\n- Avec la génération d'images : DLSSG par Nvngx en entrée, ou DLSSG ou Flip Meter en sortie, puis active la reprojection dans leurs réglages\n- Au mieux avec une souris, à la première personne\n- La manette et la troisième personne ont besoin de la caméra du jeu, surtout dans les jeux Unreal Engine\n- Si possible, coupe le lissage de la souris et de la caméra dans le jeu\n|
+= Frames of a FG Nvngx Replacement, paced by AMD's driver flip metering\n\n- AMD only, needs driver support\n- Only generates in exclusive or borderless fullscreen\n- Works with Anti-Lag 2|
+Images d'un remplaçant FG Nvngx, espacées par le pilote d'AMD\n\n- AMD seulement, le pilote doit le permettre\n- Seulement en plein écran exclusif ou sans bordure\n- Va avec Anti-Lag 2|
+= Flip metering isn't supported by the driver|
+Le pilote ne sait pas espacer les images ainsi|
+= Custom DLSSG from custom\\%s\\dlssg|
+DLSSG personnel, de custom\\%s\\dlssg|
+= Real DLSSG isn't loaded in this session|
+Le vrai DLSSG n'est pas chargé dans cette session|
+= Missing amd_fidelityfx_framegeneration_vk.dll|
+Il manque amd_fidelityfx_framegeneration_vk.dll|
+= \n\nApplies immediately\nThe max frame multiplier the game offers can stay limited\nto what was available at startup until a restart|
+\n\nS'applique tout de suite\nLe multiplicateur le plus haut du jeu peut rester celui\ndu démarrage jusqu'à une relance|
+= it can't be loaded|
+il ne peut pas être chargé|
+= it doesn't support Vulkan|
+il n'accepte pas Vulkan|
+= it doesn't support DX12|
+il n'accepte pas DX12|
+= Can't switch to %s, %s.\nStaying on %s.|
+Impossible de passer à %s, %s.\nOn reste sur %s.|
+= What backend generates the frames|
+Ce qui fabrique les images|
+= FSR FG Provider|
+Fournisseur de FSR FG|
+= FFX frame generation and swapchain used by FSR FG\nCustom ones are from custom\\<name>\\ffx_fg(_vk) or plugins|
+Génération d'images et chaîne d'affichage FFX de FSR FG\nLes personnelles viennent de custom\\<name>\\ffx_fg(_vk) ou des modules|
+= Switching FG backend...|
+Changement du moteur FG...|
+= FG backend switches once frame generation runs|
+Le moteur FG changera quand la génération d'images tournera|
+= Override XeFG Ratio|
+Forcer le rapport XeFG|
+= If UI is too bright, disable this option|
+Si l'interface est trop claire, désactive ceci|
+= For when the game sends a UI texture, but you want to disable it\nMight help when parts of generated frames look frozen|
+Pour ne pas utiliser la texture d'interface envoyée par le jeu\nPeut aider quand des parties des images inventées semblent figées|
+= For when the game sends a UI texture, but you want to disable it\nGreyed out while the game doesn't send one|
+Pour ne pas utiliser la texture d'interface envoyée par le jeu\nGrisé tant qu'il n'en envoie pas|
+= For when the game sends HUDless, but you want to disable it\nMight be required for some sets of DispatchFlags|
+Pour ne pas utiliser l'image sans interface envoyée par le jeu\nNécessaire avec certains DispatchFlags|
+= For when the game sends HUDless, but you want to disable it\nGreyed out while the game doesn't send one|
+Pour ne pas utiliser l'image sans interface envoyée par le jeu\nGrisé tant qu'il n'en envoie pas|
+= Fullscreen Menu Detection|
+Repérer les menus plein écran|
+= Lets DLSSG turn itself off when it detects a fullscreen menu\nMight not detect every menu\nGreyed out while there's no UI texture|
+Laisse DLSSG se couper quand il voit un menu plein écran\nTous ne sont pas repérés\nGrisé sans texture d'interface|
+= Cutoffs transparency from UI to help with interpolation\n0.0 is auto|
+Coupe la transparence de l'interface pour aider l'interpolation\n0.0 : automatique|
+= Frame Generation mode\nDefault follows the game's DLSS FG setting|
+Mode de génération d'images\nPar défaut, celui choisi dans le jeu pour DLSS FG|
+= Frame Generation mode|
+Mode de génération d'images|
+= FFX FG Version|
+Version de la FG FFX|
+= Disable HW Flip Metering|
+Couper le Flip Metering matériel|
+= Overrides the AMD hardware flip metering requested by FSR|
+Passe outre le Flip Metering matériel d'AMD demandé par FSR|
+= (Mode %u)|
+(Mode %u)|
+= Flip metering mode applied in the driver\nFSR only requests it in exclusive or borderless fullscreen|
+Mode d'espacement appliqué par le pilote\nFSR ne le demande qu'en plein écran exclusif ou sans bordure|
+= Advanced FSR FG Settings|
+Réglages FSR FG avancés|
+= Enables the FSR FG watermark|
+Affiche le filigrane de FSR FG|
+= The highest multiplier Dynamic MFG may use|
+Le plus haut multiplicateur que MFG dynamique peut prendre|
+= Dynamic MFG|
+MFG dynamique|
+= Changes the multiplier on the fly to hit the target FPS,\nup to the Frame Gen setting (at 2X: FG on or off).|
+Change le multiplicateur en direct pour atteindre les ips visées,\njusqu'au réglage Frame Gen (à 2X : FG activée ou non).|
+= Target FPS|
+Ips visées|
+= Presented FPS to aim for, never above the FPS limit.\nAuto: the FPS limit, or just under the refresh rate.|
+Les ips à viser, jamais plus que la limite.\nAuto : la limite, ou juste sous la fréquence de l'écran.|
+= Use as FPS limit|
+S'en servir de limite|
+= Also limits FPS to the target and uses the lowest\nmultiplier that reaches it.|
+Limite aussi les ips à cette valeur, avec le plus petit\nmultiplicateur qui l'atteint.|
+= At most target|
+Au plus|
+= Around target|
+Autour|
+= At least target|
+Au moins|
+= Where FPS may land, as multipliers only come in steps:\nat most, around or at least the target FPS.|
+Où les ips peuvent tomber, car les multiplicateurs vont par crans :\nau plus, autour ou au moins les ips visées.|
+= Allow 1X|
+Autoriser 1X|
+= Turns frame generation off when the game\nalone gets close enough to the target.|
+Coupe la génération d'images quand le jeu\nseul s'approche assez des ips visées.|
+= Flip Meter Settings|
+Réglages Flip Meter|
+= Constant FPS|
+Ips constantes|
+= Fixed output frame rate: frame generation adds as many frames\nas needed, also while the game's frame rate changes.\nWorks best with DLSS Enabler as the FG replacement.\nNeeds VRR, set it a bit below the display's refresh rate.\nReplaces the Frame Gen multiplier while on.|
+Ips fixes : il se crée autant d'images qu'il faut,\nmême quand les ips du jeu changent.\nAu mieux avec DLSS Enabler comme remplaçant FG.\nDemande le VRR ; mets un peu moins que la fréquence de l'écran.\nRemplace le multiplicateur Frame Gen.|
+= Needs a window covering the whole display|
+Il faut une fenêtre qui couvre tout l'écran|
+= V-Sync is on, the display paces the frames instead of the driver|
+La V-Sync est activée : c'est l'écran qui espace les images, pas le pilote|
+= Constant %.0f FPS, paced by %s|
+%.0f ips constantes, espacées par %s|
+= the driver|
+le pilote|
+= Latency: %.1f ms|
+Latence : %.1f ms|
+= Time from when the game started a frame until it's shown.\nRises after a hitch and comes back down within seconds.|
+Du début d'une image dans le jeu jusqu'à son affichage.\nMonte après un accroc et redescend en quelques secondes.|
+= Frame Generation (%s)|
+Génération d'images (%s)|
+= Custom DLSSG from the custom folder|
+DLSSG personnel du dossier custom|
+= Following the game camera|
+Suit la caméra du jeu|
+= Following the mouse, updated by: %.1fms|
+Suit la souris, corrigé de : %.1fms|
+= Paused, third person detected|
+En pause : troisième personne détectée|
+= Paused, the game camera doesn't come in time|
+En pause : la caméra du jeu arrive trop tard|
+= Not active|
+Inactif|
+= Enable reprojection\n\nAlso moves the generated frames.\nNeeds a game that gives a hudless image|
+Activer la reprojection\n\nDécale aussi les images inventées.\nLe jeu doit donner une image sans interface|
+= Mouse in first person, game camera in third person|
+La souris à la première personne, la caméra du jeu à la troisième|
+= Lowest latency\nMouse only, pauses in third person|
+La latence la plus basse\nSouris seulement, en pause à la troisième personne|
+= Game camera|
+Caméra du jeu|
+= Works with controllers and in third person\nLowers latency less than Mouse\nNot available in every game|
+Va avec la manette et à la troisième personne\nRéduit moins la latence que la souris\nPas possible dans tous les jeux|
+= What the image on screen keeps up with.\n\nMouse reacts the fastest, but only to the mouse\nand only in first person.\n\nGame camera also works with controllers and in third person,\nbut is expected to lower the latency less than Mouse.\nIt pauses in games that don't share their camera early enough.\n\nAuto picks between the two as you play|
+Ce que l'image suit.\n\nLa souris réagit le plus vite, mais elle seule,\net seulement à la première personne.\n\nLa caméra du jeu va aussi avec la manette et à la troisième personne,\nmais réduit moins la latence.\nElle se met en pause si le jeu la donne trop tard.\n\nAuto choisit entre les deux pendant que tu joues|
+= Unmoved image|
+Image non décalée|
+= Soft edge|
+Bord doux|
+= Edge fill|
+Remplissage du bord|
+= What fills the gaps left by moving the image\nwhere nothing better is known.\nPick the one that bothers you the least.\nDebug paints the filled areas in colors|
+Ce qui remplit les trous laissés par le décalage\nquand on ne sait rien de mieux.\nPrends ce qui te gêne le moins.\nDebug peint les zones remplies en couleurs|
+= Edge blend|
+Mélange du bord|
+= How the moved image, the fills from frame generation\nand from earlier frames, and the edge fill meet.\nNone leaves a hard line between them|
+Comment se rejoignent l'image décalée, les remplissages\net le bord.\nNone laisse une ligne nette entre eux|
+= Advanced Reprojection Settings|
+Réglages avancés de la reprojection|
+= Hands and weapon|
+Mains et arme|
+= Marks what is kept in place: the UI and everything\ncloser than the depth cutoff|
+Marque ce qui reste en place : l'interface et tout\nce qui est plus près que la distance de coupure|
+= Things this close to the camera, like your hands and weapon,\nare kept in place instead of being moved with the world.\nTurn on \"Show static elements\" and adjust until\nonly your hands and weapon are marked.\n\nUnreal Engine games are usually around 0.10\nCyberpunk is around 0.02|
+Ce qui est aussi près de la caméra, comme tes mains et ton arme,\nreste en place au lieu de bouger avec le décor.\nActive \"Montrer ce qui reste fixe\" et règle jusqu'à ce que\nseuls tes mains et ton arme soient marqués.\n\nUnreal Engine : environ 0.10\nCyberpunk : environ 0.02|
+= Grows the kept area by a few pixels.\nRaise it when your hands or weapon leave an outline|
+Élargit la zone fixe de quelques pixels.\nMonte si tes mains ou ton arme laissent un contour|
+= Filling the gaps|
+Remplir les trous|
+= Remember surroundings|
+Se souvenir des alentours|
+= Remembers what you have just looked at and uses it to fill\nthe gaps. The edge fill mode is used for the rest|
+Se souvient de ce que tu viens de regarder pour remplir\nles trous. Le reste prend le remplissage du bord|
+= Works the distance scale out on its own, needs some walking around first|
+Trouve l'échelle des distances tout seul ; il faut marcher un peu d'abord|
+= Distance scale|
+Échelle des distances|
+= Working it out...|
+Recherche en cours...|
+= Not available|
+Pas disponible|
+= How far things are in the game's own units.\nNeeded to keep up with walking, not just with turning.\nA wrong value makes the image wobble while you walk.\nUnreal Engine is usually around 1, or 1000\nwhen only its DLSSG is replaced|
+La distance des choses, dans l'unité du jeu.\nSert à suivre la marche, pas seulement la rotation.\nFausse, l'image tremble quand tu marches.\nUnreal Engine : environ 1, ou 1000\nsi seul son DLSSG est remplacé|
+= Read mouse as late as possible|
+Lire la souris le plus tard possible|
+= Lowers latency a bit more, most of all when the GPU is the limit|
+Réduit encore un peu la latence, surtout quand la carte est la limite|
+= Detect third person|
+Détecter la troisième personne|
+= Following the mouse looks wrong in third person,\nthe character would swing around with the camera.\nDisable to always follow the mouse|
+Suivre la souris va mal à la troisième personne :\nle personnage tournerait avec la caméra.\nDésactive pour toujours suivre la souris|
+= Sees: third person|
+Voit : troisième personne|
+= Sees: first person|
+Voit : première personne|
+= Sees: not sure yet|
+Voit : pas encore sûr|
+= Needs some turning and walking around to make up its mind|
+Il faut tourner et marcher un peu pour qu'il se décide|
+= Turning and moving|
+Rotation et déplacement|
+= Everything the camera does|
+Tout ce que fait la caméra|
+= Turning only, around the character|
+Rotation seule, autour du personnage|
+= Turning the camera around your character, but not walking|
+La caméra qui tourne autour de ton personnage, pas la marche|
+= Turning only|
+Rotation seule|
+= Only where the camera looks|
+Seulement là où la caméra regarde|
+= Keep up with|
+Suivre|
+= How much of the camera's motion the image keeps up with.\nLess can look cleaner when moving leaves visible gaps|
+Ce que l'image suit du mouvement de la caméra.\nMoins peut être plus propre si marcher laisse des trous|
+= Longest wait|
+Attente la plus longue|
+= The game's newest camera often comes a moment too late for the frame,\nso the frame can wait a little for it.\nLonger: it is there more often. Shorter: less time added to each frame.\nAuto keeps the wait from costing more than about a tenth of the frame time.\n0 = don't wait|
+La caméra la plus récente du jeu arrive souvent un peu trop tard,\nl'image peut donc l'attendre un peu.\nPlus long : elle est là plus souvent. Plus court : moins de temps ajouté.\nAuto ne prend pas plus d'environ un dixième du temps d'image.\n0 = ne pas attendre|
+= Camera in time for %.0f%% of frames, waiting paused|
+Caméra à l'heure pour %.0f%% des images, attente en pause|
+= Camera in time for %.0f%% of frames, waiting %.1f ms per frame|
+Caméra à l'heure pour %.0f%% des images, attente de %.1f ms par image|
+= LatencyFleX 2 starts frames %.1f ms earlier for it|
+LatencyFleX 2 commence les images %.1f ms plus tôt pour elle|
+= Close to 100% is what you want, the reprojection pauses while it stays low.\nA longer wait raises it, at the cost of the time waited per frame.\nWaiting pauses for a while when the camera keeps coming too late anyway|
+Il faut être près de 100% : la reprojection se met en pause quand c'est bas.\nUne attente plus longue aide, mais ajoute ce temps à chaque image.\nL'attente s'arrête un moment si la caméra arrive toujours trop tard|
+= Unreal Engine camera: looking for it|
+Caméra Unreal Engine : recherche|
+= Unreal Engine camera: in use|
+Caméra Unreal Engine : utilisée|
+= Unreal Engine camera: not usable (%s)|
+Caméra Unreal Engine : inutilisable (%s)|
+= Unreal Engine camera: off (%s)|
+Caméra Unreal Engine : désactivée (%s)|
+= In Unreal Engine games the camera can be read from the game early enough.\nWithout it most games share their camera too late and Game camera stays paused.\n[Reprojection] UeGameThreadCamera = auto / true / false|
+Dans les jeux Unreal Engine, la caméra peut être lue assez tôt.\nSans cela, la plupart la donnent trop tard et Caméra du jeu reste en pause.\n[Reprojection] UeGameThreadCamera = auto / true / false|
+= Game camera search: looking (%s)|
+Recherche de la caméra du jeu : en cours (%s)|
+= Game camera search: found, checking it|
+Recherche de la caméra du jeu : trouvée, vérification|
+= Game camera search: found, in use|
+Recherche de la caméra du jeu : trouvée et utilisée|
+= Game camera search: not found (%s)|
+Recherche de la caméra du jeu : pas trouvée (%s)|
+= Game camera search: off (%s)|
+Recherche de la caméra du jeu : désactivée (%s)|
+= In other games OptiScaler can look through the game's memory for its camera,\nwhich is often there a frame before the game shares it. The game is only read, never changed.\nAuto: while Game camera is needed and the game's camera comes too late.\nKeep moving and turning while it looks, a still camera tells it nothing.\n[Reprojection] CameraScan = auto / true / false|
+Dans les autres jeux, OptiScaler peut chercher la caméra dans la mémoire du jeu,\noù elle est souvent une image plus tôt. Le jeu est seulement lu, jamais changé.\nAuto : quand Caméra du jeu est nécessaire et que celle du jeu arrive trop tard.\nBouge et tourne pendant la recherche : une caméra immobile n'apprend rien.\n[Reprojection] CameraScan = auto / true / false|
+= vkd3d-proton pacing: %s, %s|
+Cadence vkd3d-proton : %s, %s|
+= Driver pacing: %s, %s|
+Cadence du pilote : %s, %s|
+= Uneven by %.2f ms|
+Écart de %.2f ms|
+= How much the time between two shown frames differs\nfrom the usual one on average, as the driver reports it|
+De combien le temps entre deux images montrées s'écarte\nde l'habituel en moyenne, d'après le pilote|
+= Frame pacing is disabled in the driver or not supported.|
+La cadence des images est coupée dans le pilote ou impossible.|
+= Too many generated frames for the driver.|
+Trop d'images inventées pour le pilote.|
+= The window is composed by Windows. Try closing overlays and windows on top of the game.|
+La fenêtre passe par Windows. Essaie de fermer les surcouches et les fenêtres au-dessus du jeu.|
+= Also shows for a moment after the settings change|
+Apparaît aussi un instant après un changement de réglage|
+= Needs exclusive fullscreen or a window covering the whole display|
+Il faut le plein écran exclusif ou une fenêtre qui couvre tout l'écran|
+= Create .reg file|
+Créer le fichier .reg|
+= Saved %s|
+%s enregistré|
+= Couldn't create it: %s|
+Impossible de le créer : %s|
+= Flip HUDless|
+Retourner l'image sans interface|
+= Flip the HUDless texture\nGames can also request it with the Opti.Hudless.Flip parameter|
+Retourne l'image sans interface\nLe jeu peut aussi le demander avec Opti.Hudless.Flip|
+= Accept HUDless candidates of any format|
+Accepte tous les formats pour l'image sans interface|
+= UI Texture|
+Texture d'interface|
+= Use the UI texture the game blends on the frame in its last compute pass|
+Utilise la texture d'interface que le jeu pose sur l'image à la fin|
+= Unblend UI|
+Ôter l'interface|
+= Rebuild the HUDless by removing the UI texture from the frame\nFSR-FG gets the UI only this way, DLSSG takes the UI texture directly|
+Refait l'image sans interface en l'ôtant de l'image\nFSR-FG n'a l'interface que comme ça, DLSSG prend la texture directement|
+= FPS Limiter|
+Limiteur d'ips|
+= Only limits the FPS|
+Limite seulement les ips|
+= The game doesn't send it|
+Le jeu ne l'envoie pas|
+= Not with XeFG|
+Pas avec XeFG|
+= Save Settings and restart the game: XeFG keeps the low latency output it started with|
+Enregistre les réglages et relance le jeu : XeFG garde la faible latence du démarrage|
+= Incompatible: %s|
+Incompatible : %s|
+= LatencyFleX 1 mode|
+Mode LatencyFleX 1|
+= Select the sharpening filter to apply.\n\nUpscaler's default: Uses the sharpening provided by the upscaler.\nRCAS: AMD's RCAS, modified for Contrast and MAS.\nDepth Aware: Smarter sharpening with fewer artifacts (heavier).\nNeural (BaBa): Small neural network from the BaBa ReShade shaders. Only changes the luma and\nskips aliased edges and fireflies. 0.5 strength is the default intensity of the ReShade shader.\nOptiSharpen: Small neural network trained for OptiScaler. Only changes the luma, works the same\nfor SDR and HDR. 0.5 strength is the trained strength.\nNeural shaders use RCAS when their shader isn't available for the current API.\n\nBy default uses a sharpening value provided by the game.\nSelect 'Override' under 'Sharpness' and adjust the slider to change it.|
+Le filtre de netteté.\n\nCelle de l'upscaler : la sienne.\nRCAS : celui d'AMD, adapté au contraste et au mouvement.\nSelon la profondeur : plus fin, moins de défauts, plus lourd.\nNeural (BaBa) : petit réseau des shaders ReShade BaBa. Ne change que la lumière,\névite les contours en escalier et les points brillants. 0.5 : la force d'origine.\nOptiSharpen : petit réseau fait pour OptiScaler, pareil en SDR et en HDR. 0.5 : la force prévue.\nSans leur shader pour l'API en cours, les réseaux laissent la place à RCAS.\n\nLa valeur vient du jeu : coche 'Remplacer' sous 'Netteté' pour la changer.|
+= Clamps the final image to the [0, 1] range.\n\nPrevents overshoot artifacts such as bright halos or negative colors.\nRecommended for LDR pipelines; optional for HDR depending on tone-mapping.\n\nOff when not set, games that report SDR can still send HDR color|
+Garde l'image finale entre 0 et 1.\n\nÉvite les halos clairs et les couleurs négatives.\nConseillé sans HDR ; en HDR, selon le jeu.\n\nDésactivé sans choix : un jeu qui dit SDR peut quand même envoyer du HDR|
+= Neural Sharpening Parameters|
+Réglages du réseau de netteté|
+= Model A (standard)|
+Modèle A (normal)|
+= Model B (edge-enhanced)|
+Modèle B (contours renforcés)|
+= Neural Model|
+Modèle du réseau|
+= Model A: Standard sharpening.\nModel B: Edge-enhanced.|
+Modèle A : netteté normale.\nModèle B : contours renforcés.|
+= Edge Response|
+Réaction aux contours|
+= Controls how the sharpening adapts to the detected edges.\n\nNegative values smooth the edges.\nPositive values enhance the edges.\n0 is uniform.|
+Comment la netteté s'adapte aux contours.\n\nNégatif : les adoucit.\nPositif : les renforce.\n0 : pareil partout.|
+= Sharpening map|
+Carte de netteté|
+= Residual map|
+Carte des changements|
+= Normal: The final image.\nSharpening map: The sharpening that gets applied, plain gray means no change.\nResidual map: Where the network wants to change the image.|
+Normal : l'image finale.\nCarte de netteté : la netteté appliquée, gris uni = rien.\nCarte des changements : où le réseau veut changer l'image.|
+= Reset Neural Values|
+Remettre le réseau|
+= Natural D10\nBalanced sharpening with a natural look.\nTrained on HDR photos and synthetic scenes with simulated TAA.\n\nB50-E1\nFewer dark outlines and a higher strength range.\nTrained using a blend of Natural-V4p2 and a DLSS M teacher.\n\nCrisp D10 p50\nStronger sharpening for a crisper image.\nTrained on the same data as Natural, with sharper targets.|
+Natural D10\nNetteté équilibrée, d'aspect naturel.\nEntraîné sur des photos HDR et des scènes de synthèse.\n\nB50-E1\nMoins de contours sombres et une force plus haute possible.\n\nCrisp D10 p50\nPlus net, pour une image plus tranchée.\nMêmes données que Natural, avec des cibles plus nettes.|
+= Texture Strength|
+Force des textures|
+= Brings out fine texture on top of the sharpening.\nDoesn't depend on Strength, it also works when that's 0.\n\n0 is off, 1.5 is light, 2.9 is strong.|
+Fait ressortir les textures fines en plus de la netteté.\nMarche même avec une force à 0.\n\n0 : rien, 1.5 : léger, 2.9 : fort.|
+= OptiSharpen Parameters|
+Réglages OptiSharpen|
+= Strength %s|
+Force %s|
+= Used instead of Strength and the game's value while this preset is active.\nFollows Strength until it's changed.|
+Remplace la force et la valeur du jeu avec ce préréglage.\nSuit la force tant qu'on n'y touche pas.|
+= Show Preset Name|
+Montrer le nom du préréglage|
+= Change magnitude|
+Ampleur du changement|
+= Normal: The final image.\nSharpening map: The relative luma change, plain gray means no change.\nChange magnitude: How much each pixel changes, black means no change.|
+Normal : l'image finale.\nCarte de netteté : le changement de lumière, gris uni = rien.\nAmpleur du changement : combien chaque pixel change, noir = rien.|
+= Reset OptiSharpen Values|
+Remettre OptiSharpen|
+= Lowers sharpness at high contrast areas.|
+Réduit la netteté des zones très contrastées.|
+= Default option.\nThe fastest one, good enough up to a ratio of 2.0.\nBicubic is used above that.|
+Le choix par défaut.\nLe plus rapide, bien jusqu'à un rapport de 2.0.\nAu-delà, c'est Bicubic.|
+= Smooth, without halos around edges.\nSofter than Lanczos3, but cheaper.|
+Doux, sans halo autour des contours.\nMoins net que Lanczos3, mais moins lourd.|
+= The sharpest image, but also the heaviest on the GPU.\nCan have slight halos around edges.|
+Le plus net, mais le plus lourd pour la carte.\nUn léger halo possible autour des contours.|
+= The softest image, but with the least moire.\nCheaper than Bicubic.|
+Le plus doux, mais avec le moins de moiré.\nMoins lourd que Bicubic.|
+= Dynamic Res. (DRS)|
+Rés. dynamique (DRS)|
+= Enable if the game uses dynamic resolution\nPrevents FSR 4 from switching models when the render size changes|
+Active si le jeu a une résolution dynamique\nÉvite que FSR 4 change de modèle à chaque changement de taille|
+= Quirks and ASI|
+Adaptations et ASI|
+= Loaded ASI Plugins|
+Modules ASI chargés|
+= Corner Rounding|
+Coins arrondis|
+= Background Blur|
+Fond flou|
+= Blur the game behind the menu\nOnly visible when Background Alpha is below 1|
+Floute le jeu derrière le menu\nVisible seulement si l'opacité du fond est sous 1|
+= Blur Strength|
+Force du flou|
+= Top Center|
+En haut au milieu|
+= Bottom Center|
+En bas au milieu|
+= Horizontal Position|
+Position horizontale|
+= Vertical Position|
+Position verticale|
+= Low latency timings|
+Mesures de latence|
+= Presets of the rows, Custom shows the ones chosen in Rows.\nThe Overlay Cycle key switches between them.|
+Jeux de lignes ; Custom montre celles choisies dans Lignes.\nLa touche d'affichage des ips passe de l'un à l'autre.|
+= Same as menu (%.1f)|
+Comme le menu (%.1f)|
+= Size of the FPS overlay, independent from the menu scale unless set to Same as menu|
+Taille de l'affichage des ips, à part de celle du menu sauf avec Comme le menu|
+= The rows of %s, set Overlay Type to Custom to change them.|
+Les lignes de %s ; mets le type sur Custom pour les changer.|
+= With Frame Time|
+Avec la durée d'image|
+= With Average FPS|
+Avec les ips moyennes|
+= FPS Row|
+Ligne des ips|
+= Just the number, or with the API, frame time or average FPS, frame generation and upscaler|
+Seulement le nombre, ou avec l'API, la durée ou la moyenne, la génération d'images et l'upscaler|
+= Hide API|
+Cacher l'API|
+= Hide API in front of the FPS row|
+Cache l'API devant la ligne des ips|
+= Hide Upscaler|
+Cacher l'upscaler|
+= Hide upscaler info at the end of the FPS row|
+Cache l'upscaler au bout de la ligne des ips|
+= Upscale Ratio in Presets|
+Rapport dans les jeux de lignes|
+= The Upscale Ratio row in the presets from Simple on, Custom has it in its rows|
+La ligne du rapport d'agrandissement à partir de Simple ; Custom l'a dans ses lignes|
+= Hide Averages|
+Cacher les moyennes|
+= Only the current values, without the averages of FPS, frame time and upscaler time|
+Seulement les valeurs du moment, sans les moyennes|
+= Row Spacing|
+Espace entre les lignes|
+= Reset Rows & Spacing|
+Remettre lignes et espace|
+= Reset Spacing|
+Remettre l'espace|
+= Custom's rows back to the ones of Full + Graph|
+Les lignes de Custom reviennent à celles de Full + Graph|
+= OptiScaler's overlay: every row with the graphs, grey labels with a shadow|
+Celui d'OptiScaler : toutes les lignes avec courbes, noms gris, ombre|
+= OptiScaler's earlier overlay: just the FPS in white, no shadow|
+L'ancien d'OptiScaler : les ips en blanc, sans ombre|
+= As MSI Afterburner: Unispace Bold, orange labels, outlined, no background|
+Comme MSI Afterburner : Unispace Bold, noms orange, contour, sans fond|
+= A strip at the top center: Bahnschrift, FPS and upscaler time in orange on a dark panel|
+Une bande en haut au milieu : Bahnschrift, ips et upscaler en orange sur fond sombre|
+= A winning submission from user Voodoo: a top center strip in Unispace Bold, lime values|
+Proposé par Voodoo, gagnant du concours : une bande en haut au milieu, Unispace Bold, valeurs vert citron|
+= Compact Labels|
+Noms courts|
+= Shorter labels for a narrower overlay: UPS, FT, UT|
+Des noms plus courts pour un affichage plus étroit : UPS, FT, UT|
+= Graph Height|
+Hauteur des courbes|
+= Menu font|
+Police du menu|
+= Choose a Windows system font or enter any custom .ttf/.otf file below|
+Choisis une police de Windows ou écris le chemin d'un .ttf/.otf plus bas|
+= Custom Font File|
+Fichier de police|
+= A file in C:\\Windows\\Fonts or a full path, Enter applies it|
+Un fichier de C:\\Windows\\Fonts ou un chemin complet, Entrée l'applique|
+= Font Size|
+Taille du texte|
+= Menu font size|
+Taille du texte du menu|
+= Before the overlay's scale, Auto is the menu's font size|
+Avant l'échelle de l'affichage ; Auto : la taille du menu|
+= Before the overlay's scale, the far left is the menu's font size|
+Avant l'échelle de l'affichage ; tout à gauche : la taille du menu|
+= Letter Spacing|
+Espace entre les lettres|
+= Extra horizontal tracking in pixels between characters|
+Pixels en plus entre les lettres|
+= Label Size|
+Taille des noms|
+= Names like FPS: and Avg:|
+Les noms comme FPS: et Avg:|
+= Value Size|
+Taille des valeurs|
+= The numbers|
+Les nombres|
+= Update Interval|
+Rythme de mise à jour|
+= Every frame|
+À chaque image|
+= How often FPS and times change, averaged in between. Higher is easier to read.|
+Tous les combien les ips et durées changent, en moyenne entre-temps. Plus haut : plus lisible.|
+= Text Shadow|
+Ombre du texte|
+= Shadow Strength|
+Force de l'ombre|
+= Thickness and darkness of the shadow, thickness of the outline|
+Épaisseur et noirceur de l'ombre, épaisseur du contour|
+= Use Theme|
+Suivre le thème|
+= The menu theme's colors for the labels, values, graph and background|
+Les couleurs du thème du menu pour les noms, valeurs, courbes et fond|
+= Reset Appearance|
+Remettre l'apparence|
+= Share Settings|
+Partager les réglages|
+= Copy Code|
+Copier le code|
+= Copied to the clipboard|
+Copié|
+= Copies your overlay settings as a code to keep or share|
+Copie tes réglages d'affichage en un code à garder ou à partager|
+= Paste Code|
+Coller le code|
+= Applied, Save Settings to keep it|
+Appliqué ; Enregistrer les réglages le garde|
+= No FPS overlay code in the clipboard|
+Pas de code d'affichage copié|
+= Applies a copied code. Settings it doesn't list go back to their defaults.|
+Applique un code copié. Ce qu'il ne dit pas revient à la normale.|
+= Present Mode|
+Mode d'affichage|
+= Game's present mode: %s|
+Mode d'affichage du jeu : %s|
+= Auto (%dx)|
+Auto (%dx)|
+= Dynamic res.|
+Rés. dynamique|
+= Quirks / ASI|
+Adaptations / ASI|
+= Customise this tab|
+Composer cet onglet|
+= Reset Custom Tab|
+Remettre l'onglet perso|
+= Range: %.2f ms - %.2f ms|
+De %.2f ms à %.2f ms|
+= Frametime: %.2fms / %.1ffps (avg: %.1ffps)|
+Durée d'image : %.2fms / %.1f ips (moy. : %.1f ips)|
+= Upscalers (%zu): %.2fms (avg: %.2fms)|
+Upscalers (%zu) : %.2fms (moy. : %.2fms)|
+= Upscaler GPU time: %.2fms (avg: %.2fms)|
+Durée de l'upscaler : %.2fms (moy. : %.2fms)|
+= Compatibility list, known issues and FG options explained|
+Jeux compatibles, problèmes connus et options de FG expliquées|
+= Status|
+État|
+= Hooks|
+Accroches|
+= Rows|
+Lignes|
+= Follow|
+Suivre|
