@@ -1014,7 +1014,18 @@ void CSMain(uint3 id : SV_DispatchThreadID)
 
         // At the same rate there is no residual to carry: the model's own picture is already at the
         // frame's resolution, and P + (m - p) collapses to m exactly.
-        model = CubeScaleResidual(fullProxy, fullProxy + edit);
+        float3 answer = fullProxy + edit;
+
+        // The edit is that of a small pixel, and this one may be much darker than the rest of it: a speck on a wet, bright floor. Taking away
+        // from it what was meant for the bright ones leaves next to nothing, of whatever colour happens to be left -- and that is then
+        // brought back up to the frame's own luminance: violet and green specks, the more of them the more passes there are. Where more than
+        // two fifths of a channel would go, it is darkened by as much as the small pixel was in proportion instead, and its colour stays.
+        const float3 lowerProxy = max(modelDirect - edit, 0.0); // what the small pixel was
+        const float3 inProportion = fullProxy * (max(modelDirect, 0.0) + 0.001) / (lowerProxy + 0.001);
+        const float3 gone = saturate(1.0 - answer / max(0.6 * fullProxy, 1e-6));
+        answer = lerp(answer, max(answer, inProportion), gone * step(edit, 0.0));
+
+        model = CubeScaleResidual(fullProxy, answer);
     }
 
     // The composition. The model's answer is not treated as a difference to add onto the frame -- it
