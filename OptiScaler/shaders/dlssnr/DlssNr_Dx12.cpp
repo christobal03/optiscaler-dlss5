@@ -4161,7 +4161,7 @@ void AutoTick()
     if (g_benchCompare >= 0 || ActiveCompare() != 0)
         return;
 
-    const int maxPace = DlssNrAuto::Controller::Known(std::clamp(cfg.DlssNrMaxPace.value_or_default(), 1, DlssNrAuto::Controller::kMost));
+    const int maxPace = DlssNrAuto::Controller::kMost;
     const double maxLoad = std::clamp(cfg.DlssNrAutoMaxLoad.value_or_default(), 50.0f, 99.0f);
     const int minPace = std::min(DlssNrAuto::Controller::Known((int) std::lround(cfg.DlssNrAutoMinPace.value_or_default())), maxPace);
 
@@ -4722,6 +4722,12 @@ void CalSettle(Config& cfg, double now)
     else if (!g_cal.kept && g_cal.chosen.pace < g_cal.goal.maxPace)
         g_cal.verdict += Said(" In a heavier scene Speed goes up by itself, from x%d to x%d at most, and comes back.", g_cal.chosen.pace, g_cal.goal.maxPace);
 
+    // Nothing is left for a heavier scene.
+    if (!g_cal.kept && g_cal.chosen.pace >= DlssNrAuto::Controller::kMost)
+        g_cal.verdict += Lang::T(" Speed is at its highest already, with nothing in reserve for a heavier scene: something lighter is safer, a pass less or a smaller size.");
+    else if (!g_cal.kept && g_cal.chosen.pace > g_cal.goal.wish)
+        g_cal.verdict += Said(" Nothing was smooth up to the x%d you aim for.", g_cal.goal.wish);
+
     const auto& k = g_cal.known;
     std::string text = std::format("  at {}x{}\n  wanted: {} passes, {:.0f} frames a second, {:.0f}% of the GPU free; the game takes {:.1f} ms of {:.1f}\n", g_nr.width, g_nr.height,
                                    g_cal.goal.passes, g_cal.goal.fps, g_cal.goal.spare * 100.0, k.game, g_cal.goal.Budget());
@@ -4980,7 +4986,7 @@ void CalTick(Config& cfg, double now, int turn, bool building)
             const auto& k = g_cal.known;
             const double more = mine.picture >= 0.0 && k.picture >= 0.0 ? std::max(mine.picture - k.picture, 0.0) : 15.0;
             const double less = mine.detail >= 0.0 && k.detail >= 0.0 ? std::max(k.detail - mine.detail, 0.0) : 0.0;
-            g_cal.mine.harm = Harm(more, less, Trail(g_cal.minePace, g_cal.mineCut), g_cal.goal.Budget()) + 0.02 * g_cal.mine.mean;
+            g_cal.mine.harm = Harm(more, less, Trail(g_cal.minePace, g_cal.mineCut), g_cal.goal.Budget()) + 0.02 * g_cal.mine.mean + DlssNrCalibrate::Above(g_cal.minePace, g_cal.goal);
         }
 
         // Other passes than yours were asked for: then yours are not an answer.
@@ -10430,7 +10436,8 @@ bool StartCalibration(int passes, double fps, const std::string& notes)
     g_cal.game = g_costGame;
     g_cal.goal.passes = std::clamp(passes, 1, 3);
     g_cal.goal.fps = std::clamp(fps, 10.0, 500.0);
-    g_cal.goal.maxPace = DlssNrAuto::Controller::Known(std::clamp(cfg.DlssNrMaxPace.value_or_default(), 1, DlssNrAuto::Controller::kMost));
+    g_cal.goal.maxPace = DlssNrAuto::Controller::kMost;
+    g_cal.goal.wish = DlssNrAuto::Controller::Known(std::clamp(cfg.DlssNrMaxPace.value_or_default(), 1, DlssNrAuto::Controller::kMost));
     // What the GPU is to keep free, on average.
     g_cal.goal.spare = std::clamp(1.0 - cfg.DlssNrAutoMaxLoad.value_or_default() * 0.01, 0.01, 0.5);
 

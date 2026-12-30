@@ -32,11 +32,15 @@ struct Goal
     int passes = 2;
     double fps = 60.0; // frames the game draws, before frame generation
     int maxPace = 8;
+    int wish = 8; // above this only where nothing else is smooth: what is above is for heavier scenes
     double spare = 0.05; // of the GPU, that is to stay free
     bool sizes = false;  // chosen beforehand, in DLSS 5 Lab: scale and firstAt are not to be touched
     int scale = 100, firstAt = 0;
     double Budget() const { return 1000.0 / std::max(fps, 1.0); }
 };
+
+// More than any picture is worth: what is above comes after everything that is not, and in its order.
+inline double Above(int pace, const Goal& g) { return pace > g.wish ? 100.0 + pace : 0.0; }
 
 struct Set
 {
@@ -411,7 +415,7 @@ inline Guess Work(const Known& k, const Set& s)
             trail = std::max(trail, Trail(k.base.pace, k.base.cut) + 0.1 * more + 0.003 * more * more);
 
     // Between two that are as good, the lighter one.
-    g.harm = Harm(g.picture, g.detail, trail, k.goal.Budget()) + 0.02 * g.mean;
+    g.harm = Harm(g.picture, g.detail, trail, k.goal.Budget()) + 0.02 * g.mean + Above(s.pace, k.goal);
     return g;
 }
 

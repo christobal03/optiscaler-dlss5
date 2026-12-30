@@ -42,14 +42,23 @@ struct Room
     double frame = 0.0; // ms a frame may take
     int pace = 3;       // the highest Speed that is wanted
 
-    // On average, and on a frame that has a pass on it.
+    // What is carried to the frames without a pass, and corrected there, costs too, and on every frame. Measured: with one, two and three
+    // passes some 4, 6.5 and 8 ms where a whole pass is 16.
+    static double Around(int passes, const Cost& cost) { return (0.12 + 0.13 * passes) * cost.One(100); }
+
+    // On average, and on a frame that has a pass on it. The highest Speed is not counted on: it is for the heavier scenes.
     bool Fits(const Combo& c, const Cost& cost) const
     {
-        const double spare = frame - game;
+        const int pace = std::min(this->pace, 6);
+        const double spare = frame - game - (pace > 1 ? Around(c.passes, cost) : 0.0);
+
+        if (spare <= 0.0)
+            return false;
+
         const double one = cost.One(c.passes < 2 ? c.size : std::max(c.size, c.first));
         // A pass can be cut in two where there are twice as many frames as passes.
         const double longest = pace >= 2 * c.passes ? one * 0.5 : pace >= c.passes ? one : one * std::ceil((double) c.passes / pace);
-        return cost.Of(c) / pace <= spare && longest <= spare * 1.05;
+        return cost.Of(c) / pace <= spare && longest <= spare + (frame - game) * 0.15; // one that is a little long is made up for by the next
     }
 };
 

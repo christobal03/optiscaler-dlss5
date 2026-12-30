@@ -4128,3 +4128,13 @@ Calibrate a appliqué : %s|
 DLSS 5 une image sur deux, sur trois... laisse la place d'en mettre plus, mais montre plus de défauts quand ça bouge.\nCalibrate ne dépasse pas cette valeur, et Auto non plus, même dans les scènes lourdes. DLSS 5 Lab aide à la choisir.|
 = the films of the Speeds|
 les films des vitesses|
+= Speed to aim for, at most|
+Vitesse visée, au plus|
+= DLSS 5 on every second, third... frame leaves room for more of it, and shows more faults where things move.\nCalibrate goes above this only where nothing else is smooth. What is above is the reserve: Auto goes there in heavier scenes, and comes back.\nx4 leaves a good one. x8 leaves none. DLSS 5 Lab shows them on films of your game.|
+DLSS 5 une image sur deux, sur trois... laisse la place d'en mettre plus, mais montre plus de défauts quand ça bouge.\nCalibrate ne dépasse cette valeur que si rien d'autre n'est fluide. Le reste est la réserve : Auto y monte dans les scènes lourdes, puis redescend.\nx4 laisse une bonne réserve. x8 n'en laisse aucune. DLSS 5 Lab les montre sur des films de ton jeu.|
+= What is shown now fits at x6 too: a reserve is kept for heavier scenes.|
+Ce qui va être montré passe aussi à x6 : une réserve est gardée pour les scènes lourdes.|
+=  Speed is at its highest already, with nothing in reserve for a heavier scene: something lighter is safer, a pass less or a smaller size.|
+ La vitesse est déjà au maximum, sans réserve pour une scène plus lourde : quelque chose de plus léger est plus sûr, une passe de moins ou une taille plus petite.|
+=  Nothing was smooth up to the x%d you aim for.|
+ Rien n'était fluide jusqu'au x%d visé.|

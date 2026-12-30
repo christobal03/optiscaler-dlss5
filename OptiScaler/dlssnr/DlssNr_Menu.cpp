@@ -5905,6 +5905,10 @@ static void DrawChoosing()
             if (c.chosen.empty())
             {
                 ImGui::TextColored(green, Lang::T("Speed: x%d at most"), c.speeds.Best());
+
+                if (c.speeds.Best() >= 6)
+                    line("What is shown now fits at x6 too: a reserve is kept for heavier scenes.");
+
                 line("Now the picture. Go in front of a face, in daylight, and stand still.");
             }
             else
@@ -5944,7 +5948,7 @@ static void DrawChoosing()
     ImGui::End();
 }
 
-// How high Speed may go, for Calibrate and for Auto.
+// What Speed Calibrate aims for.
 static void MaxPaceCombo(Config* config)
 {
     static constexpr int kPace[] = { 2, 3, 4, 6, 8 };
@@ -5955,11 +5959,12 @@ static void MaxPaceCombo(Config* config)
         if (config->DlssNrMaxPace.value_or_default() <= kPace[i])
             at = i;
 
-    if (ImGui::Combo("Speed, at most", &at, kName, IM_ARRAYSIZE(kName)))
+    if (ImGui::Combo("Speed to aim for, at most", &at, kName, IM_ARRAYSIZE(kName)))
         config->DlssNrMaxPace = kPace[at];
 
     HelpMarker("DLSS 5 on every second, third... frame leaves room for more of it, and shows more faults where things move."
-               "\nCalibrate stays below this, and Auto too, in heavy scenes as well. DLSS 5 Lab helps to choose it.");
+               "\nCalibrate goes above this only where nothing else is smooth. What is above is the reserve: Auto goes there in heavier scenes, and comes back."
+               "\nx4 leaves a good one. x8 leaves none. DLSS 5 Lab shows them on films of your game.");
 }
 
 static void ChooseMenu(Config* config, const CostStatus& costs, const LabStatus& lab)
