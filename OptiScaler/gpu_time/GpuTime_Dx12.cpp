@@ -142,3 +142,44 @@ std::optional<double> GpuTime_Dx12::ReadGpuTime(ID3D12CommandQueue* commandQueue
 
     return _lastTime;
 }
+
+void GpuTime_Dx12::SetKind(int kind)
+{
+    std::lock_guard lock(_mutex);
+    _slots[_currentFrameIndex].kind = kind;
+}
+
+std::optional<double> GpuTime_Dx12::ReadFinished(ID3D12CommandQueue* commandQueue, int& kind)
+{
+    if (!_init || commandQueue == nullptr)
+        return std::nullopt;
+
+    std::lock_guard lock(_mutex);
+
+    for (int age = QUERY_BUFFER_COUNT - 1; age >= 0; age--)
+    {
+        const int index = (_currentFrameIndex + QUERY_BUFFER_COUNT - age) % QUERY_BUFFER_COUNT;
+        auto& slot = _slots[index];
+
+        if (!slot.pending)
+            continue;
+
+        const UINT64 startTime = _timestamps[index * 2];
+        const UINT64 endTime = _timestamps[index * 2 + 1];
+
+        // One that was never submitted does not hold back the ones after it
+        if (startTime == slot.oldStart || endTime == slot.oldEnd)
+            continue;
+
+        slot.pending = false;
+        UINT64 gpuFrequency = 0;
+
+        if (endTime >= startTime && commandQueue->GetTimestampFrequency(&gpuFrequency) == S_OK && gpuFrequency > 0)
+        {
+            kind = slot.kind;
+            return (endTime - startTime) / static_cast<double>(gpuFrequency) * 1000.0;
+        }
+    }
+
+    return std::nullopt;
+}

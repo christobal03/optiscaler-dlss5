@@ -20,6 +20,7 @@ class GpuTime_Dx12
         // the results are there once both of them have changed.
         UINT64 oldStart = 0;
         UINT64 oldEnd = 0;
+        int kind = 0; // of the caller's, for ReadFinished
     };
 
     ID3D12QueryHeap* _queryHeap = nullptr;
@@ -44,6 +45,11 @@ class GpuTime_Dx12
 
     // Time of the newest finished run, the same one until the next finishes. Empty when the pass doesn't run.
     std::optional<double> ReadGpuTime(ID3D12CommandQueue* commandQueue);
+
+    // What the run that was just recorded is. Not together with ReadGpuTime: every run once, the oldest finished one first,
+    // with what it is. Empty when there is no other yet.
+    void SetKind(int kind);
+    std::optional<double> ReadFinished(ID3D12CommandQueue* commandQueue, int& kind);
 };
 
 class ScopedGpuTime_Dx12

@@ -173,6 +173,8 @@ class Controller
 
         if (Slower() < _pace && modelMs > 0.0 && fps > 0.0)
             _expected = load + modelMs * fps / 10.0 * (1.0 / Slower() - 1.0 / _pace);
+        else if (Slower() < _pace)
+            _expected = load * _pace / Slower(); // not measured: no more than if all of the load were the model's
 
         if (load > maxLoad)
         {
