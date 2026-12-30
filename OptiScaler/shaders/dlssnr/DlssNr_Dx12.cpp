@@ -4807,8 +4807,8 @@ void CalBegin(double now)
     y.cut = g_cal.base.cut;
     y.calibrate = g_cal.goal.maxPace;
     y.sizes = g_cal.goal.sizes;
-    // Sharing has every pass at one size. And it is another picture than the one that was chosen by eye, which was made without.
-    y.sharePossible = !g_shareRefused && g_cal.base.first == 0 && !g_cal.goal.sizes;
+    // Not tried: seen in play, the colour of a jacket came and went with the view, by a whole stop. It can still be put on by hand.
+    y.sharePossible = false;
     y.same = g_cal.same = g_replay.Ready();
     g_cal.stage = CalStage::Trying;
     g_cal.recording = false;
@@ -4887,7 +4887,10 @@ void CalTick(Config& cfg, double now, int turn, bool building)
 
         g_cal.minePace = turn, g_cal.mineCut = EffCut(cfg), g_cal.minePasses = (int) EffPasses(cfg);
 
-        // Of other sizes than those that were chosen, or with passes that share their work, they are not an answer either.
+        // With passes that share their work they are no answer, nor of other sizes than those that were chosen.
+        if (EffShare(cfg) > 0)
+            g_cal.minePasses = 0;
+
         if (g_cal.goal.sizes)
         {
             const double first = !cfg.DlssNrFirstPassSmall.value_or_default()        ? 100.0
@@ -4896,7 +4899,7 @@ void CalTick(Config& cfg, double now, int turn, bool building)
                                                                                      : 66.7;
 
             if (std::fabs(cfg.DlssNrWorkingScale.value_or_default() * 100.0 - g_cal.goal.scale) > 0.6 ||
-                (g_cal.goal.passes >= 2 && std::fabs(first - (g_cal.base.first > 0 ? g_cal.base.firstAt : 100)) > 1.1) || EffShare(cfg) > 0)
+                (g_cal.goal.passes >= 2 && std::fabs(first - (g_cal.base.first > 0 ? g_cal.base.firstAt : 100)) > 1.1))
                 g_cal.minePasses = 0;
         }
         LOG_INFO("DLSS-NR Calibrate: yours {}: {:.1f} fps, {:.1f}% late, GPU {:.0f}%, {:.1f} ms of DLSS 5, the game {:.1f}", hold == Hold::Yes ? "are smooth" : "are not smooth",

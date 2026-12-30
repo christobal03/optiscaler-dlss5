@@ -114,6 +114,7 @@ void LabKeys(bool menuOpen);
 bool LabLooking();
 void RenderLabMenu(Config* config, float menuResScale);
 void RenderLighten(Config* config, float menuResScale);
+void RenderStyleMenu(Config* config, float menuResScale);
 }
 
 static bool ffxInitTried = false;
@@ -11549,6 +11550,9 @@ const MenuCommon::MenuBox* MenuCommon::GetMenuBoxes(size_t& count)
 
         { "dlss5", "DLSS 5", "DLSS 5 Neural Rendering", [](RenderMenuContext& c) { RenderCard(c, RenderDlssNrSettings); } },
         { "periphery", "Periphery", "Periphery", [](RenderMenuContext& c) { RenderCard(c, RenderPeripherySettings); } },
+        { "dlss5_style", "DLSS 5 Style", "DLSS 5 Style", [](RenderMenuContext& c) { RenderCard(c, [](RenderMenuContext& c) { DlssNr::RenderStyleMenu(c.config, c.menuResScale); }); } },
+        { "dlss5_sharpness", "DLSS 5 Style", "Sharpness of the picture",
+          [](RenderMenuContext& c) { if (IsUpscalerActive(c.currentFeature)) RenderCard(c, RenderActiveImageSettings); } },
         { "dlss5_lab", "DLSS 5 Lab", "DLSS 5 Lab", [](RenderMenuContext& c) { RenderCard(c, [](RenderMenuContext& c) { DlssNr::RenderLabMenu(c.config, c.menuResScale); }); } },
 
         { "fg_find", "Frame Gen", "Find one that works", [](RenderMenuContext& c) { RenderCard(c, RenderFindFrameGeneration); } },
@@ -11868,6 +11872,7 @@ void MenuCommon::RenderMainMenuTabs(RenderMenuContext& ctx)
         { "main", "Custom", RenderCustomTab },
         { "main", "Upscaling", RenderUpscalerStateMessage },
         { "main", "DLSS 5" },
+        { "main", "DLSS 5 Style" },
         { "main", "Periphery" },
         { "main", "DLSS 5 Lab" },
         { "main", "Frame Gen" },

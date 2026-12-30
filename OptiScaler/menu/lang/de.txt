@@ -3922,12 +3922,6 @@ Klicke auf eine Zeile, damit Calibrate von ihr ausgeht. Die letzte Zeile ist all
 %d%% der Größe|
 = Size of the first pass|
 Größe des ersten Durchgangs|
-= From DLSS 5 Lab: passes: %d, at %d%%, the first one at %d%%. That stays, the rest is looked for.|
-Aus DLSS 5 Lab: Durchgänge: %d, bei %d%%, der erste bei %d%%. Das bleibt, der Rest wird gesucht.|
-= From DLSS 5 Lab: passes: %d, at %d%%. That stays, the rest is looked for.|
-Aus DLSS 5 Lab: Durchgänge: %d, bei %d%%. Das bleibt, der Rest wird gesucht.|
-= Let Calibrate choose the sizes again|
-Calibrate die Größen wieder wählen lassen|
 = , first pass at |
 , erster Durchgang bei |
 = Stopped: the first pass could not be made at another size|
@@ -4206,3 +4200,53 @@ Anfang|
 Eine andere Zahl von Durchgängen: Auch das Bild sieht anders aus.|
 = DLSS 5 is as light as it gets. Lower the settings of the game itself.|
 Leichter geht DLSS 5 nicht. Senke die Einstellungen des Spiels selbst.|
+= DLSS 5 Style|
+DLSS 5 Stil|
+= How it looks, Clean outlines included, is set in the tab DLSS 5 Style.|
+Wie es aussieht, saubere Konturen eingeschlossen, wird im Reiter DLSS 5 Stil eingestellt.|
+= All that changes how the picture looks. What makes it smoother or lighter is in the tab DLSS 5.|
+Alles, was das Aussehen des Bildes ändert. Was es flüssiger oder leichter macht, steht im Reiter DLSS 5.|
+= F%d in the game: your settings, DLSS 5 as it was made, and without it, in turn.|
+F%d im Spiel: deine Einstellungen, DLSS 5 im Original und ohne, der Reihe nach.|
+= Everything here as it was made|
+Alles auf Original|
+= Every slider of this page in its middle. The model style, Clean outlines and the white point stay as they are.|
+Stellt jeden Regler dieser Seite auf seinen normalen Wert. Modellstil, saubere Konturen und Weißpunkt bleiben, wie sie sind.|
+= Character|
+Charakter|
+= Light and contrast|
+Licht und Kontrast|
+= Colours|
+Farben|
+= Detail and sharpness|
+Details und Schärfe|
+= Faces and skin|
+Gesichter und Haut|
+= Only a part of the picture|
+Nur ein Teil des Bildes|
+= Brightness DLSS 5 is given (white point)|
+Helligkeit, die DLSS 5 bekommt (Weißpunkt)|
+= Overall strength|
+Gesamtstärke|
+= In motion|
+In Bewegung|
+= Sharpness of the picture|
+Schärfe des Bildes|
+= The sharpness of the whole picture is at the bottom of this page.|
+Die Schärfe des ganzen Bildes steht unten auf dieser Seite.|
+= How much darker the dark places and brighter the bright ones become, each next to what is around it. Read when the model is built:\nthe picture stops for a moment when the slider is let go of.|
+Wie viel dunkler die dunklen und heller die hellen Stellen werden, jeweils im Vergleich zur Umgebung.\nDas Bild steht kurz still, wenn du den Regler loslässt: DLSS 5 wird neu geladen.|
+= How much relief DLSS 5 draws: folds, pores, bark, stone. Read when the model is built: the picture stops for a moment when the slider\nis let go of.|
+Wie viel Relief DLSS 5 zeichnet: Falten, Poren, Rinde, Stein.\nDas Bild steht kurz still, wenn du den Regler loslässt: DLSS 5 wird neu geladen.|
+= How boldly DLSS 5 redraws, inside of it: it decides itself what to do with that. Overall strength, below, takes its finished picture\nand gives more or less of it.|
+Wie kräftig DLSS 5 neu zeichnet, in seinem Inneren: Was es damit macht, entscheidet es selbst.\nDie Gesamtstärke weiter unten nimmt sein fertiges Bild und gibt mehr oder weniger davon.|
+= DLSS 5 looks for the skin itself, and Skin structure is for what it found. Off, that slider does nothing on its own.|
+DLSS 5 sucht die Haut selbst, und „Hautstruktur“ gilt für das, was es gefunden hat. Aus: Der Regler bewirkt allein nichts.|
+= Your choice by eye: passes: %d, %d%%, the first one %d%%. Calibrate keeps it, and looks for the Speed that goes with it.|
+Deine Wahl nach Augenmaß: Durchgänge: %d, %d%%, der erste %d%%. Calibrate behält sie und sucht die passende Geschwindigkeit.|
+= Your choice by eye: passes: %d, %d%%. Calibrate keeps it, and looks for the Speed that goes with it.|
+Deine Wahl nach Augenmaß: Durchgänge: %d, %d%%. Calibrate behält sie und sucht die passende Geschwindigkeit.|
+= Forget my choice|
+Meine Wahl vergessen|
+= Calibrate then chooses the size of the passes as well. Nothing changes before the next one.\nTo choose by eye again: DLSS 5 Lab, Help me choose.|
+Calibrate wählt dann auch die Größe der Durchgänge. Vor dem nächsten ändert sich nichts.\nUm wieder nach Augenmaß zu wählen: DLSS 5 Lab, Hilf mir wählen.|

@@ -890,15 +890,18 @@ static void SectionCalibrate(Config* config)
         ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.45f, 0.95f, 0.5f, 1.0f));
 
         if (passes > 1 && config->DlssNrCalibrateFirst.value_or_default() < fixed)
-            ImGui::TextWrapped(Lang::T("From DLSS 5 Lab: passes: %d, at %d%%, the first one at %d%%. That stays, the rest is looked for."), passes, fixed,
-                               config->DlssNrCalibrateFirst.value_or_default());
+            ImGui::TextWrapped(Lang::T("Your choice by eye: passes: %d, %d%%, the first one %d%%. Calibrate keeps it, and looks for the Speed that goes with it."), passes,
+                               fixed, config->DlssNrCalibrateFirst.value_or_default());
         else
-            ImGui::TextWrapped(Lang::T("From DLSS 5 Lab: passes: %d, at %d%%. That stays, the rest is looked for."), passes, fixed);
+            ImGui::TextWrapped(Lang::T("Your choice by eye: passes: %d, %d%%. Calibrate keeps it, and looks for the Speed that goes with it."), passes, fixed);
 
         ImGui::PopStyleColor();
 
-        if (ImGui::SmallButton("Let Calibrate choose the sizes again"))
+        if (ImGui::SmallButton("Forget my choice"))
             config->DlssNrCalibrateScale = 0;
+
+        HelpMarker("Calibrate then chooses the size of the passes as well. Nothing changes before the next one."
+                   "\nTo choose by eye again: DLSS 5 Lab, Help me choose.");
     }
 
     // Asked for as they are seen, on the screen. With frame generation the game draws only a part of them.
@@ -1248,17 +1251,7 @@ static void SectionSimple(Config* config)
             ImGui::TextDisabled("All passes on one frame now. Evener from x%d, after the upscaler.", passes);
     }
 
-    int clean = (int) lroundf(config->DlssNrCleanOutlines.value_or_default() * 100.0f);
-
-    if (ImGui::SliderInt("Clean outlines", &clean, 0, 100, clean == 0 ? "Off" : "%d%%"))
-        config->DlssNrCleanOutlines = clean / 100.0f;
-
-    HelpMarker("Against the light rim DLSS 5 draws around characters and close objects."
-               "\nThe light it adds to the scenery beside them is taken off, the detail stays. The character is not touched.");
-
-    if (clean > 0)
-        CostTag(DlssNrEffects::gpuClock.ms[DlssNrEffects::Cost_Outline].load());
-
+    ImGui::TextDisabled("%s", Lang::T("How it looks, Clean outlines included, is set in the tab DLSS 5 Style."));
     SectionAdvanced(config);
     ImGui::EndDisabled();
     SectionCosts();
@@ -2382,34 +2375,6 @@ static void SectionQuickSetup(Config* config)
                    "\nsteadier. Off is the model at the whole render resolution, as before.");
     }
 
-    // The model's look. Moved up from the Model section: it changes the picture more than any
-    // other single setting, and it is the first thing to match when comparing with RenoDX.
-    int style = (int) std::min(config->DlssNrStyle.value_or_default(), 2u);
-    ImGui::TextUnformatted("Model style:");
-    ImGui::SameLine();
-
-    if (ImGui::RadioButton("Default##style", style == 0))
-        config->DlssNrStyle = 0u;
-
-    ImGui::SameLine();
-
-    if (ImGui::RadioButton("Natural##style", style == 1))
-        config->DlssNrStyle = 1u;
-
-    ImGui::SameLine();
-
-    if (ImGui::RadioButton("Cinematic##style", style == 2))
-        config->DlssNrStyle = 2u;
-
-    HelpMarker("The model's own processing profiles -- the biggest single difference in look."
-               "\n\nDefault: the strongest. Boosts local contrast and deepens lighting, and can"
-               "\noversaturate or look stylised."
-               "\nNatural: the same detail work with a gentler hand; skin tones and tonal balance"
-               "\nstay closer to what the game rendered. RenoDX setups often use this one."
-               "\nCinematic: tones down the shine and over-processing for a film-like look."
-               "\n\nRead when the model is built, so a change rebuilds it after a moment. The names"
-               "\ncome from community testing; NVIDIA ships no names in the binaries.");
-
     bool cacheOn = config->DlssNrCacheEnabled.value_or_default();
 
     if (ImGui::Checkbox("Reuse the model's edit between runs (edit cache)", &cacheOn))
@@ -2501,117 +2466,9 @@ static void SectionQuickSetup(Config* config)
     }
 }
 
-// Look: how much of the model's edit lands, and where.
-static void SectionLook(Config* config)
+// What moves is given back to the game, or not.
+static void SectionSteady(Config* config)
 {
-    float transfer = config->DlssNrTransferStrength.value_or_default();
-    if (ImGui::SliderFloat("Detail strength", &transfer, 0.0f, 2.0f, "%.2f"))
-        config->DlssNrTransferStrength = transfer;
-
-    ImGui::SameLine();
-    if (ImGui::SmallButton("Reset##detail"))
-        config->DlssNrTransferStrength = 1.0f;
-
-    HelpMarker("How far the frame moves toward the model's picture."
-                   "\n\nThe model's answer is not added to the frame -- it is a complete picture of its"
-                   "\nown, rescaled so its luminance sits where the original says it should. This"
-                   "\nblends between the two, so both ends are real pictures and everything between"
-                   "\nthem is one too."
-                   "\n\n0 gives back exactly what the upscaler produced. 1 is the model's picture."
-                   "\n\nAbove 1 carries on past it in the same direction, which is not something the"
-                   "\nmodel asked for -- use it to see what it is doing, then come back down. This"
-                   "\nis the control to push if you want more effect: Intensity belongs to the model"
-                   "\nand it decides what to do with it.");
-
-    float colour = config->DlssNrColourStrength.value_or_default();
-    if (ImGui::SliderFloat("Colour strength", &colour, 0.0f, 4.0f, "%.2f"))
-        config->DlssNrColourStrength = colour;
-
-    ImGui::SameLine();
-    if (ImGui::SmallButton("Reset##colour"))
-        config->DlssNrColourStrength = 1.0f;
-
-    HelpMarker("Whether the model's colour arrives with its light."
-                   "\n\n0 keeps the game's own hue exactly -- every pixel is the original colour with"
-                   "\nonly its brightness carrying the model's verdict. Game-accurate colour, with"
-                   "\nthe detail. 1 brings the model's colour as well, in its own hue, clamped into"
-                   "\nAP1 so nothing unreachable is asked for."
-                   "\n\nThis cannot shift hue on its own: it interpolates between two finished"
-                   "\npictures rather than adding a colour difference to one, which is what used to"
-                   "\nlet a warm subject come back green."
-                   "\n\nAbove 1 it OVER-SATURATES: the colour keeps its hue but grows more vivid,"
-                   "\nand rolls off at the edge of what the display can show rather than clipping"
-                   "\ninto a flat blown patch. 1 is the model's own colour; push past it for punch.");
-
-    static const char* regionNames[] = { "Whole frame", "Scenery only (keep characters)",
-                                         "Foreground only" };
-    int region = (int) config->DlssNrRegionMask.value_or_default();
-    if (region < 0 || region > 2)
-        region = 0;
-    if (ImGui::Combo("Region", &region, regionNames, IM_ARRAYSIZE(regionNames)))
-        config->DlssNrRegionMask = (uint32_t) region;
-
-    HelpMarker("Keeps DLSS 5 off part of the picture, chosen by depth."
-                   "\n\nScenery only: what stands near the camera -- usually your character -- stays"
-                   "\nexactly as the game drew it, faces included, and everything behind gets DLSS 5."
-                   "\nForeground only is the other way round."
-                   "\n\nThe model still sees the whole frame, so its lighting stays coherent; only what"
-                   "\nreaches the screen is masked. Costs a fraction of a millisecond, no FPS lost."
-                   "\n\nWhole frame is the pass exactly as before.");
-
-    if (region != 0)
-    {
-        float distance = config->DlssNrRegionMaskDistance.value_or_default();
-        if (ImGui::SliderFloat("Near distance", &distance, 2.0f, 2000.0f, "%.0f", ImGuiSliderFlags_Logarithmic))
-            config->DlssNrRegionMaskDistance = std::max(distance, 0.01f);
-
-        ImGui::SameLine();
-        if (ImGui::SmallButton("Reset##maskdistance"))
-            config->DlssNrRegionMaskDistance = 40.0f;
-
-        HelpMarker("Where near ends, in the depth buffer's own units (distance over the camera's"
-                       "\nnear plane, so it differs from game to game). About 40 frames a third-person"
-                       "\ncharacter. Turn on Show mask and move it until the tint covers what you want.");
-
-        float softness = config->DlssNrRegionMaskSoftness.value_or_default();
-        if (ImGui::SliderFloat("Edge softness", &softness, 0.05f, 2.0f, "%.2f stops"))
-            config->DlssNrRegionMaskSoftness = std::max(softness, 0.01f);
-
-        ImGui::SameLine();
-        if (ImGui::SmallButton("Reset##masksoftness"))
-            config->DlssNrRegionMaskSoftness = 0.5f;
-
-        HelpMarker("How gradually near turns into far, in stops of distance either side of the"
-                       "\nnear distance. Wider hides the edge, narrower follows the silhouette.");
-
-        float strength = config->DlssNrRegionMaskStrength.value_or_default();
-        if (ImGui::SliderFloat("Mask strength", &strength, 0.0f, 1.0f, "%.2f"))
-            config->DlssNrRegionMaskStrength = std::clamp(strength, 0.0f, 1.0f);
-
-        ImGui::SameLine();
-        if (ImGui::SmallButton("Reset##maskstrength"))
-            config->DlssNrRegionMaskStrength = 1.0f;
-
-        HelpMarker("How much of the game's own picture the masked part gets back. 1 is all of it"
-                       "\n(no DLSS 5 there at all), 0.5 keeps half of DLSS 5's change, 0 is no mask.");
-
-        bool ignoreFloor = config->DlssNrRegionMaskIgnoreFloor.value_or_default();
-        if (ImGui::Checkbox("Ignore the ground", &ignoreFloor))
-            config->DlssNrRegionMaskIgnoreFloor = ignoreFloor;
-
-        HelpMarker("Near counts only on upright surfaces -- characters, props, pillars -- and not on"
-                       "\nthe ground under the camera, which is just as near but is scenery. Off masks"
-                       "\neverything nearer than the distance.");
-
-        bool show = config->DlssNrRegionMaskShow.value_or_default();
-        if (ImGui::Checkbox("Show mask", &show))
-            config->DlssNrRegionMaskShow = show;
-
-        HelpMarker("Tints magenta the part left as the game drew it, to set the distance. Turn it"
-                       "\noff when done. Not shown in side-by-side compare or a debug view, where the"
-                       "\nmask stands aside.");
-    }
-
     // Steady in motion.
     {
         bool steady = config->DlssNrMotionFade.value_or_default() > 0.0f;
@@ -2659,8 +2516,7 @@ static void SectionLook(Config* config)
             if (ImGui::Checkbox("Show mask##steady", &show))
                 config->DlssNrRegionMaskShow = show;
         }
-    }
-}
+    }}
 
 // The frame rate check: optimised, vanilla or off, live, with the frames the game renders.
 static void SectionLive(Config* config)
@@ -3225,74 +3081,6 @@ static void GroupPerformance(Config* config)
                            "edit cache.",
                            passes, passes, passes);
 
-    // A style per pass after the first: inherit (the main style) by default, or stacked looks.
-    if (passes > 1 && ImGui::TreeNode("Style of each pass"))
-    {
-        std::vector<int> styles;
-        {
-            const std::string list = config->DlssNrPassStyles.value_or_default();
-            size_t start = 0;
-
-            while (!list.empty() && start <= list.size() && styles.size() < 29)
-            {
-                const size_t end = std::min(list.find(',', start), list.size());
-                const std::string token = list.substr(start, end - start);
-                char* stop = nullptr;
-                const long v = std::strtol(token.c_str(), &stop, 10);
-                styles.push_back(stop != token.c_str() && v >= 0 && v <= 2 ? (int) v : -1);
-                start = end + 1;
-            }
-        }
-
-        styles.resize(std::max<size_t>(styles.size(), (size_t) passes - 1), -1);
-
-        static const char* names[] = { "Inherit", "Default", "Natural", "Cinematic" };
-        static const char* mainNames[] = { "Default", "Natural", "Cinematic" };
-        bool changed = false;
-
-        ImGui::TextDisabled("Pass 1: %s (the model style above)",
-                            mainNames[std::min(config->DlssNrStyle.value_or_default(), 2u)]);
-
-        for (int p = 2; p <= passes; p++)
-        {
-            int choice = styles[p - 2] + 1;
-            ImGui::SetNextItemWidth(ImGui::GetFontSize() * 9.0f);
-            const std::string label = "Pass " + std::to_string(p) + "##passstyle" + std::to_string(p);
-
-            if (ImGui::Combo(label.c_str(), &choice, names, IM_ARRAYSIZE(names)))
-            {
-                styles[p - 2] = choice - 1;
-                changed = true;
-            }
-        }
-
-        HelpMarker("Each pass after the first can use a style of its own, or inherit the main one."
-                   "\nStacking looks is the point: Natural + Default + Cinematic, or Natural + Natural +"
-                   "\nCinematic, over 3 passes. Changing one rebuilds that pass only.");
-
-        if (ImGui::SmallButton("All inherit"))
-        {
-            std::fill(styles.begin(), styles.end(), -1);
-            changed = true;
-        }
-
-        if (changed)
-        {
-            // Trailing inherits are dropped, so an all-inherit list is empty, as before.
-            while (!styles.empty() && styles.back() < 0)
-                styles.pop_back();
-
-            std::string list;
-
-            for (size_t i = 0; i < styles.size(); i++)
-                list += (i ? "," : "") + std::to_string(styles[i]);
-
-            config->DlssNrPassStyles = list;
-        }
-
-        ImGui::TreePop();
-    }
-
     const bool preSrOn = config->DlssNrPreSr.value_or_default();
 
     // Any percentage, rather than a handful of steps somebody chose in advance. The lower bound
@@ -3796,45 +3584,6 @@ static void GroupCadence(Config* config)
 
     if (!adaptive)
         ImGui::EndDisabled();
-}
-
-// Model tuning: the model's own controls, read when it is built.
-static void GroupModel(Config* config)
-{
-    ImGui::TextUnformatted("Read when the model is built, so a change rebuilds it after a moment.");
-
-    static const char* nrPresetNames[] = { "Default (the model's own choice)", "Preset 1 (old model, slower)",
-                                           "Preset 2 (new model, faster)" };
-    const auto asked = config->DlssNrPreset.value_or_default();
-    int preset = asked < 3 ? (int) asked : 0;
-
-    if (ImGui::Combo("Model preset", &preset, nrPresetNames, IM_ARRAYSIZE(nrPresetNames)))
-        config->DlssNrPreset = (uint32_t) preset;
-
-    HelpMarker("nvngx_dlssnr.dll 310.9.16 holds two models, and Default is Preset 2 there. The older files hold only the"
-               "\nfirst. Preset 1 draws stronger shadows and reflections, and more of a glow around characters."
-               "\n\nNot the same scale as the super resolution or ray reconstruction presets.");
-
-    DeferredSlider("Intensity", &config->DlssNrIntensity, 0.0f, 2.0f, 1.0f);
-
-    HelpMarker("The model's own strength control, applied inside it. Distinct from detail"
-                   "\nstrength above, which scales the result afterwards.");
-
-    DeferredSlider("Local structure", &config->DlssNrLocalStructure, 0.0f, 2.0f, 1.0f);
-
-    DeferredSlider("Local tone", &config->DlssNrLocalTone, 0.0f, 2.0f, 1.0f);
-
-
-    DeferredSlider("Skin structure", &config->DlssNrSkinStructure, -1.0f, 2.0f, -1.0f);
-
-    HelpMarker("-1 means follow local structure, and is the model's own default -- it is not a"
-                   "\nstrength of zero. 0 and above set skin independently of the rest of the frame.");
-
-    bool autoMask = config->DlssNrAutoMask.value_or_default();
-    if (ImGui::Checkbox("Auto skin mask", &autoMask))
-        config->DlssNrAutoMask = autoMask;
-
-    HelpMarker("Lets the model find skin itself rather than treating the frame uniformly.");
 }
 
 // Colour and white point: how the frame is mapped for the model, and how its answer comes back.
@@ -7177,8 +6926,8 @@ void RenderMenu(Config* config, float menuResScale)
         ImGui::SeparatorText("Quick setup");
         SectionQuickSetup(config);
 
-        ImGui::SeparatorText("Look");
-        SectionLook(config);
+        ImGui::SeparatorText("In motion");
+        SectionSteady(config);
 
         ImGui::SeparatorText("Frame generation");
         SectionFrameGen(config);
@@ -7213,18 +6962,6 @@ void RenderMenu(Config* config, float menuResScale)
             ImGui::TreePop();
         }
 
-        if (BeginGroup("Model tuning (intensity, structure, skin)"))
-        {
-            GroupModel(config);
-            ImGui::TreePop();
-        }
-
-        if (BeginGroup("Colour and white point"))
-        {
-            GroupColour(config);
-            ImGui::TreePop();
-        }
-
         if (BeginGroup("Benchmark"))
         {
             GroupBenchmark(config);
@@ -7254,6 +6991,352 @@ void RenderMenu(Config* config, float menuResScale)
     }
 }
 
+
+// ---- DLSS 5 Style: all that changes how the picture looks, and nothing of what it costs ----
+
+// As it was before the last "as it was made".
+struct Looks
+{
+    decltype(Config::DlssNrPassStyles) passStyles;
+    decltype(Config::DlssNrStyle) style;
+    decltype(Config::DlssNrIntensity) intensity;
+    decltype(Config::DlssNrLocalStructure) structure;
+    decltype(Config::DlssNrLocalTone) tone;
+    decltype(Config::DlssNrSkinStructure) skin;
+    decltype(Config::DlssNrAutoMask) mask;
+    decltype(Config::DlssNrTransferStrength) strength;
+    decltype(Config::DlssNrColourStrength) colour;
+    decltype(Config::DlssNrRegionMask) region;
+};
+
+static Looks LooksNow(Config* c)
+{
+    return { c->DlssNrPassStyles, c->DlssNrStyle, c->DlssNrIntensity, c->DlssNrLocalStructure, c->DlssNrLocalTone, c->DlssNrSkinStructure, c->DlssNrAutoMask,
+             c->DlssNrTransferStrength, c->DlssNrColourStrength, c->DlssNrRegionMask };
+}
+
+static void LooksPut(Config* c, const Looks& l)
+{
+    c->DlssNrPassStyles = l.passStyles, c->DlssNrStyle = l.style, c->DlssNrIntensity = l.intensity, c->DlssNrLocalStructure = l.structure, c->DlssNrLocalTone = l.tone;
+    c->DlssNrSkinStructure = l.skin, c->DlssNrAutoMask = l.mask, c->DlssNrTransferStrength = l.strength, c->DlssNrColourStrength = l.colour, c->DlssNrRegionMask = l.region;
+    DlssNr::RequestSettleReset();
+}
+
+static void StylePick(Config* config)
+{
+    // The model's look. Moved up from the Model section: it changes the picture more than any
+    // other single setting, and it is the first thing to match when comparing with RenoDX.
+    int style = (int) std::min(config->DlssNrStyle.value_or_default(), 2u);
+    ImGui::TextUnformatted("Model style:");
+    ImGui::SameLine();
+
+    if (ImGui::RadioButton("Default##style", style == 0))
+        config->DlssNrStyle = 0u;
+
+    ImGui::SameLine();
+
+    if (ImGui::RadioButton("Natural##style", style == 1))
+        config->DlssNrStyle = 1u;
+
+    ImGui::SameLine();
+
+    if (ImGui::RadioButton("Cinematic##style", style == 2))
+        config->DlssNrStyle = 2u;
+
+    HelpMarker("The model's own processing profiles -- the biggest single difference in look."
+               "\n\nDefault: the strongest. Boosts local contrast and deepens lighting, and can"
+               "\noversaturate or look stylised."
+               "\nNatural: the same detail work with a gentler hand; skin tones and tonal balance"
+               "\nstay closer to what the game rendered. RenoDX setups often use this one."
+               "\nCinematic: tones down the shine and over-processing for a film-like look."
+               "\n\nRead when the model is built, so a change rebuilds it after a moment. The names"
+               "\ncome from community testing; NVIDIA ships no names in the binaries.");
+
+}
+
+static void StylePasses(Config* config)
+{
+    const int passes = (int) std::clamp(config->DlssNrPasses.value_or_default(), 1u, 30u);
+
+    // A style per pass after the first: inherit (the main style) by default, or stacked looks.
+    if (passes > 1 && ImGui::TreeNode("Style of each pass"))
+    {
+        std::vector<int> styles;
+        {
+            const std::string list = config->DlssNrPassStyles.value_or_default();
+            size_t start = 0;
+
+            while (!list.empty() && start <= list.size() && styles.size() < 29)
+            {
+                const size_t end = std::min(list.find(',', start), list.size());
+                const std::string token = list.substr(start, end - start);
+                char* stop = nullptr;
+                const long v = std::strtol(token.c_str(), &stop, 10);
+                styles.push_back(stop != token.c_str() && v >= 0 && v <= 2 ? (int) v : -1);
+                start = end + 1;
+            }
+        }
+
+        styles.resize(std::max<size_t>(styles.size(), (size_t) passes - 1), -1);
+
+        static const char* names[] = { "Inherit", "Default", "Natural", "Cinematic" };
+        static const char* mainNames[] = { "Default", "Natural", "Cinematic" };
+        bool changed = false;
+
+        ImGui::TextDisabled("Pass 1: %s (the model style above)",
+                            mainNames[std::min(config->DlssNrStyle.value_or_default(), 2u)]);
+
+        for (int p = 2; p <= passes; p++)
+        {
+            int choice = styles[p - 2] + 1;
+            ImGui::SetNextItemWidth(ImGui::GetFontSize() * 9.0f);
+            const std::string label = "Pass " + std::to_string(p) + "##passstyle" + std::to_string(p);
+
+            if (ImGui::Combo(label.c_str(), &choice, names, IM_ARRAYSIZE(names)))
+            {
+                styles[p - 2] = choice - 1;
+                changed = true;
+            }
+        }
+
+        HelpMarker("Each pass after the first can use a style of its own, or inherit the main one."
+                   "\nStacking looks is the point: Natural + Default + Cinematic, or Natural + Natural +"
+                   "\nCinematic, over 3 passes. Changing one rebuilds that pass only.");
+
+        if (ImGui::SmallButton("All inherit"))
+        {
+            std::fill(styles.begin(), styles.end(), -1);
+            changed = true;
+        }
+
+        if (changed)
+        {
+            // Trailing inherits are dropped, so an all-inherit list is empty, as before.
+            while (!styles.empty() && styles.back() < 0)
+                styles.pop_back();
+
+            std::string list;
+
+            for (size_t i = 0; i < styles.size(); i++)
+                list += (i ? "," : "") + std::to_string(styles[i]);
+
+            config->DlssNrPassStyles = list;
+        }
+
+        ImGui::TreePop();
+    }
+}
+
+void RenderStyleMenu(Config* config, float menuResScale)
+{
+    static std::optional<Looks> before;
+    ImGui::PushItemWidth(260.0f * menuResScale);
+    ImGui::TextWrapped("%s", Lang::T("All that changes how the picture looks. What makes it smoother or lighter is in the tab DLSS 5."));
+
+    if (const int key = config->DlssNrCompareKey.value_or_default(); key >= VK_F1 && key <= VK_F24)
+        ImGui::TextDisabled(Lang::T("F%d in the game: your settings, DLSS 5 as it was made, and without it, in turn."), key - VK_F1 + 1);
+
+    ImGui::BeginDisabled(!config->DlssNrEnabled.value_or_default());
+
+    if (ImGui::Button("Everything here as it was made"))
+    {
+        before.emplace(LooksNow(config));
+        config->DlssNrPassStyles = std::string();
+        config->DlssNrIntensity = 1.0f, config->DlssNrLocalStructure = 1.0f, config->DlssNrLocalTone = 1.0f, config->DlssNrSkinStructure = -1.0f;
+        config->DlssNrAutoMask = true, config->DlssNrTransferStrength = 1.0f, config->DlssNrColourStrength = 1.0f, config->DlssNrRegionMask = 0u;
+        DlssNr::RequestSettleReset();
+    }
+
+    HelpMarker("Every slider of this page in its middle. The model style, Clean outlines and the white point stay as they are.");
+
+    if (before.has_value())
+    {
+        ImGui::SameLine();
+
+        if (ImGui::Button("Undo##looks"))
+            LooksPut(config, *before), before.reset();
+    }
+
+    ImGui::SeparatorText("Character");
+    StylePick(config);
+    StylePasses(config);
+
+    DeferredSlider("Intensity", &config->DlssNrIntensity, 0.0f, 2.0f, 1.0f);
+
+    HelpMarker("How boldly DLSS 5 redraws, inside of it: it decides itself what to do with that. Overall strength, below, takes its finished picture"
+               "\nand gives more or less of it.");
+
+    static const char* nrPresetNames[] = { "Default (the model's own choice)", "Preset 1 (old model, slower)",
+                                           "Preset 2 (new model, faster)" };
+    const auto asked = config->DlssNrPreset.value_or_default();
+    int preset = asked < 3 ? (int) asked : 0;
+
+    if (ImGui::Combo("Model preset", &preset, nrPresetNames, IM_ARRAYSIZE(nrPresetNames)))
+        config->DlssNrPreset = (uint32_t) preset;
+
+    HelpMarker("nvngx_dlssnr.dll 310.9.16 holds two models, and Default is Preset 2 there. The older files hold only the"
+               "\nfirst. Preset 1 draws stronger shadows and reflections, and more of a glow around characters."
+               "\n\nNot the same scale as the super resolution or ray reconstruction presets.");
+
+
+    ImGui::SeparatorText("Light and contrast");
+    float transfer = config->DlssNrTransferStrength.value_or_default();
+    if (ImGui::SliderFloat("Overall strength", &transfer, 0.0f, 2.0f, "%.2f"))
+        config->DlssNrTransferStrength = transfer;
+
+    ImGui::SameLine();
+    if (ImGui::SmallButton("Reset##detail"))
+        config->DlssNrTransferStrength = 1.0f;
+
+    HelpMarker("How far the frame moves toward the model's picture."
+                   "\n\nThe model's answer is not added to the frame -- it is a complete picture of its"
+                   "\nown, rescaled so its luminance sits where the original says it should. This"
+                   "\nblends between the two, so both ends are real pictures and everything between"
+                   "\nthem is one too."
+                   "\n\n0 gives back exactly what the upscaler produced. 1 is the model's picture."
+                   "\n\nAbove 1 carries on past it in the same direction, which is not something the"
+                   "\nmodel asked for -- use it to see what it is doing, then come back down. This"
+                   "\nis the control to push if you want more effect: Intensity belongs to the model"
+                   "\nand it decides what to do with it.");
+
+    DeferredSlider("Local tone", &config->DlssNrLocalTone, 0.0f, 2.0f, 1.0f);
+
+    HelpMarker("How much darker the dark places and brighter the bright ones become, each next to what is around it. Read when the model is built:"
+               "\nthe picture stops for a moment when the slider is let go of.");
+
+    int clean = (int) lroundf(config->DlssNrCleanOutlines.value_or_default() * 100.0f);
+
+    if (ImGui::SliderInt("Clean outlines", &clean, 0, 100, clean == 0 ? "Off" : "%d%%"))
+        config->DlssNrCleanOutlines = clean / 100.0f;
+
+    HelpMarker("Against the light rim DLSS 5 draws around characters and close objects."
+               "\nThe light it adds to the scenery beside them is taken off, the detail stays. The character is not touched.");
+
+    if (clean > 0)
+        CostTag(DlssNrEffects::gpuClock.ms[DlssNrEffects::Cost_Outline].load());
+
+    ImGui::SeparatorText("Colours");
+    float colour = config->DlssNrColourStrength.value_or_default();
+    if (ImGui::SliderFloat("Colour strength", &colour, 0.0f, 4.0f, "%.2f"))
+        config->DlssNrColourStrength = colour;
+
+    ImGui::SameLine();
+    if (ImGui::SmallButton("Reset##colour"))
+        config->DlssNrColourStrength = 1.0f;
+
+    HelpMarker("Whether the model's colour arrives with its light."
+                   "\n\n0 keeps the game's own hue exactly -- every pixel is the original colour with"
+                   "\nonly its brightness carrying the model's verdict. Game-accurate colour, with"
+                   "\nthe detail. 1 brings the model's colour as well, in its own hue, clamped into"
+                   "\nAP1 so nothing unreachable is asked for."
+                   "\n\nThis cannot shift hue on its own: it interpolates between two finished"
+                   "\npictures rather than adding a colour difference to one, which is what used to"
+                   "\nlet a warm subject come back green."
+                   "\n\nAbove 1 it OVER-SATURATES: the colour keeps its hue but grows more vivid,"
+                   "\nand rolls off at the edge of what the display can show rather than clipping"
+                   "\ninto a flat blown patch. 1 is the model's own colour; push past it for punch.");
+
+    ImGui::SeparatorText("Detail and sharpness");
+    DeferredSlider("Local structure", &config->DlssNrLocalStructure, 0.0f, 2.0f, 1.0f);
+
+
+    HelpMarker("How much relief DLSS 5 draws: folds, pores, bark, stone. Read when the model is built: the picture stops for a moment when the slider"
+               "\nis let go of.");
+
+    ImGui::TextDisabled("%s", Lang::T("The sharpness of the whole picture is at the bottom of this page."));
+
+    ImGui::SeparatorText("Faces and skin");
+    DeferredSlider("Skin structure", &config->DlssNrSkinStructure, -1.0f, 2.0f, -1.0f);
+
+    HelpMarker("-1 means follow local structure, and is the model's own default -- it is not a"
+                   "\nstrength of zero. 0 and above set skin independently of the rest of the frame.");
+
+    bool autoMask = config->DlssNrAutoMask.value_or_default();
+    if (ImGui::Checkbox("Auto skin mask", &autoMask))
+        config->DlssNrAutoMask = autoMask;
+
+    HelpMarker("DLSS 5 looks for the skin itself, and Skin structure is for what it found. Off, that slider does nothing on its own.");
+
+    ImGui::SeparatorText("Only a part of the picture");
+    static const char* regionNames[] = { "Whole frame", "Scenery only (keep characters)",
+                                         "Foreground only" };
+    int region = (int) config->DlssNrRegionMask.value_or_default();
+    if (region < 0 || region > 2)
+        region = 0;
+    if (ImGui::Combo("Region", &region, regionNames, IM_ARRAYSIZE(regionNames)))
+        config->DlssNrRegionMask = (uint32_t) region;
+
+    HelpMarker("Keeps DLSS 5 off part of the picture, chosen by depth."
+                   "\n\nScenery only: what stands near the camera -- usually your character -- stays"
+                   "\nexactly as the game drew it, faces included, and everything behind gets DLSS 5."
+                   "\nForeground only is the other way round."
+                   "\n\nThe model still sees the whole frame, so its lighting stays coherent; only what"
+                   "\nreaches the screen is masked. Costs a fraction of a millisecond, no FPS lost."
+                   "\n\nWhole frame is the pass exactly as before.");
+
+    if (region != 0)
+    {
+        float distance = config->DlssNrRegionMaskDistance.value_or_default();
+        if (ImGui::SliderFloat("Near distance", &distance, 2.0f, 2000.0f, "%.0f", ImGuiSliderFlags_Logarithmic))
+            config->DlssNrRegionMaskDistance = std::max(distance, 0.01f);
+
+        ImGui::SameLine();
+        if (ImGui::SmallButton("Reset##maskdistance"))
+            config->DlssNrRegionMaskDistance = 40.0f;
+
+        HelpMarker("Where near ends, in the depth buffer's own units (distance over the camera's"
+                       "\nnear plane, so it differs from game to game). About 40 frames a third-person"
+                       "\ncharacter. Turn on Show mask and move it until the tint covers what you want.");
+
+        float softness = config->DlssNrRegionMaskSoftness.value_or_default();
+        if (ImGui::SliderFloat("Edge softness", &softness, 0.05f, 2.0f, "%.2f stops"))
+            config->DlssNrRegionMaskSoftness = std::max(softness, 0.01f);
+
+        ImGui::SameLine();
+        if (ImGui::SmallButton("Reset##masksoftness"))
+            config->DlssNrRegionMaskSoftness = 0.5f;
+
+        HelpMarker("How gradually near turns into far, in stops of distance either side of the"
+                       "\nnear distance. Wider hides the edge, narrower follows the silhouette.");
+
+        float strength = config->DlssNrRegionMaskStrength.value_or_default();
+        if (ImGui::SliderFloat("Mask strength", &strength, 0.0f, 1.0f, "%.2f"))
+            config->DlssNrRegionMaskStrength = std::clamp(strength, 0.0f, 1.0f);
+
+        ImGui::SameLine();
+        if (ImGui::SmallButton("Reset##maskstrength"))
+            config->DlssNrRegionMaskStrength = 1.0f;
+
+        HelpMarker("How much of the game's own picture the masked part gets back. 1 is all of it"
+                       "\n(no DLSS 5 there at all), 0.5 keeps half of DLSS 5's change, 0 is no mask.");
+
+        bool ignoreFloor = config->DlssNrRegionMaskIgnoreFloor.value_or_default();
+        if (ImGui::Checkbox("Ignore the ground", &ignoreFloor))
+            config->DlssNrRegionMaskIgnoreFloor = ignoreFloor;
+
+        HelpMarker("Near counts only on upright surfaces -- characters, props, pillars -- and not on"
+                       "\nthe ground under the camera, which is just as near but is scenery. Off masks"
+                       "\neverything nearer than the distance.");
+
+        bool show = config->DlssNrRegionMaskShow.value_or_default();
+        if (ImGui::Checkbox("Show mask", &show))
+            config->DlssNrRegionMaskShow = show;
+
+        HelpMarker("Tints magenta the part left as the game drew it, to set the distance. Turn it"
+                       "\noff when done. Not shown in side-by-side compare or a debug view, where the"
+                       "\nmask stands aside.");
+    }
+
+
+    if (BeginGroup("Brightness DLSS 5 is given (white point)"))
+    {
+        GroupColour(config);
+        ImGui::TreePop();
+    }
+
+    ImGui::EndDisabled();
+    ImGui::PopItemWidth();
+}
 
 // The line on screen: what Neural Rendering runs as and the frames the game renders per second. Shown
 // for a few seconds after every switch of the comparison key, during a benchmark, and all the time when
