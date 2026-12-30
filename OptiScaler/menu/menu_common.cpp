@@ -5195,6 +5195,12 @@ static void MarkFrameGenerations(State& state, Config* config, const Name& gpuNa
     const std::string gpu(gpuName.begin(), gpuName.end());
     const bool nvidiaBefore40 = gpu.find("GTX") != std::string::npos || gpu.find("RTX 20") != std::string::npos || gpu.find("RTX 30") != std::string::npos;
 
+    if (state.swapchainApi != API::Vulkan)
+    {
+        out(FGOutput::FSRFG).set_disabled(!FGChoice::FsrThere() && state.activeFsrFgProvider.empty(), "amd_fidelityfx_framegeneration_dx12.dll is missing");
+        out(FGOutput::XeFG).set_disabled(!FGChoice::XeFGThere(), "libxess_fg.dll is missing");
+    }
+
     if (state.swapchainApi == API::DX12)
         out(FGOutput::XeFG).set_disabled(XeFGHeldByREFramework(), "freezes this game with this REFramework");
 

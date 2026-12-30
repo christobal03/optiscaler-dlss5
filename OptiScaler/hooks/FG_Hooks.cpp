@@ -265,12 +265,22 @@ static bool CheckForFGStatus()
     if (State::Instance().activeFgOutput == FGOutput::FSRFG)
     {
         FfxApiProxy::InitFfxDx12();
-        if (!FfxApiProxy::IsFsrFgReady())
+        if (!FfxApiProxy::IsFsrFgReady(false) && State::Instance().swapchainInteropApi == SwapchainInteropApi::None &&
+            !XeFGHeldByREFramework() && XeFGProxy::InitXeFG())
+        {
+            ImGui::InsertNotification({ ImGuiToastType::Warning, 20000,
+                                        "FSR FG is missing amd_fidelityfx_framegeneration_dx12.dll: XeFG is used instead" });
+
+            LOG_WARN("FSR FG has no amd_fidelityfx_framegeneration_dx12.dll here, using XeFG");
+            Config::Instance()->FGOutput.set_volatile_value(FGOutput::XeFG);
+            State::Instance().activeFgOutput = FGOutput::XeFG;
+        }
+        else if (!FfxApiProxy::IsFsrFgReady())
         {
             ImGui::InsertNotification(
                 { ImGuiToastType::Error, 20000, "Can't init FSR FG\nAre you missing the required DLLs?" });
 
-            LOG_DEBUG("Can't init FfxApiProxy, disabling FGOutput");
+            LOG_WARN("Can't init FfxApiProxy, disabling FGOutput");
             Config::Instance()->FGOutput.set_volatile_value(FGOutput::NoFG);
             State::Instance().activeFgOutput = Config::Instance()->FGOutput.value_or_default();
         }
@@ -280,7 +290,7 @@ static bool CheckForFGStatus()
         ImGui::InsertNotification(
             { ImGuiToastType::Error, 20000, "Can't init XeFG\nAre you missing the required DLLs?" });
 
-        LOG_DEBUG("Can't init XeFGProxy, disabling FGOutput");
+        LOG_WARN("Can't init XeFGProxy, disabling FGOutput");
         Config::Instance()->FGOutput.set_volatile_value(FGOutput::NoFG);
         State::Instance().activeFgOutput = Config::Instance()->FGOutput.value_or_default();
     }

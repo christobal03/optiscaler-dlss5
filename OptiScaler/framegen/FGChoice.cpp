@@ -255,6 +255,30 @@ void Health()
     }
 }
 
+// Beside OptiScaler, or in the folder it has for the others.
+bool There(const wchar_t* name)
+{
+    std::error_code error;
+    const auto folder = Util::DllPath().remove_filename();
+    const std::filesystem::path main = std::filesystem::path(Config::Instance()->MainDllPath.value_or(L""));
+    return std::filesystem::exists(folder / name, error) || (!main.empty() && std::filesystem::exists(main / name, error));
+}
+
+// The first name of AMD's was the whole of it, and is now the one that loads the others.
+bool FsrFile()
+{
+    auto whole = [](const std::filesystem::path& folder)
+    {
+        std::error_code error;
+        const auto size = std::filesystem::file_size(folder / L"amd_fidelityfx_dx12.dll", error);
+        return !error && size > 1048576;
+    };
+    return FfxApiProxy::IsFGReady(false) || There(L"amd_fidelityfx_framegeneration_dx12.dll") || whole(Util::DllPath().remove_filename()) ||
+           whole(std::filesystem::path(Config::Instance()->MainDllPath.value_or(L"")));
+}
+
+bool XeFGFile() { return XeFGProxy::Module() != nullptr || There(L"libxess_fg.dll"); }
+
 // take: in the place of the game's own frame generation, from what that one is given.
 void Begin(Config* config, bool take = false)
 {
@@ -268,14 +292,8 @@ void Begin(Config* config, bool take = false)
     if (const auto v = config->FramerateLimit.value_for_config(); v.has_value())
         c.before[4] = (int) std::lround(v.value() * 1000.0f);
 
-    // Beside OptiScaler, or in the folder it has for the others.
-    auto there = [folder = Util::DllPath().remove_filename(), main = std::filesystem::path(config->MainDllPath.value_or(L""))](const wchar_t* name)
-    {
-        std::error_code error;
-        return std::filesystem::exists(folder / name, error) || (!main.empty() && std::filesystem::exists(main / name, error));
-    };
-    const bool fsr = FfxApiProxy::IsFGReady(false) || there(L"amd_fidelityfx_dx12.dll") || there(L"amd_fidelityfx_framegeneration_dx12.dll");
-    const bool xefg = XeFGProxy::Module() != nullptr || there(L"libxess_fg.dll");
+    const bool fsr = FsrFile();
+    const bool xefg = XeFGFile();
 
     // The lighter one first. The interface kept apart first: without it, it trembles.
     auto add = [&](FGOutput output, bool hudfix)
@@ -391,6 +409,19 @@ Own GameHas()
 }
 
 bool AtWork() { return Running(); }
+
+// Asked every frame of the menu.
+bool FsrThere()
+{
+    static const bool there = FsrFile();
+    return there;
+}
+
+bool XeFGThere()
+{
+    static const bool there = XeFGFile();
+    return there;
+}
 
 void AtStart(Config* config)
 {

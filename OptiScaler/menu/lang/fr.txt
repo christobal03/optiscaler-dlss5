@@ -3768,3 +3768,7 @@ Calibre ici, baisse les réglages du jeu, ou mets une limite d'images.|
 Images : mesure en cours...|
 = nearly full|
 presque pleine|
+= amd_fidelityfx_framegeneration_dx12.dll is missing|
+il manque amd_fidelityfx_framegeneration_dx12.dll|
+= FSR FG is missing amd_fidelityfx_framegeneration_dx12.dll: XeFG is used instead|
+Il manque amd_fidelityfx_framegeneration_dx12.dll à FSR FG : XeFG prend sa place|

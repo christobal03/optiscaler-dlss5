@@ -451,7 +451,14 @@ class FfxApiProxy
             {
                 // If we are hooking Opti's dlls then we need to use original method ptrs
                 if (main_dx12_hooked.dll == main_dx12.dll)
+                    {
+                    // What it is was found out on the other one: a game's loader alone is no frame generation
+                    const bool loader = main_dx12.isLoader;
+                    const auto path = main_dx12.filePath;
                     main_dx12 = main_dx12_hooked;
+                    main_dx12.isLoader = loader;
+                    main_dx12.filePath = path;
+                }
 
                 main_dx12_hooked.hooked = true;
                 State::Instance().fsrHooks = true;

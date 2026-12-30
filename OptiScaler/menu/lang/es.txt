@@ -3748,3 +3748,7 @@ Calibra aquí, baja los ajustes del juego o pon un límite de imágenes.|
 Imágenes: midiendo...|
 = nearly full|
 casi llena|
+= amd_fidelityfx_framegeneration_dx12.dll is missing|
+falta amd_fidelityfx_framegeneration_dx12.dll|
+= FSR FG is missing amd_fidelityfx_framegeneration_dx12.dll: XeFG is used instead|
+A FSR FG le falta amd_fidelityfx_framegeneration_dx12.dll: se usa XeFG|

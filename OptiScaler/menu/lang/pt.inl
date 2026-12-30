@@ -3748,3 +3748,7 @@
       "Imagens: a medir..." },
     { "nearly full",
       "quase cheia" },
+    { "amd_fidelityfx_framegeneration_dx12.dll is missing",
+      "falta amd_fidelityfx_framegeneration_dx12.dll" },
+    { "FSR FG is missing amd_fidelityfx_framegeneration_dx12.dll: XeFG is used instead",
+      "Falta amd_fidelityfx_framegeneration_dx12.dll \303\240 FSR FG: usa-se XeFG" },

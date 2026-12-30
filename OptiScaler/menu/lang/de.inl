@@ -3748,3 +3748,7 @@
       "Bilder: wird gemessen..." },
     { "nearly full",
       "fast voll" },
+    { "amd_fidelityfx_framegeneration_dx12.dll is missing",
+      "amd_fidelityfx_framegeneration_dx12.dll fehlt" },
+    { "FSR FG is missing amd_fidelityfx_framegeneration_dx12.dll: XeFG is used instead",
+      "FSR FG fehlt amd_fidelityfx_framegeneration_dx12.dll: stattdessen wird XeFG verwendet" },

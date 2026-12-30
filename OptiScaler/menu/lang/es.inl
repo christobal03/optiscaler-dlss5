@@ -3748,3 +3748,7 @@
       "Im\303\241genes: midiendo..." },
     { "nearly full",
       "casi llena" },
+    { "amd_fidelityfx_framegeneration_dx12.dll is missing",
+      "falta amd_fidelityfx_framegeneration_dx12.dll" },
+    { "FSR FG is missing amd_fidelityfx_framegeneration_dx12.dll: XeFG is used instead",
+      "A FSR FG le falta amd_fidelityfx_framegeneration_dx12.dll: se usa XeFG" },

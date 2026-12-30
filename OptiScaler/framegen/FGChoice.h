@@ -24,6 +24,10 @@ struct Own
 };
 Own GameHas();
 
+// The file each needs is there, loaded or not (Direct3D 12).
+bool FsrThere();
+bool XeFGThere();
+
 // One of OptiScaler's makes frames right now.
 bool AtWork();
 
