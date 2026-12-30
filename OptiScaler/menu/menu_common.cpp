@@ -12698,19 +12698,21 @@ void MenuCommon::RenderMainMenuWindow(RenderMenuContext& ctx)
     flags |= ImGuiWindowFlags_NoCollapse;
     flags |= ImGuiWindowFlags_AlwaysAutoResize;
 
-    // Fixed width, only the tab content scrolls. Keeps the menu from growing or shrinking when tabs change
-    // Height can be changed by the user with the resize grip and is stored unscaled in the config
+    // Only the tab content scrolls. Keeps the menu from growing or shrinking when tabs change
+    // Width and height can be changed by the user, at the sides or with the resize grip, and are stored unscaled in the config
     ImGuiWindowFlags mainFlags = ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoCollapse |
                                  ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse;
 
-    const float menuWidth = std::min((modernTheme ? 560.0f : 680.0f) * menuResScale, io.DisplaySize.x - 20.0f);
+    const float maxMenuWidth = io.DisplaySize.x - 20.0f;
+    const float minMenuWidth = std::min((modernTheme ? 560.0f : 680.0f) * menuResScale, maxMenuWidth);
+    const float menuWidth = std::clamp(config->MenuWidth.value_or(0.0f) * menuResScale, minMenuWidth, maxMenuWidth);
     const float maxMenuHeight = io.DisplaySize.y - 20.0f;
     const float minMenuHeight = std::min(300.0f * menuResScale, maxMenuHeight);
     const float menuHeight = std::clamp(config->MenuHeight.value_or(modernTheme ? 680.0f : 815.0f) * menuResScale,
                                         minMenuHeight, maxMenuHeight);
 
     ImGui::SetNextWindowSize(ImVec2(menuWidth, menuHeight), ImGuiCond_Always);
-    ImGui::SetNextWindowSizeConstraints(ImVec2(menuWidth, minMenuHeight), ImVec2(menuWidth, maxMenuHeight));
+    ImGui::SetNextWindowSizeConstraints(ImVec2(minMenuWidth, minMenuHeight), ImVec2(maxMenuWidth, maxMenuHeight));
 
     // Main menu window, fixed ID as the game name can show up later
     windowTitle = StrFmt("%s - %s###OptiScalerMenu", BuildInfo::ProductName(),
@@ -12743,6 +12745,9 @@ void MenuCommon::RenderMainMenuWindow(RenderMenuContext& ctx)
         auto winPos = ImGui::GetWindowPos();
 
         // Menu was resized by the user
+        if (std::abs(winSize.x - menuWidth) > 0.5f)
+            config->MenuWidth = std::round(winSize.x / menuResScale);
+
         if (std::abs(winSize.y - menuHeight) > 0.5f)
             config->MenuHeight = std::round(winSize.y / menuResScale);
 

@@ -541,6 +541,8 @@ class Config
     CustomOptional<bool> DlssNrAuto { false };
     CustomOptional<float> DlssNrAutoMaxLoad { 95.0f };
     CustomOptional<float> DlssNrAutoMinPace { 1.0f }; // the Speed Auto always comes back to
+    CustomOptional<int> DlssNrCalibrateScale { 0 };   // taken from DLSS 5 Lab: these sizes stay as they are, percent. 0: it chooses them itself
+    CustomOptional<int> DlssNrCalibrateFirst { 100 }; // of the first pass
     CustomOptional<int> DlssNrCalibratePasses { 2 };  // what Calibrate was last asked for
     CustomOptional<int> DlssNrCalibrateScreenFps { 0 }; // on the screen, frame generation included; 0: as it is
     CustomOptional<int> DlssNrCalibrateFrameGen { 0 };  // frames on the screen for each one drawn; 0: as it is found
@@ -557,6 +559,7 @@ class Config
     CustomOptional<bool> DlssNrFirstPassSmall { false };
     // Of half the size instead.
     CustomOptional<bool> DlssNrFirstPassHalf { false };
+    CustomOptional<float> DlssNrFirstPassRatio { 0.0f }; // of the size of the others; 0: two thirds, or half
     // The later passes take the heavy part of the model's work from the first one, on the same frame, and only redo the
     // finest levels (NrPassBorrow.h). 0 = off, 1 = light, 2 = medium, 3 = strong. Stands in for SpreadPasses.
     CustomOptional<int> DlssNrSharePasses { 0 };
@@ -1004,6 +1007,7 @@ class Config
 
     // Menu
     CustomOptional<float, NoDefault> MenuScale;
+    CustomOptional<float, NoDefault> MenuWidth;  // Unscaled, no value means the narrowest
     CustomOptional<float, NoDefault> MenuHeight; // Unscaled, no value means default height
     CustomOptional<bool, SoftDefault> OverlayMenu { true };
     CustomOptional<int> ShortcutKey { VK_INSERT };

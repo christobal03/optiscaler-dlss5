@@ -461,6 +461,8 @@ bool Config::Reload(std::filesystem::path iniPath)
             DlssNrFilmHeight.set_from_config(readFloat("DlssNr", "FilmHeight"));
             DlssNrAuto.set_from_config(readBool("DlssNr", "Auto"));
             DlssNrAutoMinPace.set_from_config(readFloat("DlssNr", "AutoMinPace"));
+            DlssNrCalibrateScale.set_from_config(readInt("DlssNr", "CalibrateScale"));
+            DlssNrCalibrateFirst.set_from_config(readInt("DlssNr", "CalibrateFirst"));
             DlssNrCalibratePasses.set_from_config(readInt("DlssNr", "CalibratePasses"));
             DlssNrCalibrateScreenFps.set_from_config(readInt("DlssNr", "CalibrateScreenFps"));
             DlssNrCalibrateFrameGen.set_from_config(readInt("DlssNr", "CalibrateFrameGen"));
@@ -469,6 +471,7 @@ bool Config::Reload(std::filesystem::path iniPath)
             DlssNrSpreadPasses.set_from_config(readBool("DlssNr", "SpreadPasses"));
             DlssNrFirstPassSmall.set_from_config(readBool("DlssNr", "FirstPassSmall"));
             DlssNrFirstPassHalf.set_from_config(readBool("DlssNr", "FirstPassHalf"));
+            DlssNrFirstPassRatio.set_from_config(readFloat("DlssNr", "FirstPassRatio"));
             DlssNrSharePasses.set_from_config(readInt("DlssNr", "SharePasses"));
             DlssNrCutPasses.set_from_config(readBool("DlssNr", "CutPasses"));
             DlssNrMeasurePictures.set_from_config(readBool("DlssNr", "MeasurePictures"));
@@ -722,6 +725,9 @@ bool Config::Reload(std::filesystem::path iniPath)
         {
             if (auto setting = readFloat("Menu", "Scale"); setting.has_value())
                 MenuScale.set_from_config(std::clamp(setting.value(), 0.5f, 2.0f));
+
+            if (auto setting = readFloat("Menu", "Width"); setting.has_value())
+                MenuWidth.set_from_config(std::max(setting.value(), 300.0f));
 
             if (auto setting = readFloat("Menu", "Height"); setting.has_value())
                 MenuHeight.set_from_config(std::max(setting.value(), 300.0f));
@@ -2053,6 +2059,8 @@ bool Config::SaveIni()
     ini.SetValue("DlssNr", "FilmHeight", GetFloatValue(Instance()->DlssNrFilmHeight.value_for_config()).c_str());
     ini.SetValue("DlssNr", "Auto", GetBoolValue(Instance()->DlssNrAuto.value_for_config()).c_str());
     ini.SetValue("DlssNr", "AutoMinPace", GetFloatValue(Instance()->DlssNrAutoMinPace.value_for_config()).c_str());
+    ini.SetValue("DlssNr", "CalibrateScale", GetIntValue(Instance()->DlssNrCalibrateScale.value_for_config()).c_str());
+    ini.SetValue("DlssNr", "CalibrateFirst", GetIntValue(Instance()->DlssNrCalibrateFirst.value_for_config()).c_str());
     ini.SetValue("DlssNr", "CalibratePasses", GetIntValue(Instance()->DlssNrCalibratePasses.value_for_config()).c_str());
     ini.SetValue("DlssNr", "CalibrateScreenFps", GetIntValue(Instance()->DlssNrCalibrateScreenFps.value_for_config()).c_str());
     ini.SetValue("DlssNr", "CalibrateFrameGen", GetIntValue(Instance()->DlssNrCalibrateFrameGen.value_for_config()).c_str());
@@ -2065,6 +2073,7 @@ bool Config::SaveIni()
     ini.SetValue("DlssNr", "FlipKey", GetIntValue(Instance()->DlssNrFlipKey.value_for_config()).c_str());
     ini.SetValue("DlssNr", "FirstPassSmall", GetBoolValue(Instance()->DlssNrFirstPassSmall.value_for_config()).c_str());
     ini.SetValue("DlssNr", "FirstPassHalf", GetBoolValue(Instance()->DlssNrFirstPassHalf.value_for_config()).c_str());
+    ini.SetValue("DlssNr", "FirstPassRatio", GetFloatValue(Instance()->DlssNrFirstPassRatio.value_for_config()).c_str());
     ini.SetValue("DlssNr", "FollowFirstPass", GetBoolValue(Instance()->DlssNrFollowFirstPass.value_for_config()).c_str());
     ini.SetValue("DlssNr", "TestTools", GetBoolValue(Instance()->DlssNrTestTools.value_for_config()).c_str());
     ini.SetValue("DlssNr", "CleanTurns", GetBoolValue(Instance()->DlssNrCleanTurns.value_for_config()).c_str());
@@ -2322,6 +2331,7 @@ bool Config::SaveIni()
     // Menu
     {
         ini.SetValue("Menu", "Scale", GetFloatValue(Instance()->MenuScale).c_str());
+        ini.SetValue("Menu", "Width", GetFloatValue(Instance()->MenuWidth).c_str());
         ini.SetValue("Menu", "Height", GetFloatValue(Instance()->MenuHeight).c_str());
         ini.SetValue("Menu", "OverlayMenu", GetBoolValue(Instance()->OverlayMenu.value_for_config()).c_str());
 

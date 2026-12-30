@@ -51,7 +51,7 @@ void DlssNrLab_Dx12::LetGo()
     _pictures.clear();
 }
 
-bool DlssNrLab_Dx12::Begin(ID3D12Resource* target, const std::vector<int>& sizes, const DlssNrLab::Run& about, const std::filesystem::path& folder)
+bool DlssNrLab_Dx12::Begin(ID3D12Resource* target, const std::vector<DlssNrLab::Step>& sizes, const DlssNrLab::Run& about, const std::filesystem::path& folder)
 {
     LetGo();
     _failed = true;
@@ -121,10 +121,10 @@ bool DlssNrLab_Dx12::Begin(ID3D12Resource* target, const std::vector<int>& sizes
     _shared->run.width = (int) _desc.Width, _shared->run.height = (int) _desc.Height;
     _shared->there.assign(sizes.size(), 0);
 
-    for (int size : sizes)
+    for (const auto& step : sizes)
     {
         DlssNrLab::Row r;
-        r.size = std::abs(size), r.again = size < 0;
+        static_cast<DlssNrLab::Step&>(r) = step;
         _shared->run.rows.push_back(r);
     }
 
@@ -167,7 +167,7 @@ static bool LabFits(ID3D12Resource* target, const D3D12_RESOURCE_DESC& desc)
 
 void DlssNrLab_Dx12::Take(ID3D12GraphicsCommandList* list, ID3D12Resource* target, D3D12_RESOURCE_STATES state, int at, int of, bool before)
 {
-    if (_want < 0 || _want >= (int) _pictures.size() || list == nullptr || target == nullptr || before != (_sizes[(size_t) _want] == 0))
+    if (_want < 0 || _want >= (int) _pictures.size() || list == nullptr || target == nullptr || before != (_sizes[(size_t) _want].size == 0))
         return;
 
     const int k = at - (of - (int) kSeries);
@@ -291,13 +291,22 @@ void DlssNrLab_Dx12::Look(int step)
                         const auto picture = DlssNrLab::Read(w, h, shared->floor, [&](int y, float* rgb)
                                                              { DlssNrShot::ReadRow(data + (size_t) y * pitch, format, (unsigned int) w, rgb); });
 
-                        if (size == 100)
-                            shared->whole = picture;
+                        if (size.size == 0)
+                            shared->bare = picture;
+                        else
+                        {
+                            auto added = DlssNrLab::AddedTo(shared->bare, picture);
 
-                        DlssNrLab::Compare(shared->whole, picture, found);
-                        const auto name = size == 0  ? std::string("without-dlss5.png")
-                                          : size < 0 ? std::string("size-100-again.png")
-                                                     : std::format("size-{:03}.png", size);
+                            if (DlssNrLab::Whole(size))
+                                shared->whole = picture, shared->added = added;
+
+                            DlssNrLab::Compare(shared->whole, shared->added, picture, added, found);
+                        }
+
+                        const auto name = size.size == 0            ? std::string("without-dlss5.png")
+                                          : size.again              ? std::string("size-100-again.png")
+                                          : size.first != size.size ? std::format("size-{:03}-first-{:03}.png", size.size, size.first)
+                                                                    : std::format("size-{:03}.png", size.size);
                         DlssNrShot::Save(folder / name, data, pitch, (unsigned int) w, (unsigned int) h, format, shared->exposure);
                     }
 
@@ -307,7 +316,7 @@ void DlssNrLab_Dx12::Look(int step)
 
                 if (lights.size() == frames.size())
                 {
-                    if (size == 0)
+                    if (size.size == 0)
                         shared->game = std::move(lights);
                     else
                         found.flicker = DlssNrLab::Flicker(shared->game, lights);
@@ -317,8 +326,8 @@ void DlssNrLab_Dx12::Look(int step)
                 auto& r = shared->run.rows[(size_t) step];
 
                 // Without DLSS 5 comes first, before there is a whole size to hold it against.
-                if (size != 0)
-                    r.light = found.light, r.tint = found.tint, r.detail = found.detail, r.same = found.same, r.flicker = found.flicker;
+                if (size.size != 0)
+                    r.light = found.light, r.tint = found.tint, r.fine = found.fine, r.detail = found.detail, r.flicker = found.flicker;
 
                 if ((size_t) step < shared->there.size())
                     shared->there[(size_t) step] = 1;
@@ -367,32 +376,32 @@ void DlssNrLab_Dx12::End(bool complete)
         run = _shared->run;
     }
 
-    _shared->whole = {}, _shared->game.clear();
+    _shared->whole = {}, _shared->bare = {}, _shared->added = {}, _shared->game.clear();
 
     try
     {
         std::error_code error;
         std::filesystem::create_directories(_folder, error);
         std::ofstream f(_folder / "results.txt", std::ios::trunc);
-        f << "DLSS 5 Lab 1\nwhen\t" << run.when << "\nmodel\t" << run.model << "\npasses\t" << run.passes << "\nsize\t" << run.width << '\t' << run.height
-          << "\n# percent\tagain\tms\tGB\tlight %\ttint %\tdetail %\tsame detail %\tflicker %\n";
+        f << "DLSS 5 Lab 2\nwhen\t" << run.when << "\nmodel\t" << run.model << "\npasses\t" << run.passes << "\nsize\t" << run.width << '\t' << run.height
+          << "\n# last pass %\tfirst pass %\tagain\tms\tGB\tlight %\ttint %\tfine detail kept %\tdetail kept %\tunsteady %\n";
 
         for (const auto& r : run.rows)
-            f << std::format("row\t{}\t{}\t{:.3f}\t{:.2f}\t{:.2f}\t{:.2f}\t{:.2f}\t{:.2f}\t{:.3f}\n", r.size, r.again ? 1 : 0, r.ms, r.memory, r.light, r.tint, r.detail,
-                             r.same, r.flicker);
+            f << std::format("row\t{}\t{}\t{}\t{:.3f}\t{:.2f}\t{:.2f}\t{:.2f}\t{:.2f}\t{:.2f}\t{:.3f}\n", r.size, r.first, r.again ? 1 : 0, r.ms, r.memory, r.light, r.tint,
+                             r.fine, r.detail, r.flicker);
     }
     catch (...)
     {
     }
 
     for (const auto& r : run.rows)
-        LOG_INFO("DLSS 5 Lab: {}%{}: {:.2f} ms, light {:.1f}%, tint {:.1f}%, detail {:.1f}%, same {:.1f}%, flicker {:.2f}%", r.size, r.again ? " again" : "", r.ms,
-                 r.light, r.tint, r.detail, r.same, r.flicker);
+        LOG_INFO("DLSS 5 Lab: {}%, first {}%{}: {:.2f} ms, light {:.1f}%, tint {:.1f}%, fine {:.1f}%, detail {:.1f}%, unsteady {:.2f}%", r.size, r.first,
+                 r.again ? " again" : "", r.ms, r.light, r.tint, r.fine, r.detail, r.flicker);
 }
 
-std::vector<int> DlssNrLab_Dx12::Pictures() const
+std::vector<DlssNrLab::Step> DlssNrLab_Dx12::Pictures() const
 {
-    std::vector<int> sizes;
+    std::vector<DlssNrLab::Step> sizes;
     const auto shared = _shared;
 
     if (shared == nullptr)
@@ -423,6 +432,17 @@ int DlssNrLab_Dx12::Step(size_t picture) const
     return -1;
 }
 
+void DlssNrLab_Dx12::LeaveOut(const std::string& folder, bool out)
+{
+    std::error_code error;
+    const auto file = Util::DllPath().remove_filename() / "dlssnr-recordings" / folder / "left-out.txt";
+
+    if (!out)
+        std::filesystem::remove(file, error);
+    else
+        std::ofstream(file) << "Not counted in the averages of DLSS 5 Lab.\n";
+}
+
 std::vector<DlssNrLab::Run> DlssNrLab_Dx12::Runs()
 {
     std::vector<std::pair<std::filesystem::file_time_type, DlssNrLab::Run>> found;
@@ -441,11 +461,14 @@ std::vector<DlssNrLab::Run> DlssNrLab_Dx12::Runs()
             std::ifstream in(file);
             std::string line;
 
-            if (!std::getline(in, line) || line != "DLSS 5 Lab 1")
+            if (!std::getline(in, line) || (line != "DLSS 5 Lab 1" && line != "DLSS 5 Lab 2"))
                 continue;
+
+            const bool old = line == "DLSS 5 Lab 1"; // its detail was the game's as much as DLSS 5's
 
             DlssNrLab::Run run;
             run.folder = e.path().filename().string();
+            run.out = std::filesystem::exists(e.path() / "left-out.txt", error);
 
             while (std::getline(in, line))
             {
@@ -462,7 +485,14 @@ std::vector<DlssNrLab::Run> DlssNrLab_Dx12::Runs()
                     DlssNrLab::Row r;
                     int again = 0;
 
-                    if (v >> r.size >> again >> r.ms >> r.memory >> r.light >> r.tint >> r.detail >> r.same >> r.flicker)
+                    double unused = 0.0;
+                    const bool read = old ? (bool) (v >> r.size >> again >> r.ms >> r.memory >> r.light >> r.tint >> unused >> unused >> r.flicker)
+                                          : (bool) (v >> r.size >> r.first >> again >> r.ms >> r.memory >> r.light >> r.tint >> r.fine >> r.detail >> r.flicker);
+
+                    if (old)
+                        r.first = r.size > 0 ? r.size : 100;
+
+                    if (read)
                         r.again = again != 0, run.rows.push_back(r);
                 }
             }

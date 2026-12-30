@@ -199,12 +199,13 @@ struct LabStatus
 {
     bool on = false;
     std::string said;           // how it ended, or why it did not begin
-    std::vector<int> pictures;  // the sizes there is a picture of: 0 without DLSS 5, -100 the whole one again
+    std::vector<DlssNrLab::Step> pictures;
     int shown = -1;             // which of them is on the screen
     std::vector<DlssNrLab::Run> runs; // the newest first
 };
 
-bool StartLab(int passes, const std::string& model);
+bool StartLab(int passes, int which, int other, const std::string& model); // DlssNrLab::Steps
+void LeaveOutLab(const std::string& folder, bool out);
 LabStatus GetLab();
 void ShowLab(int picture); // of LabStatus::pictures; -1: the game
 void LetGoLab();

@@ -297,6 +297,7 @@ class Measurer
         int scale = 100;
         bool scalePossible = false;
         int calibrate = 0; // Calibrate: up to which Speed; only what it can choose from is tried
+        bool sizes = false; // Calibrate: they are chosen, and not tried
         bool same = false; // every picture is of the same moment, played again: one of the best is enough
         float outlines = 0.0f;
     };
@@ -324,14 +325,15 @@ class Measurer
             base(true);
             _steps.push_back({ What::Periphery, 3, true, true });
 
-            if (y.passes >= 2 && y.pace >= y.passes)
+            if (y.passes >= 2 && y.pace >= y.passes && !y.sizes)
             {
                 _steps.push_back({ What::FirstSmall, 1, true, true });
                 _steps.push_back({ What::FirstSmall, 2, true, true });
                 base(true);
             }
 
-            _steps.push_back({ What::Scale, 90, true, true });
+            if (!y.sizes)
+                _steps.push_back({ What::Scale, 90, true, true });
 
             if (y.passes >= 2 && y.sharePossible)
                 _steps.push_back({ What::Share, 3, true, true });
@@ -370,11 +372,12 @@ class Measurer
 
             looked.push_back({ What::Mine, 0, true, true });
 
-            if (y.passes >= 2 && y.pace >= y.passes)
+            if (y.passes >= 2 && y.pace >= y.passes && !y.sizes)
                 for (int size : { 1, 2 })
                     looked.push_back({ What::FirstSmall, size, true, true });
 
-            looked.push_back({ What::Scale, 90, true, true });
+            if (!y.sizes)
+                looked.push_back({ What::Scale, 90, true, true });
             _steps.push_back({ What::Yours, 0, false, false });
             _steps.push_back({ What::Best, 0, true, true });
 

@@ -19,8 +19,8 @@ class DlssNrLab_Dx12
   public:
     static constexpr unsigned int kSeries = 6; // of the moment that is played again, the last ones
 
-    // The sizes in their order; 0 is without DLSS 5, -100 the whole one again. False: no memory, or a picture that cannot be read.
-    bool Begin(ID3D12Resource* target, const std::vector<int>& sizes, const DlssNrLab::Run& about, const std::filesystem::path& folder);
+    // The first one is without DLSS 5, the second one everything whole. False: no memory, or a picture that cannot be read.
+    bool Begin(ID3D12Resource* target, const std::vector<DlssNrLab::Step>& sizes, const DlssNrLab::Run& about, const std::filesystem::path& folder);
     // The pictures of this one are taken from the next moment played.
     void Want(int step);
     bool Busy() const { return _want >= 0 || _wait > 0 || (_shared != nullptr && _shared->working); }
@@ -40,8 +40,9 @@ class DlssNrLab_Dx12
     // From the menu's thread.
     void Show(int step) { _show = step; }
     int Shown() const { return _show; }
-    std::vector<int> Pictures() const; // the sizes there is one of
+    std::vector<DlssNrLab::Step> Pictures() const; // the ones there is a picture of
     int Step(size_t picture) const;    // of Pictures
+    static void LeaveOut(const std::string& folder, bool out); // of the averages
     static std::vector<DlssNrLab::Run> Runs(); // every one there is a results.txt of, the newest first
 
   private:
@@ -51,7 +52,8 @@ class DlssNrLab_Dx12
         std::mutex mutex;
         DlssNrLab::Run run;
         std::vector<char> there;
-        DlssNrLab::Frame whole;
+        DlssNrLab::Frame whole, bare; // bare: as the game drew it
+        DlssNrLab::Added added;       // by the whole one
         std::vector<std::vector<float>> game; // light, every second pixel
         float floor = 0.0f, exposure = 1.0f;
     };
@@ -66,7 +68,7 @@ class DlssNrLab_Dx12
     void Copy(ID3D12GraphicsCommandList* list, ID3D12Resource* target, D3D12_RESOURCE_STATES state, Buffer& b, bool back);
 
     std::shared_ptr<Shared> _shared;
-    std::vector<int> _sizes;
+    std::vector<DlssNrLab::Step> _sizes;
     std::vector<Buffer> _pictures;
     Buffer _series[kSeries - 1];
     D3D12_PLACED_SUBRESOURCE_FOOTPRINT _layout {};

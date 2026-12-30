@@ -3,8 +3,8 @@
 // DLSS 5 Lab: what a smaller model does to the picture, in numbers. Every size was given the very same frames, so the pictures are laid
 // on one another as they are. Knows nothing of the GPU nor of the game.
 //
-// Another picture is not a worse one: these say how far from the one of the whole size it is, and the same is asked of the whole size
-// measured a second time. What is no more than that says nothing.
+// Another picture is not a worse one: these say how far from the one of the whole size it is. What is looked at is what DLSS 5 adds to
+// the game's own picture: with the game's detail in it every size would look the same.
 
 #include <algorithm>
 #include <cmath>
@@ -13,16 +13,21 @@
 
 namespace DlssNrLab
 {
-struct Row
+struct Step
 {
-    int size = 100;      // percent of the picture's width and height; 0: without DLSS 5
-    bool again = false;  // the whole size, measured once more at the end
-    double ms = -1.0;    // on the GPU, a frame
-    double memory = 0.0; // of the video memory in use then, GB
-    double light = -1.0; // percent of the picture at least a tenth lighter or darker
-    double tint = -1.0;  // percent of it whose colour is at least a twentieth away
-    double detail = -1.0; // fine detail, percent of what the whole size has
-    double same = -1.0;   // how much of it is the same detail, percent
+    int size = 100;     // percent of the picture's width and height, of the last pass; 0: without DLSS 5
+    int first = 100;    // of the first one
+    bool again = false; // everything whole, measured once more at the end
+};
+
+struct Row : Step
+{
+    double ms = -1.0;      // on the GPU, a frame
+    double memory = 0.0;   // of the video memory in use then, GB
+    double light = -1.0;   // percent of the picture at least a tenth lighter or darker
+    double tint = -1.0;    // percent of it whose colour is at least a twentieth away
+    double fine = -1.0;    // of what DLSS 5 draws at the whole size, how much is still there, percent: the finest, a pixel or two
+    double detail = -1.0;  // the same of what is some pixels wide
     double flicker = -1.0; // how much what DLSS 5 adds changes from one frame to the next, percent
 };
 
@@ -30,15 +35,52 @@ struct Run
 {
     std::string when, model, folder;
     int passes = 1, width = 0, height = 0;
+    bool out = false; // not to be counted in an average
     std::vector<Row> rows;
 };
+
+inline bool Whole(const Step& s) { return s.size == 100 && s.first == 100 && !s.again; }
+
+// which: 0 every pass gets smaller, 1 the last one, 2 the first one. other: where the other one stays. The whole size comes first and
+// once more at the end.
+inline std::vector<Step> Steps(int passes, int which, int other)
+{
+    std::vector<Step> steps { { 0, 100, false }, { 100, 100, false } };
+
+    if (passes < 2)
+        which = 0;
+
+    for (int n = 100; n >= 50; n -= 5)
+    {
+        Step s;
+
+        if (which == 2)
+        {
+            if (n > other)
+                continue;
+
+            s.size = other, s.first = n;
+        }
+        else
+        {
+            s.size = n;
+            s.first = which == 1 ? std::min(other, n) : n; // more than the last one is given is not to be had
+        }
+
+        if (!Whole(s))
+            steps.push_back(s);
+    }
+
+    steps.push_back({ 100, 100, true });
+    return steps;
+}
 
 constexpr int kBlock = 8;
 
 struct Frame
 {
     int w = 0, h = 0, bw = 0, bh = 0;
-    std::vector<float> light;           // log2, every pixel
+    std::vector<float> light;             // log2, every pixel
     std::vector<float> blocks, red, blue; // of blocks of eight: light, and red and blue against green, log2
 };
 
@@ -92,7 +134,93 @@ inline float Floor(const std::vector<float>& lights)
     return std::max((float) std::exp2(sum / (double) std::max<size_t>(lights.size(), 1)) * 0.02f, 1e-7f);
 }
 
-inline void Compare(const Frame& whole, const Frame& x, Row& r)
+inline std::vector<float> Blur(const std::vector<float>& from, int w, int h, float sigma)
+{
+    const int r = (int) std::ceil(sigma * 2.5f);
+    std::vector<float> k((size_t) r * 2 + 1), across(from.size()), out(from.size(), 0.0f);
+    float all = 0.0f;
+
+    for (int i = -r; i <= r; ++i)
+        all += k[(size_t) (i + r)] = std::exp(-0.5f * (float) (i * i) / (sigma * sigma));
+
+    for (float& v : k)
+        v /= all;
+
+    for (int y = 0; y < h; ++y)
+    {
+        const float* row = from.data() + (size_t) y * w;
+
+        for (int x = 0; x < w; ++x)
+        {
+            float v = 0.0f;
+
+            for (int i = -r; i <= r; ++i)
+                v += k[(size_t) (i + r)] * row[std::clamp(x + i, 0, w - 1)];
+
+            across[(size_t) y * w + x] = v;
+        }
+    }
+
+    for (int y = 0; y < h; ++y)
+        for (int i = -r; i <= r; ++i)
+        {
+            const float* row = across.data() + (size_t) std::clamp(y + i, 0, h - 1) * w;
+            float* to = out.data() + (size_t) y * w;
+            const float part = k[(size_t) (i + r)];
+
+            for (int x = 0; x < w; ++x)
+                to[x] += part * row[x];
+        }
+
+    return out;
+}
+
+// What DLSS 5 adds, the finest of it and what is some pixels wide.
+struct Added
+{
+    std::vector<float> fine, detail;
+};
+
+inline Added AddedTo(const Frame& game, const Frame& x)
+{
+    Added a;
+
+    if (game.light.size() != x.light.size() || x.light.empty())
+        return a;
+
+    std::vector<float> all(x.light.size());
+
+    for (size_t i = 0; i < all.size(); ++i)
+        all[i] = x.light[i] - game.light[i];
+
+    const auto one = Blur(all, x.w, x.h, 1.0f);
+    const auto wide = Blur(all, x.w, x.h, 3.0f);
+    a.fine.resize(all.size()), a.detail.resize(all.size());
+
+    for (size_t i = 0; i < all.size(); ++i)
+        a.fine[i] = all[i] - one[i], a.detail[i] = one[i] - wide[i];
+
+    return a;
+}
+
+// How much of a is in b, percent: weaker, or in another place, is less.
+inline double Kept(const std::vector<float>& a, const std::vector<float>& b)
+{
+    if (a.empty() || a.size() != b.size())
+        return -1.0;
+
+    double aa = 0.0, bb = 0.0, ab = 0.0;
+
+    for (size_t i = 0; i < a.size(); ++i)
+        aa += (double) a[i] * a[i], bb += (double) b[i] * b[i], ab += (double) a[i] * b[i];
+
+    if (aa <= 0.0 || bb <= 0.0)
+        return -1.0;
+
+    return 100.0 * std::clamp(std::min(ab / aa, ab / std::sqrt(aa * bb)), 0.0, 1.0);
+}
+
+inline void Compare(const Frame& whole, const Added& wholeAdded, const Frame& x, const Added& added, Row& r)
 {
     if (whole.w != x.w || whole.h != x.h || whole.blocks.empty())
         return;
@@ -107,19 +235,8 @@ inline void Compare(const Frame& whole, const Frame& x, Row& r)
 
     r.light = 100.0 * (double) light / (double) x.blocks.size();
     r.tint = 100.0 * (double) tint / (double) x.blocks.size();
-    double a = 0.0, b = 0.0, ab = 0.0;
-
-    for (int py = 1; py + 1 < x.h; ++py)
-        for (int px = 1; px + 1 < x.w; ++px)
-        {
-            const size_t i = (size_t) py * x.w + px;
-            auto fine = [i, w = (size_t) x.w](const std::vector<float>& l) { return l[i] - 0.25f * (l[i - 1] + l[i + 1] + l[i - w] + l[i + w]); };
-            const double p = fine(whole.light), q = fine(x.light);
-            a += p * p, b += q * q, ab += p * q;
-        }
-
-    if (a > 0.0 && b > 0.0)
-        r.detail = 100.0 * std::sqrt(b / a), r.same = 100.0 * std::max(ab / std::sqrt(a * b), 0.0);
+    r.fine = Kept(wholeAdded.fine, added.fine);
+    r.detail = Kept(wholeAdded.detail, added.detail);
 }
 
 // game: the frames as the game drew them. What moves in them is not DLSS 5's doing.
@@ -140,32 +257,77 @@ inline double Flicker(const std::vector<std::vector<float>>& game, const std::ve
     return n > 0 ? 100.0 * (std::exp2(sum / (double) n) - 1.0) : -1.0;
 }
 
-// The smallest size that is no further from the whole one than that is from itself, all the ones above it included. 100: none is.
-inline int Lowest(const Run& run)
+// The lightest row that still has so much of the detail, every heavier one included. -1: none but the whole one.
+inline int Lightest(const Run& run, double detail)
 {
-    const Row* again = nullptr;
+    int at = -1;
 
-    for (const Row& r : run.rows)
-        if (r.again && r.light >= 0.0)
-            again = &r;
-
-    if (again == nullptr)
-        return 0;
-
-    int lowest = 100;
-
-    for (const Row& r : run.rows)
+    for (size_t i = 0; i < run.rows.size(); ++i)
     {
-        if (r.again || r.size <= 0 || r.size >= 100)
+        const Row& r = run.rows[i];
+
+        if (r.again || r.size <= 0 || Whole(r))
             continue;
 
-        if (r.light < 0.0 || r.light > again->light + 3.0 || r.tint > again->tint + 3.0 || r.same < again->same - 6.0 ||
-            std::fabs(r.detail - 100.0) > std::fabs(again->detail - 100.0) + 4.0)
+        if (r.detail < detail)
             break;
 
-        lowest = r.size;
+        at = (int) i;
     }
 
-    return lowest;
+    return at;
+}
+
+// The same thing measured: they can be put together.
+inline bool Alike(const Run& a, const Run& b)
+{
+    if (a.model != b.model || a.passes != b.passes || a.width != b.width || a.height != b.height || a.rows.size() != b.rows.size())
+        return false;
+
+    for (size_t i = 0; i < a.rows.size(); ++i)
+        if (a.rows[i].size != b.rows[i].size || a.rows[i].first != b.rows[i].first || a.rows[i].again != b.rows[i].again)
+            return false;
+
+    return true;
+}
+
+// The mean of them, and the least and the most of each number. What one of them does not have is left out.
+struct Together
+{
+    Run mean, least, most;
+    int runs = 0;
+};
+
+inline Together Average(const std::vector<const Run*>& runs)
+{
+    Together t;
+
+    if (runs.empty())
+        return t;
+
+    t.runs = (int) runs.size();
+    t.mean = t.least = t.most = *runs[0];
+    static constexpr double Row::*kNumbers[] = { &Row::ms, &Row::memory, &Row::light, &Row::tint, &Row::fine, &Row::detail, &Row::flicker };
+
+    for (size_t i = 0; i < t.mean.rows.size(); ++i)
+        for (auto number : kNumbers)
+        {
+            double sum = 0.0, low = -1.0, high = -1.0;
+            int n = 0;
+
+            for (const Run* run : runs)
+                if (const double v = i < run->rows.size() ? run->rows[i].*number : -1.0; v >= 0.0)
+                {
+                    sum += v;
+                    low = n == 0 ? v : std::min(low, v);
+                    high = n == 0 ? v : std::max(high, v);
+                    ++n;
+                }
+
+            t.mean.rows[i].*number = n > 0 ? sum / n : -1.0;
+            t.least.rows[i].*number = low, t.most.rows[i].*number = high;
+        }
+
+    return t;
 }
 } // namespace DlssNrLab

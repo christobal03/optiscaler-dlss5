@@ -3846,3 +3846,91 @@ Parado: as imagens deste jogo não podem ser guardadas|
 a imagem sem DLSS 5|
 = Brightness|
 Brilho|
+= , first pass at %d%%|
+, primeira passagem a %d%%|
+= Last pass|
+Última passagem|
+= The others|
+As outras|
+= Finest|
+Mais fino|
+= Memory|
+Memória|
+= %.1f GB|
+%.1f GB|
+= The size of the first pass.|
+O tamanho da primeira passagem.|
+= The size of the passes after it. The last one draws the fine detail.|
+O tamanho das passagens seguintes. A última desenha o detalhe fino.|
+= On the GPU, a frame, with every pass on every frame.|
+Na GPU, por imagem, com todas as passagens em cada imagem.|
+= Against everything whole.|
+Face a tudo inteiro.|
+= Of the detail that DLSS 5 draws with everything whole, how much is still there, in the same places. Some pixels wide: wrinkles, folds, grain of wood.|
+Do detalhe que o DLSS 5 desenha com tudo inteiro, quanto resta, nos mesmos sítios. Com alguns píxeis de largura: rugas, dobras, veio da madeira.|
+= The same of the finest detail, a pixel or two wide. It is hard to see from where one sits.|
+O mesmo para o detalhe mais fino, de um ou dois píxeis. Difícil de ver à distância normal.|
+= How much of the picture is at least a tenth lighter or darker. Another mood, and not always a worse one.|
+Que parte da imagem é pelo menos um décimo mais clara ou escura. Outro ambiente, nem sempre pior.|
+= Of the video memory in use then, the game included.|
+A memória de vídeo em uso nesse momento, jogo incluído.|
+= From %s to %s, one place against another|
+De %s a %s, de um sítio para outro|
+= Calibrate starts from this one.|
+O Calibrate parte desta.|
+= Not any more|
+Já não|
+= Use for Calibrate|
+Usar para o Calibrate|
+= Calibrate then leaves these sizes and the number of passes as they are, and looks for the rest: Speed, Periphery, passes cut in two.\nYou start it yourself, in the DLSS 5 tab. It can be taken back here or there.|
+O Calibrate mantém então estes tamanhos e o número de passagens e procura o resto: velocidade, Periphery, passagens cortadas em duas.\nÉs tu que o inicias, no separador DLSS 5. Podes anular aqui ou lá.|
+= At least %.0f%% of the detail: down to %s, %.1f ms saved.|
+Pelo menos %.0f%% do detalhe: até %s, %.1f ms poupados.|
+= All of them|
+Todas|
+= The last pass|
+A última passagem|
+= The first pass|
+A primeira passagem|
+= Gets smaller|
+Fica menor|
+= From 100% to 50%, in steps of 5. With three passes, \"the last\" stands for the second and the third.\nThe first pass is never larger than the last one: it would be given more than is used.|
+De 100 % a 50 %, de 5 em 5. Com três passagens, \"a última\" é a segunda e a terceira.\nA primeira nunca é maior do que a última: o excesso não serviria.|
+= The first pass stays at|
+A primeira fica em|
+= The last pass stays at|
+A última fica em|
+= Two to three minutes, standing still. The game is slow meanwhile: the model runs on every frame.\nThe pictures and the numbers also go to dlssnr-recordings, in a folder of their own, lab-01 and on.\nThe same thing measured in several places is put together below, by itself.|
+Dois a três minutos, sem mexer. O jogo fica lento: o modelo corre em cada imagem.\nAs imagens e os números vão também para dlssnr-recordings, numa pasta própria, lab-01 e seguintes.\nO mesmo medido em vários sítios é reunido em baixo, sozinho.|
+= Average of %d places|
+Média de %d sítios|
+= %d pass|
+%d passagem|
+= %d passes|
+%d passagens|
+= %d passes, last at %d%%|
+%d passagens, última a %d%%|
+= %d passes, first at %d%%|
+%d passagens, primeira a %d%%|
+= left out|
+excluída|
+= Count it in the average again|
+Contá-la de novo na média|
+= Leave it out of the average|
+Deixá-la fora da média|
+= Click a line to have Calibrate start from it. The line at the end is everything whole, measured twice: how far DLSS 5 is from itself.|
+Clica numa linha para o Calibrate partir dela. A última é tudo inteiro, medido duas vezes: quanto o DLSS 5 se afasta de si próprio.|
+= %d%% of the size|
+%d%% do tamanho|
+= Size of the first pass|
+Tamanho da primeira passagem|
+= From DLSS 5 Lab: passes: %d, at %d%%, the first one at %d%%. That stays, the rest is looked for.|
+Do DLSS 5 Lab: passagens: %d, a %d%%, a primeira a %d%%. Isso fica, o resto é procurado.|
+= From DLSS 5 Lab: passes: %d, at %d%%. That stays, the rest is looked for.|
+Do DLSS 5 Lab: passagens: %d, a %d%%. Isso fica, o resto é procurado.|
+= Let Calibrate choose the sizes again|
+Deixar o Calibrate escolher os tamanhos|
+= , first pass at |
+, primeira passagem a |
+= Stopped: the first pass could not be made at another size|
+Parado: a primeira passagem não pôde mudar de tamanho|

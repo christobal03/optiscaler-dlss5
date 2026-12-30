@@ -856,10 +856,31 @@ static void SectionCalibrate(Config* config)
     ImGui::BeginDisabled(c.measuring);
     int passes = std::clamp(config->DlssNrCalibratePasses.value_or_default(), 1, 3);
 
+    const int fixed = config->DlssNrCalibrateScale.value_or_default();
+    ImGui::BeginDisabled(fixed > 0);
+
     if (ImGui::SliderInt("Passes wanted", &passes, 1, 3))
         config->DlssNrCalibratePasses = passes;
 
+    ImGui::EndDisabled();
+
     HelpMarker("How strong DLSS 5 is. Calibrate never takes one away: when they do not fit, it says so.");
+
+    if (fixed > 0)
+    {
+        ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.45f, 0.95f, 0.5f, 1.0f));
+
+        if (passes > 1 && config->DlssNrCalibrateFirst.value_or_default() < fixed)
+            ImGui::TextWrapped(Lang::T("From DLSS 5 Lab: passes: %d, at %d%%, the first one at %d%%. That stays, the rest is looked for."), passes, fixed,
+                               config->DlssNrCalibrateFirst.value_or_default());
+        else
+            ImGui::TextWrapped(Lang::T("From DLSS 5 Lab: passes: %d, at %d%%. That stays, the rest is looked for."), passes, fixed);
+
+        ImGui::PopStyleColor();
+
+        if (ImGui::SmallButton("Let Calibrate choose the sizes again"))
+            config->DlssNrCalibrateScale = 0;
+    }
 
     // Asked for as they are seen, on the screen. With frame generation the game draws only a part of them.
     static constexpr int kFps[] = { 30, 40, 45, 50, 60, 72, 75, 80, 90, 100, 120, 144, 165, 180, 200, 240 };
@@ -1128,14 +1149,26 @@ static void SectionSimple(Config* config)
         ImGui::TextDisabled(shared.working ? "At work: the later passes share the first one's." : "Starting...");
 
     ImGui::BeginDisabled(!several || (shared.wanted && !shared.refused));
-    static const char* const kFirst[] = { "Whole", "Two thirds of the size", "Half the size" };
-    int first = !config->DlssNrFirstPassSmall.value_or_default() ? 0 : config->DlssNrFirstPassHalf.value_or_default() ? 2 : 1;
+    const float ownFirst = config->DlssNrFirstPassRatio.value_or_default();
+    const int firstNow = !config->DlssNrFirstPassSmall.value_or_default() ? 100
+                         : ownFirst > 0.0f                                ? (int) lroundf(ownFirst * 100.0f)
+                         : config->DlssNrFirstPassHalf.value_or_default() ? 50
+                                                                          : 67;
+    static int firstHeld = -1; // while it is dragged: the model is built again for every other size
+    int firstAt = firstHeld >= 0 ? firstHeld : firstNow;
 
-    if (ImGui::SliderInt("First pass", &first, 0, 2, kFirst[first], ImGuiSliderFlags_NoInput))
+    if (ImGui::SliderInt("First pass", &firstAt, 50, 100, firstAt >= 100 ? Lang::T("Whole") : Lang::T("%d%% of the size"), ImGuiSliderFlags_NoInput))
+        firstHeld = firstAt == 67 ? 67 : std::clamp((firstAt + 2) / 5 * 5, 50, 100);
+
+    if (!ImGui::IsItemActive() && firstHeld >= 0)
     {
-        config->DlssNrFirstPassSmall = first > 0;
-        config->DlssNrFirstPassHalf = first == 2;
+        config->DlssNrFirstPassSmall = firstHeld < 100;
+        config->DlssNrFirstPassHalf = firstHeld == 50;
+        config->DlssNrFirstPassRatio = firstHeld == 100 || firstHeld == 50 || firstHeld == 67 ? 0.0f : firstHeld * 0.01f;
+        firstHeld = -1;
     }
+
+    const int first = firstNow >= 100 ? 0 : firstNow == 67 ? 1 : firstNow == 50 ? 2 : 3;
 
     ImGui::EndDisabled();
     HelpMarker("With 2 or 3 passes: a smaller first one costs about half as much, less still at half the size, and the last one,"
@@ -1240,6 +1273,7 @@ template <typename Visit> static void VisitProfile(Config& c, Visit&& visit)
     visit("Passes", c.DlssNrPasses);
     visit("FirstPassSmall", c.DlssNrFirstPassSmall);
     visit("FirstPassHalf", c.DlssNrFirstPassHalf);
+    visit("FirstPassRatio", c.DlssNrFirstPassRatio);
     visit("SharePasses", c.DlssNrSharePasses);
     visit("CutPasses", c.DlssNrCutPasses);
     visit("PassStyles", c.DlssNrPassStyles);
@@ -1390,7 +1424,7 @@ static std::string FlipSaid(Config* config, const std::string& key, const std::s
 {
     static constexpr struct { const char *key, *name, *off; } kNames[] = {
         { "Pace", "Speed", nullptr }, { "SharePasses", "Share between passes", nullptr }, { "Passes", "Passes", nullptr },
-        { "Periphery", "Periphery", nullptr }, { "FirstPassSmall", "Smaller first pass", nullptr }, { "FirstPassHalf", "First pass at half", nullptr },
+        { "Periphery", "Periphery", nullptr }, { "FirstPassSmall", "Smaller first pass", nullptr }, { "FirstPassHalf", "First pass at half", nullptr }, { "FirstPassRatio", "Size of the first pass", nullptr },
         { "CutPasses", "Cut passes in two", nullptr },
         { "CleanOutlines", "Clean outlines", nullptr }, { "WorkingScale", "Model resolution", nullptr },
         { "TransferStrength", "Strength", nullptr }, { "ColourStrength", "Colour", nullptr }, { "Intensity", "Intensity", nullptr },
@@ -5105,43 +5139,76 @@ static bool PercentSlider(const char* label, CustomOptional<float>& option, int 
 
 // ---- DLSS 5 Lab ----------------------------------------------------------------------------------------------------------
 
-static std::string LabName(int size)
+static std::string LabPercent(int v) { return std::to_string(v) + "%"; }
+
+static std::string LabName(const DlssNrLab::Step& s)
 {
-    if (size == 0)
+    if (s.size == 0)
         return Lang::T("without DLSS 5");
 
-    char text[64];
-    snprintf(text, sizeof(text), size < 0 ? Lang::T("%d%%, once more") : "%d%%", std::abs(size));
-    return text;
+    char text[96];
+    snprintf(text, sizeof(text), s.again ? Lang::T("%d%%, once more") : "%d%%", s.size);
+    std::string name = text;
+
+    if (s.first != s.size)
+        snprintf(text, sizeof(text), Lang::T(", first pass at %d%%"), s.first), name += text;
+
+    return name;
 }
 
-static void LabTable(const DlssNrLab::Run& run, const char* id)
+// The row that was clicked, of the results shown: what Calibrate can be told to start from.
+static std::string g_labRowOf;
+static int g_labRow = -1;
+
+// least, most: of an average, how far apart what it is made of lies.
+static void LabTable(Config* config, const DlssNrLab::Run& run, const char* id, const DlssNrLab::Run* least = nullptr, const DlssNrLab::Run* most = nullptr)
 {
+    using namespace DlssNrLab;
     double whole = -1.0;
+    bool first = false;
 
     for (const auto& r : run.rows)
-        if (r.size == 100 && !r.again)
+    {
+        if (Whole(r))
             whole = r.ms;
 
-    ImGui::TextDisabled("%s", (run.when + "  " + run.model).c_str());
-    ImGui::TextDisabled(Lang::T("%d x %d, passes: %d"), run.width, run.height, run.passes);
+        first = first || (r.size > 0 && r.first != r.size);
+    }
 
-    if (!ImGui::BeginTable(id, 8, ImGuiTableFlags_BordersInnerH | ImGuiTableFlags_SizingFixedFit))
+    ImGui::TextDisabled(Lang::T("%d x %d, passes: %d"), run.width, run.height, run.passes);
+    ImGui::SameLine();
+    ImGui::TextDisabled("%s", run.model.c_str());
+
+    struct Head
+    {
+        const char *name, *tip;
+    };
+    std::vector<Head> heads;
+
+    if (first)
+    {
+        heads.push_back({ "First pass", "The size of the first pass." });
+        heads.push_back({ run.passes > 2 ? "The others" : "Last pass", "The size of the passes after it. The last one draws the fine detail." });
+    }
+    else
+        heads.push_back({ "Size", "Width and height of what the model is given, against the picture's. At 70% it has half the pixels." });
+
+    heads.push_back({ "Cost", "On the GPU, a frame, with every pass on every frame." });
+    heads.push_back({ "Saved", "Against everything whole." });
+    heads.push_back({ "Detail", "Of the detail that DLSS 5 draws with everything whole, how much is still there, in the same places. Some pixels wide: wrinkles, folds, grain of wood." });
+    heads.push_back({ "Finest", "The same of the finest detail, a pixel or two wide. It is hard to see from where one sits." });
+    heads.push_back({ "Brightness", "How much of the picture is at least a tenth lighter or darker. Another mood, and not always a worse one." });
+    heads.push_back({ "Colour", "How much of it has a colour at least a twentieth away." });
+    heads.push_back({ "Unsteady", "How much what DLSS 5 adds changes from one frame to the next. Lower is steadier." });
+    heads.push_back({ "Memory", "Of the video memory in use then, the game included." });
+    auto begin = [&] { return ImGui::BeginTable(id, (int) heads.size(), ImGuiTableFlags_BordersInnerH | ImGuiTableFlags_SizingFixedFit | ImGuiTableFlags_PadOuterX); };
+
+    if (!begin())
         return;
 
-    static constexpr struct { const char *name, *tip; } kHeads[] = {
-        { "Size", "Width and height of what the model is given, against the picture's. At 70% it has half the pixels." },
-        { "Cost", "On the GPU, a frame, with the model on every frame." },
-        { "Saved", "Against the whole size." },
-        { "Brightness", "How much of the picture is at least a tenth lighter or darker than at the whole size." },
-        { "Colour", "How much of it has a colour at least a twentieth away." },
-        { "Detail", "Fine detail, 100% is what the whole size has. Less is softer, more is harsher." },
-        { "Same detail", "How far it is the same detail in the same places, and not other detail." },
-        { "Unsteady", "How much what DLSS 5 adds changes from one frame to the next. Lower is steadier." }
-    };
     ImGui::TableNextRow();
 
-    for (const auto& h : kHeads)
+    for (const auto& h : heads)
     {
         ImGui::TableNextColumn();
         ImGui::TextDisabled("%s", h.name);
@@ -5150,49 +5217,125 @@ static void LabTable(const DlssNrLab::Run& run, const char* id)
             ImGui::SetTooltip("%s", Lang::T(h.tip));
     }
 
-    auto cell = [](double v, const char* format)
-    {
-        ImGui::TableNextColumn();
+    const std::string mine = run.folder + run.when;
 
-        if (v < 0.0)
-            ImGui::TextDisabled("-");
-        else
-            ImGui::Text(format, v);
-    };
-
-    for (const auto& r : run.rows)
+    for (size_t i = 0; i < run.rows.size(); ++i)
     {
+        const Row& r = run.rows[i];
+
         if (r.size == 0)
             continue;
 
+        auto cell = [&](double Row::*number, const char* format)
+        {
+            ImGui::TableNextColumn();
+            const double v = r.*number;
+
+            if (v < 0.0)
+            {
+                ImGui::TextDisabled("-");
+                return;
+            }
+
+            ImGui::Text(format, v);
+
+            if (least != nullptr && most != nullptr && ImGui::IsItemHovered())
+            {
+                char low[32], high[32];
+                snprintf(low, sizeof(low), format, least->rows[i].*number);
+                snprintf(high, sizeof(high), format, most->rows[i].*number);
+                ImGui::SetTooltip(Lang::T("From %s to %s, one place against another"), low, high);
+            }
+        };
+
         ImGui::TableNextRow();
         ImGui::TableNextColumn();
-        ImGui::TextUnformatted(LabName(r.again ? -r.size : r.size).c_str());
-        cell(r.ms, "%.1f ms");
+        ImGui::PushID((int) i);
+        char text[96];
+        snprintf(text, sizeof(text), r.again ? Lang::T("%d%%, once more") : "%d%%", first ? r.first : r.size);
+        const bool chosen = g_labRow == (int) i && g_labRowOf == mine;
+
+        if (r.again)
+            ImGui::TextUnformatted(text);
+        else if (ImGui::Selectable(text, chosen, ImGuiSelectableFlags_SpanAllColumns | ImGuiSelectableFlags_AllowOverlap))
+            g_labRow = chosen ? -1 : (int) i, g_labRowOf = mine;
+
+        ImGui::PopID();
+
+        if (first)
+        {
+            ImGui::TableNextColumn();
+            ImGui::TextUnformatted(LabPercent(r.size).c_str());
+        }
+
+        cell(&Row::ms, "%.1f ms");
         ImGui::TableNextColumn();
 
-        if (whole > 0.0 && r.ms > 0.0 && r.size < 100)
+        if (whole > 0.0 && r.ms > 0.0 && !Whole(r) && !r.again)
             ImGui::Text("%.1f ms", whole - r.ms);
         else
             ImGui::TextDisabled("-");
 
-        const bool itself = r.size == 100 && !r.again; // held against itself
-        cell(itself ? -1.0 : r.light, "%.1f%%");
-        cell(itself ? -1.0 : r.tint, "%.1f%%");
-        cell(itself ? 100.0 : r.detail, "%.0f%%");
-        cell(itself ? -1.0 : r.same, "%.0f%%");
-        cell(r.flicker, "%.2f%%");
+        if (Whole(r))
+        {
+            // Held against itself.
+            for (int n = 0; n < 4; ++n)
+            {
+                ImGui::TableNextColumn();
+                ImGui::TextDisabled(n < 2 ? "100%%" : "-");
+            }
+        }
+        else
+        {
+            cell(&Row::detail, "%.0f%%");
+            cell(&Row::fine, "%.0f%%");
+            cell(&Row::light, "%.1f%%");
+            cell(&Row::tint, "%.1f%%");
+        }
+
+        cell(&Row::flicker, "%.2f%%");
+        cell(&Row::memory, Lang::T("%.1f GB"));
+
+        // Right under it.
+        if (chosen && g_labRow == (int) i)
+        {
+            ImGui::EndTable();
+            const bool used = config->DlssNrCalibrateScale.value_or_default() == r.size && config->DlssNrCalibratePasses.value_or_default() == run.passes &&
+                              (run.passes < 2 || config->DlssNrCalibrateFirst.value_or_default() == r.first);
+
+            if (used)
+            {
+                ImGui::TextColored(ImVec4(0.45f, 0.95f, 0.5f, 1.0f), "Calibrate starts from this one.");
+                ImGui::SameLine();
+
+                if (ImGui::SmallButton("Not any more##lab"))
+                    config->DlssNrCalibrateScale = 0;
+            }
+            else
+            {
+                if (ImGui::Button("Use for Calibrate"))
+                {
+                    config->DlssNrCalibrateScale = r.size;
+                    config->DlssNrCalibrateFirst = r.first;
+                    config->DlssNrCalibratePasses = run.passes;
+                }
+
+                HelpMarker("Calibrate then leaves these sizes and the number of passes as they are, and looks for the rest: Speed, Periphery, passes cut in two."
+                           "\nYou start it yourself, in the DLSS 5 tab. It can be taken back here or there.");
+            }
+
+            if (!begin())
+                return;
+        }
     }
 
     ImGui::EndTable();
-    const int lowest = DlssNrLab::Lowest(run);
 
-    if (lowest == 100)
-        ImGui::TextWrapped("The very first step already changes the picture more than DLSS 5 changes by itself. Look at the pictures: another one is not always a worse one.");
-    else if (lowest > 0)
-        for (const auto& r : run.rows)
-            if (r.size == lowest && !r.again)
-                ImGui::TextWrapped(Lang::T("Down to %d%% the picture changes no more than DLSS 5 does by itself: %.1f ms saved."), lowest, std::max(whole - r.ms, 0.0));
+    // Of the detail: the finest is lost first and seen last.
+    for (const double most_ : { 95.0, 90.0 })
+        if (const int at = Lightest(run, most_); at >= 0 && whole > 0.0)
+            ImGui::TextWrapped(Lang::T("At least %.0f%% of the detail: down to %s, %.1f ms saved."), most_, LabName(run.rows[(size_t) at]).c_str(),
+                               std::max(whole - run.rows[(size_t) at].ms, 0.0));
 }
 
 // Which picture is on the screen, and the way back and forth from it to the whole size.
@@ -5203,7 +5346,7 @@ static double g_labFlipAt = 0.0;
 static int LabWhole(const LabStatus& lab)
 {
     for (size_t i = 0; i < lab.pictures.size(); ++i)
-        if (lab.pictures[i] == 100)
+        if (DlssNrLab::Whole(lab.pictures[i]))
             return (int) i;
 
     return -1;
@@ -5297,21 +5440,37 @@ void RenderLabMenu(Config* config, float menuResScale)
         return;
     }
 
-    static int passes = 1;
+    static int passes = 1, which = 1, other = 75;
     ImGui::SliderInt("Passes##lab", &passes, 1, 3);
     HelpMarker("One is DLSS 5 by itself. With more of them each works on what the one before has made.");
+
+    if (passes > 1)
+    {
+        const char* const kWhich[] = { "All of them", "The last pass", "The first pass" };
+        ImGui::Combo("Gets smaller##lab", &which, kWhich, IM_ARRAYSIZE(kWhich));
+        HelpMarker("From 100% to 50%, in steps of 5. With three passes, \"the last\" stands for the second and the third."
+                   "\nThe first pass is never larger than the last one: it would be given more than is used.");
+
+        if (which > 0)
+        {
+            if (ImGui::SliderInt(which == 1 ? "The first pass stays at##lab" : "The last pass stays at##lab", &other, 50, 100, "%d%%"))
+                other = std::clamp((other + 2) / 5 * 5, 50, 100);
+        }
+    }
+
     ImGui::BeginDisabled(c.measuring || !c.valid);
 
     if (ImGui::Button("Measure every size"))
     {
         g_labAt = -1;
         ShowLab(-1);
-        StartLab(passes, ModelFile::Describe());
+        StartLab(passes, which, other, ModelFile::Describe());
     }
 
     ImGui::EndDisabled();
     HelpMarker("Two to three minutes, standing still. The game is slow meanwhile: the model runs on every frame."
-               "\nThe pictures and the numbers also go to dlssnr-recordings, in a folder of their own, lab-01 and on.");
+               "\nThe pictures and the numbers also go to dlssnr-recordings, in a folder of their own, lab-01 and on."
+               "\nThe same thing measured in several places is put together below, by itself.");
 
     if (!lab.said.empty())
         ImGui::TextWrapped("%s", Lang::T(lab.said.c_str()));
@@ -5338,12 +5497,11 @@ void RenderLabMenu(Config* config, float menuResScale)
         if (on && g_labAt >= 0)
         {
             int at = std::min(g_labAt, (int) lab.pictures.size() - 1);
-            std::string label = LabName(lab.pictures[(size_t) at]);
+            std::string label;
 
             // The slider takes it for a format.
-            if (const auto percent = label.find('%'); percent != std::string::npos)
-                label.insert(percent, "%");
-
+            for (char ch : LabName(lab.pictures[(size_t) at]))
+                label += ch == '%' ? std::string("%%") : std::string(1, ch);
 
             if (ImGui::SliderInt("Size##lab", &at, 0, (int) lab.pictures.size() - 1, label.c_str(), ImGuiSliderFlags_NoInput))
                 g_labAt = at;
@@ -5360,20 +5518,106 @@ void RenderLabMenu(Config* config, float menuResScale)
     if (!lab.runs.empty())
     {
         ImGui::SeparatorText("Results");
-        static int first = 0, second = -1;
-        first = std::clamp(first, 0, (int) lab.runs.size() - 1);
-        second = std::min(second, (int) lab.runs.size() - 1);
-        auto name = [&](int i) { return i < 0 ? std::string(Lang::T("none")) : lab.runs[(size_t) i].when + "  " + lab.runs[(size_t) i].model.substr(0, 40); };
-        auto choose = [&](const char* label, int& at, bool none)
+
+        // Each by itself, and what was measured the same way in several places as one.
+        struct Shown
         {
-            if (ImGui::BeginCombo(label, name(at).c_str()))
+            std::string name;
+            DlssNrLab::Together all;
+            const DlssNrLab::Run* one = nullptr;
+        };
+        auto kind = [](const DlssNrLab::Run& r)
+        {
+            // Of the lines between the two that are whole.
+            const DlssNrLab::Row *from = nullptr, *to = nullptr;
+            bool apart = false;
+
+            for (const auto& row : r.rows)
+                if (row.size > 0 && !row.again && !DlssNrLab::Whole(row))
+                    from = from == nullptr ? &row : from, to = &row, apart = apart || row.first != row.size;
+
+            char text[128];
+
+            if (r.passes < 2 || !apart)
+                snprintf(text, sizeof(text), Lang::T(r.passes < 2 ? "%d pass" : "%d passes"), r.passes);
+            else if (from->size == to->size)
+                snprintf(text, sizeof(text), Lang::T("%d passes, last at %d%%"), r.passes, from->size);
+            else
+                snprintf(text, sizeof(text), Lang::T("%d passes, first at %d%%"), r.passes, from->first);
+
+            return std::string(text);
+        };
+        std::vector<Shown> shown;
+        std::vector<bool> counted(lab.runs.size(), false);
+
+        for (size_t i = 0; i < lab.runs.size(); ++i)
+        {
+            if (counted[i] || lab.runs[i].out)
+                continue;
+
+            std::vector<const DlssNrLab::Run*> alike;
+
+            for (size_t j = i; j < lab.runs.size(); ++j)
+                if (!lab.runs[j].out && DlssNrLab::Alike(lab.runs[i], lab.runs[j]))
+                    alike.push_back(&lab.runs[j]), counted[j] = true;
+
+            if (alike.size() < 2)
+                continue;
+
+            Shown s;
+            char text[128];
+            snprintf(text, sizeof(text), Lang::T("Average of %d places"), (int) alike.size());
+            s.name = std::string(text) + "  " + kind(lab.runs[i]) + "  " + lab.runs[i].model.substr(0, 34);
+            s.all = DlssNrLab::Average(alike);
+            s.all.mean.folder = "average", s.all.mean.when = s.name;
+            shown.push_back(std::move(s));
+        }
+
+        for (const auto& run : lab.runs)
+        {
+            Shown s;
+            s.name = run.when + "  " + kind(run) + "  " + run.model.substr(0, 34) + (run.out ? std::string("  (") + Lang::T("left out") + ")" : "");
+            s.one = &run;
+            shown.push_back(std::move(s));
+        }
+
+        // By their name: a new measurement moves all of them.
+        static std::string first, second;
+        static size_t known = 0;
+        auto find = [&](const std::string& name)
+        {
+            for (size_t i = 0; i < shown.size(); ++i)
+                if (shown[i].name == name)
+                    return (int) i;
+
+            return -1;
+        };
+
+        // The newest one, as it comes.
+        if (known != lab.runs.size() || find(first) < 0)
+        {
+            known = lab.runs.size();
+
+            for (const auto& s : shown)
+                if (s.one != nullptr)
+                {
+                    first = s.name;
+                    break;
+                }
+        }
+
+        auto choose = [&](const char* label, std::string& at, bool none)
+        {
+            const int now = find(at);
+
+            if (ImGui::BeginCombo(label, now < 0 ? Lang::T("none") : shown[(size_t) now].name.c_str(), ImGuiComboFlags_HeightLarge))
             {
-                for (int i = none ? -1 : 0; i < (int) lab.runs.size(); ++i)
+                for (int i = none ? -1 : 0; i < (int) shown.size(); ++i)
                 {
                     ImGui::PushID(i);
 
-                    if (ImGui::Selectable(name(i).c_str(), i == at))
-                        at = i;
+                    if (ImGui::Selectable(i < 0 ? Lang::T("none") : shown[(size_t) i].name.c_str(), i == now))
+                        at = i < 0 ? "" : shown[(size_t) i].name;
 
                     ImGui::PopID();
                 }
@@ -5381,21 +5625,43 @@ void RenderLabMenu(Config* config, float menuResScale)
                 ImGui::EndCombo();
             }
         };
+        auto show = [&](const std::string& name, const char* id)
+        {
+            const int i = find(name);
+
+            if (i < 0)
+                return;
+
+            const auto& s = shown[(size_t) i];
+            ImGui::PushID(id);
+
+            if (s.one != nullptr)
+                LabTable(config, *s.one, "##lab");
+            else
+                LabTable(config, s.all.mean, "##lab", &s.all.least, &s.all.most);
+
+            if (s.one != nullptr && ImGui::SmallButton(s.one->out ? "Count it in the average again" : "Leave it out of the average"))
+                LeaveOutLab(s.one->folder, !s.one->out);
+
+            ImGui::PopID();
+        };
+        ImGui::PushItemWidth(std::max(260.0f * menuResScale, ImGui::GetContentRegionAvail().x * 0.7f));
         choose("Measured", first, false);
 
-        if (lab.runs.size() > 1)
+        if (shown.size() > 1)
             choose("Next to it", second, true);
 
-        LabTable(lab.runs[(size_t) first], "##lab1");
+        ImGui::PopItemWidth();
+        show(first, "##lab1");
 
-        if (second >= 0 && second != first)
+        if (second != first && find(second) >= 0)
         {
             ImGui::Spacing();
-            LabTable(lab.runs[(size_t) second], "##lab2");
+            show(second, "##lab2");
         }
 
         ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
-        ImGui::TextWrapped("%s", Lang::T("The line at the end is the whole size measured twice: how far DLSS 5 is from itself. What is no more than that says nothing."));
+        ImGui::TextWrapped("%s", Lang::T("Click a line to have Calibrate start from it. The line at the end is everything whole, measured twice: how far DLSS 5 is from itself."));
         ImGui::PopStyleColor();
     }
 

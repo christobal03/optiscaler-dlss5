@@ -33,6 +33,8 @@ struct Goal
     double fps = 60.0; // frames the game draws, before frame generation
     int maxPace = 8;
     double spare = 0.05; // of the GPU, that is to stay free
+    bool sizes = false;  // chosen beforehand, in DLSS 5 Lab: scale and firstAt are not to be touched
+    int scale = 100, firstAt = 0;
     double Budget() const { return 1000.0 / std::max(fps, 1.0); }
 };
 
@@ -40,15 +42,16 @@ struct Set
 {
     int passes = 2, pace = 4;
     int periphery = 0; // 0 off, 1 to 3 its modes
-    int first = 0;     // 0 whole, 1 two thirds, 2 half
+    int first = 0;     // 0 whole, 1 two thirds, 2 half, 3 firstAt
     int scale = 100;   // the model's resolution, percent
     bool cut = false;
     bool share = false; // the passes on one frame, sharing their work
+    int firstAt = 0;    // percent of the size of the others
 
     bool operator==(const Set& o) const
     {
         return passes == o.passes && pace == o.pace && periphery == o.periphery && first == o.first && scale == o.scale && cut == o.cut &&
-               share == o.share;
+               share == o.share && firstAt == o.firstAt;
     }
 };
 
@@ -64,7 +67,9 @@ inline std::string Words(const Set& s, bool shown = false)
     if (s.share)
         t += tr(" that share their work");
 
-    if (s.first > 0)
+    if (s.first == 3)
+        t += tr(", first pass at ") + std::to_string((s.firstAt * s.scale + 50) / 100) + "%";
+    else if (s.first > 0)
         t += tr(s.first == 1 ? ", first pass at two thirds" : ", first pass at half");
 
     t += tr(s.periphery == 0 ? ", no Periphery" : s.periphery == 1 ? ", Periphery Quality" : s.periphery == 2 ? ", Periphery Balanced" : ", Periphery Performance");
@@ -82,6 +87,10 @@ inline Set Base(const Goal& g)
     s.passes = g.passes;
     s.pace = std::min(g.passes == 1 ? 2 : g.passes == 2 ? 4 : 6, std::max(g.maxPace, 1));
     s.cut = g.passes >= 2 && s.pace >= 2 * g.passes;
+
+    if (g.sizes)
+        s.scale = g.scale, s.first = g.passes >= 2 && g.firstAt > 0 && g.firstAt < 100 ? 3 : 0, s.firstAt = s.first > 0 ? g.firstAt : 0;
+
     return s;
 }
 
@@ -335,7 +344,7 @@ inline Guess Work(const Known& k, const Set& s)
     const int p = s.passes;
 
     if (s.pace < 1 || s.pace > 8 || !k.speed[s.pace].known || s.pace > k.goal.maxPace || (s.periphery > 0 && !k.periphery[s.periphery].known) ||
-        (s.first > 0 && (!k.first[s.first].known || p < 2 || s.pace < p || s.pace < 2)) || (s.scale != 100 && !k.half.known) ||
+        (s.first > 0 && ((s.first != k.base.first && !k.first[s.first].known) || p < 2 || s.pace < p || s.pace < 2)) || (s.scale != k.base.scale && !k.half.known) ||
         (s.cut && (p < 2 || s.pace < 2 * p)) || (!s.cut && p >= 2 && s.pace >= 2 * p && !(k.base.cut && k.whole.known)) ||
         // Passes that share are on one frame, whole, and at full size.
         (s.share && (!k.share.known || p < 2 || s.cut || s.first > 0)))
@@ -360,10 +369,11 @@ inline Guess Work(const Known& k, const Set& s)
     if (s.periphery > 0)
         with(k.periphery[s.periphery]);
 
-    if (s.scale != 100)
+    // What the base has too costs nothing more.
+    if (s.scale != k.base.scale)
         with(k.half);
 
-    if (s.first > 0)
+    if (s.first > 0 && s.first != k.base.first)
         with(k.first[s.first]);
 
     if (s.share)
@@ -518,11 +528,11 @@ class Search
 
         for (int pace : { 1, 2, 3, 4, 6, 8 })
             for (int periphery = 0; periphery <= 3; ++periphery)
-                for (int first = 0; first <= 2; ++first)
-                    for (int scale : { 100, 90 })
+                for (int first : _goal.sizes ? std::vector<int> { k.base.first } : std::vector<int> { 0, 1, 2 })
+                    for (int scale : _goal.sizes ? std::vector<int> { k.base.scale } : std::vector<int> { 100, 90 })
                         for (int way = 0; way < 3; ++way)
                         {
-                            const Set s { _goal.passes, pace, periphery, first, scale, way == 1, way == 2 };
+                            const Set s { _goal.passes, pace, periphery, first, scale, way == 1, way == 2, first == 3 ? k.base.firstAt : 0 };
                             const Guess g = Work(k, s);
 
                             // Not one that cannot keep up on average, however evenly its work is spread.
