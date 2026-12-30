@@ -4403,6 +4403,7 @@ struct CalibrationUndo
 std::optional<CalibrationUndo> g_calUndo;
 std::string g_calWords, g_calVerdict;
 std::string g_calProblem; // why it did not start, or stopped by itself
+bool g_pictureChosen = false; // against what was chosen by eye instead
 double g_picture = -1.0; // how much of it differs from DLSS 5 at its best, as last measured, or worked out by Calibrate
 bool g_pictureReckoned = false;
 double g_pictureNoise = 0.0;
@@ -4496,6 +4497,14 @@ void MeasureApply(Config& cfg, const DlssNrCosts::Step& step)
         cfg.DlssNrWorkingScale.set_volatile_value(1.0f);
         cfg.DlssNrFirstPassSmall.set_volatile_value(false);
         cfg.DlssNrSharePasses.set_volatile_value(0);
+
+        // Chosen by eye: what was looked at is what it is to be like, and not something larger that would never run.
+        if (g_cal.stage != CalStage::Off && g_cal.goal.sizes)
+        {
+            cfg.DlssNrWorkingScale.set_volatile_value((float) g_cal.goal.scale * 0.01f);
+            g_labFirst = g_cal.goal.passes > 1 && g_cal.goal.firstAt < 100 ? (float) g_cal.goal.firstAt * 0.01f : 0.0f;
+        }
+
         break;
     case What::FirstSmall:
         cfg.DlssNrFirstPassSmall.set_volatile_value(step.value != 0);
@@ -4541,6 +4550,7 @@ void MeasureEnd(Config& cfg, const std::string& said)
 
 void CalApply(Config& cfg, const DlssNrCalibrate::Set& s)
 {
+    g_labFirst = 0.0f;
     const bool wasCached = cfg.DlssNrCacheEnabled.value_or_default();
     cfg.DlssNrPasses.set_volatile_value((uint32_t) s.passes);
     cfg.DlssNrSharePasses.set_volatile_value(s.share ? 3 : 0);
@@ -4797,7 +4807,8 @@ void CalBegin(double now)
     y.cut = g_cal.base.cut;
     y.calibrate = g_cal.goal.maxPace;
     y.sizes = g_cal.goal.sizes;
-    y.sharePossible = !g_shareRefused && g_cal.base.first == 0; // sharing has every pass at one size
+    // Sharing has every pass at one size. And it is another picture than the one that was chosen by eye, which was made without.
+    y.sharePossible = !g_shareRefused && g_cal.base.first == 0 && !g_cal.goal.sizes;
     y.same = g_cal.same = g_replay.Ready();
     g_cal.stage = CalStage::Trying;
     g_cal.recording = false;
@@ -5466,6 +5477,7 @@ void CostTick()
     {
         g_measure.Pictures(differs, details);
         const std::string table = DlssNrCosts::PictureTable(g_measure.rows, g_measure.pictureYours, g_measure.pictureSpread);
+        g_pictureChosen = false;
         g_picture = g_measure.pictureYours, g_pictureReckoned = false, g_pictureNoise = g_measure.pictureSpread * 0.5;
         LOG_INFO("DLSS-NR costs:\n{}", table);
 
@@ -5548,6 +5560,7 @@ void CalFinish()
         {
             // Nothing to put on and nothing to undo.
             g_calWords = words, g_calVerdict = verdict;
+            g_pictureChosen = g_cal.goal.sizes;
             g_picture = g_cal.pictures ? g_cal.known.mine.picture : -1.0, g_pictureReckoned = false, g_pictureNoise = g_cal.known.noise;
             g_measure.pictureYours = -1.0;
             g_measureFilmStop = true;
@@ -5603,6 +5616,7 @@ void CalFinish()
         g_calUndo = undo;
         g_calWords = words, g_calVerdict = verdict;
         g_picture = picture, g_pictureReckoned = true, g_pictureNoise = noise;
+        g_pictureChosen = g_cal.goal.sizes;
         g_measure.pictureYours = -1.0; // that was of the settings it began with
     }
 
@@ -10159,6 +10173,7 @@ CostStatus GetCosts()
     s.undo = g_calUndo.has_value();
     s.problem = g_calProblem;
     s.width = g_nr.width, s.height = g_nr.height;
+    s.pictureChosen = g_pictureChosen;
     s.picture = g_picture, s.pictureReckoned = g_pictureReckoned, s.pictureNoise = g_pictureNoise;
 
     if (g_labNow.stage != LabStage::Off)

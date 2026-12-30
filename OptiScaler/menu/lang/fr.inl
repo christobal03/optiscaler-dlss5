@@ -4214,3 +4214,5 @@
       "Fl\303\250che bas : pas de diff\303\251rence" },
     { "Another number of passes is another look: colours and contrast change too, not only the detail.",
       "Un autre nombre de passes donne un autre rendu : les couleurs et le contraste changent aussi, pas seulement les d\303\251tails." },
+    { "Picture: it differs from what you chose by eye on about %.0f%% of it.",
+      "Image : elle diff\303\250re de ce que tu as choisi en regardant sur environ %.0f %% de sa surface." },

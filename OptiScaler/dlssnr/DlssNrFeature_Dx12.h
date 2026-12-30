@@ -167,6 +167,7 @@ struct CostStatus
     std::string problem;         // why it did not start, or stopped by itself
     unsigned int width = 0, height = 0; // of the picture DLSS 5 is given
     bool undo = false;           // the settings from before it can come back
+    bool pictureChosen = false;    // against what was chosen by eye in DLSS 5 Lab, on every frame
     double picture = -1.0;         // how much of the picture differs from DLSS 5 at its best, percent; -1 not known
     double pictureNoise = 0.0;     // give or take so much
     bool pictureReckoned = false;  // worked out by Calibrate, not measured with these very settings

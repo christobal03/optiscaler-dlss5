@@ -4194,3 +4194,5 @@ Enter: aproximar    %c %c %c %c: ir até ao rosto|
 Seta para baixo: sem diferença|
 = Another number of passes is another look: colours and contrast change too, not only the detail.|
 Outro número de passagens dá outro aspeto: mudam também as cores e o contraste, não só o detalhe.|
+= Picture: it differs from what you chose by eye on about %.0f%% of it.|
+Imagem: difere do que escolheste a olho em cerca de %.0f %%.|

@@ -4194,3 +4194,5 @@
       "Flecha abajo: sin diferencia" },
     { "Another number of passes is another look: colours and contrast change too, not only the detail.",
       "Otro n\303\272mero de pasadas da otro aspecto: tambi\303\251n cambian los colores y el contraste, no solo el detalle." },
+    { "Picture: it differs from what you chose by eye on about %.0f%% of it.",
+      "Imagen: difiere de lo que elegiste a ojo en un %.0f %% aproximadamente." },

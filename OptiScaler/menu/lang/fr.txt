@@ -4214,3 +4214,5 @@ Entrée : zoomer    %c %c %c %c : aller sur le visage|
 Flèche bas : pas de différence|
 = Another number of passes is another look: colours and contrast change too, not only the detail.|
 Un autre nombre de passes donne un autre rendu : les couleurs et le contraste changent aussi, pas seulement les détails.|
+= Picture: it differs from what you chose by eye on about %.0f%% of it.|
+Image : elle diffère de ce que tu as choisi en regardant sur environ %.0f %% de sa surface.|

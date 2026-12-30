@@ -1029,7 +1029,8 @@ static void SectionCalibrate(Config* config)
                               : c.picture <= 15.0   ? ImVec4(0.35f, 0.95f, 0.45f, 1.0f)
                               : c.picture <= 30.0 ? ImVec4(1.0f, 0.75f, 0.2f, 1.0f)
                                                   : ImVec4(1.0f, 0.4f, 0.3f, 1.0f);
-        ImGui::TextColored(colour, c.pictureReckoned ? "Picture: yours differs from DLSS 5 at its best on about %.0f%% of it."
+        ImGui::TextColored(colour, c.pictureChosen ? "Picture: it differs from what you chose by eye on about %.0f%% of it."
+                                    : c.pictureReckoned ? "Picture: yours differs from DLSS 5 at its best on about %.0f%% of it."
                                                      : "Picture: yours differs from DLSS 5 at its best on %.0f%% of it.",
                            c.picture);
         if (vague)

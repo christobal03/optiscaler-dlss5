@@ -4194,3 +4194,5 @@
       "Pfeil runter: kein Unterschied" },
     { "Another number of passes is another look: colours and contrast change too, not only the detail.",
       "Eine andere Zahl von Durchg\303\244ngen ergibt ein anderes Bild: Auch Farben und Kontrast \303\244ndern sich, nicht nur die Details." },
+    { "Picture: it differs from what you chose by eye on about %.0f%% of it.",
+      "Bild: Es weicht auf etwa %.0f %% von dem ab, was du nach Augenma\303\237 gew\303\244hlt hast." },
