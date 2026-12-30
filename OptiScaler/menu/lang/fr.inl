@@ -4364,3 +4364,7 @@
       "Pour qui \303\251crit les effets" },
     { "Films, measurements and recordings, for tracking a defect down. Nothing in there is needed to play.\nTheir keys work only while this is on.",
       "Films, mesures et enregistrements, pour traquer un d\303\251faut. Rien l\303\240-dedans n'est utile pour jouer.\nLeurs touches ne marchent que si c'est coch\303\251." },
+    { "Calm the shimmer at Speed 1",
+      "Calmer le gr\303\251sillement en vitesse 1" },
+    { "At Speed 1 DLSS 5 answers anew on every frame, and on bright things behind leaves its answers do not agree: patches of them\ngo dark and light again. Where the game's own picture stands still, the light DLSS 5 adds is eased from one frame to the next.\nThe detail is not touched. From Speed 2 on it is done anyway.",
+      "En vitesse 1, DLSS 5 redessine tout \303\240 chaque image, et sur les choses claires derri\303\250re des feuilles il change d'avis : des taches\ns'assombrissent puis s'\303\251claircissent. L\303\240 o\303\271 l'image du jeu ne bouge pas, la lumi\303\250re ajout\303\251e par DLSS 5 change en douceur.\nLe d\303\251tail n'est pas touch\303\251. \303\200 partir de la vitesse 2, c'est d\303\251j\303\240 fait." },

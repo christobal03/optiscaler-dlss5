@@ -554,6 +554,7 @@ class Config
     CustomOptional<float> DlssNrCacheFarMerge { 0.4f };
     // Takes stretched detail off surfaces that turn between two model runs, above all faces.
     CustomOptional<bool> DlssNrCleanTurns { true };
+    CustomOptional<bool> DlssNrSteadyLight { true }; // at Speed 1 (DlssNr_Steady_Dx12.h)
     // Two model passes on two frames instead of one, with Speed at 2 or more.
     CustomOptional<bool> DlssNrSpreadPasses { true };
     // The first of the spread passes works on a picture of two thirds of the size; the last one stays whole.

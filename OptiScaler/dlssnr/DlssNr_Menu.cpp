@@ -93,7 +93,8 @@ static bool DeferredSlider(const char* label, CustomOptional<float>* opt, float 
     ImGui::SameLine();
 
     const std::string resetId = std::string("Reset##") + label;
-    if (ImGui::SmallButton(resetId.c_str()))
+    // Only where there is something to put back.
+    if (std::fabs(value - def) > 0.005f && ImGui::SmallButton(resetId.c_str()))
     {
         *opt = def;
         pending.erase(std::string(label));   // drop any in-flight drag so the reset actually sticks
@@ -209,12 +210,12 @@ static void SectionSteps()
     ImGui::Spacing();
     ImGui::AlignTextToFramePadding();
     ImGui::TextUnformatted("First time in a game:");
-    ImGui::SameLine();
 
     if (ImGui::Button("1. Help me choose"))
         g_tabWanted = "DLSS 5 Lab";
 
     ImGui::SameLine();
+    ImGui::AlignTextToFramePadding();
     ImGui::TextUnformatted("2. Calibrate");
     ImGui::SameLine();
 
@@ -2006,6 +2007,16 @@ static void DrawFilmPicker(Config* config)
 
 void FilmNow(Config* config) { ToggleFilm(ReportText(config)); }
 
+static float ComboWide(const char* const* items, int count)
+{
+    float wide = 0.0f;
+
+    for (int i = 0; i < count; ++i)
+        wide = std::max(wide, ImGui::CalcTextSize(Lang::T(items[i])).x);
+
+    return wide + ImGui::GetFrameHeight() + ImGui::GetStyle().FramePadding.x * 3.0f;
+}
+
 // As wide as what is written in it, in any language: a slider cuts what does not fit.
 static float SliderWide(const char* format, int most)
 {
@@ -2531,6 +2542,15 @@ static void SectionQuickSetup(Config* config)
 // What moves is given back to the game, or not.
 static void SectionSteady(Config* config)
 {
+    bool light = config->DlssNrSteadyLight.value_or_default();
+
+    if (ImGui::Checkbox("Calm the shimmer at Speed 1", &light))
+        config->DlssNrSteadyLight = light;
+
+    HelpMarker("At Speed 1 DLSS 5 answers anew on every frame, and on bright things behind leaves its answers do not agree: patches of them"
+               "\ngo dark and light again. Where the game's own picture stands still, the light DLSS 5 adds is eased from one frame to the next."
+               "\nThe detail is not touched. From Speed 2 on it is done anyway.");
+
     // Steady in motion.
     {
         bool steady = config->DlssNrMotionFade.value_or_default() > 0.0f;
@@ -6227,6 +6247,8 @@ static void StyleHelp(Config* config, const CostStatus& costs, const LabStatus& 
     int length = g_styleThorough ? 1 : 0;
     const char* const kLength[] = { "Quick: a face only", "Thorough: a face, then an open scene" };
 
+    ImGui::SetNextItemWidth(ComboWide(kLength, 2));
+
     if (ImGui::Combo("How long##style", &length, kLength, IM_ARRAYSIZE(kLength)))
         g_styleThorough = length == 1;
 
@@ -6705,6 +6727,8 @@ static void ChooseMenu(Config* config, const CostStatus& costs, const LabStatus&
 
         int length = g_chooseThorough ? 1 : 0;
         const char* const kLength[] = { "Quick: a face only", "Thorough: a face, then an open scene" };
+
+        ImGui::SetNextItemWidth(ComboWide(kLength, 2));
 
         if (ImGui::Combo("How long##choose", &length, kLength, IM_ARRAYSIZE(kLength)))
             g_chooseThorough = length == 1;
@@ -7714,7 +7738,7 @@ void RenderStyleMenu(Config* config, float menuResScale)
         config->DlssNrTransferStrength = transfer;
 
     ImGui::SameLine();
-    if (ImGui::SmallButton("Reset##detail"))
+    if (std::fabs(transfer - 1.0f) > 0.005f && ImGui::SmallButton("Reset##detail"))
         config->DlssNrTransferStrength = 1.0f;
 
     HelpMarker("How far the frame moves toward the model's picture."
@@ -7750,7 +7774,7 @@ void RenderStyleMenu(Config* config, float menuResScale)
         config->DlssNrColourStrength = colour;
 
     ImGui::SameLine();
-    if (ImGui::SmallButton("Reset##colour"))
+    if (std::fabs(colour - 1.0f) > 0.005f && ImGui::SmallButton("Reset##colour"))
         config->DlssNrColourStrength = 1.0f;
 
     HelpMarker("Whether the model's colour arrives with its light."

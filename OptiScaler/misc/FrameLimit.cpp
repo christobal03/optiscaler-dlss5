@@ -87,19 +87,29 @@ void FrameLimit::sleep(bool fgActive)
             min_interval_us *= fg != nullptr ? fg->GetInterpolatedFrameCount() + 1 : 2;
         }
 
-        static uint64_t previous_frame_time = 0;
-        uint64_t current_time = Util::GetTimestamp();
-        uint64_t frame_time = current_time - previous_frame_time;
-        if (frame_time < 1000 * min_interval_us)
+        // By a clock, not by the frame before: after a late frame the ones that follow are where they would have been, and the rate stays
+        // what was asked for. Counted from the frame before, every late one moved all the others, and against V-Sync that was a frame
+        // shown twice every now and then.
+        static uint64_t due = 0;
+        const uint64_t interval = 1000 * min_interval_us;
+        const uint64_t current_time = Util::GetTimestamp();
+
+        if (current_time < due && due - current_time <= interval)
         {
             static bool errorLogged = false;
 
-            if (auto res = combined_sleep(min_interval_us * 1000 - frame_time); res && !errorLogged)
+            if (auto res = combined_sleep(due - current_time); res && !errorLogged)
             {
                 LOG_ERROR("Sleep command failed: {}", res);
                 errorLogged = true;
             }
         }
-        previous_frame_time = Util::GetTimestamp();
+        else if (current_time < due || current_time - due > interval)
+        {
+            // More than a frame behind, or another limit: from here.
+            due = current_time;
+        }
+
+        due += interval;
     }
 }

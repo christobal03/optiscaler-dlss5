@@ -4364,3 +4364,7 @@ Seulement pour une vitesse supérieure à 1 : ces outils regardent ce qui passe 
 Pour qui écrit les effets|
 = Films, measurements and recordings, for tracking a defect down. Nothing in there is needed to play.\nTheir keys work only while this is on.|
 Films, mesures et enregistrements, pour traquer un défaut. Rien là-dedans n'est utile pour jouer.\nLeurs touches ne marchent que si c'est coché.|
+= Calm the shimmer at Speed 1|
+Calmer le grésillement en vitesse 1|
+= At Speed 1 DLSS 5 answers anew on every frame, and on bright things behind leaves its answers do not agree: patches of them\ngo dark and light again. Where the game's own picture stands still, the light DLSS 5 adds is eased from one frame to the next.\nThe detail is not touched. From Speed 2 on it is done anyway.|
+En vitesse 1, DLSS 5 redessine tout à chaque image, et sur les choses claires derrière des feuilles il change d'avis : des taches\ns'assombrissent puis s'éclaircissent. Là où l'image du jeu ne bouge pas, la lumière ajoutée par DLSS 5 change en douceur.\nLe détail n'est pas touché. À partir de la vitesse 2, c'est déjà fait.|

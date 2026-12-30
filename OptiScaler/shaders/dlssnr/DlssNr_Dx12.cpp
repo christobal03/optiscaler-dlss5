@@ -36,6 +36,7 @@
 #include "DlssNr_Effects.h"
 #include "DlssNr_Spread_Dx12.h"
 #include "DlssNr_FarDepth_Dx12.h"
+#include "DlssNr_Steady_Dx12.h"
 #include "DlssNr_DepthSense_Dx12.h"
 #include "DlssNr_Film_Dx12.h"
 #include "DlssNr_Replay_Dx12.h"
@@ -449,6 +450,8 @@ std::unique_ptr<DlssNr_Dx12> g_compose;
 std::unique_ptr<DlssNrEditCache_Dx12> g_cache;
 std::unique_ptr<DlssNrOutline_Dx12> g_outline;
 std::unique_ptr<DlssNrFarDepth_Dx12> g_farDepth;
+std::unique_ptr<DlssNrSteady_Dx12> g_steady;
+unsigned long long g_steadyAt = 0; // the frame it last ran on
 std::unique_ptr<DlssNrDepthSense_Dx12> g_depthSense; // which way the depth really runs
 DlssNrDepth::Judge g_depthJudge;
 std::unique_ptr<DlssNrTurn_Dx12> g_turn;
@@ -7108,6 +7111,65 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
         Barrier(cmdList, g_nr.maskEdited, read, rest);
     };
 
+    // Speed 1: what the model changes its mind about from frame to frame (DlssNr_Steady_Dx12.h). original, depth, motion: readable.
+    auto steadyLight = [&](ID3D12Resource* original, ID3D12Resource* depthReadable, ID3D12Resource* motionReadable)
+    {
+        if (!cfg.DlssNrSteadyLight.value_or_default() || cacheActive || g_preSrDispatch || ActiveCompare() == 1 || original == nullptr || depthReadable == nullptr ||
+            motionReadable == nullptr || cfg.DlssNrHoldFrame.value_or_default() || cfg.DlssNrCompare.value_or_default() != 0 ||
+            cfg.DlssNrDebugView.value_or_default() != 0 || g_capture.isActive())
+            return;
+
+        if (g_steady == nullptr)
+        {
+            g_steady = std::make_unique<DlssNrSteady_Dx12>();
+
+            if (!g_steady->Init(device))
+                LOG_WARN("DLSS-NR: the light could not be steadied at Speed 1");
+        }
+
+        const D3D12_RESOURCE_DESC td = target->GetDesc(), md = motionReadable->GetDesc(), dd = depthReadable->GetDesc();
+
+        if (!g_steady->Ready() || !g_steady->Ensure(width, height, [](ID3D12Resource*& r) { ParkNrResource(r); }))
+            return;
+
+        // The same copy the outlines and the region mask take.
+        if (g_nr.maskEdited != nullptr)
+            if (const D3D12_RESOURCE_DESC have = g_nr.maskEdited->GetDesc(); have.Width != td.Width || have.Height != td.Height || have.Format != td.Format)
+                ParkNrResource(g_nr.maskEdited);
+
+        if (g_nr.maskEdited == nullptr)
+            g_nr.maskEdited = CreateScratch(device, td.Format, (unsigned int) td.Width, td.Height);
+
+        if (g_nr.maskEdited == nullptr)
+            return;
+
+        const DlssNrEffects::Timed timed(cmdList, DlssNrEffects::Cost_Smooth);
+        constexpr auto read = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
+        constexpr auto rest = D3D12_RESOURCE_STATE_UNORDERED_ACCESS;
+        Barrier(cmdList, g_nr.maskEdited, rest, D3D12_RESOURCE_STATE_COPY_DEST);
+        Barrier(cmdList, target, rest, D3D12_RESOURCE_STATE_COPY_SOURCE);
+        cmdList->CopyResource(g_nr.maskEdited, target);
+        Barrier(cmdList, target, D3D12_RESOURCE_STATE_COPY_SOURCE, rest);
+        Barrier(cmdList, g_nr.maskEdited, D3D12_RESOURCE_STATE_COPY_DEST, read);
+
+        static double before = 0.0;
+        const double now = SmoothClock();
+        DlssNrSteady_Dx12::Frame f {};
+        f.edited = g_nr.maskEdited, f.game = original, f.depth = depthReadable, f.motion = motionReadable, f.target = target;
+        f.depthWidth = guideWidth, f.depthHeight = guideHeight;
+        const bool asDepth = md.Width == dd.Width && md.Height == dd.Height;
+        f.motionWidth = asDepth ? guideWidth : (unsigned int) md.Width, f.motionHeight = asDepth ? guideHeight : md.Height;
+        f.mvToUvX = g_nr.guideMvScaleX / (float) std::max(f.motionWidth, 1u), f.mvToUvY = g_nr.guideMvScaleY / (float) std::max(f.motionHeight, 1u);
+        f.depthInverted = g_nr.guideDepthInverted;
+        f.restart = frame.Reset || g_steadyAt + 1 != g_frames;
+        f.dark = whitePoint / 512.0f;
+        f.seconds = (float) std::clamp(now - before, 0.002, 0.2);
+        before = now;
+        g_steadyAt = g_frames;
+        g_steady->Run(cmdList, f);
+        Barrier(cmdList, g_nr.maskEdited, read, rest);
+    };
+
     auto outlineReady = [&]()
     {
         if (g_outline == nullptr)
@@ -9165,6 +9227,7 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
 
         // hdrCopy is shader-readable here, as the resolve just read it.
         cleanOutlines(g_nr.hdrCopy, depthIn, motionIn);
+        steadyLight(g_nr.hdrCopy, depthIn, motionIn);
 
         // A refresh: store what the model just did, so the frames until the next one can carry it.
         if (cacheActive)
@@ -12540,6 +12603,7 @@ void Shutdown()
     DlssNrEffects::gpuClock.Release();
     g_steps.Release();
     g_farDepth.reset();
+    g_steady.reset();
     g_depthSense.reset();
     g_film.reset();
     g_measureFilm.reset();
