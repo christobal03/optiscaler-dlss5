@@ -10247,6 +10247,10 @@ bool LabLive(const DlssNrChoose::Combo& c, int pace)
         g_costWatch.Forget();
     }
 
+    // Another one has to be built.
+    if (const auto step = LabStep(c); step.passes != g_labNow.sizes[0].passes || step.size != g_labNow.sizes[0].size || step.first != g_labNow.sizes[0].first)
+        g_labNow.sizes.assign(1, step), g_labNow.since = SmoothClock();
+
     LOG_INFO("DLSS 5 Lab: live, passes {}, last {}%, first {}%, Speed x{}", c.passes, c.size, c.first, pace);
     ApplyLive(cfg, c, pace);
     return true;
@@ -10376,6 +10380,8 @@ LabStatus GetLab()
 
     return s;
 }
+
+void ZoomLab(int times, float x, float y) { g_lab.Zoom(times, x, y); }
 
 void ShowLab(int picture) { g_lab.Show(picture < 0 ? -1 : g_lab.Step((size_t) picture)); }
 

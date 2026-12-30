@@ -49,6 +49,9 @@ struct Room
     // The highest Speed is not counted on: it is for the heavier scenes.
     bool Fits(const Combo& c, const Cost& cost) const { return FitsAt(c, cost, std::min(pace, 6)); }
 
+    // All of it, ms a frame on average.
+    double At(const Combo& c, const Cost& cost, int pace) const { return cost.Of(c) / std::max(pace, 1) + (pace > 1 ? Around(c.passes, cost) : 0.0); }
+
     // On average, and on a frame that has a pass on it.
     bool FitsAt(const Combo& c, const Cost& cost, int pace) const
     {

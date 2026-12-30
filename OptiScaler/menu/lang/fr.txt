@@ -4182,8 +4182,8 @@ Retenu|
 Est-ce que les deux te vont en jouant ?|
 = A small visual concession here gives much elsewhere: a smoother game, and room for heavy scenes.|
 Une petite concession visuelle ici rapporte beaucoup ailleurs : plus de fluidité, et de la marge pour les scènes lourdes.|
-= Now an open scene: go where you can see far, and stand still.|
-Maintenant une scène ouverte : va là où on voit loin, et ne bouge plus.|
+= Now an open scene: go where you can see far, some pretty scenery, and stand still.|
+Maintenant une scène ouverte : va là où on voit loin, un joli décor, et ne bouge plus.|
 = Now an open scene, where you can see far: only the last two meet again, in half a minute.|
 Maintenant une scène ouverte, où on voit loin : seuls les deux derniers se retrouvent, en une demi-minute.|
 = One more, somewhere dark.|
@@ -4204,3 +4204,17 @@ Ensuite : %s, environ %.0f%% plus léger. Rien d'autre ne change.|
 Actuel : %s|
 = Your graphics card is at %.0f%% only: something else than DLSS 5 may be slowing the game down.|
 Ta carte graphique n'est qu'à %.0f%% : c'est peut-être autre chose que DLSS 5 qui ralentit le jeu.|
+= One last question, in the game itself: which one do you like better?|
+Une dernière question, dans le jeu lui-même : lequel préfères-tu ?|
+= Walk, stop, and look: both cost the same.|
+Marche, arrête-toi, regarde : les deux coûtent pareil.|
+= The game stutters for a moment at every change: DLSS 5 is loaded anew. That does not count.|
+À chaque bascule, le jeu accroche un instant : DLSS 5 se recharge. Ça ne compte pas.|
+= LB, RB: the other one    A: this one    Y: no difference    B: stop|
+LB, RB : l'autre    A : celui-ci    Y : pas de différence    B : arrêter|
+= Left, right arrow: the other one    Up: this one    Down: no difference    Backspace: stop|
+Flèche gauche, droite : l'autre    Haut : celui-ci    Bas : pas de différence    Retour arrière : arrêter|
+= RT: closer, right stick: elsewhere on the picture|
+RT : zoomer, stick droit : se déplacer dans l'image|
+= Enter: closer, the keys you walk with: elsewhere on the picture|
+Entrée : zoomer, touches pour marcher : se déplacer dans l'image|

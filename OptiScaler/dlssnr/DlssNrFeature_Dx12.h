@@ -220,6 +220,7 @@ bool LabLive(const DlssNrChoose::Combo& c, int pace);
 void EndLabLive();
 void LeaveOutLab(const std::string& folder, bool out);
 LabStatus GetLab();
+void ZoomLab(int times, float x, float y); // of what is shown, around that place of it
 void ShowLab(int picture); // of LabStatus::pictures; -1: the game
 void LetGoLab();
 void UndoCalibration();

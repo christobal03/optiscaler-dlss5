@@ -1144,6 +1144,10 @@ template <std::size_t Slot> HRESULT WINAPI hkDirectInputGetDeviceState(void* dev
         std::unique_lock lock(_state.Mutex);
         constexpr std::pair<int, int> kKeys[] = { { VK_LEFT, DIK_LEFT }, { VK_RIGHT, DIK_RIGHT }, { VK_UP, DIK_UP }, { VK_DOWN, DIK_DOWN }, { VK_BACK, DIK_BACK } };
 
+        // One that is not among those: held, the whole keyboard is.
+        if (ShouldBlockKeyLocked(VK_F24))
+            std::memset(data, 0, dataSize);
+
         for (const auto& [vk, dik] : kKeys)
             if (ShouldBlockKeyLocked(vk))
                 static_cast<BYTE*>(data)[dik] = 0;

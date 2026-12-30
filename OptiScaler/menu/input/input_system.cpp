@@ -65,11 +65,14 @@ bool ShouldBlockKeyboardInputLocked() { return ShouldApplyBlockingPolicyLocked()
 
 static Hold gamepadHeld = Hold::None;
 
-static bool arrowsHeld = false;
+static HoldKeys keysHeld = HoldKeys::None;
 
 static bool HeldKeyLocked(int vk)
 {
-    return arrowsHeld && bypassHookDepth == 0 && _state.Focused && (vk == VK_LEFT || vk == VK_RIGHT || vk == VK_UP || vk == VK_DOWN || vk == VK_BACK);
+    if (keysHeld == HoldKeys::None || bypassHookDepth != 0 || !_state.Focused || IsMouseVirtualKey(vk))
+        return false;
+
+    return keysHeld == HoldKeys::All || vk == VK_LEFT || vk == VK_RIGHT || vk == VK_UP || vk == VK_DOWN || vk == VK_BACK;
 }
 
 bool ShouldBlockKeyLocked(int vk) { return ShouldBlockKeyboardInputLocked() || HeldKeyLocked(vk); }
@@ -1487,10 +1490,10 @@ void HoldGamepad(Hold hold)
     gamepadHeld = hold;
 }
 
-void HoldArrows(bool hold)
+void HoldKeyboard(HoldKeys hold)
 {
     std::unique_lock lock(_state.Mutex);
-    arrowsHeld = hold;
+    keysHeld = hold;
 }
 
 bool KeyDown(int vk) { return (RealGetAsyncKeyStateSafe(vk) & 0x8000) != 0; }

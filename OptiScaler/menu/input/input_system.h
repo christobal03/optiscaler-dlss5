@@ -236,8 +236,14 @@ enum class Hold
 };
 void HoldGamepad(Hold hold);
 
-// The arrow keys and Backspace are kept from the game with the menu closed; all its other keys and the mouse stay its own.
-void HoldArrows(bool hold);
+// Kept from the game with the menu closed: of the keyboard the arrow keys and Backspace, or all of it. The mouse stays its own.
+enum class HoldKeys
+{
+    None,
+    Arrows,
+    All
+};
+void HoldKeyboard(HoldKeys hold);
 
 // As it really is, whatever the game is given of it.
 bool KeyDown(int vk);

@@ -1105,9 +1105,10 @@ BOOL WINAPI hkGetKeyboardState(PBYTE keyState)
     const bool shouldBlockKeyboard = ShouldBlockKeyboardInputLocked();
     const bool shouldBlockMouse = ShouldBlockMouseInputLocked();
 
-    for (int vk : { VK_LEFT, VK_RIGHT, VK_UP, VK_DOWN, VK_BACK })
-        if (ShouldBlockKeyLocked(vk))
-            keyState[vk] = 0;
+    if (!shouldBlockKeyboard)
+        for (int vk = 1; vk < 256; vk++)
+            if (!IsMouseVirtualKey(vk) && ShouldBlockKeyLocked(vk))
+                keyState[vk] = 0;
 
     if (!shouldBlockKeyboard && !shouldBlockMouse)
         return result;

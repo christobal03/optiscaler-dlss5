@@ -5464,6 +5464,10 @@ struct Choosing
     double looked[2] {};                // seconds, at each of the two
     DlssNrChoose::Combo speedOf;        // what the Speed was chosen with
     DlssNrChoose::Combo own;            // chosen by eye; best may be another one since, taken from the list
+    DlssNrChoose::Combo dear;           // liked better, and given up for what it costs
+    bool even = false;                  // of the two that are on while playing, not the Speed alone is another one: both cost the same
+    DlssNrChoose::Combo rival;          // the second one then
+    int pace[2] {};                     // of the two
     bool armed = false;                 // nothing is touched: the next press is for Calibrate, not for the game
     DlssNrChoose::Duels duels;
     bool second = false;                // which of the two is on the screen
@@ -5554,6 +5558,61 @@ static double ChooseLeft()
     return (went ? 5.0 : 9.0) - g_hands.Still();
 }
 
+// The one or the other of the two, in the game itself.
+static bool ChooseLive(bool high)
+{
+    const auto& c = g_choosing;
+    return c.even ? LabLive(high ? c.rival : c.best, c.pace[high]) : LabLive(c.best, high ? c.speeds.High() : c.speeds.Low());
+}
+
+// Pictures stand still, and the Speed is chosen with what they said. But for the same time on the GPU there is more of DLSS 5 less often, or
+// less of it more often: that is asked once, where there is something to it.
+static void ChooseEven(const LabStatus& lab)
+{
+    auto& c = g_choosing;
+    c.at = Choosing::At::Result;
+    c.even = false;
+    const int most = Config::Instance()->DlssNrMaxPace.value_or_default();
+    auto lowest = [&](const DlssNrChoose::Combo& o)
+    {
+        const auto fit = DlssNrChoose::SpeedsOf(o, lab.cost, lab.room);
+        return fit.empty() ? 0 : fit[0];
+    };
+    const int own = lowest(c.best);
+
+    if (own == 0)
+        return;
+
+    // The dearer one that was liked better, at the Speed where it costs no more.
+    if (c.dear.ms > c.best.ms * 1.05)
+    {
+        const double same = lab.room.At(c.best, lab.cost, own) * 1.08;
+
+        for (int pace : DlssNrChoose::SpeedsOf(c.dear, lab.cost, lab.room))
+            if (pace > own && pace <= most && lab.room.At(c.dear, lab.cost, pace) <= same)
+            {
+                c.rival = c.dear, c.pace[0] = own, c.pace[1] = pace, c.even = true;
+                break;
+            }
+    }
+
+    // Or, where what was chosen only runs at a high Speed, the finest one that runs at a lower one.
+    if (!c.even && own > 2)
+        for (const auto& o : c.all)
+            if (const int pace = lowest(o); pace > 0 && pace < own && o.ms < c.best.ms && (!c.even || o.ms > c.rival.ms))
+                c.rival = o, c.pace[0] = own, c.pace[1] = pace, c.even = true;
+
+    if (c.even)
+    {
+        LOG_INFO("DLSS 5 Lab: for the same time: passes {}, {}% at x{}, or passes {}, {}% at x{}", c.best.passes, c.best.size, c.pace[0], c.rival.passes, c.rival.size, c.pace[1]);
+        ShowLab(-1);
+        c.even = ChooseLive(false);
+
+        if (c.even)
+            c.at = Choosing::At::LiveReady;
+    }
+}
+
 // The Speed, with what was chosen: only what the GPU can carry, and not when it was asked already.
 static void ChooseSpeed(const LabStatus& lab)
 {
@@ -5565,11 +5624,15 @@ static void ChooseSpeed(const LabStatus& lab)
 
     const auto fit = DlssNrChoose::SpeedsOf(c.best, lab.cost, lab.room);
     c.speeds.Start(fit);
+    c.even = false;
 
     if (!c.speeds.On())
     {
         if (!fit.empty())
+        {
             Config::Instance()->DlssNrMaxPace = fit[0], c.speedOf = c.best;
+            ChooseEven(lab);
+        }
 
         return;
     }
@@ -5739,38 +5802,62 @@ static void ChooseTick(const LabStatus& lab, const bool (&hit)[5])
             if (hit[2] && lab.liveReady)
             {
                 ChooseRound(true);
-                LabLive(c.best, c.turned ? c.speeds.High() : c.speeds.Low());
+                ChooseLive(c.turned);
             }
 
             return;
         }
 
-        c.looked[c.second] += span;
+        // One of another size has to be built first.
+        if (lab.liveReady)
+            c.looked[c.second] += span;
+
         const bool enough = c.looked[0] >= kChooseLook && c.looked[1] >= kChooseLook;
         const bool high = c.second != c.turned; // the higher Speed is on
 
         // Only once both were looked at for a while.
         if ((hit[2] || hit[3]) && enough)
         {
+            if (c.even)
+            {
+                // No difference: the one whose Speed is lower, for what moves.
+                const bool rival = hit[3] ? c.pace[1] < c.pace[0] : high;
+                LOG_INFO("DLSS 5 Lab: for the same time, the {} one", rival ? "second" : "first");
+
+                if (rival)
+                {
+                    c.other = c.best, c.two = true;
+                    c.best = c.speedOf = c.rival;
+                    c.chosen.assign(1, c.best);
+                }
+
+                c.even = false;
+                EndLabLive();
+                c.at = At::Result;
+                return;
+            }
+
             c.speeds.Say(!hit[3] && !high);
 
             if (c.speeds.On())
             {
                 ChooseRound(true);
-                LabLive(c.best, c.turned ? c.speeds.High() : c.speeds.Low());
+                ChooseLive(c.turned);
                 return;
             }
 
             Config::Instance()->DlssNrMaxPace = c.speeds.Best();
             c.speedOf = c.best;
             LOG_INFO("DLSS 5 Lab: Speed up to x{}, after {} rounds", c.speeds.Best(), c.speeds.Round());
-            EndLabLive();
-            c.at = At::Result;
+            ChooseEven(lab);
+
+            if (c.at == At::Result)
+                EndLabLive();
         }
         else if (hit[0] || hit[1] || ((hit[2] || hit[3]) && c.looked[!c.second] < kChooseLook))
         {
             c.second = !c.second;
-            LabLive(c.best, c.second != c.turned ? c.speeds.High() : c.speeds.Low());
+            ChooseLive(c.second != c.turned);
         }
 
         return;
@@ -5798,7 +5885,7 @@ static void ChooseTick(const LabStatus& lab, const bool (&hit)[5])
             // No difference: the one that costs less.
             if (c.second || hit[3])
             {
-                c.other = c.best, c.two = true;
+                c.other = c.dear = c.best, c.two = true;
                 c.best = c.cheap;
                 c.chosen.assign(1, c.best);
             }
@@ -5868,6 +5955,42 @@ static void LabLook(const LabStatus& lab)
 
 static void TooMuchTick();
 
+// The picture larger, to look at a face from a sofa. It stays so from one picture to the other.
+static void LabZoom(bool ours, const XINPUT_GAMEPAD& pad)
+{
+    static int times = 1;
+    static float x = 0.5f, y = 0.4f; // a little above the middle, where a face mostly is
+    static bool before = false;
+    static double last = 0.0;
+    const double now = ImGui::GetTime(), span = std::clamp(now - last, 0.0, 0.1);
+
+    // Nothing was looked at for a while: whole again.
+    if (now - last > 5.0)
+        times = 1, x = 0.5f, y = 0.4f;
+
+    last = now;
+    const bool down = ours && (pad.bRightTrigger > 100 || OptiInput::KeyDown(VK_RETURN));
+
+    if (down && !before)
+        times = times % 3 + 1;
+
+    before = down;
+
+    if (times > 1)
+    {
+        auto stick = [](SHORT v) { return std::abs((int) v) < 8500 ? 0.0f : (float) v / 32767.0f; };
+        // Where W, A, S and D are, whatever is written on them.
+        auto key = [&](UINT scan) { return ours && OptiInput::KeyDown((int) MapVirtualKeyW(scan, MAPVK_VSC_TO_VK)) ? 1.0f : 0.0f; };
+        const float dx = std::clamp((ours ? stick(pad.sThumbRX) : 0.0f) + key(0x20) - key(0x1E), -1.0f, 1.0f);
+        const float dy = std::clamp((ours ? -stick(pad.sThumbRY) : 0.0f) + key(0x1F) - key(0x11), -1.0f, 1.0f);
+        const float edge = 0.5f / (float) times, speed = 0.8f / (float) times * (float) span;
+        x = std::clamp(x + dx * speed, edge, 1.0f - edge);
+        y = std::clamp(y + dy * speed, edge, 1.0f - edge);
+    }
+
+    ZoomLab(times, x, y);
+}
+
 // What the game is not given. Never let go of while a button is down: the one that ended it is not for the game.
 static bool LabPressed()
 {
@@ -5887,7 +6010,8 @@ static void LabHold(OptiInput::Hold hold)
 
     now = hold;
     OptiInput::HoldGamepad(hold);
-    OptiInput::HoldArrows(hold != OptiInput::Hold::None);
+    // Before a picture there is nothing to walk to: the keys of that move the larger one.
+    OptiInput::HoldKeyboard(hold == OptiInput::Hold::None ? OptiInput::HoldKeys::None : hold == OptiInput::Hold::All ? OptiInput::HoldKeys::All : OptiInput::HoldKeys::Arrows);
 }
 
 void LabKeys(bool menuOpen)
@@ -5962,6 +6086,9 @@ void LabKeys(bool menuOpen)
     if (g_choosing.at == At::Town && !down[2])
         g_choosing.armed = g_hands.Still() > 1.5;
 
+    if (!live && !walks)
+        LabZoom(ours, pad);
+
     if (choosing)
     {
         ChooseTick(lab, hit);
@@ -6029,6 +6156,8 @@ static void DrawLabLabel()
         if (g_labPad)
             ImGui::TextDisabled("%s", keys);
 
+        ImGui::TextUnformatted(Lang::T(g_labPad ? "RT: closer, right stick: elsewhere on the picture" : "Enter: closer, the keys you walk with: elsewhere on the picture"));
+
         ImGui::PopFontSize();
     }
 
@@ -6092,7 +6221,7 @@ static void DrawChoosing()
         else if (c.at == At::Walk)
         {
             line(c.chosen.empty()       ? "Go in front of a face, in daylight, and stand still."
-                 : c.chosen.size() == 1 ? "Now an open scene: go where you can see far, and stand still."
+                 : c.chosen.size() == 1 ? "Now an open scene: go where you can see far, some pretty scenery, and stand still."
                                         : "Go somewhere dark, and stand still.");
             count();
         }
@@ -6130,21 +6259,41 @@ static void DrawChoosing()
             line("Left, Right: from one to the other");
             line(pad ? "A: the one on the screen" : "Up: the one on the screen");
             line(pad ? "Y: no difference" : "Down: no difference");
+            line(pad ? "RT: closer, right stick: elsewhere on the picture" : "Enter: closer, the keys you walk with: elsewhere on the picture");
             line(pad ? "B: stop" : "Backspace: stop");
             ImGui::Spacing();
             ImGui::TextColored(green, "%s", Lang::T(pad ? "A to begin" : "Up to begin"));
         }
         else if (c.at == At::LiveReady)
         {
-            line("Now the Speed, in the game itself: walk, and turn the view.");
-            line("Are both fine with you while playing?");
+            if (c.even)
+            {
+                line("One last question, in the game itself: which one do you like better?");
+                line("Walk, stop, and look: both cost the same.");
+            }
+            else
+            {
+                line("Now the Speed, in the game itself: walk, and turn the view.");
+                line("Are both fine with you while playing?");
+            }
+
             smaller(0.8f);
             ImGui::Spacing();
             line(pad ? "LB, RB: from one to the other" : "Left arrow, right arrow: from one to the other");
-            line(pad ? "Y: both are fine" : "Down arrow: both are fine");
-            line(pad ? "A: only the one that is on is fine" : "Up arrow: only the one that is on is fine");
+            if (c.even)
+            {
+                line(pad ? "A: the one on the screen" : "Up: the one on the screen");
+                line(pad ? "Y: no difference" : "Down: no difference");
+            }
+            else
+            {
+                line(pad ? "Y: both are fine" : "Down arrow: both are fine");
+                line(pad ? "A: only the one that is on is fine" : "Up arrow: only the one that is on is fine");
+            }
+
             line(pad ? "B: stop" : "Backspace: stop");
-            ImGui::TextColored(green, "%s", Lang::T("A small visual concession here gives much elsewhere: a smoother game, and room for heavy scenes."));
+            ImGui::TextColored(green, "%s", Lang::T(c.even ? "The game stutters for a moment at every change: DLSS 5 is loaded anew. That does not count."
+                                                           : "A small visual concession here gives much elsewhere: a smoother game, and room for heavy scenes."));
             ImGui::TextDisabled("%s", Lang::T(pad ? "The sticks and triggers stay with the game, its buttons do not." : "The mouse and all other keys stay with the game."));
             ImGui::Spacing();
 
@@ -6172,8 +6321,13 @@ static void DrawChoosing()
             ImGui::AlignTextToFramePadding();
             const bool enough = c.looked[0] >= kChooseLook && c.looked[1] >= kChooseLook;
 
-            if (!enough)
+            if (!GetLab().liveReady)
+                line("One moment...");
+            else if (!enough)
                 line(c.looked[c.second] < kChooseLook ? "Move, and look..." : pad ? "LB, RB: now the other one" : "Left, right arrow: now the other one");
+            else if (c.even)
+                line(pad ? "LB, RB: the other one    A: this one    Y: no difference    B: stop"
+                         : "Left, right arrow: the other one    Up: this one    Down: no difference    Backspace: stop");
             else
                 line(pad ? "LB, RB: the other one    Y: both are fine    A: only this one    B: stop"
                          : "Left, right arrow: the other one    Down: both are fine    Up: only this one    Backspace: stop");
@@ -6190,6 +6344,7 @@ static void DrawChoosing()
             smaller(0.75f);
             line("Left, Right: from one to the other");
             line(pad ? "A: keep the one on the screen" : "Up: keep the one on the screen");
+            line(pad ? "RT: closer, right stick: elsewhere on the picture" : "Enter: closer, the keys you walk with: elsewhere on the picture");
         }
         else
         {

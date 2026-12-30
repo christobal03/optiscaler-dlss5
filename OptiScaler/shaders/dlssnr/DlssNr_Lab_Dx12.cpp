@@ -24,6 +24,22 @@ static void LabBarrier(ID3D12GraphicsCommandList* list, ID3D12Resource* r, D3D12
     list->ResourceBarrier(1, &b);
 }
 
+// In the computer's memory, for the GPU and for us.
+static bool LabMake(ID3D12Device* device, UINT64 bytes, ID3D12Resource** r)
+{
+    D3D12_HEAP_PROPERTIES heap {};
+    heap.Type = D3D12_HEAP_TYPE_CUSTOM;
+    heap.CPUPageProperty = D3D12_CPU_PAGE_PROPERTY_WRITE_BACK;
+    heap.MemoryPoolPreference = D3D12_MEMORY_POOL_L0;
+    D3D12_RESOURCE_DESC desc {};
+    desc.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
+    desc.Width = bytes;
+    desc.Height = 1, desc.DepthOrArraySize = 1, desc.MipLevels = 1;
+    desc.SampleDesc.Count = 1;
+    desc.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+    return SUCCEEDED(device->CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &desc, D3D12_RESOURCE_STATE_COPY_DEST, nullptr, IID_PPV_ARGS(r)));
+}
+
 void DlssNrLab_Dx12::LetGo()
 {
     _show = -1;
@@ -40,6 +56,16 @@ void DlssNrLab_Dx12::LetGo()
 
         b = {};
     }
+
+    for (Buffer& b : _larger)
+    {
+        if (b.r != nullptr)
+            _old.emplace_back(b.r, kLabBehind * 60);
+
+        b = {};
+    }
+
+    _largerOf[0] = -1;
 
     // The thread that still looks at them has its own hold of the rest.
     if (_shared != nullptr)
@@ -75,7 +101,7 @@ bool DlssNrLab_Dx12::Begin(ID3D12Resource* target, const std::vector<DlssNrLab::
         return false;
 
     UINT64 bytes = 0;
-    device->GetCopyableFootprints(&_desc, 0, 1, 0, &_layout, nullptr, nullptr, &bytes);
+    device->GetCopyableFootprints(&_desc, 0, 1, 0, &_layout, nullptr, &_rowBytes, &bytes);
     MEMORYSTATUSEX memory { sizeof(memory) };
     const unsigned long long all = bytes * (sizes.size() + kSeries - 1);
     bool good = bytes > 0 && bytes != UINT64_MAX && GlobalMemoryStatusEx(&memory) && memory.ullAvailPhys > all + 2'000'000'000ull;
@@ -83,20 +109,10 @@ bool DlssNrLab_Dx12::Begin(ID3D12Resource* target, const std::vector<DlssNrLab::
     if (!good)
         LOG_WARN("DLSS 5 Lab: {:.1f} GB are needed, {:.1f} are free", (double) all / 1e9, (double) memory.ullAvailPhys / 1e9);
 
-    D3D12_HEAP_PROPERTIES heap {};
-    heap.Type = D3D12_HEAP_TYPE_CUSTOM;
-    heap.CPUPageProperty = D3D12_CPU_PAGE_PROPERTY_WRITE_BACK;
-    heap.MemoryPoolPreference = D3D12_MEMORY_POOL_L0;
-    D3D12_RESOURCE_DESC desc {};
-    desc.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
-    desc.Width = bytes;
-    desc.Height = 1, desc.DepthOrArraySize = 1, desc.MipLevels = 1;
-    desc.SampleDesc.Count = 1;
-    desc.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
     auto make = [&](Buffer& b)
     {
         b = {};
-        good = good && SUCCEEDED(device->CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &desc, D3D12_RESOURCE_STATE_COPY_DEST, nullptr, IID_PPV_ARGS(&b.r)));
+        good = good && LabMake(device, bytes, &b.r);
     };
     _pictures.resize(sizes.size());
 
@@ -225,7 +241,89 @@ void DlssNrLab_Dx12::Tick(ID3D12GraphicsCommandList* list, ID3D12Resource* targe
             return;
     }
 
-    Copy(list, target, state, _pictures[(size_t) show], true);
+    const int times = std::clamp(_times.load(), 1, 4);
+    Buffer* larger = times > 1 ? Larger(target, show, times) : nullptr;
+    Copy(list, target, state, larger != nullptr ? *larger : _pictures[(size_t) show], true);
+}
+
+DlssNrLab_Dx12::Buffer* DlssNrLab_Dx12::Larger(ID3D12Resource* target, int show, int times)
+{
+    const int w = (int) _desc.Width, h = (int) _desc.Height;
+    const size_t pixel = (size_t) (_rowBytes / (UINT64) std::max(w, 1));
+    const int cw = (w + times - 1) / times, ch = (h + times - 1) / times;
+    const int x0 = std::clamp((int) (_zoomX * (float) w) - cw / 2, 0, w - cw), y0 = std::clamp((int) (_zoomY * (float) h) - ch / 2, 0, h - ch);
+
+    if (_largerOf[0] == show && _largerOf[1] == times && _largerOf[2] == x0 && _largerOf[3] == y0)
+        return &_larger[_largerAt];
+
+    const size_t at = (_largerAt + 1) % kLarger;
+    Buffer& b = _larger[at];
+    ID3D12Resource* const from = _pictures[(size_t) show].r;
+
+    if (b.r == nullptr)
+    {
+        ID3D12Device* device = nullptr;
+
+        if (FAILED(target->GetDevice(IID_PPV_ARGS(&device))) || device == nullptr)
+            return nullptr;
+
+        const bool made = LabMake(device, from->GetDesc().Width, &b.r);
+        device->Release();
+
+        if (!made)
+        {
+            b = {};
+            return nullptr;
+        }
+    }
+
+    void *in = nullptr, *out = nullptr;
+
+    if (pixel == 0 || pixel > 16 || FAILED(from->Map(0, nullptr, &in)))
+        return nullptr;
+
+    if (FAILED(b.r->Map(0, nullptr, &out)))
+    {
+        from->Unmap(0, nullptr);
+        return nullptr;
+    }
+
+    const size_t pitch = _layout.Footprint.RowPitch;
+    const uint8_t* const source = (const uint8_t*) in + _layout.Offset;
+    uint8_t* const large = (uint8_t*) out + _layout.Offset;
+
+    auto widen = [&]<typename T>(const uint8_t* row, uint8_t* to)
+    {
+        const T* s = (const T*) row + x0;
+        T* d = (T*) to;
+
+        for (int x = 0; x < w; ++s)
+            for (int i = 0; i < times && x < w; ++i)
+                d[x++] = *s;
+    };
+
+    for (int y = 0; y < h; y += times)
+    {
+        const uint8_t* const row = source + (size_t) (y0 + y / times) * pitch;
+        uint8_t* const to = large + (size_t) y * pitch;
+
+        if (pixel == 8)
+            widen.template operator()<uint64_t>(row, to);
+        else if (pixel == 4)
+            widen.template operator()<uint32_t>(row, to);
+        else
+            for (int x = 0; x < w; ++x)
+                memcpy(to + (size_t) x * pixel, row + (size_t) (x0 + x / times) * pixel, pixel);
+
+        for (int i = 1; i < times && y + i < h; ++i)
+            memcpy(to + (size_t) i * pitch, to, (size_t) _rowBytes);
+    }
+
+    b.r->Unmap(0, nullptr);
+    from->Unmap(0, nullptr);
+    _largerAt = at;
+    _largerOf[0] = show, _largerOf[1] = times, _largerOf[2] = x0, _largerOf[3] = y0;
+    return &b;
 }
 
 // The pictures of a step, on a thread of its own.

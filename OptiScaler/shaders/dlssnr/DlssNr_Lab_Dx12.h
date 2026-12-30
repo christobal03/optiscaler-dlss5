@@ -42,6 +42,8 @@ class DlssNrLab_Dx12
     // From the menu's thread.
     void Show(int step) { _show = step; }
     int Shown() const { return _show; }
+    // Larger, around that place of it, 0 to 1. Its own pixels: nothing is smoothed. times 1: whole.
+    void Zoom(int times, float x, float y) { _times = times, _zoomX = x, _zoomY = y; }
     std::vector<DlssNrLab::Step> Pictures() const; // the ones there is a picture of
     int Step(size_t picture) const;    // of Pictures
     static void LeaveOut(const std::string& folder, bool out); // of the averages
@@ -67,6 +69,7 @@ class DlssNrLab_Dx12
     };
 
     void Look(int step);
+    Buffer* Larger(ID3D12Resource* target, int show, int times);
     void Copy(ID3D12GraphicsCommandList* list, ID3D12Resource* target, D3D12_RESOURCE_STATES state, Buffer& b, bool back);
 
     std::shared_ptr<Shared> _shared;
@@ -79,6 +82,13 @@ class DlssNrLab_Dx12
     int _want = -1, _wait = 0, _looked = -1;
     unsigned int _taken = 0;
     bool _failed = false, _unreadable = false;
-    std::atomic<int> _show = -1;
+    std::atomic<int> _show = -1, _times = 1;
+    std::atomic<float> _zoomX = 0.5f, _zoomY = 0.5f;
+    // The larger one, made anew when it is of something else: another one each time, the GPU may still be at the last.
+    static constexpr size_t kLarger = 4;
+    Buffer _larger[kLarger];
+    size_t _largerAt = 0;
+    int _largerOf[4] = { -1, 0, 0, 0 }; // the picture, times, from where
+    UINT64 _rowBytes = 0;
     std::vector<std::pair<ID3D12Resource*, int>> _old;
 };

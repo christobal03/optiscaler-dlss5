@@ -4162,8 +4162,8 @@ Gewählt|
 Sind beide beim Spielen für dich in Ordnung?|
 = A small visual concession here gives much elsewhere: a smoother game, and room for heavy scenes.|
 Ein kleines Zugeständnis beim Bild bringt anderswo viel: ein flüssigeres Spiel und Spielraum für schwere Szenen.|
-= Now an open scene: go where you can see far, and stand still.|
-Jetzt eine offene Szene: Geh dorthin, wo man weit sieht, und bleib stehen.|
+= Now an open scene: go where you can see far, some pretty scenery, and stand still.|
+Jetzt eine offene Szene: Geh dorthin, wo man weit sieht, eine schöne Kulisse, und bleib stehen.|
 = Now an open scene, where you can see far: only the last two meet again, in half a minute.|
 Jetzt eine offene Szene mit weiter Sicht: Nur die letzten beiden treffen noch einmal aufeinander, in einer halben Minute.|
 = One more, somewhere dark.|
@@ -4184,3 +4184,17 @@ Als Nächstes: %s, etwa %.0f%% leichter. Sonst ändert sich nichts.|
 Jetzt: %s|
 = Your graphics card is at %.0f%% only: something else than DLSS 5 may be slowing the game down.|
 Deine Grafikkarte ist nur zu %.0f%% ausgelastet: Vielleicht bremst etwas anderes als DLSS 5 das Spiel.|
+= One last question, in the game itself: which one do you like better?|
+Eine letzte Frage, im Spiel selbst: Was gefällt dir besser?|
+= Walk, stop, and look: both cost the same.|
+Geh, bleib stehen, schau: Beide kosten gleich viel.|
+= The game stutters for a moment at every change: DLSS 5 is loaded anew. That does not count.|
+Bei jedem Wechsel hakt das Spiel kurz: DLSS 5 wird neu geladen. Das zählt nicht.|
+= LB, RB: the other one    A: this one    Y: no difference    B: stop|
+LB, RB: das andere    A: dieses    Y: kein Unterschied    B: beenden|
+= Left, right arrow: the other one    Up: this one    Down: no difference    Backspace: stop|
+Pfeil links, rechts: das andere    Hoch: dieses    Runter: kein Unterschied    Rücktaste: beenden|
+= RT: closer, right stick: elsewhere on the picture|
+RT: näher, rechter Stick: woanders im Bild|
+= Enter: closer, the keys you walk with: elsewhere on the picture|
+Eingabe: näher, Lauftasten: woanders im Bild|
