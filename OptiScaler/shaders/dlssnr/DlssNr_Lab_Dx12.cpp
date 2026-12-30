@@ -51,7 +51,8 @@ void DlssNrLab_Dx12::LetGo()
     _pictures.clear();
 }
 
-bool DlssNrLab_Dx12::Begin(ID3D12Resource* target, const std::vector<DlssNrLab::Step>& sizes, const DlssNrLab::Run& about, const std::filesystem::path& folder)
+bool DlssNrLab_Dx12::Begin(ID3D12Resource* target, const std::vector<DlssNrLab::Step>& sizes, const DlssNrLab::Run& about, const std::filesystem::path& folder,
+                           bool films)
 {
     LetGo();
     _failed = true;
@@ -77,7 +78,8 @@ bool DlssNrLab_Dx12::Begin(ID3D12Resource* target, const std::vector<DlssNrLab::
     UINT64 bytes = 0;
     device->GetCopyableFootprints(&_desc, 0, 1, 0, &_layout, nullptr, nullptr, &bytes);
     MEMORYSTATUSEX memory { sizeof(memory) };
-    const unsigned long long all = bytes * (sizes.size() + kSeries - 1);
+    _each = films ? kFilm : 1;
+    const unsigned long long all = bytes * (films ? sizes.size() * kFilm : sizes.size() + kSeries - 1);
     bool good = bytes > 0 && bytes != UINT64_MAX && GlobalMemoryStatusEx(&memory) && memory.ullAvailPhys > all + 2'000'000'000ull;
 
     if (!good)
@@ -98,13 +100,14 @@ bool DlssNrLab_Dx12::Begin(ID3D12Resource* target, const std::vector<DlssNrLab::
         b = {};
         good = good && SUCCEEDED(device->CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &desc, D3D12_RESOURCE_STATE_COPY_DEST, nullptr, IID_PPV_ARGS(&b.r)));
     };
-    _pictures.resize(sizes.size());
+    _pictures.resize(sizes.size() * _each);
 
     for (Buffer& b : _pictures)
         make(b);
 
-    for (Buffer& b : _series)
-        make(b);
+    if (!films)
+        for (Buffer& b : _series)
+            make(b);
 
     device->Release();
 
@@ -167,12 +170,13 @@ static bool LabFits(ID3D12Resource* target, const D3D12_RESOURCE_DESC& desc)
 
 void DlssNrLab_Dx12::Take(ID3D12GraphicsCommandList* list, ID3D12Resource* target, D3D12_RESOURCE_STATES state, int at, int of, bool before)
 {
-    if (_want < 0 || _want >= (int) _pictures.size() || list == nullptr || target == nullptr || before != (_sizes[(size_t) _want].size == 0))
+    if (_want < 0 || _want >= (int) _sizes.size() || _pictures.empty() || list == nullptr || target == nullptr || before != (_sizes[(size_t) _want].size == 0))
         return;
 
-    const int k = at - (of - (int) kSeries);
+    const int many = _each > 1 ? (int) kFilm : (int) kSeries;
+    const int k = at - (of - many);
 
-    if (at < 0 || k < 0 || k >= (int) kSeries)
+    if (at < 0 || k < 0 || k >= many)
         return;
 
     if (!LabFits(target, _desc))
@@ -183,12 +187,12 @@ void DlssNrLab_Dx12::Take(ID3D12GraphicsCommandList* list, ID3D12Resource* targe
         return;
     }
 
-    Copy(list, target, state, k + 1 == (int) kSeries ? _pictures[(size_t) _want] : _series[k], false);
+    Copy(list, target, state, _each > 1 ? _pictures[(size_t) _want * _each + (size_t) k] : k + 1 == many ? _pictures[(size_t) _want] : _series[k], false);
     _taken |= 1u << k;
 
-    if (k + 1 == (int) kSeries)
+    if (k + 1 == many)
     {
-        if (_taken != (1u << kSeries) - 1)
+        if (_taken != (1u << many) - 1)
         {
             // Frames went by without it: once more, from the beginning.
             _taken = 0;
@@ -221,7 +225,7 @@ void DlssNrLab_Dx12::Tick(ID3D12GraphicsCommandList* list, ID3D12Resource* targe
     {
         std::lock_guard<std::mutex> lock(_shared->mutex);
 
-        if (!_shared->there[(size_t) show])
+        if (!_shared->there[(size_t) show / _each])
             return;
     }
 
@@ -231,7 +235,7 @@ void DlssNrLab_Dx12::Tick(ID3D12GraphicsCommandList* list, ID3D12Resource* targe
 // The pictures of a step, on a thread of its own.
 void DlssNrLab_Dx12::Look(int step)
 {
-    if (step < 0 || step >= (int) _pictures.size() || _shared == nullptr)
+    if (step < 0 || step >= (int) _sizes.size() || _pictures.empty() || _shared == nullptr)
         return;
 
     // Only to be shown.

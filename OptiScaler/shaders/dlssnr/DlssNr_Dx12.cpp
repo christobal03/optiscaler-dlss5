@@ -4161,7 +4161,7 @@ void AutoTick()
     if (g_benchCompare >= 0 || ActiveCompare() != 0)
         return;
 
-    const int maxPace = DlssNrAuto::Controller::kMost;
+    const int maxPace = DlssNrAuto::Controller::Known(std::clamp(cfg.DlssNrMaxPace.value_or_default(), 1, DlssNrAuto::Controller::kMost));
     const double maxLoad = std::clamp(cfg.DlssNrAutoMaxLoad.value_or_default(), 50.0f, 99.0f);
     const int minPace = std::min(DlssNrAuto::Controller::Known((int) std::lround(cfg.DlssNrAutoMinPace.value_or_default())), maxPace);
 
@@ -4320,13 +4320,15 @@ struct Lab
     bool begun = false; // there is room for its pictures
 
     // "Help me choose": what one pass costs is measured at two sizes, the rest is reckoned, and only what fits is made a picture of.
-    bool choose = false;
+    bool choose = false, thorough = false;
+    bool films = false; // of the Speeds, on a view that turns
     DlssNrChoose::Room room;
     std::vector<DlssNrChoose::Combo> combos; // known beforehand at another place
     double measured[2] = { -1.0, -1.0 };
 };
 
-constexpr size_t kChoosePictures = 9; // Combos() has no more
+constexpr size_t kChoosePictures = 13; // Combos() has no more
+bool g_labFilms = false;               // those of the Speeds are there
 std::vector<DlssNrChoose::Combo> g_labCombos; // what there are pictures of, to choose from
 
 DlssNrLab::Step LabStep(const DlssNrChoose::Combo& c)
@@ -5119,6 +5121,27 @@ void CalTick(Config& cfg, double now, int turn, bool building)
 // Under g_costMutex. Nothing but the model: on every frame, without Periphery, without what is carried or corrected.
 void LabApply(Config& cfg)
 {
+    // Your own settings, at another Speed.
+    if (g_labNow.films)
+    {
+        const int pace = DlssNrChoose::kSpeeds[std::min(g_labNow.at, std::size(DlssNrChoose::kSpeeds) - 1)];
+        const bool wasCached = cfg.DlssNrCacheEnabled.value_or_default();
+        cfg.DlssNrSharePasses.set_volatile_value(0);
+        cfg.DlssNrSpreadPasses.set_volatile_value(true);
+        cfg.DlssNrCutPasses.set_volatile_value(EffPasses(cfg) >= 2 && pace >= 2 * (int) EffPasses(cfg));
+        cfg.DlssNrPace.set_volatile_value((float) pace);
+        cfg.DlssNrCacheEnabled.set_volatile_value(pace > 1);
+        cfg.DlssNrCacheInterval.set_volatile_value((uint32_t) pace);
+        cfg.DlssNrCacheAdaptive.set_volatile_value(false);
+        cfg.DlssNrCacheBudgetMs.set_volatile_value(0.0f);
+        cfg.DlssNrCacheAsync.set_volatile_value(false);
+
+        if (!wasCached && pace > 1 && g_cache != nullptr)
+            g_cache->Invalidate();
+
+        return;
+    }
+
     const auto& step = g_labNow.sizes[g_labNow.at];
     DlssNrCalibrate::Set s;
     s.passes = step.passes > 0 ? step.passes : g_labNow.passes, s.pace = 1;
@@ -5141,7 +5164,7 @@ bool LabCombos(double whole, double half)
 {
     Lab& l = g_labNow;
     const auto cost = DlssNrChoose::Cost::From(whole, half);
-    l.combos = DlssNrChoose::Combos(cost, l.room);
+    l.combos = DlssNrChoose::Combos(cost, l.room, l.thorough);
     LOG_INFO("DLSS 5 Lab, to choose from: one pass {:.2f} ms whole, {:.2f} at half; the game {:.1f} of {:.1f} ms, Speed up to x{}: {} fit", whole, half, l.room.game,
              l.room.frame, l.room.pace, l.combos.size());
 
@@ -5165,6 +5188,13 @@ void LabNext(Config& cfg, double now)
 
     if (++l.at >= l.sizes.size())
     {
+        if (l.films)
+        {
+            g_labFilms = true;
+            LabEnd(cfg, false, "");
+            return;
+        }
+
         if (!l.choose)
         {
             LabEnd(cfg, true, "Done: the results are in DLSS 5 Lab");
@@ -5262,11 +5292,11 @@ void LabTick(Config& cfg, double now, int turn, bool building)
             l.since = now;
 
         // The moment that is played starts it anew: only what is measured has to settle.
-        if (const bool measured = !l.choose || (l.combos.empty() && l.at < 2); !measured)
+        if (const bool measured = !l.films && (!l.choose || (l.combos.empty() && l.at < 2)); !measured)
         {
             const auto& s = l.sizes[l.at];
 
-            if (now - l.since < 1.2 || (s.first < s.size) != g_nr.firstWasSmall)
+            if (now - l.since < 1.2 || (!l.films && (s.first < s.size) != g_nr.firstWasSmall))
                 break;
 
             g_lab.Want((int) l.at);
@@ -10141,7 +10171,8 @@ CostStatus GetCosts()
     {
         const auto& step = g_labNow.sizes[std::min(g_labNow.at, g_labNow.sizes.size() - 1)];
         s.step = (int) g_labNow.at + 1, s.steps = (int) (g_labNow.choose && g_labNow.combos.empty() ? kChoosePictures : g_labNow.sizes.size());
-        s.doing = g_labNow.choose             ? std::string("the pictures to choose from")
+        s.doing = g_labNow.films              ? std::string("the films of the Speeds")
+                  : g_labNow.choose           ? std::string("the pictures to choose from")
                   : step.size == 0         ? std::string("the picture without DLSS 5")
                   : step.first < step.size ? std::format("DLSS 5 at {}%, first pass at {}%", step.size, step.first)
                                            : std::format("DLSS 5 at {}%", step.size);
@@ -10192,12 +10223,50 @@ bool Calibrating()
     return g_cal.stage != CalStage::Off || g_labNow.stage != LabStage::Off;
 }
 
-bool StartLabChoose(int pace, double fps, const std::vector<DlssNrChoose::Combo>& only)
+void ShowLabFilm(int speed, int frame) { g_lab.ShowFilm(speed, frame); }
+
+bool StartLabFilms()
 {
     Config& cfg = *Config::Instance();
     std::lock_guard<std::mutex> lock(g_costMutex);
     g_labSaid.clear();
     g_labCombos.clear();
+    g_labFilms = false;
+
+    if (EffPreSr(cfg))
+    {
+        g_labSaid = "Not possible while DLSS 5 runs before the upscaler.";
+        return false;
+    }
+
+    if (!MeasureKeep(cfg))
+    {
+        g_labSaid = "Not now: DLSS 5 has to be running, and nothing else being measured.";
+        return false;
+    }
+
+    g_labAbout = {};
+    g_labNow = {};
+    g_labNow.films = true;
+    g_labNow.passes = (int) EffPasses(cfg);
+    g_labNow.sizes.assign(std::size(DlssNrChoose::kSpeeds), DlssNrLab::Step {});
+    g_labNow.since = g_labNow.stepSince = g_labNow.seen = SmoothClock();
+    g_labNow.stage = LabStage::Moment;
+    g_labAsked = true;
+    g_measuring = true;
+    g_measureFilmStop = false;
+    g_costWatch.Forget();
+    LOG_INFO("DLSS 5 Lab: films of the Speeds, {} pass(es)", g_labNow.passes);
+    return true;
+}
+
+bool StartLabChoose(int pace, double fps, bool thorough, const std::vector<DlssNrChoose::Combo>& only)
+{
+    Config& cfg = *Config::Instance();
+    std::lock_guard<std::mutex> lock(g_costMutex);
+    g_labSaid.clear();
+    g_labCombos.clear();
+    g_labFilms = false;
 
     if (EffPreSr(cfg))
     {
@@ -10220,6 +10289,7 @@ bool StartLabChoose(int pace, double fps, const std::vector<DlssNrChoose::Combo>
     g_labAbout = {};
     g_labNow = {};
     g_labNow.choose = true;
+    g_labNow.thorough = thorough;
     g_labNow.passes = 1;
     g_labNow.combos = only;
     g_labNow.room.game = g_costGame;
@@ -10248,6 +10318,7 @@ bool StartLab(int passes, int which, int other, const std::string& model)
     std::lock_guard<std::mutex> lock(g_costMutex);
     g_labSaid.clear();
     g_labCombos.clear();
+    g_labFilms = false;
 
     if (EffPreSr(cfg))
     {
@@ -10293,7 +10364,12 @@ LabStatus GetLab()
     s.runs = g_labRuns;
 
     if (!s.on)
-        s.pictures = g_lab.Pictures(), s.combos = g_labCombos;
+    {
+        if (g_labFilms)
+            s.films = true;
+        else
+            s.pictures = g_lab.Pictures(), s.combos = g_labCombos;
+    }
 
     s.shown = -1;
 
@@ -10354,7 +10430,7 @@ bool StartCalibration(int passes, double fps, const std::string& notes)
     g_cal.game = g_costGame;
     g_cal.goal.passes = std::clamp(passes, 1, 3);
     g_cal.goal.fps = std::clamp(fps, 10.0, 500.0);
-    g_cal.goal.maxPace = DlssNrAuto::Controller::kMost;
+    g_cal.goal.maxPace = DlssNrAuto::Controller::Known(std::clamp(cfg.DlssNrMaxPace.value_or_default(), 1, DlssNrAuto::Controller::kMost));
     // What the GPU is to keep free, on average.
     g_cal.goal.spare = std::clamp(1.0 - cfg.DlssNrAutoMaxLoad.value_or_default() * 0.01, 0.01, 0.5);
 
@@ -11309,7 +11385,7 @@ void EvaluateAfterUpscale(ID3D12GraphicsCommandList* cmdList, NVSDK_NGX_Paramete
             if (g_labNow.choose && g_labNow.combos.empty())
                 room.resize(kChoosePictures);
 
-            g_labNow.begun = g_lab.Begin(target, room, g_labAbout, g_labNow.choose ? std::filesystem::path() : beside / std::format("lab-{:02}", n)) && g_replay.Record();
+            g_labNow.begun = g_lab.Begin(target, room, g_labAbout, g_labNow.choose || g_labNow.films ? std::filesystem::path() : beside / std::format("lab-{:02}", n), g_labNow.films) && g_replay.Record();
         }
     }
 

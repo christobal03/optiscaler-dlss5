@@ -4056,3 +4056,55 @@ DLSS 5 al %d%% cabría. O baja la resolución del juego.|
 Baja la resolución del juego.|
 =  |  VRAM too short|
  |  VRAM insuficiente|
+= Turn the view slowly, left and right, and go on|
+Gira la vista despacio, a izquierda y derecha, sin parar|
+= A little faster|
+Un poco más rápido|
+= Speed: x%d at most|
+Velocidad: x%d como máximo|
+= Now the picture. Go in front of a face, in daylight, and stand still.|
+Ahora la imagen. Ponte ante una cara, de día, y no te muevas.|
+= Go somewhere dark, and stand still.|
+Ve a un sitio oscuro y no te muevas.|
+= Go where there is much detail, plants or a crowd, and stand still.|
+Ve donde haya mucho detalle, plantas o gente, y no te muevas.|
+= Then press both sticks in.|
+Luego pulsa los dos sticks a la vez.|
+= Then press Enter.|
+Luego pulsa Intro.|
+= Two films at a time: which one is cleaner where it moves?|
+Dos películas cada vez: ¿cuál es más limpia en movimiento?|
+= A: calibrate with it now|
+A: calibrar con esto ahora|
+= Up: calibrate with it now|
+Arriba: calibrar con esto ahora|
+= Y: see at another place first|
+Y: verlo antes en otro sitio|
+= Down: see at another place first|
+Abajo: verlo antes en otro sitio|
+= B: back to the menu|
+B: volver al menú|
+= Backspace: back to the menu|
+Retroceso: volver al menú|
+= Two at a time, on the whole screen, without a word of what they are: you say which one you like better, and Calibrate does the rest. Only what your graphics card can carry is shown.|
+De dos en dos, a pantalla completa, sin decir qué son: dices cuál te gusta más y Calibrate hace el resto. Solo se muestra lo que tu tarjeta gráfica puede con ello.|
+= Speed too, on films of my game|
+La velocidad también, con películas de mi juego|
+= How high Speed may go is a matter of taste as well: more of DLSS 5 fits, and more faults are seen where things move.\nFirst you turn the view for a moment. Then two or three films are held against DLSS 5 on every frame.\nThey take one to two gigabytes of the computer's memory for as long.|
+Hasta dónde puede llegar la velocidad también es cuestión de gusto: cabe más DLSS 5 y se ven más fallos en movimiento.\nPrimero giras la vista un momento. Luego se comparan dos o tres películas con DLSS 5 en cada imagen.\nOcupan entre uno y dos gigabytes de memoria del ordenador mientras tanto.|
+= How long|
+Duración|
+= Quick: 4 or 5 choices|
+Rápido: 4 o 5 elecciones|
+= Thorough: 5 to 7 choices|
+Completo: de 5 a 7 elecciones|
+= Everything is said on the screen, and done with the gamepad or the arrow keys: the menu closes and comes back at the end.\nBest in front of a face, in daylight. How many frames the game is to draw is taken from Calibrate, in the DLSS 5 tab.|
+Todo se explica en pantalla y se hace con el mando o las flechas: el menú se cierra y vuelve al final.\nMejor ante una cara, de día. Cuántas imágenes debe dibujar el juego se toma de Calibrate, en la pestaña DLSS 5.|
+= Calibrate with it|
+Calibrar con esto|
+= Calibrate has put on: %s|
+Calibrate ha puesto: %s|
+= DLSS 5 on every second, third... frame leaves room for more of it, and shows more faults where things move.\nCalibrate stays below this, and Auto too, in heavy scenes as well. DLSS 5 Lab helps to choose it.|
+DLSS 5 en una de cada dos, tres... imágenes deja sitio para más, y muestra más fallos en movimiento.\nCalibrate no lo supera, y Auto tampoco, ni en escenas pesadas. DLSS 5 Lab ayuda a elegirlo.|
+= the films of the Speeds|
+las películas de las velocidades|

@@ -53,38 +53,44 @@ struct Room
     }
 };
 
-// Of every number of passes the finest that fits, the lightest, and one between.
-inline std::vector<Combo> Combos(const Cost& cost, const Room& room)
+// Of every number of passes what fits, the finest first. thorough: more sizes, and the first pass whole.
+inline std::vector<Combo> Combos(const Cost& cost, const Room& room, bool thorough)
 {
     std::vector<Combo> all;
 
     for (int passes = 1; passes <= 3; ++passes)
     {
         std::vector<Combo> fit;
-
-        // The first pass at half is hardly seen, and saves much: time, and the memory a third model would not find.
-        for (Combo c : { Combo { passes, 50, 100 }, Combo { passes, 50, 85 }, Combo { passes, 50, 70 }, Combo { passes, 50, 60 },
-                         Combo { passes, 50, 50 } })
+        auto add = [&](int first, int size)
         {
-            if (passes < 2)
+            Combo c { passes, first, size };
+
+            // A first pass of a size of its own needs a frame of its own.
+            if (passes < 2 || room.pace < passes)
                 c.first = c.size;
 
             c.ms = cost.Of(c);
 
             if (room.Fits(c, cost) && std::find(fit.begin(), fit.end(), c) == fit.end())
                 fit.push_back(c);
-        }
+        };
 
-        if (fit.empty())
-            continue;
+        // Not with three: the memory a third one of that size would not find.
+        if (thorough && passes == 2)
+            add(100, 100);
 
-        all.push_back(fit.front());
+        // The first pass at half is hardly seen, and saves much.
+        for (int size : { 100, 80, 65, 50 })
+            add(50, size);
 
-        if (fit.size() > 2)
-            all.push_back(fit[fit.size() / 2]);
+        // Little fits: every step of it.
+        if (fit.size() == 1 && fit[0].size == 50)
+            fit.clear(), add(50, 60), add(50, 55), add(50, 50);
 
-        if (fit.size() > 1)
-            all.push_back(fit.back());
+        if (!thorough && fit.size() > 3)
+            fit.erase(fit.begin() + 1);
+
+        all.insert(all.end(), fit.begin(), fit.end());
     }
 
     return all;
@@ -101,18 +107,15 @@ class Duels
 {
   public:
     // The first place. Combos() in its order.
-    void Start(const std::vector<Combo>& combos)
+    void Start(const std::vector<Combo>& combos, bool thorough)
     {
         *this = {};
+        _thorough = thorough;
         _all = combos;
 
         for (int passes = 1; passes <= 3; ++passes)
-            for (const Combo& c : _all)
-                if (c.passes == passes)
-                {
-                    _high.push_back(c);
-                    break;
-                }
+            if (const auto own = Of(passes); !own.empty())
+                _high.push_back(own[0]);
 
         if (_high.empty())
             return;
@@ -122,11 +125,13 @@ class Duels
         Go();
     }
 
-    // Another place: only the two that were left.
-    void Again(const Combo& best, const Combo& other)
+    // Another place: only the two that were left. thorough: twice, should it be chance.
+    void Again(const Combo& best, const Combo& other, bool thorough)
     {
         *this = {};
-        _best = best, _other = other, _hasOther = true;
+        _thorough = thorough;
+        _best = best;
+        Keep(other);
         _one = best, _two = other;
         _stage = Stage::Last;
         _on = !(best == other);
@@ -157,18 +162,26 @@ class Duels
             _loser = lost, _hasLoser = true;
             break;
 
-        case Stage::Light: // the finest against the lightest
-            if (won == _light)
-                _best = won, _stage = Stage::Check;
-            else if (_middle == _light || _middle == _best)
-                _stage = Stage::Check;
-            else
-                _stage = Stage::Middle;
-
+        case Stage::Sizes: // _own[0] is the best so far among the finer ones, _low the lightest that is not good enough
             Keep(lost);
+
+            if (won == _own[_at])
+                _best = won, _high_ = _at;
+            else
+                _low = _at;
+
+            if (_first)
+            {
+                // The lightest is as good: nothing between can be better.
+                _first = false;
+
+                if (_low != _at)
+                    _low = _high_ + 1;
+            }
+
             break;
 
-        case Stage::Middle:
+        case Stage::First:
             _best = won;
             Keep(lost);
             _stage = Stage::Check;
@@ -177,11 +190,20 @@ class Duels
         case Stage::Check:
             _best = won;
             Keep(lost);
-            _stage = Stage::Done;
+            _stage = Stage::Twice;
             break;
 
         case Stage::Last:
-            _best = won, _other = lost;
+            _best = won;
+            Keep(lost);
+            _stage = Stage::Twice;
+            break;
+
+        case Stage::Twice:
+            // Said the other way round this time: there is no difference then.
+            if (a != Answer::Same && !(won == _best) && _other.ms < _best.ms)
+                std::swap(_best, _other);
+
             _stage = Stage::Done;
             break;
 
@@ -195,13 +217,26 @@ class Duels
     enum class Stage
     {
         Passes,
-        Light,
-        Middle,
+        Sizes,
+        First, // whether a first pass that is whole is seen
         Check, // against the other number of passes once more, now that it is of another size
         Last,
+        Twice, // the last two once more
         Done
     };
 
+    std::vector<Combo> Of(int passes) const
+    {
+        std::vector<Combo> own;
+
+        for (const Combo& c : _all)
+            if (c.passes == passes && !Whole(c))
+                own.push_back(c);
+
+        return own;
+    }
+
+    static bool Whole(const Combo& c) { return c.passes == 2 && c.first == 100; }
     void Keep(const Combo& c) { _other = c, _hasOther = true; }
 
     void Go()
@@ -216,37 +251,55 @@ class Duels
                 return;
             }
 
-            // Of its number of passes: the lightest, and the one between.
-            std::vector<Combo> own;
-
-            for (const Combo& c : _all)
-                if (c.passes == _best.passes)
-                    own.push_back(c);
-
             _finest = _best;
-            _light = own.back(), _middle = own[own.size() / 2];
-            _stage = _light == _best ? Stage::Check : Stage::Light;
+            _own = Of(_best.passes);
+            _high_ = 0, _low = _own.size(), _first = true;
+            _stage = Stage::Sizes;
 
             if (_hasLoser)
                 Keep(_loser);
         }
 
-        if (_stage == Stage::Light)
+        // The lightest first, then between the two: half of what is left every time.
+        if (_stage == Stage::Sizes)
         {
-            _one = _best, _two = _light;
-            return;
+            if (_low - _high_ > 1)
+            {
+                _at = _first ? _own.size() - 1 : (_high_ + _low) / 2;
+                _one = _best, _two = _own[_at];
+                return;
+            }
+
+            _stage = Stage::First;
         }
 
-        if (_stage == Stage::Middle)
+        if (_stage == Stage::First)
         {
-            _one = _best, _two = _middle;
-            return;
+            for (const Combo& c : _all)
+                if (Whole(c) && _best.passes == 2 && _best.size == 100 && !(c == _best))
+                {
+                    _one = _best, _two = c;
+                    return;
+                }
+
+            _stage = Stage::Check;
         }
 
         // Nothing new to ask where the finest one stayed: it has met that one already.
-        if (_stage == Stage::Check && _hasLoser && !(_best == _finest))
+        if (_stage == Stage::Check)
         {
-            _one = _loser, _two = _best;
+            if (_hasLoser && !(_best == _finest))
+            {
+                _one = _loser, _two = _best;
+                return;
+            }
+
+            _stage = Stage::Twice;
+        }
+
+        if (_stage == Stage::Twice && _thorough && _hasOther && _round > 0 && !(_other == _best))
+        {
+            _one = _other, _two = _best;
             return;
         }
 
@@ -254,12 +307,42 @@ class Duels
         _on = false;
     }
 
-    std::vector<Combo> _all, _high;
-    Combo _best, _other, _loser, _finest, _light, _middle, _one, _two;
-    size_t _next = 0;
+    std::vector<Combo> _all, _high, _own;
+    Combo _best, _other, _loser, _finest, _one, _two;
+    size_t _next = 0, _high_ = 0, _low = 0, _at = 0;
     int _round = 0;
     Stage _stage = Stage::Passes;
-    bool _on = false, _hasOther = false, _hasLoser = false;
+    bool _on = false, _hasOther = false, _hasLoser = false, _first = false, _thorough = false;
+};
+
+// How high Speed may go: the same short film of a turning view, with DLSS 5 on every frame and with DLSS 5 on every so many. The highest
+// one that is not worse to the eye.
+inline constexpr int kSpeeds[] = { 1, 2, 3, 4, 6, 8 };
+
+class Speeds
+{
+  public:
+    void Start() { *this = {}, _on = true, _at = 3; }
+    bool On() const { return _on; }
+    int Round() const { return _round; }
+    int Asked() const { return kSpeeds[_at]; } // against x1
+    int Best() const { return kSpeeds[_ok]; }
+
+    // worse: it looks worse than DLSS 5 on every frame does.
+    void Say(bool worse)
+    {
+        if (!_on)
+            return;
+
+        ++_round;
+        (worse ? _bad : _ok) = _at;
+        _on = _bad - _ok > 1;
+        _at = (_ok + _bad) / 2;
+    }
+
+  private:
+    int _ok = 1, _bad = 6, _at = 3, _round = 0; // x2 is the least there is to choose
+    bool _on = false;
 };
 
 // Of what was chosen at every place: the one chosen most often, the lighter one where that is even.

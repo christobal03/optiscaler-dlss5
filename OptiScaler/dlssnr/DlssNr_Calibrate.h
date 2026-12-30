@@ -536,7 +536,7 @@ class Search
                             const Guess g = Work(k, s);
 
                             // Not one that cannot keep up on average, however evenly its work is spread.
-                            if (g.possible && (game < 0.0 || game + g.mean <= budget * 1.01 + 0.3 || (pace == 8 && periphery == 3)))
+                            if (g.possible && (game < 0.0 || game + g.mean <= budget * 1.01 + 0.3 || (pace == _goal.maxPace && periphery == 3)))
                                 _tries.push_back({ s, false, g.mean, g.longest, g.harm });
                         }
 

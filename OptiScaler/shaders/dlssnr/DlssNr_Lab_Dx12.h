@@ -6,6 +6,7 @@
 // Nothing goes on the list but copies: the game's state is left as it is. The pictures are in the computer's memory.
 #include <d3d12.h>
 
+#include <algorithm>
 #include <atomic>
 #include <filesystem>
 #include <memory>
@@ -18,9 +19,10 @@ class DlssNrLab_Dx12
 {
   public:
     static constexpr unsigned int kSeries = 6; // of the moment that is played again, the last ones
+    static constexpr unsigned int kFilm = 9;   // films: the last nine frames of it for every step, as the highest Speed has them
 
     // The first one is without DLSS 5, the second one everything whole. False: no memory, or a picture that cannot be read.
-    bool Begin(ID3D12Resource* target, const std::vector<DlssNrLab::Step>& sizes, const DlssNrLab::Run& about, const std::filesystem::path& folder);
+    bool Begin(ID3D12Resource* target, const std::vector<DlssNrLab::Step>& sizes, const DlssNrLab::Run& about, const std::filesystem::path& folder, bool films = false);
     // Without a folder they are only kept to be shown. Others from here on, no more than Begin was given: those before stay the same.
     void Steps(const std::vector<DlssNrLab::Step>& sizes);
     // The pictures of this one are taken from the next moment played.
@@ -41,6 +43,7 @@ class DlssNrLab_Dx12
 
     // From the menu's thread.
     void Show(int step) { _show = step; }
+    void ShowFilm(int step, int frame) { _show = step < 0 ? -1 : step * (int) kFilm + std::clamp(frame, 0, (int) kFilm - 1); }
     int Shown() const { return _show; }
     std::vector<DlssNrLab::Step> Pictures() const; // the ones there is a picture of
     int Step(size_t picture) const;    // of Pictures
@@ -78,6 +81,7 @@ class DlssNrLab_Dx12
     std::filesystem::path _folder;
     int _want = -1, _wait = 0, _looked = -1;
     unsigned int _taken = 0;
+    unsigned int _each = 1; // pictures of a step
     bool _failed = false, _unreadable = false;
     std::atomic<int> _show = -1;
     std::vector<std::pair<ID3D12Resource*, int>> _old;

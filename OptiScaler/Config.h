@@ -541,6 +541,7 @@ class Config
     CustomOptional<bool> DlssNrAuto { false };
     CustomOptional<float> DlssNrAutoMaxLoad { 95.0f };
     CustomOptional<float> DlssNrAutoMinPace { 1.0f }; // the Speed Auto always comes back to
+    CustomOptional<int> DlssNrMaxPace { 8 }; // Speed goes no higher: Calibrate, and Auto
     CustomOptional<int> DlssNrCalibrateScale { 0 };   // taken from DLSS 5 Lab: these sizes stay as they are, percent. 0: it chooses them itself
     CustomOptional<int> DlssNrCalibrateFirst { 100 }; // of the first pass
     CustomOptional<int> DlssNrCalibratePasses { 2 };  // what Calibrate was last asked for

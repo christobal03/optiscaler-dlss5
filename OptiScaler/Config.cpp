@@ -461,6 +461,7 @@ bool Config::Reload(std::filesystem::path iniPath)
             DlssNrFilmHeight.set_from_config(readFloat("DlssNr", "FilmHeight"));
             DlssNrAuto.set_from_config(readBool("DlssNr", "Auto"));
             DlssNrAutoMinPace.set_from_config(readFloat("DlssNr", "AutoMinPace"));
+            DlssNrMaxPace.set_from_config(readInt("DlssNr", "MaxPace"));
             DlssNrCalibrateScale.set_from_config(readInt("DlssNr", "CalibrateScale"));
             DlssNrCalibrateFirst.set_from_config(readInt("DlssNr", "CalibrateFirst"));
             DlssNrCalibratePasses.set_from_config(readInt("DlssNr", "CalibratePasses"));
@@ -2059,6 +2060,7 @@ bool Config::SaveIni()
     ini.SetValue("DlssNr", "FilmHeight", GetFloatValue(Instance()->DlssNrFilmHeight.value_for_config()).c_str());
     ini.SetValue("DlssNr", "Auto", GetBoolValue(Instance()->DlssNrAuto.value_for_config()).c_str());
     ini.SetValue("DlssNr", "AutoMinPace", GetFloatValue(Instance()->DlssNrAutoMinPace.value_for_config()).c_str());
+    ini.SetValue("DlssNr", "MaxPace", GetIntValue(Instance()->DlssNrMaxPace.value_for_config()).c_str());
     ini.SetValue("DlssNr", "CalibrateScale", GetIntValue(Instance()->DlssNrCalibrateScale.value_for_config()).c_str());
     ini.SetValue("DlssNr", "CalibrateFirst", GetIntValue(Instance()->DlssNrCalibrateFirst.value_for_config()).c_str());
     ini.SetValue("DlssNr", "CalibratePasses", GetIntValue(Instance()->DlssNrCalibratePasses.value_for_config()).c_str());

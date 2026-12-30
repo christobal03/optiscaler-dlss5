@@ -203,6 +203,7 @@ struct LabStatus
     std::string said;           // how it ended, or why it did not begin
     std::vector<DlssNrLab::Step> pictures;
     int shown = -1;             // which of them is on the screen
+    bool films = false;                      // of the Speeds are there, and no pictures
     std::vector<DlssNrChoose::Combo> combos; // what of them is there to choose from
     std::vector<DlssNrLab::Run> runs; // the newest first
 };
@@ -210,7 +211,10 @@ struct LabStatus
 bool StartLab(int passes, int which, int other, const std::string& model); // DlssNrLab::Steps
 // Pictures to choose from, of what fits: pace, the highest Speed wanted; fps, the frames the game is to draw itself. only: those, at
 // another place.
-bool StartLabChoose(int pace, double fps, const std::vector<DlssNrChoose::Combo>& only);
+bool StartLabChoose(int pace, double fps, bool thorough, const std::vector<DlssNrChoose::Combo>& only);
+// Half a second of a view that turns, at every one of DlssNrChoose::kSpeeds.
+bool StartLabFilms();
+void ShowLabFilm(int speed, int frame);
 void LeaveOutLab(const std::string& folder, bool out);
 LabStatus GetLab();
 void ShowLab(int picture); // of LabStatus::pictures; -1: the game

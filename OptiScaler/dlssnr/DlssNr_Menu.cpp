@@ -5,6 +5,7 @@
 #include "DlssNr_SmoothHook.h"
 #include "DlssNr_Upright.h"
 #include "DlssNr_Fits.h"
+#include <State.h>
 #include <dlssnr/DlssNr_GpuTrace.h>
 
 #include "DlssNr.h"
@@ -38,6 +39,8 @@
 
 namespace DlssNr
 {
+static void MaxPaceCombo(Config* config);
+
 
 // The "(?)" marker every control carries, matching the rest of the menu.
 static void HelpMarker(const char* tip)
@@ -952,6 +955,7 @@ static void SectionCalibrate(Config* config)
 
     HelpMarker("Calibrate leaves this much free, and Speed goes up when the GPU works harder than this. 95% suits most games."
                "\nLower: more in reserve for heavy scenes and a cooler GPU, but a picture with more saved on it.");
+    MaxPaceCombo(config);
 
     if (frames.valid)
     {
@@ -5390,12 +5394,19 @@ struct Choosing
     enum class At
     {
         Off,
-        Pictures, // are being made
-        Ready,    // what to press is said
-        Round,    // two pictures, and not a word
+        Turn,       // the view is to be turned: the films are of that
+        Films,      // are being made
+        ReadyFilms, // what to press is said
+        FilmRound,  // two films, and not a word
+        Walk,       // to where the pictures are to be of; the game has its gamepad
+        Pictures,   // are being made
+        Ready,
+        Round,
         Result
     };
     At at = At::Off;
+    DlssNrChoose::Speeds speeds;
+    int frame = 0;                      // of the film, counted as they are shown
     DlssNrChoose::Duels duels;
     bool second = false;                // which of the two is on the screen
     bool seen[2] {};
@@ -5408,6 +5419,27 @@ struct Choosing
 };
 
 static Choosing g_choosing;
+static bool g_chooseThorough = true;
+
+// Frame generation makes up frames from how the game says things move, and behind a film the game stands still.
+static std::optional<decltype(Config::FGEnabled)> g_chooseFrameGen;
+
+static void ChooseFrameGen(bool on)
+{
+    Config* config = Config::Instance();
+
+    if (!on && !g_chooseFrameGen.has_value() && State::Instance().activeFgOutput != FGOutput::NoFG && config->IsFGEnabled())
+    {
+        g_chooseFrameGen = config->FGEnabled;
+        config->FGEnabled.set_volatile_value(false);
+    }
+    else if (on && g_chooseFrameGen.has_value())
+    {
+        config->FGEnabled = *g_chooseFrameGen;
+        g_chooseFrameGen.reset();
+        State::Instance().fgChanged = true;
+    }
+}
 
 bool LabLooking() { return g_labAt >= 0 || g_choosing.at != Choosing::At::Off; }
 
@@ -5442,14 +5474,31 @@ static double DrawnWanted(Config* config)
     return frames.valid ? frames.fps : 60.0;
 }
 
-static void ChooseRound()
+static void ChooseRound(bool film = false)
 {
     auto& c = g_choosing;
-    c.at = Choosing::At::Round;
+    c.at = film ? Choosing::At::FilmRound : Choosing::At::Round;
     c.second = false;
     c.seen[0] = true, c.seen[1] = false;
-    c.turned = (GetTickCount64() / 7 + (unsigned long long) c.duels.Round() * 3) % 2 == 1;
+    c.turned = (GetTickCount64() / 7 + (unsigned long long) (film ? c.speeds.Round() : c.duels.Round()) * 3) % 2 == 1;
     c.since = ImGui::GetTime();
+    c.frame = 0;
+}
+
+static void ChoosePictures(const std::vector<DlssNrChoose::Combo>& only)
+{
+    Config* config = Config::Instance();
+    g_labAt = -1;
+    ShowLab(-1);
+    g_choosing.at = StartLabChoose(std::max(config->DlssNrMaxPace.value_or_default(), 1), DrawnWanted(config), g_chooseThorough, only) ? Choosing::At::Pictures
+                                                                                                                                     : Choosing::At::Off;
+}
+
+static void ChooseUse(Config* config, const DlssNrChoose::Combo& c)
+{
+    config->DlssNrCalibrateScale = c.size;
+    config->DlssNrCalibrateFirst = c.passes < 2 ? c.size : c.first;
+    config->DlssNrCalibratePasses = c.passes;
 }
 
 static void ChooseDone()
@@ -5478,40 +5527,76 @@ static void ChooseDone()
              c.duels.Best().first, c.duels.Best().ms);
 }
 
-// hit: left, right, this one, no difference, back.
-static void ChooseTick(const LabStatus& lab, const bool (&hit)[5])
+// hit: left, right, this one, no difference, back. go: where the game has the gamepad, both its sticks pressed in.
+static void ChooseTick(const LabStatus& lab, const bool (&hit)[5], bool go)
 {
+    using At = Choosing::At;
     auto& c = g_choosing;
+    const double now = ImGui::GetTime();
 
-    if (c.at == Choosing::At::Pictures)
+    switch (c.at)
     {
+    case At::Turn:
+    {
+        // While it really turns, where that is known: a film of a view that stands still says nothing.
+        const auto cache = GetCacheStatus();
+        const double waited = now - c.since;
+
+        if (waited >= 3.0 && (!cache.historyValid || cache.speed >= 3.0f || waited >= 12.0))
+            c.at = StartLabFilms() ? At::Films : At::Off;
+
+        return;
+    }
+    case At::Films:
+        if (!lab.on)
+            c.speeds.Start(), c.at = lab.films ? At::ReadyFilms : At::Off;
+
+        return;
+
+    case At::Walk:
+        if (go)
+            ChoosePictures(c.chosen.empty() ? std::vector<DlssNrChoose::Combo> {} : std::vector<DlssNrChoose::Combo> { c.best, c.other });
+
+        return;
+
+    case At::Pictures:
         if (lab.on)
             return;
 
         // It did not come to anything: the menu comes back and says why.
         if (lab.combos.empty())
         {
-            c.at = Choosing::At::Off;
+            c.at = At::Off;
             return;
         }
 
         if (c.chosen.empty())
-            c.all = lab.combos, c.duels.Start(lab.combos);
+            c.all = lab.combos, c.duels.Start(lab.combos, g_chooseThorough);
         else
-            c.duels.Again(c.best, c.other);
+            c.duels.Again(c.best, c.other, g_chooseThorough);
 
-        c.at = Choosing::At::Ready;
+        c.at = At::Ready;
         return;
+
+    default: break;
     }
 
     if (hit[4])
     {
         ShowLab(-1);
-        c.at = Choosing::At::Off;
+        c.at = At::Off;
         return;
     }
 
-    if (c.at == Choosing::At::Ready)
+    if (c.at == At::ReadyFilms)
+    {
+        if (hit[2])
+            ChooseFrameGen(false), ChooseRound(true);
+
+        return;
+    }
+
+    if (c.at == At::Ready)
     {
         if (!c.duels.On())
             ChooseDone();
@@ -5521,36 +5606,86 @@ static void ChooseTick(const LabStatus& lab, const bool (&hit)[5])
         return;
     }
 
-    if (c.at == Choosing::At::Result)
+    if (c.at == At::Result)
     {
         ShowLab(ChoosePicture(lab, c.duels.Best()));
 
-        if (hit[2] || hit[3])
+        // Straight on: the menu stays closed, and comes back with what Calibrate found.
+        if (hit[2])
         {
             ShowLab(-1);
-            c.at = Choosing::At::Off;
+            Config* config = Config::Instance();
+            ChooseUse(config, c.best);
+            StartCalibration(c.best.passes, DrawnWanted(config), ReportNow());
+            c.at = At::Off;
+        }
+        else if (hit[3] && c.two && c.chosen.size() < 3)
+        {
+            ShowLab(-1);
+            c.since = now;
+            c.at = At::Walk;
         }
 
         return;
     }
 
+    const bool film = c.at == At::FilmRound;
+
     if (hit[0] || hit[1])
-        c.second = !c.second, c.seen[c.second] = true;
+        c.second = !c.second, c.seen[c.second] = true, c.frame = 0;
+
+    const bool two = c.second != c.turned; // which one is on the screen
 
     // Only once both were looked at.
     if (hit[2] && !c.seen[1])
-        c.second = c.seen[1] = true;
+        c.second = c.seen[1] = true, c.frame = 0;
     else if (hit[2] || hit[3])
     {
-        c.duels.Say(hit[3] ? DlssNrChoose::Answer::Same : c.second != c.turned ? DlssNrChoose::Answer::Two : DlssNrChoose::Answer::One);
+        if (film)
+        {
+            // The first one has DLSS 5 on every frame.
+            c.speeds.Say(!hit[3] && !two);
 
-        if (c.duels.On())
-            ChooseRound();
+            if (c.speeds.On())
+                ChooseRound(true);
+            else
+            {
+                Config::Instance()->DlssNrMaxPace = c.speeds.Best();
+                LOG_INFO("DLSS 5 Lab: Speed up to x{}, after {} rounds", c.speeds.Best(), c.speeds.Round());
+                ShowLab(-1);
+                ChooseFrameGen(true);
+                c.since = now;
+                c.at = At::Walk;
+                return;
+            }
+        }
         else
         {
-            ChooseDone();
-            return;
+            c.duels.Say(hit[3] ? DlssNrChoose::Answer::Same : two ? DlssNrChoose::Answer::Two : DlssNrChoose::Answer::One);
+
+            if (c.duels.On())
+                ChooseRound();
+            else
+            {
+                ChooseDone();
+                return;
+            }
         }
+    }
+
+    if (film)
+    {
+        // Slower than it was, and it rests on the last one before it begins again.
+        constexpr int kHold = 3, kRest = 5, kFrames = 9;
+        const int asked = c.second != c.turned ? c.speeds.Asked() : 1;
+        int speed = 0;
+
+        for (int i = 0; i < (int) std::size(DlssNrChoose::kSpeeds); ++i)
+            if (DlssNrChoose::kSpeeds[i] == asked)
+                speed = i;
+
+        ShowLabFilm(speed, std::min((c.frame++ / kHold) % (kFrames + kRest), kFrames - 1));
+        return;
     }
 
     const int picture = ChoosePicture(lab, c.second != c.turned ? c.duels.Two() : c.duels.One());
@@ -5597,17 +5732,31 @@ void LabKeys(bool menuOpen)
     const auto lab = GetLab();
     closed = closed || !menuOpen;
 
-    // While its pictures are made it is Calibrate's: opened to be stopped.
-    if (choosing && g_choosing.at == Choosing::At::Pictures)
+    DWORD foreground = 0;
+    GetWindowThreadProcessId(GetForegroundWindow(), &foreground);
+    const bool ours = !menuOpen && foreground == GetCurrentProcessId();
+    XINPUT_GAMEPAD pad;
+    LabGamepad(pad);
+    auto key = [&](int vk) { return ours && (GetAsyncKeyState(vk) & 0x8000) != 0; };
+    auto button = [&](int mask) { return ours && (pad.wButtons & mask) != 0; };
+    const bool making = g_choosing.at == Choosing::At::Films || g_choosing.at == Choosing::At::Pictures;
+
+    // The game has its gamepad. What is being made is stopped in the menu, like Calibrate.
+    if (making || ((g_choosing.at == Choosing::At::Turn || g_choosing.at == Choosing::At::Walk) && !(menuOpen && closed)))
     {
         const bool nothing[5] {};
-        ChooseTick(lab, nothing);
+        static bool wasGo = false;
+        const bool go = key(VK_RETURN) || (button(XINPUT_GAMEPAD_LEFT_THUMB) && button(XINPUT_GAMEPAD_RIGHT_THUMB));
+        OptiInput::HoldGamepad(false);
+        ChooseTick(lab, nothing, go && !wasGo);
+        wasGo = go;
         return;
     }
 
     // Opened again: that is the end of it too.
-    if (lab.on || lab.pictures.empty() || (menuOpen && closed))
+    if (lab.on || (lab.pictures.empty() && !lab.films) || (menuOpen && closed))
     {
+        ChooseFrameGen(true);
         g_choosing.at = Choosing::At::Off;
         g_labAt = -1;
         ShowLab(-1);
@@ -5621,13 +5770,6 @@ void LabKeys(bool menuOpen)
     if (!choosing)
         g_labAt = std::min(g_labAt, last);
 
-    DWORD foreground = 0;
-    GetWindowThreadProcessId(GetForegroundWindow(), &foreground);
-    const bool ours = !menuOpen && foreground == GetCurrentProcessId();
-    XINPUT_GAMEPAD pad;
-    LabGamepad(pad);
-    auto key = [&](int vk) { return ours && (GetAsyncKeyState(vk) & 0x8000) != 0; };
-    auto button = [&](int mask) { return ours && (pad.wButtons & mask) != 0; };
     constexpr int kStick = 16000;
     const bool down[5] = { key(VK_LEFT) || button(XINPUT_GAMEPAD_DPAD_LEFT | XINPUT_GAMEPAD_LEFT_SHOULDER) || (ours && pad.sThumbLX < -kStick),
                            key(VK_RIGHT) || button(XINPUT_GAMEPAD_DPAD_RIGHT | XINPUT_GAMEPAD_RIGHT_SHOULDER) || (ours && pad.sThumbLX > kStick),
@@ -5641,8 +5783,12 @@ void LabKeys(bool menuOpen)
 
     if (choosing)
     {
-        ChooseTick(lab, hit);
+        ChooseTick(lab, hit, false);
         letting = g_choosing.at == Choosing::At::Off;
+
+        if (letting)
+            ChooseFrameGen(true);
+
         return;
     }
 
@@ -5714,66 +5860,82 @@ static void DrawLabLabel()
 // Before the first two pictures and after the last. In between nothing: a name would be chosen, and not a picture.
 static void DrawChoosing()
 {
+    using At = Choosing::At;
     const auto& c = g_choosing;
     const ImGuiViewport* vp = ImGui::GetMainViewport();
     const float high = std::max(vp->WorkSize.y * 0.032f, 20.0f);
 
-    if (c.at == Choosing::At::Off || c.at == Choosing::At::Pictures)
+    if (c.at == At::Off || c.at == At::Films || c.at == At::Pictures)
         return;
 
     // Two new ones: said for a moment.
-    const bool round = c.at == Choosing::At::Round;
+    const bool round = c.at == At::Round || c.at == At::FilmRound;
 
     if (round && ImGui::GetTime() - c.since > 1.0)
         return;
 
-    ImGui::SetNextWindowPos(ImVec2(vp->WorkPos.x + vp->WorkSize.x * 0.5f, vp->WorkPos.y + vp->WorkSize.y * (round ? 0.96f : 0.5f)), ImGuiCond_Always,
-                            ImVec2(0.5f, round ? 1.0f : 0.5f));
+    // In the middle where it is read before anything is done; out of the way where the game or a picture is to be seen.
+    const bool above = c.at == At::Turn || c.at == At::Walk, below = round || c.at == At::Result;
+    ImGui::SetNextWindowPos(ImVec2(vp->WorkPos.x + vp->WorkSize.x * 0.5f, vp->WorkPos.y + vp->WorkSize.y * (above ? 0.08f : below ? 0.98f : 0.5f)), ImGuiCond_Always,
+                            ImVec2(0.5f, above ? 0.0f : below ? 1.0f : 0.5f));
     ImGui::SetNextWindowBgAlpha(round ? 0.6f : 0.85f);
-
-    if (c.at == Choosing::At::Result)
-        ImGui::SetNextWindowPos(ImVec2(vp->WorkPos.x + vp->WorkSize.x * 0.5f, vp->WorkPos.y + vp->WorkSize.y - 14.0f), ImGuiCond_Always, ImVec2(0.5f, 1.0f));
 
     if (ImGui::Begin("DlssNrChoosing", nullptr,
                      ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoFocusOnAppearing |
                          ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoMove))
     {
+        const ImVec4 green(0.45f, 0.95f, 0.5f, 1.0f);
+        auto line = [](const char* text) { ImGui::TextUnformatted(Lang::T(text)); };
         ImGui::PushFontSize(high);
 
         if (round)
-            ImGui::Text("Choice %d", c.duels.Round() + 1);
-        else if (c.at == Choosing::At::Ready)
+            ImGui::Text("Choice %d", (c.at == At::FilmRound ? c.speeds.Round() : c.duels.Round()) + 1);
+        else if (c.at == At::Turn)
         {
-            ImGui::TextUnformatted("Two pictures at a time: which one do you like better?");
+            line("Turn the view slowly, left and right, and go on");
+            const int left = (int) std::ceil(3.0 - (ImGui::GetTime() - c.since));
+
+            if (left > 0)
+                ImGui::TextColored(green, "%d", left);
+            else
+                ImGui::TextColored(green, "%s", Lang::T("A little faster"));
+        }
+        else if (c.at == At::Walk)
+        {
+            if (c.chosen.empty())
+            {
+                ImGui::TextColored(green, Lang::T("Speed: x%d at most"), c.speeds.Best());
+                line("Now the picture. Go in front of a face, in daylight, and stand still.");
+            }
+            else
+                line(c.chosen.size() == 1 ? "Go somewhere dark, and stand still." : "Go where there is much detail, plants or a crowd, and stand still.");
+
+            line(g_labPad ? "Then press both sticks in." : "Then press Enter.");
+        }
+        else if (c.at == At::Ready || c.at == At::ReadyFilms)
+        {
+            line(c.at == At::Ready ? "Two pictures at a time: which one do you like better?" : "Two films at a time: which one is cleaner where it moves?");
             ImGui::PopFontSize();
             ImGui::PushFontSize(high * 0.8f);
             ImGui::Spacing();
-
-            if (g_labPad)
-            {
-                ImGui::TextUnformatted("Left, Right: from one to the other");
-                ImGui::TextUnformatted("A: the one on the screen");
-                ImGui::TextUnformatted("Y: no difference");
-                ImGui::TextUnformatted("B: stop");
-            }
-            else
-            {
-                ImGui::TextUnformatted("Left, Right: from one to the other");
-                ImGui::TextUnformatted("Up: the one on the screen");
-                ImGui::TextUnformatted("Down: no difference");
-                ImGui::TextUnformatted("Backspace: stop");
-            }
-
+            line("Left, Right: from one to the other");
+            line(g_labPad ? "A: the one on the screen" : "Up: the one on the screen");
+            line(g_labPad ? "Y: no difference" : "Down: no difference");
+            line(g_labPad ? "B: stop" : "Backspace: stop");
             ImGui::Spacing();
-            ImGui::TextColored(ImVec4(0.45f, 0.95f, 0.5f, 1.0f), "%s", Lang::T(g_labPad ? "A to begin" : "Up to begin"));
+            ImGui::TextColored(green, "%s", Lang::T(g_labPad ? "A to begin" : "Up to begin"));
         }
         else
         {
-            const auto& best = c.duels.Best();
-            ImGui::TextColored(ImVec4(0.45f, 0.95f, 0.5f, 1.0f), Lang::T("Your choice: %s"), LabName(ChooseStep(best)).c_str());
+            ImGui::TextColored(green, Lang::T("Your choice: %s"), LabName(ChooseStep(c.best)).c_str());
             ImGui::PopFontSize();
-            ImGui::PushFontSize(high * 0.68f);
-            ImGui::TextUnformatted(Lang::T(g_labPad ? "A: back to the menu" : "Up: back to the menu"));
+            ImGui::PushFontSize(high * 0.75f);
+            line(g_labPad ? "A: calibrate with it now" : "Up: calibrate with it now");
+
+            if (c.two && c.chosen.size() < 3)
+                line(g_labPad ? "Y: see at another place first" : "Down: see at another place first");
+
+            line(g_labPad ? "B: back to the menu" : "Backspace: back to the menu");
         }
 
         ImGui::PopFontSize();
@@ -5782,37 +5944,63 @@ static void DrawChoosing()
     ImGui::End();
 }
 
+// How high Speed may go, for Calibrate and for Auto.
+static void MaxPaceCombo(Config* config)
+{
+    static constexpr int kPace[] = { 2, 3, 4, 6, 8 };
+    static const char* const kName[] = { "x2", "x3", "x4", "x6", "x8" };
+    int at = (int) std::size(kPace) - 1;
+
+    for (int i = (int) std::size(kPace); i-- > 0;)
+        if (config->DlssNrMaxPace.value_or_default() <= kPace[i])
+            at = i;
+
+    if (ImGui::Combo("Speed, at most", &at, kName, IM_ARRAYSIZE(kName)))
+        config->DlssNrMaxPace = kPace[at];
+
+    HelpMarker("DLSS 5 on every second, third... frame leaves room for more of it, and shows more faults where things move."
+               "\nCalibrate stays below this, and Auto too, in heavy scenes as well. DLSS 5 Lab helps to choose it.");
+}
+
 static void ChooseMenu(Config* config, const CostStatus& costs, const LabStatus& lab)
 {
     auto& c = g_choosing;
-    static constexpr int kPace[] = { 1, 2, 3, 4, 6, 8 };
-    static const char* const kPaceName[] = { "x1", "x2", "x3", "x4", "x6", "x8" };
-    static int pace = 2;
     ImGui::SeparatorText("Help me choose");
-    ImGui::TextWrapped("%s", Lang::T("Two pictures at a time, on the whole screen, without a word of what they are: you say which one you like better. Four or five times,"
-                                     " and only of what your graphics card can carry."));
-    auto begin = [&](const std::vector<DlssNrChoose::Combo>& only)
-    {
-        g_labAt = -1;
-        ShowLab(-1);
-
-        if (StartLabChoose(kPace[pace], DrawnWanted(config), only))
-            c.at = Choosing::At::Pictures;
-    };
+    ImGui::TextWrapped("%s", Lang::T("Two at a time, on the whole screen, without a word of what they are: you say which one you like better, and Calibrate does the rest."
+                                     " Only what your graphics card can carry is shown."));
 
     if (c.chosen.empty())
     {
-        ImGui::Combo("Speed, at most##choose", &pace, kPaceName, IM_ARRAYSIZE(kPaceName));
-        HelpMarker("DLSS 5 on every second, third... frame leaves room for more of it, and shows more faults where things move. x2 or x3 is a good start."
-                   "\nThe pictures stand still: what a high Speed does is only seen while playing.");
+        static bool films = true;
+        ImGui::Checkbox("Speed too, on films of my game", &films);
+        HelpMarker("How high Speed may go is a matter of taste as well: more of DLSS 5 fits, and more faults are seen where things move."
+                   "\nFirst you turn the view for a moment. Then two or three films are held against DLSS 5 on every frame."
+                   "\nThey take one to two gigabytes of the computer's memory for as long.");
+
+        if (!films)
+            MaxPaceCombo(config);
+
+        int length = g_chooseThorough ? 1 : 0;
+        const char* const kLength[] = { "Quick: 4 or 5 choices", "Thorough: 5 to 7 choices" };
+
+        if (ImGui::Combo("How long##choose", &length, kLength, IM_ARRAYSIZE(kLength)))
+            g_chooseThorough = length == 1;
+
         ImGui::BeginDisabled(costs.measuring || !costs.valid);
 
         if (ImGui::Button("Help me choose##go"))
-            begin({});
+        {
+            c = {};
+
+            if (films)
+                g_labAt = -1, ShowLab(-1), c.since = ImGui::GetTime(), c.at = Choosing::At::Turn;
+            else
+                ChoosePictures({});
+        }
 
         ImGui::EndDisabled();
-        HelpMarker("About a minute for the pictures, standing still, then the choice. Best in front of a face, in daylight."
-                   "\nHow many frames the game is to draw is taken from Calibrate, in the DLSS 5 tab.");
+        HelpMarker("Everything is said on the screen, and done with the gamepad or the arrow keys: the menu closes and comes back at the end."
+                   "\nBest in front of a face, in daylight. How many frames the game is to draw is taken from Calibrate, in the DLSS 5 tab.");
         return;
     }
 
@@ -5883,28 +6071,33 @@ static void ChooseMenu(Config* config, const CostStatus& costs, const LabStatus&
         ImGui::BeginDisabled(costs.measuring || !costs.valid);
 
         if (ImGui::Button("At another place"))
-            begin({ c.best, c.other });
+            ChoosePictures({ c.best, c.other });
 
         ImGui::EndDisabled();
         ImGui::SameLine();
     }
 
-    const bool used = config->DlssNrCalibrateScale.value_or_default() == c.best.size && config->DlssNrCalibratePasses.value_or_default() == c.best.passes &&
-                      (c.best.passes < 2 || config->DlssNrCalibrateFirst.value_or_default() == c.best.first);
+    ImGui::BeginDisabled(costs.measuring || !costs.valid);
 
-    if (used)
-        ImGui::TextColored(ImVec4(0.45f, 0.95f, 0.5f, 1.0f), "Calibrate starts from this one.");
-    else if (ImGui::Button("Use for Calibrate##choose"))
+    if (ImGui::Button("Calibrate with it"))
     {
-        config->DlssNrCalibrateScale = c.best.size;
-        config->DlssNrCalibrateFirst = c.best.passes < 2 ? c.best.size : c.best.first;
-        config->DlssNrCalibratePasses = c.best.passes;
+        ChooseUse(config, c.best);
+        StartCalibration(c.best.passes, DrawnWanted(config), ReportNow());
     }
 
+    ImGui::EndDisabled();
     ImGui::SameLine();
 
     if (ImGui::Button("Start over##choose"))
         c = {};
+
+    if (!costs.chosen.empty())
+    {
+        ImGui::TextWrapped(Lang::T("Calibrate has put on: %s"), costs.chosen.c_str());
+
+        if (!costs.verdict.empty())
+            ImGui::TextWrapped("%s", costs.verdict.c_str());
+    }
 }
 
 void RenderLabMenu(Config* config, float menuResScale)
@@ -6657,7 +6850,7 @@ bool OverlayWanted() { return LabLooking() || TooMuchWanted() || OutlineWanted()
 void RenderOverlay(float alpha)
 {
     // Nothing else on the pictures one is to choose from.
-    if (g_choosing.at != Choosing::At::Off && g_choosing.at != Choosing::At::Pictures)
+    if (g_choosing.at != Choosing::At::Off && g_choosing.at != Choosing::At::Pictures && g_choosing.at != Choosing::At::Films)
     {
         DrawChoosing();
         return;
