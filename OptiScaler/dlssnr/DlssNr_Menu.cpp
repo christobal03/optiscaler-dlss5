@@ -5849,11 +5849,20 @@ static void LabLook(const LabStatus& lab)
 static void TooMuchTick();
 
 // What the game is not given. Never let go of while a button is down: the one that ended it is not for the game.
+static bool LabPressed()
+{
+    for (int vk : { VK_LEFT, VK_RIGHT, VK_UP, VK_DOWN, VK_BACK })
+        if (OptiInput::KeyDown(vk))
+            return true;
+
+    return g_hands.buttons != 0;
+}
+
 static void LabHold(OptiInput::Hold hold)
 {
     static OptiInput::Hold now = OptiInput::Hold::None;
 
-    if (hold == now || (hold == OptiInput::Hold::None && g_hands.buttons != 0))
+    if (hold == now || (hold == OptiInput::Hold::None && LabPressed()))
         return;
 
     now = hold;
@@ -5879,7 +5888,7 @@ void LabKeys(bool menuOpen)
         {
             XINPUT_GAMEPAD pad {};
             g_hands.buttons = OptiInput::ReadGamepad(pad) ? pad.wButtons : 0;
-            letting = g_hands.buttons != 0;
+            letting = LabPressed();
             LabHold(OptiInput::Hold::None);
         }
 
@@ -6121,7 +6130,7 @@ static void DrawChoosing()
             }
 
             ImGui::SetCursorPosX(from + wide * 2.6f);
-            smaller(0.6f);
+            smaller(0.78f);
             ImGui::AlignTextToFramePadding();
             const bool enough = c.looked[0] >= kChooseLook && c.looked[1] >= kChooseLook;
 
