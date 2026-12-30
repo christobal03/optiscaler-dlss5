@@ -2,7 +2,6 @@
 #include "SysUtils.h"
 #include <framegen/IFGFeature_Dx12.h>
 #include <proxies/FfxApi_Proxy.h>
-#include <shaders/format_transfer/FT_Dx12.h>
 #include <shaders/hud_copy/HudCopy_Dx12.h>
 #include <shaders/hudless_compare_compute/HCC_Dx12.h>
 #include <shaders/reproject/Reproject_Dx12.h>
@@ -18,44 +17,52 @@ class FSRFG_Dx12 : public virtual IFGFeature_Dx12
     FfxApiSurfaceFormat _usingHudlessFormat = FFX_API_SURFACE_FORMAT_UNKNOWN;
     feature_version _version { 0, 0, 0 };
 
+    // Custom FG and swapchain provider, nullptr for the regular FFX one
+    CustomFfxModule* _custom = FfxApiProxy::ActiveCustomFgDx12();
+
     bool _linkedHudlesDesc = false;
 
     uint32_t _maxRenderWidth = 0;
     uint32_t _maxRenderHeight = 0;
 
-    std::unique_ptr<HudCopy_Dx12> _hudCopy[BUFFER_COUNT];
-    std::unique_ptr<HCC_Dx12> _hudlessCompareCompute[BUFFER_COUNT];
+    // Biggest render size of the inputs, games can render at more than the display size
+    uint32_t _inputRenderWidth = 0;
+    uint32_t _inputRenderHeight = 0;
 
-    std::unique_ptr<FT_Dx12> _hudlessTransfer[BUFFER_COUNT];
-    ID3D12Resource* _hudlessCopyResource[BUFFER_COUNT] {};
-    std::unique_ptr<FT_Dx12> _uiTransfer[BUFFER_COUNT];
-    ID3D12Resource* _uiCopyResource[BUFFER_COUNT] {};
+    // The context takes display resolution motion vectors
+    bool _displayResVelocity = false;
+
+    // Callbacks run on FFX's thread, guards what they use against ReleaseResourceCopies
+    std::mutex _callbackResourceMutex;
+
+    // Dispatched in order on the same queue, one buffer is enough
+    std::unique_ptr<HudCopy_Dx12> _hudCopy;
+    std::unique_ptr<HCC_Dx12> _hudlessCompareCompute;
 
     std::pair<InputDelta, uint64_t> _deltaSimToFake[BUFFER_COUNT];
 
     ID3D12GraphicsCommandList* _fgCommandList[BUFFER_COUNT] {};
     ID3D12CommandAllocator* _fgCommandAllocator[BUFFER_COUNT] {};
+    UINT64 _fgAllocatorFenceValues[BUFFER_COUNT] {}; // _scFence values
 
     static FfxApiResourceState GetFfxApiState(D3D12_RESOURCE_STATES state)
     {
+        // FFX reads the inputs in it, one that is readable already needs no barrier whatever else it can be used for
+        if (state & D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE)
+            return FFX_API_RESOURCE_STATE_COMPUTE_READ;
+
         switch (state)
         {
         case D3D12_RESOURCE_STATE_COMMON:
             return FFX_API_RESOURCE_STATE_COMMON;
         case D3D12_RESOURCE_STATE_UNORDERED_ACCESS:
             return FFX_API_RESOURCE_STATE_UNORDERED_ACCESS;
-        case D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE:
-            return FFX_API_RESOURCE_STATE_COMPUTE_READ;
         case D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE:
             return FFX_API_RESOURCE_STATE_PIXEL_READ;
-        case (D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE | D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE):
-            return FFX_API_RESOURCE_STATE_PIXEL_COMPUTE_READ;
         case D3D12_RESOURCE_STATE_COPY_SOURCE:
             return FFX_API_RESOURCE_STATE_COPY_SRC;
         case D3D12_RESOURCE_STATE_COPY_DEST:
             return FFX_API_RESOURCE_STATE_COPY_DEST;
-        case D3D12_RESOURCE_STATE_GENERIC_READ:
-            return FFX_API_RESOURCE_STATE_GENERIC_READ;
         case D3D12_RESOURCE_STATE_INDIRECT_ARGUMENT:
             return FFX_API_RESOURCE_STATE_INDIRECT_ARGUMENT;
         case D3D12_RESOURCE_STATE_RENDER_TARGET:
@@ -68,12 +75,14 @@ class FSRFG_Dx12 : public virtual IFGFeature_Dx12
     bool ExecuteCommandList(int index);
     bool Dispatch();
     void ConfigureFramePaceTuning();
-    bool HudlessFormatTransfer(int index, ID3D12Device* device, DXGI_FORMAT targetFormat, Dx12Resource* resource);
-    bool UIFormatTransfer(int index, ID3D12Device* device, ID3D12GraphicsCommandList* cmdList, DXGI_FORMAT targetFormat,
-                          Dx12Resource* resource);
+
+    // Makes the frame's hudless fit the backbuffer, takes it out of the frame when it can't
+    bool PrepareHudless(int index, ID3D12GraphicsCommandList* cmdList, Dx12Resource& hudless,
+                        const DXGI_MODE_DESC& backbuffer, const InputRect& area);
 
   protected:
     void ReleaseObjects() override final;
+    void ReleaseResourceCopies() override final;
     void CreateObjects(ID3D12Device* InDevice) override final;
 
   public:

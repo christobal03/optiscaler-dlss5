@@ -26,7 +26,7 @@ class ScopedID
 
 struct ImGuiWindow;
 
-// Draws a rectangle around everything drawn while it is alive. Nothing is drawn when it stays empty
+// Draws a group box around everything drawn while it is alive. Nothing is drawn when it stays empty
 class ScopedCard
 {
   public:
@@ -44,6 +44,8 @@ class ScopedCard
     static void SetFilter(const char* id);
 
   private:
+    void DrawTitle(const char* label);
+
     inline static ScopedCard* _current = nullptr;
     inline static const char* _filter = nullptr;
 
@@ -56,6 +58,8 @@ class ScopedCard
     float _oldWorkRectMaxX = 0.0f;
     float _oldContentRectMaxX = 0.0f;
     bool _active = false;
+    ImVec2 _titleMin {};
+    ImVec2 _titleMax {};
     bool _hasTitle = false;
 };
 
@@ -123,7 +127,6 @@ class MenuCommon
   private:
     // internal values
     inline static HWND _handle = nullptr;
-    // inline static WNDPROC _oWndProc = nullptr;
     inline static bool _isVisible = false;
     inline static bool _isInited = false;
     inline static bool _isUWP = false;
@@ -144,7 +147,6 @@ class MenuCommon
     inline static float _limitFps = std::numeric_limits<float>::infinity();
 
     // ffx
-    inline static int _ffxUpscalerIndex = -1;
     inline static int _ffxFGIndex = -1;
 
     // output scaling
@@ -159,6 +161,11 @@ class MenuCommon
     inline static bool _dx11Ready = false;
     inline static bool _dx12Ready = false;
     inline static bool _vulkanReady = false;
+
+    // Blurred game image provided by the renderer, drawn behind the main menu window
+    inline static ImTextureID _bgBlurTexture = ImTextureID_Invalid;
+    inline static ImVec2 _bgBlurUVScale { 1.0f, 1.0f };
+    inline static bool _bgBlurUsed = false;
 
     inline static void ShowTooltip(const char* tip);
 
@@ -210,9 +217,9 @@ class MenuCommon
     static void RenderMainMenuHeaderMessages(RenderMenuContext& ctx);
     static void RenderUpscalerStateMessage(RenderMenuContext& ctx);
     static void RenderMainMenuTabs(RenderMenuContext& ctx);
-    static void PlotLinesWithFancyText(const char* label, float (*values_getter)(void* data, int idx), void* data,
-                                       int values_count, int values_offset, const char* overlay_text, float scale_min,
-                                       float scale_max, ImVec2 graph_size, float padding);
+    static void PlotLinesWithRange(const char* label, float (*values_getter)(void* data, int idx), void* data,
+                                   int values_count, int values_offset, const char* overlay_text, ImVec2 graph_size,
+                                   float padding);
     static void RenderCard(RenderMenuContext& ctx, void (*render)(RenderMenuContext&));
 
     // Custom tab
@@ -231,10 +238,14 @@ class MenuCommon
     static void RenderActiveUpscalerSettings(RenderMenuContext& ctx);
     static void RenderFrameGenerationSelection(RenderMenuContext& ctx);
     static void RenderFrameGenerationRuntimeSettings(RenderMenuContext& ctx);
+    static void RenderFGModeSlider(RenderMenuContext& ctx, const char* label, int maxInterpolationCount,
+                                   CustomOptional<int>* countConfig, const char* tooltip = nullptr,
+                                   bool liveCountChange = false);
     static void RenderFsrCommonSettings(RenderMenuContext& ctx);
     static void RenderFramerateSettings(RenderMenuContext& ctx);
     static void RenderVsyncSettings(RenderMenuContext& ctx);
-    static void RenderFakenvapiSettings(RenderMenuContext& ctx);
+    static void RenderDxgiVsyncSettings(RenderMenuContext& ctx);
+    static void RenderPresentModeSettings(RenderMenuContext& ctx);
     static void RenderLowLatencySettings(RenderMenuContext& ctx);
     static void RenderActiveImageSettings(RenderMenuContext& ctx);
     static void RenderUpscaleRatioSettings(RenderMenuContext& ctx);
@@ -256,6 +267,7 @@ class MenuCommon
     static void RenderUpscalerTimeGraph(RenderMenuContext& ctx);
     static void RenderShaderTimes(RenderMenuContext& ctx);
     static void RenderMainMenuBottomBar(RenderMenuContext& ctx);
+    static void CloseMenu(ImGuiIO& io);
     static void RenderMipmapBiasWindow(RenderMenuContext& ctx, ImGuiWindowFlags flags);
     static void RenderHudlessResourcesWindow(RenderMenuContext& ctx, ImGuiWindowFlags flags);
 
@@ -269,10 +281,27 @@ class MenuCommon
     static bool IsVisible() { return _isVisible; }
     static HWND Handle() { return _handle; }
 
+    // Texture should cover the whole display, uvScale is the part of it matching the display
+    static void SetBackgroundBlur(ImTextureID texture, ImVec2 uvScale = ImVec2(1.0f, 1.0f))
+    {
+        _bgBlurTexture = texture;
+        _bgBlurUVScale = uvScale;
+        _bgBlurUsed = false;
+    }
+
+    // True if the last RenderMenu call drew the blur texture, so the renderer needs to update it
+    static bool BackgroundBlurUsed() { return _bgBlurUsed; }
+
     static bool RenderMenu();
     static void Init(HWND InHwnd, bool isUWP);
     static void Shutdown();
     static void HideMenu();
     static void Present();
     static void ApplyThemeStyle();
+
+    // Vulkan FG outputs present the generated frames on their own, the game's presents only show the real ones.
+    // FGOutputPresent is called for each frame they present, FGOutputPresents says if the game's frames go through
+    // them.
+    static void FGOutputPresent();
+    static void FGOutputPresents(bool presents);
 };

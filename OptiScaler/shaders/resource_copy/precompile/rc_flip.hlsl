@@ -1,22 +1,26 @@
-// rc.hlsl with the picture turned over from top to bottom. One of the two textures is exactly the part in use, the other
-// may be larger: the height is the smaller one's.
-#ifdef VK_MODE
-[[vk::binding(0, 0)]]
-#endif
-Texture2D<float4> SourceTexture : register(t0);
+// rc_offset.hlsl with the picture turned over from top to bottom
+struct RCParams
+{
+    uint2 SrcOffset;
+    uint2 DstOffset;
+    uint2 Size;
+    uint2 Extent;
+};
 
-#ifdef VK_MODE
+[[vk::push_constant]] RCParams Params;
+
+[[vk::binding(0, 0)]]
+Texture2D<float4> Source : register(t0);
+
 [[vk::binding(1, 0)]]
-#endif
-RWTexture2D<float4> DestinationTexture : register(u0);
+RWTexture2D<float4> Dest : register(u0);
 
 [numthreads(16, 16, 1)]
 void CSMain(uint3 id : SV_DispatchThreadID)
 {
-    uint w, h, dw, dh;
-    SourceTexture.GetDimensions(w, h);
-    DestinationTexture.GetDimensions(dw, dh);
-    h = min(h, dh);
-    if (id.y >= h) return;
-    DestinationTexture[id.xy] = SourceTexture.Load(int3(id.x, h - 1 - id.y, 0));
+    if (any(id.xy >= Params.Extent))
+        return;
+
+    uint2 p = min(id.xy, Params.Size - 1);
+    Dest[Params.DstOffset + id.xy] = Source.Load(int3(Params.SrcOffset + uint2(p.x, Params.Size.y - 1 - p.y), 0));
 }

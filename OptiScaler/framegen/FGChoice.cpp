@@ -479,7 +479,7 @@ static void DrawChoice(Config* config)
     }
 
     // Its own knows the interface of the game, and what moves in it.
-    const bool games = state.FfxGameFg() || (state.dlssgDetectedInterpolationCount > 0 && !Running());
+    const bool games = state.FfxGameFg() || (state.DlssgDetectedInterpolationCount() > 0 && !Running());
 
     if (games)
     {

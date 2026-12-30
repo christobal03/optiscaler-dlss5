@@ -6,6 +6,7 @@
 #include <proxies/XeFG_Proxy.h>
 
 #include "shaders/depth_invert/DI_Dx12.h"
+#include "XeFG_DynamicMFG.h"
 
 #include <xell.h>
 #include <xell_d3d12.h>
@@ -25,6 +26,10 @@ class XeFG_Dx12 : public virtual IFGFeature_Dx12
     std::optional<bool> _haveHudless = std::nullopt;
     bool _uiComposition = false;
 
+    // Dynamic MFG
+    XeFG_DynamicMFG _dynamic;
+    void SetGenerationOff(bool off); // Dynamic MFG 1X
+
     std::unique_ptr<DI_Dx12> _depthInvert;
 
     static void xefgLogCallback(const char* message, xefg_swapchain_logging_level_t level, void* userData);
@@ -33,6 +38,17 @@ class XeFG_Dx12 : public virtual IFGFeature_Dx12
     bool DestroySwapchainContext();
     xefg_swapchain_d3d12_resource_data_t GetResourceData(FG_ResourceType type, int index = -1);
 
+    // XeFG has no input for distortion fields, depth and motion vectors get distorted with it instead. All three have
+    // to be there for that, so with a game that sends fields those two are only kept by SetResource and tagged at the
+    // present.
+    UINT64 _lastDistortionFrame = 0;
+    bool _tagAtPresent[BUFFER_COUNT][2] {}; // Depth and Velocity
+    bool _highResMVs = false;               // What the context was made with
+
+    bool SendsDistortion() const;
+    void DistortInputs(int fIndex);
+    bool TagResource(FG_ResourceType type, int fIndex);
+
     bool Dispatch();
 
   protected:
@@ -40,6 +56,9 @@ class XeFG_Dx12 : public virtual IFGFeature_Dx12
     void CreateObjects(ID3D12Device* InDevice) override final;
 
   public:
+    // Uses a temporary context, works before our FG swapchain exists. Returns 0 on failure
+    static int QueryMaxInterpolationCount(ID3D12Device* device);
+
     // IFGFeature
     const char* Name() override final;
     feature_version Version() override final;

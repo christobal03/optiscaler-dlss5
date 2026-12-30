@@ -4,12 +4,17 @@
 #include "misc/Quirks.h"
 #include "misc/SkipSpoof.h"
 #include "framegen/IFGFeature_Dx12.h"
-#include <inputs/FG/Streamline_Inputs_Dx12.h>
+#include "framegen/IFGFeature_Vk.h"
+#include <inputs/FG/Streamline_Inputs.h>
 #include <inputs/FG/Streamline_Inputs_Sl1_Dx12.h>
 
+#include <menu/PresentRateMeter.h>
+#include <atomic>
+#include <chrono>
 #include <set>
 #include <deque>
 #include <mutex>
+#include <shared_mutex>
 #include <sl_dlss_g.h>
 #include <vulkan/vulkan.h>
 #include <ankerl/unordered_dense.h>
@@ -37,8 +42,6 @@ enum class FGInput : uint32_t
     FSRFG,
     FSRFG30,
     XeFG,
-
-    ForceXeLL, // Do not expose this option
 };
 
 template <> struct EnumConfig<FGInput>
@@ -46,9 +49,9 @@ template <> struct EnumConfig<FGInput>
     static constexpr auto default_value = FGInput::NoFG;
 
     static constexpr std::pair<FGInput, std::string_view> mapping[] = {
-        { FGInput::NoFG, "NoFG" },       { FGInput::Upscaler, "Upscaler" },   { FGInput::DLSSG, "DLSSG" },
-        { FGInput::NvngxFG, "NvngxFG" }, { FGInput::FSRFG, "FSRFG" },         { FGInput::FSRFG30, "FSRFG30" },
-        { FGInput::XeFG, "XeFG" },       { FGInput::ForceXeLL, "ForceXeLL" },
+        { FGInput::NoFG, "NoFG" },       { FGInput::Upscaler, "Upscaler" }, { FGInput::DLSSG, "DLSSG" },
+        { FGInput::NvngxFG, "NvngxFG" }, { FGInput::FSRFG, "FSRFG" },       { FGInput::FSRFG30, "FSRFG30" },
+        { FGInput::XeFG, "XeFG" },
     };
 };
 
@@ -59,7 +62,8 @@ enum class FGOutput : uint32_t
     DLSSG,
     XeFG,
     Reprojection,
-    Synced
+    Synced,
+    FlipMeter, // AMD flip meter + NvngxFX
 };
 
 template <> struct EnumConfig<FGOutput>
@@ -73,6 +77,7 @@ template <> struct EnumConfig<FGOutput>
         { FGOutput::XeFG, "XeFG" },
         { FGOutput::Reprojection, "Reprojection" },
         { FGOutput::Synced, "Synced" },
+        { FGOutput::FlipMeter, "FlipMeter" },
     };
 };
 
@@ -82,7 +87,23 @@ enum class FGNvngxReplacement : uint32_t
     Nukems,
     Arturs,
     FFX,
-    Combo,
+    Custom, // State::fgNvngxCustom folder in custom
+};
+
+template <> struct EnumConfig<FGNvngxReplacement>
+{
+    // Any other value is the name of a custom folder
+    static constexpr auto default_value = FGNvngxReplacement::Custom;
+
+    static constexpr std::pair<FGNvngxReplacement, std::string_view> mapping[] = {
+        { FGNvngxReplacement::None, "None" },
+        { FGNvngxReplacement::Nukems, "Nukems" },
+        { FGNvngxReplacement::Arturs, "Arturs" },
+        { FGNvngxReplacement::FFX, "FFX" },
+
+        // FFX + Enabler in older configs, only read: EnumToCode returns the first match, so "Arturs" is what gets saved
+        { FGNvngxReplacement::Arturs, "Combo" },
+    };
 };
 
 enum class WorkingMode : uint32_t
@@ -165,16 +186,23 @@ typedef struct CapturedHudlessInfo
 class State
 {
   public:
+    // DllMain initializes State before installing hooks. Once initialized, the fast path must not touch the MSVC
+    // magic-static TLS guard: some loader threads do not have a static TLS array.
     static State& Instance()
     {
-        static State instance;
-        return instance;
+        auto* instance = _instance.load(std::memory_order_acquire);
+        if (instance == nullptr)
+            return InitializeInstance();
+        return *instance;
     }
 
     std::string gameExe;
     std::string gameName;
+    // Counts from when the dll is attached to the process
+    std::chrono::steady_clock::time_point startTime { std::chrono::steady_clock::now() };
     std::string gameVersion;
     GameEngineType gameEngine = GameEngineType::Other;
+    bool isWindows10 = false;
 
     bool nvngxDx11Inited = false;
     bool nvngxDx12Inited = false;
@@ -186,6 +214,9 @@ class State
     // Reseting on creation of new feature
     std::optional<bool> autoExposure;
 
+    // Passed through from the game's FFX create flags
+    bool dynamicResolution = false;
+
     // FG
     uint64_t fgLastFrame = 0;
 
@@ -195,7 +226,6 @@ class State
     bool dlssgDebugView = false;
     bool dlssgInterpolatedOnly = false;
     uint64_t dlssgLastFrame = 0;
-    uint32_t delayMenuRenderBy = 0;
 
     // FSR Common
     float lastFsrCameraNear = 0.0f;
@@ -204,20 +234,24 @@ class State
     // Frame Generation
     FGInput activeFgInput = FGInput::NoFG;
     FGOutput activeFgOutput = FGOutput::NoFG;
-    // This should be set to a non-None value only if all other requirements are met and nvngx can be used
     FGNvngxReplacement activeFgNvngx = FGNvngxReplacement::None;
+    std::string fgNvngxCustom;
+    // The custom FG Nvngx provider the session started with, a live switch doesn't change it: with Nvngx_FG managed
+    // the one in use is Nvngx_FG::ActiveCustomName()
+    std::string activeFgNvngxCustom;
+    // Config::FSRFGProvider FSR FG was started with, applied after a restart
+    std::string activeFsrFgProvider;
 
     // Streamline FG inputs
-    Sl_Inputs_Dx12 slFGInputs = {};
+    Sl_Inputs slFGInputs = {};
     Sl1_Inputs_Dx12 s_sl1FGInputs {};
 
     // OptiFG
-    bool fgPresentIsCalled = false;
     bool fgOnlyGenerated = false;
     bool fgHudlessCompare = false;
     bool fgChanged = false;
     bool scChanged = false;
-    bool skipHeapCapture = false;
+    inline static thread_local bool skipHeapCapture = false;
 
     bool fgCaptureResources = false;
     size_t fgCapturedResourceCount = 0;
@@ -228,6 +262,7 @@ class State
     bool fsrfgInputActive = false;
 
     ankerl::unordered_dense::map<void*, CapturedHudlessInfo> capturedHudlesses;
+    std::mutex capturedHudlessesMutex; // Changes and the menu, lookups also rely on the hudfix check lock
     bool clearCapturedHudlesses = false;
 
     // NVNGX init parameters
@@ -235,8 +270,6 @@ class State
     std::wstring NVNGX_ApplicationDataPath;
     std::string NVNGX_ProjectId;
     NVSDK_NGX_Version NVNGX_Version {};
-    const NVSDK_NGX_FeatureCommonInfo* NVNGX_FeatureInfo = nullptr;
-    std::vector<std::wstring> NVNGX_FeatureInfo_Paths;
     NVSDK_NGX_LoggingInfo NVNGX_Logger { nullptr, NVSDK_NGX_LOGGING_LEVEL_OFF, false };
     NVSDK_NGX_EngineType NVNGX_Engine = NVSDK_NGX_ENGINE_TYPE_CUSTOM;
     std::string NVNGX_EngineVersion;
@@ -256,7 +289,16 @@ class State
     HMODULE optiSlDLSSG = nullptr;
     HMODULE optiSlReflex = nullptr;
     HMODULE optiSlPCL = nullptr;
+    HMODULE optiSlLowLatencyVk = nullptr; // NvLowLatencyVk.dll, its Reflex calls on Vulkan go through it
     HMODULE optiDLSSG = nullptr;
+
+    // One of the modules of OptiScaler's own Streamline (DLSSG output)
+    bool IsOptiStreamlineModule(HMODULE module) const
+    {
+        return module != nullptr && optiSlInterposer != nullptr &&
+               (module == optiSlInterposer || module == optiSlCommon || module == optiSlDLSSG ||
+                module == optiSlReflex || module == optiSlPCL || module == optiSlLowLatencyVk || module == optiDLSSG);
+    }
 
     // NGX OTA
     std::string NGX_OTA_Dlss;
@@ -275,14 +317,25 @@ class State
     bool reflexLimitsFps = false;
     bool reflexShowWarning = false;
     bool rtssReflexInjection = false;
-    bool fakenvapiReloadLowLatency = false;
     UINT64 reflexFrameId = 0;
     UINT64 frameCount = 0;
     bool vkAntiLagSupported = false;
 
+    // AMD driver flip metering
+    bool amdFlipMeterCreated = false;
+    uint32_t amdFlipMeterMode = 0;
+    std::optional<bool> amdFlipMeterSupported {}; // Set once the flip meter output has asked the driver
+
     // for realtime changes
     ankerl::unordered_dense::map<unsigned int, bool> changeBackend;
     Upscaler newBackend = Upscaler::Reset;
+
+    // Handles of the game's ray reconstruction, they run on a DLSSD picked by Nvngx_RR
+    ankerl::unordered_dense::set<unsigned int> rrHandles;
+
+    // The game looked for ray reconstruction: loaded Streamline's DLSSD plugin, asked NGX for its requirements
+    // or read its parameters
+    bool rrRequested = false;
 
     // XeSS debug stuff
     bool xessDebug = false;
@@ -291,6 +344,18 @@ class State
     float lastMipBiasMax = -100.0f;
 
     bool WAR_xefgRequestFGToggle = false;
+
+    // Vulkan present mode override: modes the game's surface supports (bit per VulkanHooks::PresentModeBit), the
+    // mode the game asked for, and a request for the game to recreate its swapchain with the new override
+    uint32_t vkPresentModeMask = 0;
+    int vkGamePresentMode = -1;
+    bool vkPresentModeChanged = false;
+
+    // The D3D game runs on dxvk/vkd3d-proton, its frames are presented through a Vulkan swapchain
+    bool dxgiOnVulkan = false;
+
+    // XeFG Dynamic MFG with "Use target as cap": its target while it runs (0 = no cap), the FPS limit when lower
+    float xefgDynamicCapFps = 0.0f;
 
     bool dlssgGameDMFGSupported = false;
     bool dlssgGameNative = false; // the game sets DLSS-G options itself (it ships DLSS Frame Generation)
@@ -302,7 +367,34 @@ class State
     int slGsyncSwitches = 0;     // how many times G-SYNC went from on to off
     char slDrsVsync[32] = {};    // the NVIDIA driver profile's V-Sync mode for this game
     sl::DLSSGMode dlssgLastSetMode = sl::DLSSGMode::eOff;
-    int dlssgDetectedInterpolationCount = 0;
+
+    // The game's DLSSG frame count from its DLSSG evaluates. It stops calling them in menus and loading screens,
+    // so the count expires instead of staying at the last value
+    // ponytail: time based, a game below 2 FPS reads as FG off
+    int DlssgDetectedInterpolationCount() const
+    {
+        return std::chrono::steady_clock::now() - _dlssgDetectedTime < std::chrono::milliseconds(500)
+                   ? _dlssgDetectedCount
+                   : 0;
+    }
+
+    void SetDlssgDetectedInterpolationCount(int count)
+    {
+        _dlssgDetectedCount = count;
+        _dlssgDetectedTime = std::chrono::steady_clock::now();
+    }
+
+    int _dlssgDetectedCount = 0;
+    std::chrono::steady_clock::time_point _dlssgDetectedTime {};
+
+    // The game's own frames, for the base frame rate of frame generation. Timed where they arrive instead of
+    // the output rate divided by the FG ratio, that would be wrong whenever FG doesn't generate what it's set to
+    PresentRateMeter gameFrameRate { 500.0 };
+
+    // What the game requested from DLSSG when it's used as FG Input
+    // This might need to get moved to Sl_Inputs
+    bool dlssgInputGameEnabled = false;
+    int dlssgInputGameInterpolationCount = 1;
 
     // AMD's frame generation inside the game (FidelityFX 3.1 and later), left to itself.
     bool ffxGameFgSeen = false;           // the game has made one
@@ -340,9 +432,24 @@ class State
     // quirks
     std::vector<std::string> detectedQuirks {};
 
+    // ASI plugins loaded from the plugins folder, late-load ones are added from another thread
+    struct LoadedAsiPlugin
+    {
+        std::string name;
+        std::string version;
+    };
+    std::vector<LoadedAsiPlugin> loadedAsiPlugins {};
+    std::mutex loadedAsiPluginsMutex;
+
     // FFX
-    std::vector<const char*> ffxUpscalerVersionNames {};
-    std::vector<uint64_t> ffxUpscalerVersionIds {};
+    // Separate lists as DX12 (incl. w/Dx12) and Vulkan FFX can report different upscalers
+    struct FfxVersionList
+    {
+        std::vector<const char*> names {};
+        std::vector<uint64_t> ids {};
+    };
+    FfxVersionList ffxUpscalerVersionsDx12 {};
+    FfxVersionList ffxUpscalerVersionsVk {};
     std::vector<const char*> ffxFGVersionNames {};
     std::vector<uint64_t> ffxFGVersionIds {};
     std::optional<uint32_t> currentFsr4Preset {};
@@ -354,8 +461,13 @@ class State
     WorkingMode workingMode = WorkingMode::Other;
 
     // Vulkan stuff
-    bool vulkanCreatingSC = false;
-    bool creatingD3DDevice = false;
+    // Per thread: a global flag made other threads' D3D12 swapchains look like Vulkan ones and skipped wrapping
+    inline static thread_local bool vulkanCreatingSC = false;
+    // Per thread, it's only meant for the call chain of the thread creating the device
+    // and overlapping ScopedCreatingD3DDevice from different threads could leave it stuck
+    inline static thread_local bool creatingD3DDevice = false;
+    // Per thread, set while vkCreateInstance runs, layers load dlls from inside it
+    inline static thread_local bool creatingVulkanInstance = false;
     bool vulkanSkipHooks = false;
     VkInstance VulkanInstance = nullptr;
 
@@ -365,7 +477,16 @@ class State
     std::vector<DetailedGpuTime> detailedGpuTimes;
     double lastFGFrameTime = 0.0;
     double presentFrameTime = 0.0;
+    // Time the game's last present to the FG swapchain took, with the FPS limiter's sleep (V-Sync, a full queue)
+    double lastFGPresentMs = 0.0;
+    // For upscaleTimes and detailedGpuTimes, with FG they are updated on a different thread than the menu's
     std::mutex frameTimeMutex;
+
+    double LastUpscalerTime()
+    {
+        std::lock_guard lock(frameTimeMutex);
+        return upscaleTimes.empty() ? 0.0 : upscaleTimes.back();
+    }
 
     // Opti checking if everything is setup correctly on game launch
     // Takes effect up to the first time Opti can show anything on the screen
@@ -387,19 +508,22 @@ class State
     float screenHeight = 450.0;
     bool realExclusiveFullscreen = false;
     bool SCExclusiveFullscreen = false;
+    // Requested by the swapchain being created, applied when it gets the FG swapchain
+    bool SCExclusiveFullscreenRequested = false;
     bool SCAllowTearing = false;
     UINT SCLastFlags = 0;
 
     // HDR
-    std::vector<IUnknown*> scBuffers;
     OutputColorSpace outputColorSpace {};
     bool hdrOutputActive = false;
+    bool menuTargetSrgb = false;
 
     std::optional<ApiUpscalerInput> setInputApiName;
-    ApiUpscalerInput currentInputApiName;
+    ApiUpscalerInput currentInputApiName = ApiUpscalerInput::None;
 
     bool isShuttingDown = false;
     std::set<PVOID> modulesToFree;
+    std::mutex modulesToFreeMutex;
 
     // menu warnings
     bool fgSettingsChanged = false;
@@ -412,6 +536,7 @@ class State
 
     IFeature* currentFeature = nullptr;
     IFGFeature_Dx12* currentFG = nullptr;
+    IFGFeature_Vk* currentVkFG = nullptr;
     IDXGISwapChain* currentSwapchain = nullptr;
     IDXGISwapChain* currentWrappedSwapchain = nullptr;
     IDXGISwapChain* currentRealSwapchain = nullptr;
@@ -422,8 +547,19 @@ class State
     VkDevice currentVkDevice = nullptr;
     DXGI_SWAP_CHAIN_DESC currentSwapchainDesc {};
 
-    std::vector<ID3D12Device*> d3d12Devices;
-    std::vector<ID3D11Device*> d3d11Devices;
+    // The FG output of whichever API the game uses, the DX12 one stays after a game switched to Vulkan
+    IFGFeature* CurrentFG() const
+    {
+        if (currentFG != nullptr && (currentVkFG == nullptr || !currentVkFG->HasSwapchain()))
+            return currentFG;
+
+        return currentVkFG;
+    }
+
+    bool FGSwapchainExists() const
+    {
+        return currentFGSwapchain != nullptr || (currentVkFG != nullptr && currentVkFG->HasSwapchain());
+    }
 
     static UINT GetOwner()
     {
@@ -438,20 +574,15 @@ class State
     /// <param name="dllName">Lower case dll name without `.dll` at the end. Leave blank for skipping all dll's</param>
     static void DisableChecks(UINT owner, std::string dllName = "")
     {
-        // if (_skipOwner == 0 || _skipOwner < owner)
-        //{
         _skipOwner = owner;
         _skipChecks = true;
         _skipDllName[_skipOwner] = dllName;
-        //}
     };
 
     static void EnableChecks(UINT owner)
     {
         _skipDllName.erase(_skipOwner);
 
-        // if (_skipOwner == owner)
-        //{
         if (_skipDllName.size() > 0)
         {
             // loop in reverse to get the last added owner
@@ -463,7 +594,6 @@ class State
         }
 
         _skipChecks = (_skipOwner != 0);
-        //}
     };
 
     static void DisableServeOriginal(UINT owner)
@@ -471,7 +601,7 @@ class State
         if (_serveOwner == 0 || _serveOwner == owner)
         {
             _serveOriginal = false;
-            _skipOwner = 0;
+            _serveOwner = 0;
         }
     };
 
@@ -480,7 +610,7 @@ class State
         if (_serveOwner == 0 || _serveOwner == owner)
         {
             _serveOriginal = true;
-            _skipOwner = owner;
+            _serveOwner = owner;
         }
     };
 
@@ -491,7 +621,88 @@ class State
     }
     static bool ServeOriginal() { return _serveOriginal; }
 
+    // Back buffers of the game's swapchain, read from view creation on any thread
+    bool IsSCBuffer(IUnknown* resource)
+    {
+        std::shared_lock<std::shared_mutex> lock(_scBuffersMutex);
+        return std::find(_scBuffers.begin(), _scBuffers.end(), resource) != _scBuffers.end();
+    }
+
+    void SetSCBuffers(std::vector<IUnknown*> buffers)
+    {
+        std::unique_lock<std::shared_mutex> lock(_scBuffersMutex);
+        _scBuffers = std::move(buffers);
+    }
+
+    // The game's live D3D12 devices, created and destroyed on any thread
+    void AddD3D12Device(ID3D12Device* device)
+    {
+        std::scoped_lock lock(_d3d12DevicesMutex);
+        _d3d12Devices.push_back(device);
+        _d3d12DeviceCreated = true;
+    }
+
+    void RemoveD3D12Device(IUnknown* device)
+    {
+        std::scoped_lock lock(_d3d12DevicesMutex);
+        std::erase(_d3d12Devices, device);
+    }
+
+    bool IsD3D12Device(IUnknown* device)
+    {
+        std::scoped_lock lock(_d3d12DevicesMutex);
+        return std::find(_d3d12Devices.begin(), _d3d12Devices.end(), device) != _d3d12Devices.end();
+    }
+
+    ID3D12Device* LastD3D12Device()
+    {
+        std::scoped_lock lock(_d3d12DevicesMutex);
+        return _d3d12Devices.empty() ? nullptr : _d3d12Devices.back();
+    }
+
+    // Stays set after the devices are destroyed
+    bool D3D12DeviceCreated()
+    {
+        std::scoped_lock lock(_d3d12DevicesMutex);
+        return _d3d12DeviceCreated;
+    }
+
+    // The game's D3D11 devices, removed only when the device Release hook is installed
+    void AddD3D11Device(ID3D11Device* device)
+    {
+        std::scoped_lock lock(_d3d11DevicesMutex);
+        _d3d11Devices.push_back(device);
+    }
+
+    void RemoveD3D11Device(IUnknown* device)
+    {
+        std::scoped_lock lock(_d3d11DevicesMutex);
+        std::erase(_d3d11Devices, device);
+    }
+
+    bool IsD3D11Device(IUnknown* device)
+    {
+        std::scoped_lock lock(_d3d11DevicesMutex);
+        return std::find(_d3d11Devices.begin(), _d3d11Devices.end(), device) != _d3d11Devices.end();
+    }
+
+    ID3D11Device* LastD3D11Device()
+    {
+        std::scoped_lock lock(_d3d11DevicesMutex);
+        return _d3d11Devices.empty() ? nullptr : _d3d11Devices.back();
+    }
+
   private:
+    std::vector<IUnknown*> _scBuffers;
+    std::shared_mutex _scBuffersMutex;
+
+    std::vector<ID3D12Device*> _d3d12Devices;
+    std::mutex _d3d12DevicesMutex;
+    bool _d3d12DeviceCreated = false;
+
+    std::vector<ID3D11Device*> _d3d11Devices;
+    std::mutex _d3d11DevicesMutex;
+
     inline static bool _skipChecks = false;
     inline static std::map<UINT, std::string> _skipDllName;
     inline static UINT _skipOwner = 0;
@@ -499,6 +710,20 @@ class State
 
     inline static bool _serveOriginal = false;
     inline static UINT _serveOwner = 0;
+
+    // Publish only after construction completes. Keep the original static object's CRT-managed lifetime, including
+    // destruction on DLL unload.
+    inline static constinit std::atomic<State*> _instance { nullptr };
+    static_assert(std::atomic<State*>::is_always_lock_free);
+
+    // Retain lazy initialization for pre-DllMain callers, but keep the TLS guard out of Instance() even when building
+    // with link-time optimization.
+    static __declspec(noinline) State& InitializeInstance()
+    {
+        static State instance;
+        _instance.store(&instance, std::memory_order_release);
+        return instance;
+    }
 
     State() = default;
 };

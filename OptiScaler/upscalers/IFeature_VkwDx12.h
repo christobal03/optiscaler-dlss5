@@ -11,7 +11,7 @@
 
 #include <d3d12.h>
 #include <dxgi1_6.h>
-#include <vulkan/vulkan.hpp>
+#include <vulkan/vulkan.h>
 
 #ifdef VK_USE_PLATFORM_WIN32_KHR
 #include <vulkan/vulkan_win32.h>
@@ -19,6 +19,8 @@
 
 #include <nvsdk_ngx_vk.h>
 #include "IFeature_Dx12.h"
+
+#include <with_dx12/vkd3d_queue.h>
 
 // Three: the CPU records a frame while the GPU is at most two behind. With two it waited for the frame before every
 // time, and each frame with a DLSS 5 pass in it held up the next.
@@ -85,14 +87,22 @@ class IFeature_VkwDx12 : public virtual IFeature_Vk
     VkSemaphore vkSemaphoreCopyBack[VKDX12_BUFFER_COUNT] {};
     ID3D12Fence* dx12FenceTextureCopy[VKDX12_BUFFER_COUNT] {};
     HANDLE vkSHForTextureCopy[VKDX12_BUFFER_COUNT] {};
-    ULONG _fenceValue = 0;
+    uint64_t _fenceValue = 0;
     uint64_t pendingResourceCopyValue = 0;
+
+    // Used instead of dx12FenceTextureCopy and Dx12Fence when D3D12 is vkd3d-proton
+    std::shared_ptr<Vkd3dQueue> vkd3dQueue;
+    bool vkd3dQueueChecked = false;
+    VkCommandBuffer registeredVirtualCommandBuffer = VK_NULL_HANDLE;
+    bool commandListOpen = false;
+    uint32_t _abortedWaits = 0;
     std::mutex EvaluateMutex;
 
     // Some engines draw upside down and turn the picture over at the very end: DLSS 5 then sees people standing on their
     // heads. The copies to D3D12 turn everything the right way up, and the copy back turns the result over again.
     bool _turned = false;
     bool TurnWanted(const NVSDK_NGX_Parameter* InParameters) const;
+    std::vector<DetailedGpuTime> detailedGpuTimes;
 
     // Copy shaders
     std::unique_ptr<ResourceCopy_Vk> ColorCopy = nullptr;
@@ -109,6 +119,7 @@ class IFeature_VkwDx12 : public virtual IFeature_Vk
     PFN_vkImportSemaphoreWin32HandleKHR vkImportSemaphoreWin32HandleKHR = nullptr;
 
     // Helper methods
+    std::optional<LUID> VulkanDeviceLuid();
     HRESULT CreateDx12Device();
 
     bool CreateSharedTexture(const VkImageCreateInfo& ImageInfo, VkImage& VulkanResource, VkDeviceMemory& VulkanMemory,
@@ -117,7 +128,8 @@ class IFeature_VkwDx12 : public virtual IFeature_Vk
                                  VK_TEXTURE2D_RESOURCE_C* OutResource, ResourceCopy_Vk* InCopyShader, bool InCopy,
                                  bool InDepth);
     bool ProcessVulkanTextures(VkCommandBuffer InCmdList, const NVSDK_NGX_Parameter* InParameters);
-    bool CopyBackOutput(VkCommandBuffer InCmdBuffer);
+    // InView: only this rectangle is copied back, at the same place, nullptr copies the whole image
+    bool CopyBackOutput(VkCommandBuffer InCmdBuffer, const Subrect* InView);
     void AbortPendingInterop(VkCommandBuffer InCmdBuffer, uint32_t InFrame);
 
     void ResourceBarrier(ID3D12GraphicsCommandList* InCommandList, ID3D12Resource* InResource,
@@ -128,9 +140,13 @@ class IFeature_VkwDx12 : public virtual IFeature_Vk
     bool LoadVulkanExternalMemoryFunctions();
     bool CreateVulkanCommandBuffers(uint32_t queueFamilyIndex);
     bool CreateSharedFenceSemaphore();
+    bool WaitForPreviousUpscale(uint32_t InFrame);
 
     void ReleaseSharedResources();
+    // Lets the last upscale finish on D3D12
+    void FinishPendingWork();
     void ReleaseSyncResources();
+    void ReleaseSharedResource(VK_TEXTURE2D_RESOURCE_C& resource);
 
     template <typename F, typename Default> auto CallFeature(F&& f, Default&& def)
     {
@@ -154,6 +170,54 @@ class IFeature_VkwDx12 : public virtual IFeature_Vk
 
     API Api() const override { return API::DX12; }
     bool IsWithDx12() override { return true; }
+    VkDevice GetDevice() const override { return VulkanDevice; }
+
+    std::optional<double> ReadUpscalerTime(void* unused) override
+    {
+        if (auto feature = dx12Feature.get(); feature && Dx12CommandQueue && UpscalerTime)
+        {
+            auto dx12UpscalerTime = feature->ReadUpscalerTime(Dx12CommandQueue);
+
+            feature->ReadDetailedGpuTimes(Dx12CommandQueue, detailedGpuTimes);
+
+            // Count up shader times that are included in upscalerWithInterop but not in dx12UpscalerTime
+            double deductedUpscalerTime = 0.0;
+            for (const auto& time : detailedGpuTimes)
+            {
+                if (!time.includedInUpscalerTime)
+                    deductedUpscalerTime += time.time;
+            }
+
+            auto upscalerWithInterop = UpscalerTime->ReadInteropGpuTime();
+
+            if (dx12UpscalerTime)
+            {
+                if (upscalerWithInterop)
+                {
+                    const double interopTime = *upscalerWithInterop - *dx12UpscalerTime - deductedUpscalerTime;
+
+                    if (std::isfinite(interopTime) && interopTime > 0.0)
+                    {
+                        detailedGpuTimes.push_back({ "Interop", interopTime, true });
+                        return *dx12UpscalerTime + interopTime;
+                    }
+                }
+
+                // Vulkan timing has issue use Dx12 timing.
+                return dx12UpscalerTime;
+            }
+
+            return upscalerWithInterop;
+        }
+
+        return std::nullopt;
+    };
+
+    void ReadDetailedGpuTimes(void* unused, std::vector<DetailedGpuTime>& detailedGpuTimes) override
+    {
+        // We already queried and prepared detailedGpuTimes in ReadUpscalerTime
+        detailedGpuTimes = this->detailedGpuTimes;
+    };
 
     feature_version Version() final
     {
@@ -266,6 +330,10 @@ class IFeature_VkwDx12 : public virtual IFeature_Vk
     bool DepthInverted() override
     {
         return CallFeature([](auto f) { return f->DepthInverted(); }, bool {});
+    }
+    bool DepthInfinite() override
+    {
+        return CallFeature([](auto f) { return f->DepthInfinite(); }, bool {});
     }
     bool IsHdr() override
     {

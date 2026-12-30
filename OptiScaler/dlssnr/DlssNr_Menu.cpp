@@ -687,11 +687,11 @@ static int FrameGenFound()
         const int made = state.activeFgOutput == FGOutput::DLSSG  ? (int) config->FGDLSSGInterpolationCount.value_or_default()
                          : state.activeFgOutput == FGOutput::XeFG ? (int) config->FGXeFGInterpolationCount.value_or_default()
                                                                   : 1;
-        return std::clamp(std::max(made, state.dlssgDetectedInterpolationCount), 1, 5) + 1;
+        return std::clamp(std::max(made, state.DlssgDetectedInterpolationCount()), 1, 5) + 1;
     }
 
     // AMD's in the game makes one frame, no more.
-    return std::max(std::clamp(state.dlssgDetectedInterpolationCount, 0, 5) + 1, state.FfxGameFg() ? 2 : 1);
+    return std::max(std::clamp(state.DlssgDetectedInterpolationCount(), 0, 5) + 1, state.FfxGameFg() ? 2 : 1);
 }
 
 // Frame generation needs the frames it goes between on time. With a GPU that is full and a game that draws fewer than were asked for,

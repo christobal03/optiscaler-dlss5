@@ -1,8 +1,9 @@
 #pragma once
 
 #include "SysUtils.h"
-#include <proxies/NVNGX_Proxy.h>
+#include <proxies/Nvngx_Proxy.h>
 #include <upscalers/IFeature.h>
+#include <proxies/Nvngx_RRDllProxy.h>
 
 class DLSSDFeature : public virtual IFeature
 {
@@ -28,6 +29,9 @@ class DLSSDFeature : public virtual IFeature
     inline static bool _dlssdInitedDx11 = false;
     inline static bool _dlssdInitedDx12 = false;
     inline static bool _dlssdInitedVk = false;
+
+    // Custom DLSSD, nullptr for NVIDIA's
+    Nvngx_RRDllProxy* _custom = nullptr;
 
     void ProcessEvaluateParams(NVSDK_NGX_Parameter* InParameters);
     void ProcessInitParams(NVSDK_NGX_Parameter* InParameters);

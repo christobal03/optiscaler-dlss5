@@ -130,4 +130,4 @@ jobs:
         git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
         git add OptiScaler.dll build.txt
         git commit -q -m "OptiScaler.dll of ${GITHUB_SHA::7}"
-        git push -q --force "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" HEAD:refs/heads/latest-dll
+        git push -q --force "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" HEAD:refs/heads/${{ github.ref_name == 'main' && 'latest-dll' || format('latest-dll-{0}', github.ref_name) }}
