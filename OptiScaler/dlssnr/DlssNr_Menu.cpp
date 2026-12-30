@@ -12,6 +12,7 @@
 
 #include <Config.h>
 #include <menu/menu_common.h>
+#include <menu/input/input_system.h>
 #include <hooks/Streamline_Hooks.h>
 #include <framegen/synced/FGMeter.h>
 #include <framegen/FGBench.h>
@@ -5352,38 +5353,81 @@ static int LabWhole(const LabStatus& lab)
     return -1;
 }
 
+static bool g_labPad = false; // there is a gamepad
+
+static bool LabGamepad(XINPUT_GAMEPAD& pad)
+{
+    pad = {};
+    return g_labPad = OptiInput::ReadGamepad(pad);
+}
+
+bool LabLooking() { return g_labAt >= 0; }
+
+static void LabLook(const LabStatus& lab)
+{
+    g_labAt = std::max(LabWhole(lab), 0);
+    g_labFlip = false;
+    ShowLab(g_labAt);
+}
+
 void LabKeys(bool menuOpen)
 {
+    static bool closed = false;  // the menu, since they are looked at
+    static bool letting = false; // the button that ended it is not for the game
+
     if (g_labAt < 0)
-        return;
-
-    const auto lab = GetLab();
-
-    if (lab.on || lab.pictures.empty())
     {
-        g_labAt = -1;
+        closed = false;
+
+        if (letting)
+        {
+            XINPUT_GAMEPAD pad;
+
+            if (!LabGamepad(pad) || pad.wButtons == 0)
+                letting = false, OptiInput::HoldGamepad(false);
+        }
+
         return;
     }
 
+    const auto lab = GetLab();
+    closed = closed || !menuOpen;
+
+    // Opened again: that is the end of it too.
+    if (lab.on || lab.pictures.empty() || (menuOpen && closed))
+    {
+        g_labAt = -1;
+        ShowLab(-1);
+        letting = true;
+        return;
+    }
+
+    OptiInput::HoldGamepad(true);
     const int last = (int) lab.pictures.size() - 1, whole = LabWhole(lab);
     g_labAt = std::min(g_labAt, last);
     DWORD foreground = 0;
     GetWindowThreadProcessId(GetForegroundWindow(), &foreground);
+    const bool ours = !menuOpen && foreground == GetCurrentProcessId();
+    XINPUT_GAMEPAD pad;
+    LabGamepad(pad);
+    auto key = [&](int vk) { return ours && (GetAsyncKeyState(vk) & 0x8000) != 0; };
+    auto button = [&](int mask) { return ours && (pad.wButtons & mask) != 0; };
+    constexpr int kStick = 16000;
+    const bool down[5] = { key(VK_LEFT) || button(XINPUT_GAMEPAD_DPAD_LEFT | XINPUT_GAMEPAD_LEFT_SHOULDER) || (ours && pad.sThumbLX < -kStick),
+                           key(VK_RIGHT) || button(XINPUT_GAMEPAD_DPAD_RIGHT | XINPUT_GAMEPAD_RIGHT_SHOULDER) || (ours && pad.sThumbLX > kStick),
+                           key(VK_UP) || button(XINPUT_GAMEPAD_A | XINPUT_GAMEPAD_DPAD_UP),
+                           key(VK_DOWN) || button(XINPUT_GAMEPAD_X | XINPUT_GAMEPAD_DPAD_DOWN), key(VK_END) || button(XINPUT_GAMEPAD_B) };
     static bool before[5] {};
-    static constexpr int kKeys[5] = { VK_LEFT, VK_RIGHT, VK_UP, VK_DOWN, VK_END };
-    bool down[5] {}, hit[5] {};
+    bool hit[5] {};
 
     for (int i = 0; i < 5; ++i)
-    {
-        down[i] = !menuOpen && foreground == GetCurrentProcessId() && (GetAsyncKeyState(kKeys[i]) & 0x8000) != 0;
-        hit[i] = down[i] && !before[i];
-        before[i] = down[i];
-    }
+        hit[i] = down[i] && !before[i], before[i] = down[i];
 
     if (hit[4])
     {
         g_labAt = -1;
         ShowLab(-1);
+        letting = true;
         return;
     }
 
@@ -5402,16 +5446,42 @@ static void DrawLabLabel()
     if (lab.shown < 0 || lab.shown >= (int) lab.pictures.size())
         return;
 
+    // To be read from a sofa.
     const ImGuiViewport* vp = ImGui::GetMainViewport();
+    const float high = std::max(vp->WorkSize.y * 0.032f, 20.0f);
+    const char* const keys = Lang::T("Left, Right: another size    Up: hold for 100%    Down: back and forth    End: back to the menu");
+    const char* const pad = Lang::T("Gamepad    Left, Right: another size    A: hold for 100%    X: back and forth    B: back to the menu");
+    ImGui::PushFontSize(high * 0.68f);
+    const float wide = std::max(ImGui::CalcTextSize(keys).x, g_labPad ? ImGui::CalcTextSize(pad).x : 0.0f);
+    ImGui::PopFontSize();
+    const float fit = std::min(1.0f, vp->WorkSize.x * 0.94f / std::max(wide, 1.0f));
+
     ImGui::SetNextWindowPos(ImVec2(vp->WorkPos.x + vp->WorkSize.x * 0.5f, vp->WorkPos.y + vp->WorkSize.y - 14.0f), ImGuiCond_Always, ImVec2(0.5f, 1.0f));
-    ImGui::SetNextWindowBgAlpha(0.7f);
+    ImGui::SetNextWindowBgAlpha(0.75f);
 
     if (ImGui::Begin("DlssNrLabLabel", nullptr,
                      ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoFocusOnAppearing |
                          ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoMove))
     {
+        ImGui::PushFontSize(high);
+        ImGui::Text("%d / %d", lab.shown + 1, (int) lab.pictures.size());
+        ImGui::SameLine(0.0f, high);
         ImGui::Text("DLSS 5: %s", LabName(lab.pictures[(size_t) lab.shown]).c_str());
-        ImGui::TextDisabled("%s", Lang::T("Left, Right: another size    Up: hold for 100%    Down: back and forth    End: the game"));
+
+        if (g_labFlip)
+        {
+            ImGui::SameLine(0.0f, high);
+            ImGui::TextColored(ImVec4(0.45f, 0.95f, 0.5f, 1.0f), "back and forth");
+        }
+
+        ImGui::PopFontSize();
+        ImGui::PushFontSize(high * 0.68f * fit);
+        ImGui::TextUnformatted(g_labPad ? pad : keys);
+
+        if (g_labPad)
+            ImGui::TextDisabled("%s", keys);
+
+        ImGui::PopFontSize();
     }
 
     ImGui::End();
@@ -5481,33 +5551,16 @@ void RenderLabMenu(Config* config, float menuResScale)
     if (!lab.pictures.empty())
     {
         ImGui::SeparatorText("Pictures");
-        bool on = g_labAt >= 0;
+        ImGui::BeginDisabled(g_labAt >= 0);
 
-        if (ImGui::Checkbox("Show them on the whole screen", &on))
-        {
-            g_labAt = on ? std::max(LabWhole(lab), 0) : -1;
-            g_labFlip = false;
-            ShowLab(g_labAt);
-        }
+        if (ImGui::Button("Look at them on the whole screen"))
+            LabLook(lab);
 
-        HelpMarker("Every one is of the very same frame. Close the menu and go from one to the other with the arrow keys:"
-                   "\nLeft and Right: another size. Up, held: the whole size. Down: back and forth between the two, every second. End: back to the game."
+        ImGui::EndDisabled();
+        HelpMarker("Every one is of the very same frame. The menu closes, and comes back when you are done."
+                   "\nKeyboard: Left and Right for another size, Up held for the whole size, Down for back and forth between the two every second, End to come back."
+                   "\nGamepad: Left and Right, A held, X, and B to come back. The game is not given the gamepad meanwhile."
                    "\nThe game goes on behind them: stand still.");
-
-        if (on && g_labAt >= 0)
-        {
-            int at = std::min(g_labAt, (int) lab.pictures.size() - 1);
-            std::string label;
-
-            // The slider takes it for a format.
-            for (char ch : LabName(lab.pictures[(size_t) at]))
-                label += ch == '%' ? std::string("%%") : std::string(1, ch);
-
-            if (ImGui::SliderInt("Size##lab", &at, 0, (int) lab.pictures.size() - 1, label.c_str(), ImGuiSliderFlags_NoInput))
-                g_labAt = at;
-
-            ImGui::Checkbox("Back and forth with 100%, every second", &g_labFlip);
-        }
 
         if (ImGui::SmallButton("Let go of them"))
             g_labAt = -1, LetGoLab();

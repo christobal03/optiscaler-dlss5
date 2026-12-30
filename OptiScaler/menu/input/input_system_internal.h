@@ -535,6 +535,7 @@ void ResetRawInputSanitizeCacheLocked();
 bool ShouldApplyBlockingPolicyLocked();
 bool ShouldBlockKeyboardInputLocked();
 bool ShouldBlockMouseInputLocked();
+bool ShouldHoldGamepadLocked();
 bool ShouldBlockCursorInputLocked();
 void HandleBlockingFocusGainLocked();
 void HandleBlockingFocusLossLocked();

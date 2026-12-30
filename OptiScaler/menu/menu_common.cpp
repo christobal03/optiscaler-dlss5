@@ -111,6 +111,7 @@ namespace DlssNr
 {
 bool Calibrating(); // DlssNrFeature_Dx12.h
 void LabKeys(bool menuOpen);
+bool LabLooking();
 void RenderLabMenu(Config* config, float menuResScale);
 }
 
@@ -2845,10 +2846,10 @@ void MenuCommon::HandleMenuShortcuts(RenderMenuContext& ctx)
         }
 #endif
 
-        // Out of the way while Calibrate works, and back with what it found. Not when it was opened meanwhile.
+        // Out of the way while Calibrate works or the pictures of DLSS 5 Lab are looked at, and back with what it found. Not when it was opened meanwhile.
         {
             static bool before = false, closedForIt = false;
-            const bool calibrating = DlssNr::Calibrating();
+            const bool calibrating = DlssNr::Calibrating() || DlssNr::LabLooking();
 
             if (calibrating && !before && _isVisible)
                 inputMenu = closedForIt = true;

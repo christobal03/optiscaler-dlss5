@@ -113,7 +113,7 @@ bool ShouldBlockDirectInputMouseLocked()
 
 bool ShouldBlockDirectInputOtherLocked()
 {
-    return _state.Initialized && (ShouldBlockKeyboardInputLocked() || ShouldBlockMouseInputLocked());
+    return _state.Initialized && (ShouldBlockKeyboardInputLocked() || ShouldBlockMouseInputLocked() || ShouldHoldGamepadLocked());
 }
 
 bool ShouldBlockDirectInputDeviceLocked(DirectInputDeviceKind kind)

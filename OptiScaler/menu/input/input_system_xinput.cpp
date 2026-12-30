@@ -100,7 +100,7 @@ bool IsOwedXInputReleaseLocked(const XINPUT_KEYSTROKE& keystroke)
 
 bool ShouldBlockXInputLocked()
 {
-    return _state.Initialized && (ShouldBlockKeyboardInputLocked() || ShouldBlockMouseInputLocked());
+    return _state.Initialized && (ShouldBlockKeyboardInputLocked() || ShouldBlockMouseInputLocked() || ShouldHoldGamepadLocked());
 }
 
 void RefreshXInputHookStateLocked()
@@ -254,6 +254,55 @@ DWORD CallXInputGetState(XInputGetState_t original, DWORD userIndex, XINPUT_STAT
 }
 
 } // namespace
+
+bool ReadGamepad(XINPUT_GAMEPAD& pad)
+{
+    static XInputGetState_t read = nullptr;
+    static bool loaded = false;
+    static DWORD at = 0;
+    static ULONGLONG next = 0;
+
+    if (!loaded)
+    {
+        loaded = true;
+
+        // Never let go of: the address stays good.
+        for (const wchar_t* name : { L"xinput1_4.dll", L"xinput1_3.dll", L"xinput9_1_0.dll" })
+            if (HMODULE module = LoadLibraryW(name))
+                if (read = reinterpret_cast<XInputGetState_t>(GetProcAddress(module, XInputGetStateExportName)); read != nullptr)
+                    break;
+    }
+
+    if (read == nullptr)
+        return false;
+
+    XINPUT_STATE state {};
+    ScopedHookBypass bypass;
+
+    if (at < XUSER_MAX_COUNT && read(at, &state) == ERROR_SUCCESS)
+    {
+        pad = state.Gamepad;
+        return true;
+    }
+
+    // To ask for one that is not there takes long.
+    at = XUSER_MAX_COUNT;
+
+    if (GetTickCount64() < next)
+        return false;
+
+    next = GetTickCount64() + 2000;
+
+    for (DWORD i = 0; i < XUSER_MAX_COUNT; ++i)
+        if (read(i, &state) == ERROR_SUCCESS)
+        {
+            at = i;
+            pad = state.Gamepad;
+            return true;
+        }
+
+    return false;
+}
 
 void UpdateXInputIntegration()
 {

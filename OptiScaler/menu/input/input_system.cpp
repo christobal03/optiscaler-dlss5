@@ -63,6 +63,10 @@ bool ShouldApplyBlockingPolicyLocked() { return bypassHookDepth == 0 && _state.M
 
 bool ShouldBlockKeyboardInputLocked() { return ShouldApplyBlockingPolicyLocked() && _state.BlockKeyboard; }
 
+static bool gamepadHeld = false;
+
+bool ShouldHoldGamepadLocked() { return bypassHookDepth == 0 && gamepadHeld; }
+
 bool ShouldBlockMouseInputLocked() { return ShouldApplyBlockingPolicyLocked() && _state.BlockMouse; }
 
 bool ShouldBlockCursorInputLocked() { return ShouldApplyBlockingPolicyLocked() && _state.BlockCursor; }
@@ -1466,6 +1470,12 @@ bool ShouldBlockCursor()
 {
     std::unique_lock lock(_state.Mutex);
     return ShouldBlockCursorInputLocked();
+}
+
+void HoldGamepad(bool hold)
+{
+    std::unique_lock lock(_state.Mutex);
+    gamepadHeld = hold;
 }
 
 bool ShouldBlockVirtualKey(int vk)

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <Windows.h>
+#include <Xinput.h>
 
 #include <cstdint>
 
@@ -225,6 +226,12 @@ bool ShouldBlockMouse();
 bool ShouldBlockKeyboard();
 bool ShouldBlockCursor();
 bool ShouldBlockVirtualKey(int vk);
+
+// The gamepad is kept from the game with the menu closed, for something of ours that is steered with it.
+void HoldGamepad(bool hold);
+
+// The first gamepad there is, whatever the game is given of it. False: none.
+bool ReadGamepad(XINPUT_GAMEPAD& pad);
 
 bool IsExternalVirtualMouseAuthoritative();
 InputAcquisitionMode GetInputAcquisitionMode();

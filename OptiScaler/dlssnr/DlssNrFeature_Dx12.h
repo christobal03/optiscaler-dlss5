@@ -113,6 +113,7 @@ void RenderMenu(::Config* config, float menuResScale);
 void RenderPeripheryMenu(::Config* config, float menuResScale);
 void RenderLabMenu(::Config* config, float menuResScale);
 void LabKeys(bool menuOpen); // every frame
+bool LabLooking();           // at its pictures, on the whole screen
 
 // Auto (keep the GPU's load under a limit) and what the frames look like, for the menu and the line on screen.
 struct AutoStatus
