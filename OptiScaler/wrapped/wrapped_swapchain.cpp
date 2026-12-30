@@ -14,6 +14,7 @@
 #include <misc/FrameLimit.h>
 #include <framegen/synced/PresentPacer.h>
 #include <framegen/synced/FGMeter.h>
+#include <framegen/FGBench.h>
 
 #include <d3d11.h>
 #include <d3d12.h>
@@ -546,6 +547,7 @@ static HRESULT LocalPresent(IDXGISwapChain* pSwapChain, UINT SyncInterval, UINT 
     {
         PresentPacer::Hook(pSwapChain);
         FGMeter::Thumbnail(pSwapChain, cq);
+        FGBench::Shown(pSwapChain, cq);
     }
 
     LOG_DEBUG("Calling original present");
@@ -555,6 +557,9 @@ static HRESULT LocalPresent(IDXGISwapChain* pSwapChain, UINT SyncInterval, UINT 
         presentResult = pSwapChain->Present(SyncInterval, Flags);
     else
         presentResult = ((IDXGISwapChain1*) pSwapChain)->Present1(SyncInterval, Flags, pPresentParameters);
+
+    if (willPresent)
+        FGBench::ShownDone(pSwapChain);
 
     if (presentResult == S_OK)
     {

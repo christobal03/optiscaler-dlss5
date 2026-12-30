@@ -2,6 +2,7 @@
 #include "menu_common.h"
 #include "Language.h"
 #include <framegen/FGChoice.h>
+#include <framegen/FGBench.h>
 #include <dlssnr/DlssNr_ExposureScan.h>
 
 #include <algorithm>
@@ -7755,6 +7756,12 @@ void MenuCommon::RenderFindFrameGeneration(RenderMenuContext& ctx)
     FGChoice::Draw(ctx.config);
 }
 
+void MenuCommon::RenderCompareFrameGeneration(RenderMenuContext& ctx)
+{
+    SectionTitle("Compare frame generations");
+    FGBench::Draw();
+}
+
 void MenuCommon::RenderMenuScaleSettings(RenderMenuContext& ctx)
 {
     auto config = ctx.config;
@@ -8134,6 +8141,7 @@ const MenuCommon::MenuBox* MenuCommon::GetMenuBoxes(size_t& count)
         { "periphery", "Periphery", "Periphery", [](RenderMenuContext& c) { RenderCard(c, RenderPeripherySettings); } },
 
         { "fg_find", "Frame Gen", "Find one that works", [](RenderMenuContext& c) { RenderCard(c, RenderFindFrameGeneration); } },
+        { "fg_compare", "Frame Gen", "Compare frame generations", [](RenderMenuContext& c) { RenderCard(c, RenderCompareFrameGeneration); } },
         { "fg_selection", "Frame Gen", "Frame Generation", [](RenderMenuContext& c) { RenderCard(c, RenderFrameGenerationSelection); } },
         { "fg_fsrfg", "Frame Gen", "FSR FG Settings", nullptr, RenderFrameGenerationRuntimeSettings },
         { "fg_xefg", "Frame Gen", "XeFG Settings", nullptr, RenderFrameGenerationRuntimeSettings },

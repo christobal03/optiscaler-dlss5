@@ -3174,3 +3174,75 @@ Ultra-Qualität|
 Ultra-Leistung|
 = Upscales the image internally to a higher output resolution\nthen downscales it back to your display resolution\n\nValues <1.0 make the upscaler cheaper\nValues >1.0 make image sharper at the cost of performance\n\nIf greyed out, please check Git Wiki - Unreal Engine tweaks\n\nTarget res and total ratio at the bottom (max. total 3.0!)|
 Vergrößert das Bild über den Bildschirm hinaus\nund verkleinert es dann auf Bildschirmgröße\n\nUnter 1.0: Upscaler wird billiger\nÜber 1.0: schärferes Bild, kostet aber Leistung\n\nWenn ausgegraut, siehe Wiki - Unreal Engine tweaks\n\nZielauflösung und Gesamtfaktor unten (höchstens 3.0!)|
+= Compare frame generations|
+Frame Generations vergleichen|
+= Measures the frame generation at work and keeps the result, to compare several. In the same place each time, with the same movement: close the menu, turn the view left and right until the second sound. Once without any as well, to know where it starts from.|
+Misst die laufende Frame Generation und behält das Ergebnis, um mehrere zu vergleichen. Jedes Mal am selben Ort mit derselben Bewegung: Menü schließen, die Sicht bis zum zweiten Ton nach links und rechts drehen. Einmal auch ganz ohne, als Ausgangspunkt.|
+= Measure this frame generation|
+Diese Frame Generation messen|
+= Looking at the pictures: a few seconds more.|
+Die Bilder werden geprüft: noch einige Sekunden.|
+= Close the menu.|
+Menü schließen.|
+= Nothing measured: play with the menu closed until the second sound.|
+Nichts gemessen: mit geschlossenem Menü bis zum zweiten Ton spielen.|
+= The picture hardly moved: measure again while turning the view.|
+Das Bild bewegte sich kaum: noch einmal messen und dabei die Sicht drehen.|
+= FPS drawn by the game|
+Vom Spiel berechnete FPS|
+= What the game draws itself while the frame generation runs: every one takes some of it. How the game answers depends on this one, not on the FPS on screen.|
+Was das Spiel selbst berechnet, während die Frame Generation läuft: jede kostet etwas davon. Wie schnell das Spiel reagiert, hängt hiervon ab, nicht von den FPS auf dem Bildschirm.|
+= FPS on screen|
+FPS auf dem Bildschirm|
+= The made-up frames included.|
+Erzeugte Bilder eingeschlossen.|
+= Frame time, 95%|
+Bildzeit, 95%|
+= From one frame on the screen to the next: 95 of 100 come at least this fast. Close to the average: smooth.|
+Von einem Bild auf dem Bildschirm zum nächsten: 95 von 100 kommen mindestens so schnell. Nahe am Schnitt: flüssig.|
+= Frame time, 99%|
+Bildzeit, 99%|
+= The same for 99 of 100: the hitches.|
+Dasselbe für 99 von 100: die Ruckler.|
+= Evenness|
+Gleichmäßigkeit|
+= How many of the frames come within a fifth of the average.|
+Wie viele Bilder höchstens ein Fünftel vom Schnitt abweichen.|
+= Latency|
+Latenz|
+= From the start of a frame in the game to that frame on the screen. The mouse or the controller, and the screen's own delay, come on top and are the same for all.\nNot measured with the game's own frame generation.|
+Vom Beginn eines Bildes im Spiel bis zu diesem Bild auf dem Bildschirm. Maus oder Controller und die Verzögerung des Bildschirms kommen hinzu und sind für alle gleich.\nMit der Frame Generation des Spiels selbst nicht messbar.|
+= Latency, 95%|
+Latenz, 95%|
+= 95 of 100 frames take no longer than this.|
+95 von 100 Bildern brauchen nicht länger.|
+= Ghosting and warping|
+Ghosting und Verzerrung|
+= Of what moves in the made-up frames, how much is in neither of the drawn frames around them: doubled edges, bent walls, smears.\nNever 0: scenery coming into view and grain count as well.|
+Vom Bewegten in den erzeugten Bildern der Teil, der in keinem der echten Nachbarbilder vorkommt: doppelte Kanten, verbogene Wände, Schlieren.\nNie 0: neu auftauchende Umgebung und Korn zählen mit.|
+= Unsteady|
+Unruhe|
+= How much of the picture loses its light or its detail in every made-up frame and gets it back in the next: seen as a flicker, or as edges that tremble.|
+Wie viel des Bildes in jedem erzeugten Bild Licht oder Detail verliert und im nächsten zurückbekommt: sichtbar als Flimmern oder zitternde Kanten.|
+= Detail in motion|
+Detail in Bewegung|
+= How much fine detail the made-up frames have where something moves, next to the drawn ones. Low: blurred while moving.|
+Wie viel feines Detail die erzeugten Bilder in Bewegung haben, verglichen mit den echten. Niedrig: in Bewegung unscharf.|
+= Interface and still parts|
+Oberfläche und Ruhendes|
+= How much of what stands still changes in the made-up frames all the same: text, map, crosshair.|
+Wie viel vom Ruhenden sich in den erzeugten Bildern trotzdem ändert: Text, Karte, Fadenkreuz.|
+= Repeated frames|
+Wiederholte Bilder|
+= Frames that show nothing new while the picture moves. They count for the FPS and not for the eye.|
+Bilder, die in Bewegung nichts Neues zeigen. Sie zählen für die FPS, nicht fürs Auge.|
+= GPU load|
+GPU-Last|
+= Near 100% the frames no longer come evenly.|
+Nahe 100% kommen die Bilder nicht mehr gleichmäßig.|
+= Remove|
+Entfernen|
+= Green: the best of each line, and what is as good.|
+Grün: das Beste jeder Zeile und was ebenso gut ist.|
+= Frame generation is measured in %d: then turn the view, left and right|
+Frame Generation wird in %d gemessen: dann die Sicht nach links und rechts drehen|

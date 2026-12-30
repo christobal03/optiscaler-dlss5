@@ -30,19 +30,21 @@ class SideReader
     static Readings Get()
     {
         Start();
-        std::lock_guard<std::mutex> lock(State().mutex);
-        return State().last;
+
+        // The game's thread never waits for the reader's, which the game itself may keep off the processor: then the answer before.
+        static thread_local Readings kept;
+
+        if (std::unique_lock<std::mutex> lock(State().mutex, std::try_to_lock); lock.owns_lock())
+            kept = State().last;
+
+        return kept;
     }
 
     // Whether a file asking for something may be there: then it is worth looking. files: their folder, once.
     static bool FileWaiting(const std::filesystem::path& folder)
     {
-        {
-            std::lock_guard<std::mutex> lock(State().mutex);
-
-            if (State().folder.empty())
-                State().folder = folder;
-        }
+        if (std::unique_lock<std::mutex> lock(State().mutex, std::try_to_lock); lock.owns_lock() && State().folder.empty())
+            State().folder = folder;
 
         Start();
         return State().waiting.exchange(false);

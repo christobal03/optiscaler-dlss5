@@ -14,6 +14,7 @@
 #include <menu/menu_common.h>
 #include <hooks/Streamline_Hooks.h>
 #include <framegen/synced/FGMeter.h>
+#include <framegen/FGBench.h>
 
 #include <imgui/imgui.h>
 
@@ -5385,7 +5386,7 @@ static bool CountdownWanted()
     const auto film = DlssNr::GetFilmStatus();
     const auto costs = DlssNr::GetCosts();
 
-    if (costs.measuring || costs.changeNew || costs.saidNew)
+    if (costs.measuring || costs.changeNew || costs.saidNew || FGBench::Countdown() >= 0)
         return true;
 
     return now.wait > 0.0 || now.running || now.justSaid || smooth.waiting || smooth.justStarted || smooth.justSaid ||
@@ -5423,7 +5424,9 @@ static void DrawCountdown()
         const auto film = DlssNr::GetFilmStatus();
         const auto costs = DlssNr::GetCosts();
 
-        if (costs.measuring)
+        if (const int bench = FGBench::Countdown(); bench >= 0)
+            ImGui::Text("Frame generation is measured in %d: then turn the view, left and right", bench);
+        else if (costs.measuring)
             ImGui::Text("Measuring %d of %d: %s. Stand still.", costs.step, costs.steps, costs.doing.c_str());
         else if (film.filming)
             ImGui::Text("Filming %.1f s", film.seconds);

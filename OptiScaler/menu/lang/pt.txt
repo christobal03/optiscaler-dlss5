@@ -3174,3 +3174,75 @@ Ultra qualidade|
 Ultra desempenho|
 = Upscales the image internally to a higher output resolution\nthen downscales it back to your display resolution\n\nValues <1.0 make the upscaler cheaper\nValues >1.0 make image sharper at the cost of performance\n\nIf greyed out, please check Git Wiki - Unreal Engine tweaks\n\nTarget res and total ratio at the bottom (max. total 3.0!)|
 Amplia a imagem além do ecrã\ne depois redu-la ao tamanho do ecrã\n\nAbaixo de 1.0: upscaler mais barato\nAcima de 1.0: imagem mais nítida, mas mais pesada\n\nSe estiver a cinzento, veja a wiki - Unreal Engine tweaks\n\nResolução alvo e fator total em baixo (3.0 no máximo!)|
+= Compare frame generations|
+Comparar gerações de quadros|
+= Measures the frame generation at work and keeps the result, to compare several. In the same place each time, with the same movement: close the menu, turn the view left and right until the second sound. Once without any as well, to know where it starts from.|
+Mede a geração de quadros ativa e guarda o resultado, para comparar várias. Sempre no mesmo sítio e com o mesmo movimento: feche o menu e rode a vista para a esquerda e para a direita até ao segundo som. Uma vez também sem nenhuma, como ponto de partida.|
+= Measure this frame generation|
+Medir esta geração de quadros|
+= Looking at the pictures: a few seconds more.|
+A examinar as imagens: mais alguns segundos.|
+= Close the menu.|
+Feche o menu.|
+= Nothing measured: play with the menu closed until the second sound.|
+Nada medido: jogue com o menu fechado até ao segundo som.|
+= The picture hardly moved: measure again while turning the view.|
+A imagem mal se mexeu: meça de novo a rodar a vista.|
+= FPS drawn by the game|
+FPS calculados pelo jogo|
+= What the game draws itself while the frame generation runs: every one takes some of it. How the game answers depends on this one, not on the FPS on screen.|
+O que o jogo calcula enquanto a geração corre: cada uma tira-lhe uma parte. A resposta do jogo depende deste número, não dos FPS no ecrã.|
+= FPS on screen|
+FPS no ecrã|
+= The made-up frames included.|
+Incluindo os quadros gerados.|
+= Frame time, 95%|
+Tempo de quadro, 95%|
+= From one frame on the screen to the next: 95 of 100 come at least this fast. Close to the average: smooth.|
+De um quadro no ecrã ao seguinte: 95 em 100 chegam pelo menos tão depressa. Perto da média: fluido.|
+= Frame time, 99%|
+Tempo de quadro, 99%|
+= The same for 99 of 100: the hitches.|
+O mesmo para 99 em 100: os engasgos.|
+= Evenness|
+Regularidade|
+= How many of the frames come within a fifth of the average.|
+Quantos quadros chegam a menos de um quinto da média.|
+= Latency|
+Latência|
+= From the start of a frame in the game to that frame on the screen. The mouse or the controller, and the screen's own delay, come on top and are the same for all.\nNot measured with the game's own frame generation.|
+Desde que o jogo começa um quadro até esse quadro estar no ecrã. O rato ou o comando e o atraso do ecrã somam-se e são iguais para todas.\nNão se mede com a geração do próprio jogo.|
+= Latency, 95%|
+Latência, 95%|
+= 95 of 100 frames take no longer than this.|
+95 em 100 quadros não demoram mais.|
+= Ghosting and warping|
+Ghosting e deformações|
+= Of what moves in the made-up frames, how much is in neither of the drawn frames around them: doubled edges, bent walls, smears.\nNever 0: scenery coming into view and grain count as well.|
+Do que se mexe nos quadros gerados, a parte que não está em nenhum dos reais vizinhos: contornos duplos, paredes tortas, rastos.\nNunca 0: o cenário que aparece e o grão também contam.|
+= Unsteady|
+Instabilidade|
+= How much of the picture loses its light or its detail in every made-up frame and gets it back in the next: seen as a flicker, or as edges that tremble.|
+Quanto da imagem perde a luz ou o detalhe em cada quadro gerado e os recupera no seguinte: vê-se como cintilação ou contornos a tremer.|
+= Detail in motion|
+Detalhe em movimento|
+= How much fine detail the made-up frames have where something moves, next to the drawn ones. Low: blurred while moving.|
+Quanto detalhe fino têm os quadros gerados onde há movimento, face aos reais. Baixo: desfocado em movimento.|
+= Interface and still parts|
+Interface e partes fixas|
+= How much of what stands still changes in the made-up frames all the same: text, map, crosshair.|
+Quanto do que está parado muda na mesma nos quadros gerados: texto, mapa, mira.|
+= Repeated frames|
+Quadros repetidos|
+= Frames that show nothing new while the picture moves. They count for the FPS and not for the eye.|
+Quadros que não mostram nada de novo enquanto há movimento. Contam para os FPS, não para o olho.|
+= GPU load|
+Carga da GPU|
+= Near 100% the frames no longer come evenly.|
+Perto de 100% os quadros deixam de chegar com regularidade.|
+= Remove|
+Retirar|
+= Green: the best of each line, and what is as good.|
+A verde: o melhor de cada linha e o que o iguala.|
+= Frame generation is measured in %d: then turn the view, left and right|
+A geração de quadros é medida em %d: depois rode a vista para a esquerda e a direita|

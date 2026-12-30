@@ -351,6 +351,8 @@ copy NUL "$(SolutionDir)x64\Release\a\!! EXTRACT ALL FILES TO GAME FOLDER !!" /Y
     <ClInclude Include="framegen\synced\PresentPacer.h" />
     <ClInclude Include="framegen\synced\FGMeter.h" />
     <ClInclude Include="framegen\FGChoice.h" />
+    <ClInclude Include="framegen\FGBench.h" />
+    <ClInclude Include="framegen\FGJudge.h" />
     <ClInclude Include="menu\Language.h" />
     <None Include="menu\lang\fr.inl" />
     <ClInclude Include="shaders\fg_meter\FGM_Common.h" />
@@ -691,6 +693,7 @@ copy NUL "$(SolutionDir)x64\Release\a\!! EXTRACT ALL FILES TO GAME FOLDER !!" /Y
     <ClCompile Include="framegen\synced\PresentPacer.cpp" />
     <ClCompile Include="framegen\synced\FGMeter.cpp" />
     <ClCompile Include="framegen\FGChoice.cpp" />
+    <ClCompile Include="framegen\FGBench.cpp" />
     <ClCompile Include="menu\Language.cpp" />
     <ClCompile Include="shaders\fg_meter\FGM_Dx12.cpp" />
     <ClCompile Include="shaders\synced_fg\SFG_Dx12.cpp" />

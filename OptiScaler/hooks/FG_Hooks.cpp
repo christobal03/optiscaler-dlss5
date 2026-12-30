@@ -7,6 +7,7 @@
 #include <framegen/dlssg/DLSSG_Dx12.h>
 #include <framegen/reprojection/Reprojection_Dx12.h>
 #include <framegen/synced/SyncedFG_Dx12.h>
+#include <framegen/FGBench.h>
 
 #include <inputs/FG/FSR3_Dx12_FG.h>
 #include <inputs/FG/FfxApi_Dx12_FG.h>
@@ -1279,6 +1280,9 @@ HRESULT FGHooks::FGPresent(IDXGISwapChain* This, UINT SyncInterval, UINT Flags,
         }
     }
 
+    if (willPresent && fgFeatureActive && state.swapchainInteropApi == SwapchainInteropApi::None)
+        FGBench::GameFrame(This, state.currentCommandQueue);
+
     if (willPresent && fgFeatureActive)
     {
         if (state.activeFgInput == FGInput::FSRFG)
@@ -1381,6 +1385,9 @@ HRESULT FGHooks::FGPresent(IDXGISwapChain* This, UINT SyncInterval, UINT Flags,
         LOG_TRACE("Releasing FG->Mutex: {}", fg->Mutex.getOwner());
         fg->Mutex.unlockThis(2);
     }
+
+    if (willPresent)
+        FGBench::GameFrameDone();
 
     LOG_DEBUG("Present finished");
 

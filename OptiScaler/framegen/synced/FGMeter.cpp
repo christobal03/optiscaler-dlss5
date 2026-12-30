@@ -1,5 +1,6 @@
 #include "pch.h"
 #include "FGMeter.h"
+#include <framegen/FGBench.h>
 
 #include <Config.h>
 #include <State.h>
@@ -619,6 +620,8 @@ void Barrier(ID3D12GraphicsCommandList* list, ID3D12Resource* res, D3D12_RESOURC
 
 void FGMeter::OnRealFrame()
 {
+    FGBench::Drawn();
+
     if (!MeterOn() && !AutoOn() && g_autoMultiplier == 0)
         return;
 
