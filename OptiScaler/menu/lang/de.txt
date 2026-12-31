@@ -4606,6 +4606,10 @@ Das Spiel berechnet %.0f Bilder pro Sekunde, von %.0f gewünschten.|
 Hier nicht flüssig: Diese fällt weg|
 = Not fluid here: a lighter version is tried|
 Hier nicht flüssig: Eine leichtere Fassung wird versucht|
+= People keep their colours when the view turns|
+Figuren behalten ihre Farben, wenn sich die Sicht dreht|
+= DLSS 5 colours a face by what is behind it: pale in front of fog, red in front of wood. On, what is on the screen keeps the colours it\nhas and changes them over a few seconds only. Where the light of the game itself changes, it follows at once.|
+DLSS 5 färbt ein Gesicht nach dem, was dahinter ist: blass vor Nebel, rot vor Holz. Eingeschaltet behält alles auf dem Bildschirm seine\nFarben und ändert sie nur über ein paar Sekunden. Ändert sich das Licht des Spiels selbst, folgt es sofort.|
 = Space|
 Leertaste|
 = move|

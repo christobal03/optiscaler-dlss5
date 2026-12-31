@@ -9117,6 +9117,14 @@ void RenderStyleMenu(Config* config, float menuResScale)
     StylePart("Cold <> Warm", config->DlssNrWarmth, -1.0f, 0.0f, "%+d%%");
     HelpMarker("The whole picture a little bluer to the left, a little more golden to the right. Its brightness stays. In the middle nothing is changed.");
 
+    bool hold = config->DlssNrHoldColours.value_or_default();
+
+    if (ImGui::Checkbox("People keep their colours when the view turns", &hold))
+        config->DlssNrHoldColours = hold;
+
+    HelpMarker("DLSS 5 colours a face by what is behind it: pale in front of fog, red in front of wood. On, what is on the screen keeps the colours it\n"
+               "has and changes them over a few seconds only. Where the light of the game itself changes, it follows at once.");
+
     ImGui::SeparatorText("Detail and sharpness");
     DeferredSlider("Relief and detail", &config->DlssNrLocalStructure, 0.0f, 2.0f, 1.0f);
 

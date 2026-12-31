@@ -486,6 +486,7 @@ bool Config::Reload(std::filesystem::path iniPath)
             DlssNrTestTools.set_from_config(readBool("DlssNr", "TestTools"));
             DlssNrCleanTurns.set_from_config(readBool("DlssNr", "CleanTurns"));
             DlssNrSteadyLight.set_from_config(readBool("DlssNr", "SteadyLight"));
+            DlssNrHoldColours.set_from_config(readBool("DlssNr", "HoldColours"));
             DlssNrCacheFarMerge.set_from_config(readFloat("DlssNr", "CacheFarMerge"));
             DlssNrCleanOutlines.set_from_config(readFloat("DlssNr", "CleanOutlines"));
             DlssNrCleanOutlinesShow.set_from_config(readBool("DlssNr", "CleanOutlinesShow"));
@@ -2131,6 +2132,7 @@ bool Config::SaveIni()
     ini.SetValue("DlssNr", "TestTools", GetBoolValue(Instance()->DlssNrTestTools.value_for_config()).c_str());
     ini.SetValue("DlssNr", "CleanTurns", GetBoolValue(Instance()->DlssNrCleanTurns.value_for_config()).c_str());
     ini.SetValue("DlssNr", "SteadyLight", GetBoolValue(Instance()->DlssNrSteadyLight.value_for_config()).c_str());
+    ini.SetValue("DlssNr", "HoldColours", GetBoolValue(Instance()->DlssNrHoldColours.value_for_config()).c_str());
     ini.SetValue("DlssNr", "CacheFarMerge", GetFloatValue(Instance()->DlssNrCacheFarMerge.value_for_config()).c_str());
     ini.SetValue("DlssNr", "CleanOutlines", GetFloatValue(Instance()->DlssNrCleanOutlines.value_for_config()).c_str());
     ini.SetValue("DlssNr", "CleanOutlinesShow", GetBoolValue(Instance()->DlssNrCleanOutlinesShow.value_for_config()).c_str());

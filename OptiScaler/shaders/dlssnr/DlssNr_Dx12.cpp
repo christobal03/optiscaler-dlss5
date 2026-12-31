@@ -37,6 +37,7 @@
 #include "DlssNr_Spread_Dx12.h"
 #include "DlssNr_FarDepth_Dx12.h"
 #include "DlssNr_Steady_Dx12.h"
+#include "DlssNr_Hold_Dx12.h"
 #include "DlssNr_DepthSense_Dx12.h"
 #include "DlssNr_Film_Dx12.h"
 #include "DlssNr_Replay_Dx12.h"
@@ -505,6 +506,8 @@ std::unique_ptr<DlssNrFarDepth_Dx12> g_farDepth;
 std::unique_ptr<DlssNrSteady_Dx12> g_steady;
 std::unique_ptr<DlssNrPeriphery_Dx12> g_periphery;
 unsigned long long g_steadyAt = 0; // the frame it last ran on
+std::unique_ptr<DlssNrHold_Dx12> g_hold;
+unsigned long long g_holdAt = 0;
 std::unique_ptr<DlssNrDepthSense_Dx12> g_depthSense; // which way the depth really runs
 DlssNrDepth::Judge g_depthJudge;
 std::unique_ptr<DlssNrTurn_Dx12> g_turn;
@@ -7326,6 +7329,86 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
         Barrier(cmdList, g_nr.maskEdited, read, rest);
     };
 
+    // One's face does not change colour because the view goes round it (DlssNr_Hold_Dx12.h). Every way the picture is made, at its very end:
+    // nothing of it goes back into what is carried on. original in originalState; depth, one frame's motion: readable.
+    auto holdColours = [&](ID3D12Resource* original, D3D12_RESOURCE_STATES originalState, ID3D12Resource* depthReadable, ID3D12Resource* motionReadable)
+    {
+        // Not while pictures are made to choose from, or settings are compared: each is to be seen as it is.
+        const auto stage = g_labNow.stage;
+
+        if (!cfg.DlssNrHoldColours.value_or_default() || g_preSrDispatch || ActiveCompare() == 1 || original == nullptr || depthReadable == nullptr || motionReadable == nullptr ||
+            cfg.DlssNrHoldFrame.value_or_default() || cfg.DlssNrCompare.value_or_default() != 0 || cfg.DlssNrDebugView.value_or_default() != 0 || g_capture.isActive() ||
+            (stage != LabStage::Off && stage != LabStage::Live) || g_replay.Recording() || g_replay.Playing())
+            return;
+
+        if (g_hold == nullptr)
+        {
+            g_hold = std::make_unique<DlssNrHold_Dx12>();
+
+            if (!g_hold->Init(device))
+                LOG_WARN("DLSS-NR: the colours could not be held");
+        }
+
+        const D3D12_RESOURCE_DESC td = target->GetDesc(), md = motionReadable->GetDesc(), dd = depthReadable->GetDesc();
+
+        if (!g_hold->Ready() || !g_hold->Ensure(width, height, [](ID3D12Resource*& r) { ParkNrResource(r); }))
+            return;
+
+        // The same copy the outlines and the region mask take.
+        if (g_nr.maskEdited != nullptr)
+            if (const D3D12_RESOURCE_DESC have = g_nr.maskEdited->GetDesc(); have.Width != td.Width || have.Height != td.Height || have.Format != td.Format)
+                ParkNrResource(g_nr.maskEdited);
+
+        if (g_nr.maskEdited == nullptr)
+            g_nr.maskEdited = CreateScratch(device, td.Format, (unsigned int) td.Width, td.Height);
+
+        if (g_nr.maskEdited == nullptr)
+            return;
+
+        // Another setting is to be seen at once.
+        size_t set = 0;
+
+        for (const double v : { (double) EffStyle(cfg), (double) EffPasses(cfg), (double) cfg.DlssNrTransferStrength.value_or_default(), (double) cfg.DlssNrColourStrength.value_or_default(),
+                                (double) cfg.DlssNrLocalTone.value_or_default(), (double) cfg.DlssNrLocalStructure.value_or_default(), (double) cfg.DlssNrSkinStructure.value_or_default(),
+                                (double) cfg.DlssNrIntensity.value_or_default(), (double) cfg.DlssNrWarmth.value_or_default(), (double) cfg.DlssNrLight.value_or_default(),
+                                (double) cfg.DlssNrShadows.value_or_default(), (double) cfg.DlssNrWorkingScale.value_or_default() })
+            set = set * 1000003u ^ std::hash<double> {}(v);
+
+        const DlssNrEffects::Timed timed(cmdList, DlssNrEffects::Cost_Smooth);
+        constexpr auto read = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
+        constexpr auto rest = D3D12_RESOURCE_STATE_UNORDERED_ACCESS;
+        Barrier(cmdList, g_nr.maskEdited, rest, D3D12_RESOURCE_STATE_COPY_DEST);
+        Barrier(cmdList, target, rest, D3D12_RESOURCE_STATE_COPY_SOURCE);
+        cmdList->CopyResource(g_nr.maskEdited, target);
+        Barrier(cmdList, target, D3D12_RESOURCE_STATE_COPY_SOURCE, rest);
+        Barrier(cmdList, g_nr.maskEdited, D3D12_RESOURCE_STATE_COPY_DEST, read);
+
+        if (originalState != read)
+            Barrier(cmdList, original, originalState, read);
+
+        static double before = 0.0;
+        static size_t setBefore = 0;
+        const double now = SmoothClock();
+        DlssNrHold_Dx12::Frame f {};
+        f.edited = g_nr.maskEdited, f.game = original, f.depth = depthReadable, f.motion = motionReadable, f.target = target;
+        f.depthWidth = guideWidth, f.depthHeight = guideHeight;
+        const bool asDepth = md.Width == dd.Width && md.Height == dd.Height;
+        f.motionWidth = asDepth ? guideWidth : (unsigned int) md.Width, f.motionHeight = asDepth ? guideHeight : md.Height;
+        f.mvToUvX = g_nr.guideMvScaleX / (float) std::max(f.motionWidth, 1u), f.mvToUvY = g_nr.guideMvScaleY / (float) std::max(f.motionHeight, 1u);
+        f.depthInverted = g_nr.guideDepthInverted;
+        f.restart = frame.Reset || g_holdAt + 1 != g_frames || set != setBefore;
+        f.dark = whitePoint / 512.0f;
+        f.seconds = (float) std::clamp(now - before, 0.002, 0.2);
+        before = now, setBefore = set;
+        g_holdAt = g_frames;
+        g_hold->Run(cmdList, f);
+
+        if (originalState != read)
+            Barrier(cmdList, original, read, originalState);
+
+        Barrier(cmdList, g_nr.maskEdited, read, rest);
+    };
+
     // Speed 1: what the model changes its mind about from frame to frame (DlssNr_Steady_Dx12.h). original, depth, motion: readable.
     auto steadyLight = [&](ID3D12Resource* original, ID3D12Resource* depthReadable, ID3D12Resource* motionReadable)
     {
@@ -8434,7 +8517,7 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
                 Barrier(cmdList, g_async.composed, read, rest);
 
                 if (landed)
-                    regionMask(g_async.keep, rest, depthIn, motionIn);
+                    holdColours(g_async.keep, rest, depthIn, motionIn), regionMask(g_async.keep, rest, depthIn, motionIn);
             }
 
             AsyncRelease(cmdList);
@@ -8461,7 +8544,7 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
                         D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
 
             if (applied)
-                regionMask(keep, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, depthIn, motionIn);
+                holdColours(keep, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, depthIn, motionIn), regionMask(keep, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, depthIn, motionIn);
         }
 
         g_cache->EndFrame(cmdList);
@@ -8673,7 +8756,7 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
         // The motion since the model's last run was just taken for it; this frame's is not chained again.
         if (cacheActive && g_async.keep != nullptr &&
             g_cache->RunCached(cmdList, device, target, g_async.keep, cacheIn, false))
-            regionMask(g_async.keep, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, depthIn, motionIn);
+            holdColours(g_async.keep, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, depthIn, motionIn), regionMask(g_async.keep, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, depthIn, motionIn);
 
         if (cacheActive)
             g_cache->EndFrame(cmdList);
@@ -9034,7 +9117,7 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
             Barrier(cmdList, aheadComposed, read, rest);
 
         if (applied)
-            regionMask(g_nr.hdrCopy, rest, depthIn, frameMotion);
+            holdColours(g_nr.hdrCopy, rest, depthIn, frameMotion), regionMask(g_nr.hdrCopy, rest, depthIn, frameMotion);
 
         g_cache->EndFrame(cmdList);
         FinishPassTiming(cmdList, timingQueue);
@@ -9465,6 +9548,7 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
         if (cacheActive)
             g_cache->CaptureRefresh(cmdList, device, target, g_nr.hdrCopy, cacheIn);
 
+        holdColours(g_nr.hdrCopy, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE, depthIn, motionIn);
         regionMask(g_nr.hdrCopy, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE, depthIn, motionIn);
 
         // On-demand capture works in this path too: the staging copy still holds the frame as the
@@ -13083,6 +13167,7 @@ void Shutdown()
     g_steps.Release();
     g_farDepth.reset();
     g_steady.reset();
+    g_hold.reset();
     g_depthSense.reset();
     g_film.reset();
     g_measureFilm.reset();
