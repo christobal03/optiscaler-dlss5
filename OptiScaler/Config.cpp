@@ -397,6 +397,9 @@ bool Config::Reload(std::filesystem::path iniPath)
             DlssNrPreSrReduced.set_from_config(readBool("DlssNr", "PreSrReduced"));
             DlssNrTransferStrength.set_from_config(readFloat("DlssNr", "TransferStrength"));
             DlssNrColourStrength.set_from_config(readFloat("DlssNr", "ColourStrength"));
+            DlssNrLight.set_from_config(readFloat("DlssNr", "Light"));
+            DlssNrShadows.set_from_config(readFloat("DlssNr", "Shadows"));
+            DlssNrWarmth.set_from_config(readFloat("DlssNr", "Warmth"));
             DlssNrMaxRatio.set_from_config(readFloat("DlssNr", "MaxRatio"));
             DlssNrTransfer.set_from_config(readUInt("DlssNr", "Transfer"));
 
@@ -2056,6 +2059,9 @@ bool Config::SaveIni()
                  GetFloatValue(Instance()->DlssNrTransferStrength.value_for_config()).c_str());
     ini.SetValue("DlssNr", "ColourStrength",
                  GetFloatValue(Instance()->DlssNrColourStrength.value_for_config()).c_str());
+    ini.SetValue("DlssNr", "Light", GetFloatValue(Instance()->DlssNrLight.value_for_config()).c_str());
+    ini.SetValue("DlssNr", "Shadows", GetFloatValue(Instance()->DlssNrShadows.value_for_config()).c_str());
+    ini.SetValue("DlssNr", "Warmth", GetFloatValue(Instance()->DlssNrWarmth.value_for_config()).c_str());
     ini.SetValue("DlssNr", "MaxRatio", GetFloatValue(Instance()->DlssNrMaxRatio.value_for_config()).c_str());
     ini.SetValue("DlssNr", "Transfer", GetIntValue(Instance()->DlssNrTransfer.value_for_config()).c_str());
 

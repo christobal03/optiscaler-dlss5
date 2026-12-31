@@ -47,6 +47,9 @@ cbuffer Params : register(b0)
     float gMotionFade;     // steady in motion: how much of the game's frame comes back where a pixel moves fast
     float gMotionFadeStart;// render pixels per frame where it starts
     float gMotionFadeEnd;  // and where it is complete
+    float gLight;          // how much of what the model made brighter lands, 1 as it is
+    float gShadows;        // and of what it made darker
+    float gWarmth;         // the whole picture: -1 colder .. 1 warmer, 0 as it is
 };
 
 // Bringing an impossible colour back into a possible one.
@@ -1101,7 +1104,10 @@ void CSMain(uint3 id : SV_DispatchThreadID)
     // The correction further down divides by the unamplified ratio, so the composed picture ends up
     // at the original's luminance times the bounded ratio either way. Strength 1 leaves this the
     // identity and the pass bit-identical to before.
-    const float amplified = pow(max(lumaRatio, 1e-6), 1.0 + max(gTransferStrength - 1.0, 0.0));
+    //
+    // Light and shadows are the same exponent, one for each side of one: they meet where the model changed nothing, so there is no
+    // edge between them, and at 0 a side stays at the frame's own luminance.
+    const float amplified = pow(max(lumaRatio, 1e-6), (1.0 + max(gTransferStrength - 1.0, 0.0)) * (lumaRatio >= 1.0 ? gLight : gShadows));
 
     // The guard binds the composed picture, not only the luminance-only end of the blend below.
     //
@@ -1149,6 +1155,13 @@ void CSMain(uint3 id : SV_DispatchThreadID)
         result = gPassthrough != 0 ? modelDirect : NeutwoDecode(modelDirect);
     else if (gReversibleMode == 4)
         result = gPassthrough != 0 ? modelDirect : HybridDecode(modelDirect);
+
+    // Warmer or colder, as a lamp is: red against blue, the luminance kept. At 1 about 5200 K where white was at 6500, at -1 about 8500.
+    if (gWarmth != 0.0)
+    {
+        const float3 lit = max(result, 0.0) * exp2(gWarmth * float3(0.2, 0.0, -0.4));
+        result = lit * (dot(max(result, 0.0), kLuma) / max(dot(lit, kLuma), 1e-6));
+    }
 
     // Back out of the normalised space the composition worked in.
     result *= normScale;

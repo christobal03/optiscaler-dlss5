@@ -447,6 +447,10 @@ class Config
     // exaggerating an edit is the only honest way to see whether there is one.
     CustomOptional<float> DlssNrTransferStrength { 1.0f };
     CustomOptional<float> DlssNrColourStrength { 1.0f };
+    // Of the edit: what it made brighter and what it made darker, each 0..2. And the whole picture colder or warmer, -1..1.
+    CustomOptional<float> DlssNrLight { 1.0f };
+    CustomOptional<float> DlssNrShadows { 1.0f };
+    CustomOptional<float> DlssNrWarmth { 0.0f };
 
     // The RenoDX reversible proxy mode. 0 = today's soft-knee encode + our composition (default,
     // byte-identical); 1 = unclipped Neutwo proxy + our composition; 2 = Neutwo proxy + pure-inverse

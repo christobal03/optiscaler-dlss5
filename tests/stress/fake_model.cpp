@@ -163,7 +163,9 @@ static int Evaluate(ID3D12GraphicsCommandList* list, void* feature, Block* block
     D3D12_TEXTURE_COPY_LOCATION from {}, to {};
     from.pResource = colour, from.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
     to.pResource = output, to.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
-    const D3D12_BOX box { 0, 0, 0, width, height, 1 };
+    // MODEL_SHIFTS: the picture a few pixels further left, for something brighter and something darker at every edge.
+    static const unsigned int shift = getenv("MODEL_SHIFTS") ? (unsigned int) atoi(getenv("MODEL_SHIFTS")) : 0;
+    const D3D12_BOX box { shift < width ? shift : 0, 0, 0, width, height, 1 };
     list->CopyTextureRegion(&to, 0, 0, 0, &from, &box);
     Move(list, colour, D3D12_RESOURCE_STATE_COPY_SOURCE, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
     Move(list, output, D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);

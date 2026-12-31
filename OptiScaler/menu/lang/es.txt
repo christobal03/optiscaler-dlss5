@@ -4398,3 +4398,15 @@ La siguiente no se pudo crear, casi siempre por falta de memoria de vídeo.|
 DLSS 5 funciona con menos pasadas: la siguiente no se pudo crear, casi siempre por falta de memoria de vídeo.|
 = Off for a moment: the game draws several pictures at once, as on a split screen.|
 Apagado un momento: el juego dibuja varias imágenes a la vez, como en una pantalla dividida.|
+= Added shadows|
+Sombras añadidas|
+= Cold <> Warm|
+Frío <> Cálido|
+= What DLSS 5 makes brighter. 0%: the light stays the game's own. 100%: as DLSS 5 made it. 200%: twice as far.|
+Lo que DLSS 5 aclara. 0 %: la luz sigue siendo la del juego. 100 %: como la hizo DLSS 5. 200 %: el doble.|
+= What DLSS 5 makes darker, each place next to an object included. 0%: the shadows stay the game's own. 100%: as DLSS 5 made them.\n200%: twice as deep.|
+Lo que DLSS 5 oscurece, también justo al lado de los objetos. 0 %: las sombras siguen siendo las del juego. 100 %: como las hizo DLSS 5.\n200 %: el doble de profundas.|
+= The whole picture a little bluer to the left, a little more golden to the right. Its brightness stays. In the middle nothing is changed.|
+Toda la imagen un poco más azul hacia la izquierda, un poco más dorada hacia la derecha. Su brillo no cambia. En el centro no cambia nada.|
+= Added light|
+Luz añadida|

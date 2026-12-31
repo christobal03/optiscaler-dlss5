@@ -874,6 +874,9 @@ void EvaluateAfterUpscaleVk(VkCommandBuffer cmdBuffer, NVSDK_NGX_Parameter* para
     encode.ApplyModel = cfg.DlssNrApplyModel.value_or_default() ? 1u : 0u;
     encode.TransferStrength = cfg.DlssNrTransferStrength.value_or_default();
     encode.ColourStrength = cfg.DlssNrColourStrength.value_or_default();
+    encode.Light = std::clamp(cfg.DlssNrLight.value_or_default(), 0.0f, 2.0f);
+    encode.Shadows = std::clamp(cfg.DlssNrShadows.value_or_default(), 0.0f, 2.0f);
+    encode.Warmth = std::clamp(cfg.DlssNrWarmth.value_or_default(), -1.0f, 1.0f);
     encode.MaxRatio = cfg.DlssNrMaxRatio.value_or_default();
     encode.Transfer = cfg.DlssNrTransfer.value_or_default();
     encode.DebugScale = cfg.DlssNrWhitePointScale.value_or_default();

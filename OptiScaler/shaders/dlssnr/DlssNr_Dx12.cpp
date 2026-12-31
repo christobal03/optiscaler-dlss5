@@ -7104,6 +7104,9 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
         p.Height = height;
         p.TransferStrength = cfg.DlssNrTransferStrength.value_or_default();
         p.ColourStrength = cfg.DlssNrColourStrength.value_or_default();
+        p.Light = std::clamp(cfg.DlssNrLight.value_or_default(), 0.0f, 2.0f);
+        p.Shadows = std::clamp(cfg.DlssNrShadows.value_or_default(), 0.0f, 2.0f);
+        p.Warmth = std::clamp(cfg.DlssNrWarmth.value_or_default(), -1.0f, 1.0f);
         p.DebugView = cfg.DlssNrDebugView.value_or_default();
         p.MaxRatio = cfg.DlssNrMaxRatio.value_or_default();
         p.Transfer = cfg.DlssNrTransfer.value_or_default();

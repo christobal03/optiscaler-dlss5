@@ -1321,6 +1321,9 @@ template <typename Visit> static void VisitProfile(Config& c, Visit&& visit)
     visit("PreSrReduced", c.DlssNrPreSrReduced);
     visit("TransferStrength", c.DlssNrTransferStrength);
     visit("ColourStrength", c.DlssNrColourStrength);
+    visit("Light", c.DlssNrLight);
+    visit("Shadows", c.DlssNrShadows);
+    visit("Warmth", c.DlssNrWarmth);
     visit("Transfer", c.DlssNrTransfer);
     visit("WorkingScale", c.DlssNrWorkingScale);
     visit("Periphery", c.DlssNrPeriphery);
@@ -1495,7 +1498,7 @@ static std::string FlipSaid(Config* config, const std::string& key, const std::s
         { "Periphery", "Periphery", nullptr }, { "FirstPassSmall", "Smaller first pass", nullptr }, { "FirstPassHalf", "First pass at half", nullptr }, { "FirstPassRatio", "Size of the first pass", nullptr },
         { "CutPasses", "Cut passes in two", nullptr },
         { "CleanOutlines", "Clean outlines", nullptr }, { "WorkingScale", "Model resolution", nullptr },
-        { "TransferStrength", "Strength", nullptr }, { "ColourStrength", "Colour", nullptr }, { "Intensity", "Intensity", nullptr },
+        { "TransferStrength", "Strength", nullptr }, { "ColourStrength", "Colour", nullptr }, { "Light", "Added light", nullptr }, { "Shadows", "Added shadows", nullptr }, { "Warmth", "Cold <> Warm", nullptr }, { "Intensity", "Intensity", nullptr },
         { "LocalStructure", "Local structure", nullptr }, { "LocalTone", "Local tone", nullptr },
         { "SkinStructure", "Skin structure", nullptr }, { "CacheModelHistory", "Trails <> Stability", nullptr } };
     std::string name = key;
@@ -7593,18 +7596,22 @@ struct Looks
     decltype(Config::DlssNrTransferStrength) strength;
     decltype(Config::DlssNrColourStrength) colour;
     decltype(Config::DlssNrRegionMask) region;
+    decltype(Config::DlssNrLight) light;
+    decltype(Config::DlssNrShadows) shadows;
+    decltype(Config::DlssNrWarmth) warmth;
 };
 
 static Looks LooksNow(Config* c)
 {
     return { c->DlssNrPassStyles, c->DlssNrStyle, c->DlssNrIntensity, c->DlssNrLocalStructure, c->DlssNrLocalTone, c->DlssNrSkinStructure, c->DlssNrAutoMask,
-             c->DlssNrTransferStrength, c->DlssNrColourStrength, c->DlssNrRegionMask };
+             c->DlssNrTransferStrength, c->DlssNrColourStrength, c->DlssNrRegionMask, c->DlssNrLight, c->DlssNrShadows, c->DlssNrWarmth };
 }
 
 static void LooksPut(Config* c, const Looks& l)
 {
     c->DlssNrPassStyles = l.passStyles, c->DlssNrStyle = l.style, c->DlssNrIntensity = l.intensity, c->DlssNrLocalStructure = l.structure, c->DlssNrLocalTone = l.tone;
     c->DlssNrSkinStructure = l.skin, c->DlssNrAutoMask = l.mask, c->DlssNrTransferStrength = l.strength, c->DlssNrColourStrength = l.colour, c->DlssNrRegionMask = l.region;
+    c->DlssNrLight = l.light, c->DlssNrShadows = l.shadows, c->DlssNrWarmth = l.warmth;
     DlssNr::RequestSettleReset();
 }
 
@@ -7713,6 +7720,27 @@ static void StylePasses(Config* config)
     }
 }
 
+// One side of what DLSS 5 changed, in percent, with a button back to its middle. Follows the hand: nothing has to be built.
+static void StylePart(const char* name, CustomOptional<float>& of, float least, float middle, const char* format)
+{
+    int v = (int) lroundf(of.value_or_default() * 100.0f);
+    const int low = (int) lroundf(least * 100.0f);
+
+    if (ImGui::SliderInt(name, &v, low, low < 0 ? -low : 200, format))
+        of = v / 100.0f;
+
+    if (v != (int) lroundf(middle * 100.0f))
+    {
+        ImGui::SameLine();
+        ImGui::PushID(name);
+
+        if (ImGui::SmallButton("Reset"))
+            of = middle;
+
+        ImGui::PopID();
+    }
+}
+
 void RenderStyleMenu(Config* config, float menuResScale)
 {
     static std::optional<Looks> before;
@@ -7737,6 +7765,7 @@ void RenderStyleMenu(Config* config, float menuResScale)
         config->DlssNrPassStyles = std::string();
         config->DlssNrIntensity = 1.0f, config->DlssNrLocalStructure = 1.0f, config->DlssNrLocalTone = 1.0f, config->DlssNrSkinStructure = -1.0f;
         config->DlssNrAutoMask = true, config->DlssNrTransferStrength = 1.0f, config->DlssNrColourStrength = 1.0f, config->DlssNrRegionMask = 0u;
+        config->DlssNrLight = 1.0f, config->DlssNrShadows = 1.0f, config->DlssNrWarmth = 0.0f;
         DlssNr::RequestSettleReset();
     }
 
@@ -7792,6 +7821,12 @@ void RenderStyleMenu(Config* config, float menuResScale)
                    "\nis the control to push if you want more effect: Intensity belongs to the model"
                    "\nand it decides what to do with it.");
 
+    StylePart("Added light", config->DlssNrLight, 0.0f, 1.0f, "%d%%");
+    HelpMarker("What DLSS 5 makes brighter. 0%: the light stays the game's own. 100%: as DLSS 5 made it. 200%: twice as far.");
+    StylePart("Added shadows", config->DlssNrShadows, 0.0f, 1.0f, "%d%%");
+    HelpMarker("What DLSS 5 makes darker, each place next to an object included. 0%: the shadows stay the game's own. 100%: as DLSS 5 made them."
+               "\n200%: twice as deep.");
+
     DeferredSlider("Local tone", &config->DlssNrLocalTone, 0.0f, 2.0f, 1.0f);
 
     HelpMarker("How much darker the dark places and brighter the bright ones become, each next to what is around it. Read when the model is built:"
@@ -7828,6 +7863,9 @@ void RenderStyleMenu(Config* config, float menuResScale)
                    "\n\nAbove 1 it OVER-SATURATES: the colour keeps its hue but grows more vivid,"
                    "\nand rolls off at the edge of what the display can show rather than clipping"
                    "\ninto a flat blown patch. 1 is the model's own colour; push past it for punch.");
+
+    StylePart("Cold <> Warm", config->DlssNrWarmth, -1.0f, 0.0f, "%+d%%");
+    HelpMarker("The whole picture a little bluer to the left, a little more golden to the right. Its brightness stays. In the middle nothing is changed.");
 
     ImGui::SeparatorText("Detail and sharpness");
     DeferredSlider("Local structure", &config->DlssNrLocalStructure, 0.0f, 2.0f, 1.0f);

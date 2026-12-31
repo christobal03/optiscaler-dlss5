@@ -218,6 +218,12 @@ struct alignas(256) DlssNrConstants
     float MotionFade;
     float MotionFadeStart;
     float MotionFadeEnd;
+
+    // How much of what the model made brighter lands, how much of what it made darker (1: as it is), and the whole picture colder
+    // or warmer (-1 .. 1, 0: as it is). The composition only.
+    float Light = 1.0f;
+    float Shadows = 1.0f;
+    float Warmth = 0.0f;
 };
 
 class DlssNr_Common
