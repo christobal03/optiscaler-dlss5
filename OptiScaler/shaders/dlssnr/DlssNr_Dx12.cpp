@@ -4494,6 +4494,8 @@ struct CalibrationUndo
 
 std::optional<CalibrationUndo> g_calUndo;
 std::string g_calWords, g_calVerdict;
+int g_calDone = 0;       // how many times Calibrate came to its end
+bool g_calGood = false;  // the last time with a game that is smooth
 std::string g_calProblem; // why it did not start, or stopped by itself
 bool g_pictureChosen = false; // against what was chosen by eye instead
 double g_picture = -1.0; // how much of it differs from DLSS 5 at its best, as last measured, or worked out by Calibrate
@@ -5816,6 +5818,9 @@ void CalFinish()
             return;
 
         s = g_cal.chosen, held = g_cal.held, words = g_cal.words, verdict = g_cal.verdict;
+        const auto* best = g_cal.search.Best();
+        g_calGood = g_cal.kept && (best == nullptr || best->mine) ? g_cal.mineKnown && g_cal.mine.holds : best != nullptr && best->holds;
+        ++g_calDone;
 
         if (g_cal.kept)
         {
@@ -10585,6 +10590,7 @@ CostStatus GetCosts()
     s.measuring = g_measure.active || g_cal.stage != CalStage::Off || g_labNow.stage != LabStage::Off;
     s.calibrating = g_cal.stage != CalStage::Off;
     s.chosen = g_calWords, s.verdict = g_calVerdict;
+    s.calibrated = g_calDone, s.good = g_calGood;
     s.undo = g_calUndo.has_value();
     s.problem = g_calProblem;
     s.width = g_nr.width, s.height = g_nr.height;
@@ -10724,10 +10730,11 @@ bool StartLabChoose(int pace, double fps, bool thorough, const std::vector<DlssN
     ran.passes = std::clamp((int) EffPasses(cfg), 1, 3);
     ran.size = ran.first = std::clamp((int) std::lround(cfg.DlssNrWorkingScale.value_or_default() * 100.0f), 25, 100);
 
-    if (ran.passes > 1 && cfg.DlssNrFirstPassSmall.value_or_default())
-        ran.first = std::min(ran.size, cfg.DlssNrFirstPassHalf.value_or_default()            ? 50
-                                       : cfg.DlssNrFirstPassRatio.value_or_default() > 0.0f ? (int) std::lround(cfg.DlssNrFirstPassRatio.value_or_default() * 100.0f)
-                                                                                             : 67);
+    // Of the size of the others, and only where it has a frame of its own.
+    if (ran.passes > 1 && cfg.DlssNrFirstPassSmall.value_or_default() && EffSpread(cfg) && EffShare(cfg) == 0 && ranPace >= ran.passes)
+        ran.first = (int) std::lround(ran.size * (cfg.DlssNrFirstPassRatio.value_or_default() > 0.0f ? cfg.DlssNrFirstPassRatio.value_or_default()
+                                                  : cfg.DlssNrFirstPassHalf.value_or_default()       ? 0.5f
+                                                                                                     : 2.0f / 3.0f));
 
     // With Periphery a pass is cheaper than the ones that are measured here.
     const double ranMean = cfg.DlssNrPeriphery.value_or_default() ? -1.0 : g_costNow.mean;

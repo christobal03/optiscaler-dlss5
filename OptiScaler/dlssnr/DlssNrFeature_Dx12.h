@@ -179,6 +179,8 @@ struct CostStatus
     bool measuring = false;
     bool calibrating = false;
     std::string chosen, verdict; // what Calibrate has put on, until it is undone
+    int calibrated = 0;          // how many times it came to its end
+    bool good = false;           // the last time with a game that is smooth
     std::string problem;         // why it did not start, or stopped by itself
     unsigned int width = 0, height = 0; // of the picture DLSS 5 is given
     bool undo = false;           // the settings from before it can come back
@@ -210,6 +212,7 @@ double ScreenRate();
 // settings from before it.
 bool StartCalibration(int passes, double fps, const std::string& notes = {});
 bool Calibrating(); // or DLSS 5 Lab
+bool BackToGame();  // it is over, and all is well: there is nothing to come back to the menu for. Said on the screen instead
 
 // DLSS 5 Lab: the model alone, from the whole size down to half of it, on the same half second of the game. model: whose it is, for the
 // results.

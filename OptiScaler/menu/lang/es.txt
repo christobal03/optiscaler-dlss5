@@ -4492,6 +4492,22 @@ Mando    Izquierda, Derecha: otra imagen    A mantenido: tu elección    X: alte
 %.1f ms: el máximo por imagen para %.0f fps fluidos, con generación de fotogramas x%d|
 = %.1f ms: the most a frame may take for a smooth %.0f fps|
 %.1f ms: el máximo por imagen para %.0f fps fluidos|
+= Y: I take this one|
+Y: me quedo con esta|
+= Space: I take this one|
+Espacio: me quedo con esta|
+= See all %d versions|
+Ver las %d versiones|
+= Only if you want to|
+Solo si te apetece|
+= All is set: enjoy your game!|
+Todo listo: ¡disfruta del juego!|
+= Colours and light can be chosen too, if you like: in the menu, tab DLSS 5 Style.|
+También puedes elegir los colores y la luz, si quieres: en el menú, pestaña Estilo DLSS 5.|
+= Your graphics card is tested for two to three minutes with this version, and what keeps the game smooth is set for you. This is what is called \"calibrating\". Then you are back in the game.|
+Tu tarjeta gráfica se prueba dos o tres minutos con esta versión, y se ajusta por ti lo que mantiene el juego fluido. Es lo que se llama «calibrar». Después vuelves al juego.|
+= Your choice was added later: there is no picture of it among these.|
+Tu elección se añadió después: no hay imagen de ella entre estas.|
 = Arrows|
 Flechas|
 = done|

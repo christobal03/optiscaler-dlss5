@@ -111,6 +111,7 @@ static bool hasGamepad = false;
 namespace DlssNr
 {
 bool Calibrating(); // DlssNrFeature_Dx12.h
+bool BackToGame();
 void LabKeys(bool menuOpen);
 bool LabLooking();
 void RenderLabMenu(Config* config, float menuResScale);
@@ -2857,7 +2858,8 @@ void MenuCommon::HandleMenuShortcuts(RenderMenuContext& ctx)
         }
 #endif
 
-        // Out of the way while Calibrate works or the pictures of DLSS 5 Lab are looked at, and back with what it found. Not when it was opened meanwhile.
+        // Out of the way while Calibrate works or the pictures of DLSS 5 Lab are looked at, and back with what was found. Not when it was opened meanwhile, nor
+        // when Calibrate is done and the game is smooth: then one plays.
         {
             static bool before = false, closedForIt = false;
             const bool calibrating = DlssNr::Calibrating() || DlssNr::LabLooking();
@@ -2868,7 +2870,7 @@ void MenuCommon::HandleMenuShortcuts(RenderMenuContext& ctx)
                 closedForIt = false;
             else if (!calibrating && before)
             {
-                if (closedForIt && !_isVisible)
+                if (const bool play = DlssNr::BackToGame(); closedForIt && !_isVisible && !play)
                     inputMenu = true;
 
                 closedForIt = false;

@@ -4512,6 +4512,22 @@ Manette    Gauche, Droite : autre image    A maintenu : voir ton choix    X : va
 %.1f ms : le maximum par image pour %.0f ips fluides, avec la génération d'images x%d|
 = %.1f ms: the most a frame may take for a smooth %.0f fps|
 %.1f ms : le maximum par image pour %.0f ips fluides|
+= Y: I take this one|
+Y : je prends celle-ci|
+= Space: I take this one|
+Espace : je prends celle-ci|
+= See all %d versions|
+Voir les %d versions|
+= Only if you want to|
+Seulement si tu en as envie|
+= All is set: enjoy your game!|
+Tout est réglé : bon jeu !|
+= Colours and light can be chosen too, if you like: in the menu, tab DLSS 5 Style.|
+Tu peux aussi choisir les couleurs et la lumière, si tu veux : dans le menu, onglet Style DLSS 5.|
+= Your graphics card is tested for two to three minutes with this version, and what keeps the game smooth is set for you. This is what is called \"calibrating\". Then you are back in the game.|
+Ta carte graphique est testée pendant deux à trois minutes avec cette version, et ce qui garde le jeu fluide est réglé pour toi. C'est ce qu'on appelle « calibrer ». Ensuite, tu es de retour dans le jeu.|
+= Your choice was added later: there is no picture of it among these.|
+Ton choix a été ajouté après coup : il n'a pas d'image parmi celles-ci.|
 = Arrows|
 Flèches|
 = done|

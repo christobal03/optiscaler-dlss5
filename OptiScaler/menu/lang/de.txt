@@ -4492,6 +4492,22 @@ Gamepad    Links, Rechts: anderes Bild    A halten: deine Wahl    X: hin und her
 %.1f ms: höchstens pro Bild für flüssige %.0f FPS, mit Frame Generation x%d|
 = %.1f ms: the most a frame may take for a smooth %.0f fps|
 %.1f ms: höchstens pro Bild für flüssige %.0f FPS|
+= Y: I take this one|
+Y: diese nehme ich|
+= Space: I take this one|
+Leertaste: diese nehme ich|
+= See all %d versions|
+Alle %d Fassungen ansehen|
+= Only if you want to|
+Nur wenn du möchtest|
+= All is set: enjoy your game!|
+Alles eingestellt: viel Spaß beim Spielen!|
+= Colours and light can be chosen too, if you like: in the menu, tab DLSS 5 Style.|
+Farben und Licht kannst du auch wählen, wenn du möchtest: im Menü, Reiter DLSS 5 Stil.|
+= Your graphics card is tested for two to three minutes with this version, and what keeps the game smooth is set for you. This is what is called \"calibrating\". Then you are back in the game.|
+Deine Grafikkarte wird zwei bis drei Minuten mit dieser Fassung getestet, und was das Spiel flüssig hält, wird für dich eingestellt. Das heißt \"Kalibrieren\". Danach bist du wieder im Spiel.|
+= Your choice was added later: there is no picture of it among these.|
+Deine Wahl kam später dazu: Hier gibt es kein Bild davon.|
 = Arrows|
 Pfeile|
 = done|
