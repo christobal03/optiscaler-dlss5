@@ -5826,7 +5826,47 @@ static std::string ZoomKeys(bool pad)
     return text;
 }
 
-static double g_labZoomSaid = 0.0; // until
+static int g_labZoomed = 1; // how much larger the picture is
+
+// On one line while two pictures are compared, all the time and the picture larger too: which button does what.
+static void RoundKeys(float high, bool pad, const char* back)
+{
+    auto letter = [](UINT scan) { return (char) (MapVirtualKeyW(MapVirtualKeyW(scan, MAPVK_VSC_TO_VK), MAPVK_VK_TO_CHAR) & 0x7F); };
+    const std::string move = pad ? Lang::T("Right stick") : std::string { letter(0x11), ' ', letter(0x1E), ' ', letter(0x1F), ' ', letter(0x20) };
+    const std::string closer = std::string(pad ? "RT" : Lang::T("Enter")) + (g_labZoomed > 1 ? " (x" + std::to_string(g_labZoomed) + ")" : "");
+    std::vector<std::pair<std::string, const char*>> keys = { { pad ? "LB / RB" : Lang::T("Left / Right"), "the other picture" },
+                                                              { pad ? "A" : Lang::T("Up"), "I like this one" },
+                                                              { pad ? "Y" : Lang::T("Down"), "no difference" },
+                                                              { closer, "closer" } };
+
+    if (g_labZoomed > 1)
+        keys.push_back({ move, "move it" });
+
+    keys.push_back({ pad ? "B" : Lang::T("Backspace"), back });
+    float size = high * 0.6f;
+    ImGui::PushFontSize(size);
+    float wide = 0.0f;
+
+    for (const auto& [key, does] : keys)
+        wide += ImGui::CalcTextSize(key.c_str()).x + ImGui::CalcTextSize(Lang::T(does)).x + size * 1.3f;
+
+    ImGui::PopFontSize();
+    ImGui::PushFontSize(size * std::min(1.0f, ImGui::GetMainViewport()->WorkSize.x * 0.94f / wide));
+    bool first = true;
+
+    for (const auto& [key, does] : keys)
+    {
+        if (!first)
+            ImGui::SameLine(0.0f, size);
+
+        first = false;
+        ImGui::TextColored(ImVec4(1.0f, 0.82f, 0.35f, 1.0f), "%s", key.c_str());
+        ImGui::SameLine(0.0f, size * 0.3f);
+        ImGui::TextUnformatted(Lang::T(does));
+    }
+
+    ImGui::PopFontSize();
+}
 
 // The picture larger, to look at a face from a sofa. It stays so from one picture to the other, and where it was moved to: the face is there.
 static void LabZoom(bool ours, const XINPUT_GAMEPAD& pad)
@@ -5845,10 +5885,7 @@ static void LabZoom(bool ours, const XINPUT_GAMEPAD& pad)
     const bool down = ours && (pad.bRightTrigger > 100 || OptiInput::KeyDown(VK_RETURN));
 
     if (down && !before)
-    {
         times = times % 3 + 1;
-        g_labZoomSaid = times == 2 ? now + 4.0 : 0.0;
-    }
 
     before = down;
 
@@ -5864,6 +5901,7 @@ static void LabZoom(bool ours, const XINPUT_GAMEPAD& pad)
         y = std::clamp(y + dy * speed, edge, 1.0f - edge);
     }
 
+    g_labZoomed = times;
     ZoomLab(times, x, y);
 }
 
@@ -6158,9 +6196,9 @@ static void DrawStyling()
     const auto& s = g_styling;
     const ImGuiViewport* vp = ImGui::GetMainViewport();
     const float high = std::max(vp->WorkSize.y * 0.032f, 20.0f);
-    const bool pad = g_labPad, zoomed = ImGui::GetTime() < g_labZoomSaid;
+    const bool pad = g_labPad;
 
-    if (s.at == At::Off || (s.at == At::Round && s.shown && ImGui::GetTime() - s.since > 1.8 && !zoomed))
+    if (s.at == At::Off)
         return;
 
     const bool above = s.at == At::Walk || s.at == At::First;
@@ -6178,9 +6216,7 @@ static void DrawStyling()
         auto smaller = [&](float by) { ImGui::PopFontSize(), ImGui::PushFontSize(high * by); };
         ImGui::PushFontSize(high);
 
-        if (s.at == At::Round && zoomed)
-            ImGui::TextUnformatted(ZoomKeys(pad).c_str());
-        else if (s.at == At::Round && !s.shown)
+        if (s.at == At::Round && !s.shown)
             line("One moment...");
         else if (s.at == At::Round)
         {
@@ -6190,6 +6226,7 @@ static void DrawStyling()
             ImGui::Text("Choice %d", s.choice);
             ImGui::SameLine(0.0f, high);
             ImGui::TextColored(green, "%s", Lang::T(kWhere[std::min((int) s.quest.Asking(), (int) Ask::Whole)]));
+            RoundKeys(high, pad, "enough");
         }
         else if (s.at == At::Walk)
         {
@@ -6523,7 +6560,7 @@ static void DrawLabLabel()
     ImGui::End();
 }
 
-// Before the first two pictures and after the last. In between nothing: a name would be chosen, and not a picture.
+// Before the first two pictures and after the last. In between only which button does what: a name would be chosen, and not a picture.
 static void DrawChoosing()
 {
     using At = Choosing::At;
@@ -6535,12 +6572,6 @@ static void DrawChoosing()
         return;
 
     const bool pad = g_labPad;
-
-    // Two new ones: said for a moment. And how to move about, once it is closer.
-    const bool zoomed = ImGui::GetTime() < g_labZoomSaid;
-
-    if (c.at == At::Round && ImGui::GetTime() - c.since > 1.0 && !zoomed)
-        return;
 
     // In the middle where it is read before anything is done; out of the way where the game or a picture is to be seen.
     const bool above = c.at == At::Walk || c.at == At::Town || c.at == At::Pictures;
@@ -6577,10 +6608,11 @@ static void DrawChoosing()
 
         ImGui::PushFontSize(high);
 
-        if (c.at == At::Round && zoomed)
-            ImGui::TextUnformatted(ZoomKeys(pad).c_str());
-        else if (c.at == At::Round)
+        if (c.at == At::Round)
+        {
             ImGui::Text("Choice %d", c.duels.Round() + 1);
+            RoundKeys(high, pad, "stop");
+        }
         else if (c.at == At::Walk)
         {
             line(c.chosen.empty()       ? "Go in front of a face, in daylight, and stand still."
@@ -8212,6 +8244,7 @@ struct TooMuch
 {
     std::string key, title, why, what;
     double since = -1.0, until = -1.0, next = 0.0;
+    double least = 0.0; // ms a frame of the game alone, the least that was seen
     bool said = false;
 };
 
@@ -8241,10 +8274,13 @@ static void TooMuchTick()
                                         config->DlssNrPeriphery.value_or_default());
 
     if (key != t.key)
-        t = {}, t.key = key, t.next = now + 0.5;
+        t = { .least = t.least }, t.key = key, t.next = now + 0.5;
 
     if (t.said)
         return;
+
+    if (c.game > 1.0)
+        t.least = t.least > 0.0 ? std::min(t.least, (double) c.game) : c.game;
 
     // Where nothing was asked for, thirty a second is the least.
     const double fps = config->DlssNrCalibrateScreenFps.value_or_default() > 0 ? DrawnWanted(config) : 30.0;
@@ -8267,7 +8303,11 @@ static void TooMuchTick()
     if (t.since < 0.0)
         t.since = now;
 
-    if (now - t.since < 6.0)
+    // The game itself takes far longer than it did a while ago: the whole card is slow, most often for some seconds only -- after the
+    // style guide in Silent Hill 2 it was. That is no reason to say never.
+    const bool passing = c.game > 0.0 && t.least > 0.0 && c.game > t.least * 1.5 + 1.0;
+
+    if (now - t.since < (passing ? 45.0 : 6.0))
         return;
 
     char text[256];
@@ -8299,7 +8339,8 @@ static void TooMuchTick()
             t.what = Lang::T("Lower the game's resolution.");
     }
 
-    LOG_INFO("DLSS-NR: said \"{}\" {} {} ({}; {:.1f} fps, game {:.1f} ms, passes {:.1f} ms)", t.title, t.why, t.what, key, status.frames.fps, c.game, asked.run);
+    LOG_INFO("DLSS-NR: said \"{}\" {} {} ({}; {:.1f} fps, game {:.1f} ms, passes {:.1f} ms, video memory {:.1f} of {:.1f} GB)", t.title, t.why, t.what, key,
+             status.frames.fps, c.game, asked.run, status.memory.usedGb, status.memory.totalGb);
 }
 
 static void DrawTooMuch()

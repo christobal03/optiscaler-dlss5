@@ -2,6 +2,7 @@
 #include "DLSSFeature.h"
 #include <upscalers/IFeature_Dx12.h>
 #include <shaders/rcas/RCAS_Dx12.h>
+#include <shaders/uncover/Uncover_Dx12.h>
 #include <string>
 
 class DLSSFeatureDx12 : public DLSSFeature, public IFeature_Dx12
@@ -9,6 +10,8 @@ class DLSSFeatureDx12 : public DLSSFeature, public IFeature_Dx12
   private:
     // Custom NGX runtime, nullptr for NVIDIA's
     CustomNgxModule* _custom = nullptr;
+
+    std::unique_ptr<Uncover_Dx12> _uncover;
 
     // Functions of the NGX runtime this runs on
     PFN_D3D12_CreateFeature CreateFeature() const;

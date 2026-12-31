@@ -4267,8 +4267,8 @@ void AutoTick()
     if (g_auto.controller.Sample(span, g_loadRead, maxLoad, maxPace, modelMs, g_meterRead.fps, apart, minPace))
     {
         AutoApply(cfg);
-        LOG_INFO("DLSS-NR Auto: GPU {:.0f}% (limit {:.0f}%), {:.1f} fps, model {:.2f} ms -> Speed x{}", g_loadRead,
-                 maxLoad, g_meterRead.fps, modelMs, g_auto.controller.Pace());
+        LOG_INFO("DLSS-NR Auto: GPU {:.0f}% (limit {:.0f}%), {:.1f} fps, model {:.2f} ms, game {:.1f} ms, video memory {:.1f} of {:.1f} GB -> Speed x{}", g_loadRead,
+                 maxLoad, g_meterRead.fps, modelMs, g_costGame, g_memoryRead.usedGb, g_memoryRead.totalGb, g_auto.controller.Pace());
     }
 }
 

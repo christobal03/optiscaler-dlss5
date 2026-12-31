@@ -4418,6 +4418,28 @@ Menü, am Gamepad|
 Zwei oder mehr Tasten zusammen drücken, dann loslassen...|
 = Nothing changed: it takes two buttons at least.|
 Nichts geändert: Es braucht mindestens zwei Tasten.|
+= the other picture|
+das andere Bild|
+= I like this one|
+das hier gefällt mir|
+= closer|
+näher|
+= move it|
+verschieben|
+= enough|
+genug, zur letzten Frage|
+= stop|
+abbrechen|
+= Right stick|
+Rechter Stick|
+= Enter|
+Enter|
+= Backspace|
+Rücktaste|
+= Clean uncovered scenery|
+Freigelegte Umgebung säubern|
+= Against copies of whoever turns or walks by, left on the scenery behind him: a sleeve several times\nover on the road. DLSS looks up what was in a spot before, and where somebody has just gone it finds him.\nThere it is told to forget, and to begin anew.\n\nCan be switched while playing. Costs about a tenth of a millisecond.|
+Gegen Kopien von jemandem, der sich dreht oder vorbeigeht, auf der Umgebung hinter ihm: ein Ärmel mehrfach\nauf der Straße. DLSS sieht nach, was vorher an einer Stelle war, und wo gerade jemand wegging, findet es ihn.\nDort wird ihm gesagt, zu vergessen und neu zu beginnen.\n\nWährend des Spiels umschaltbar. Kostet etwa eine Zehntelmillisekunde.|
 = Arrows|
 Pfeile|
 = done|

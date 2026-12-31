@@ -4438,6 +4438,28 @@ Menu, à la manette|
 Appuie sur deux boutons ou plus en même temps, puis relâche...|
 = Nothing changed: it takes two buttons at least.|
 Rien n'a changé : il faut au moins deux boutons.|
+= the other picture|
+l'autre image|
+= I like this one|
+je préfère celle-ci|
+= closer|
+zoom|
+= move it|
+déplacer|
+= enough|
+ça suffit, dernière question|
+= stop|
+arrêter|
+= Right stick|
+Stick droit|
+= Enter|
+Entrée|
+= Backspace|
+Retour arrière|
+= Clean uncovered scenery|
+Nettoyer le décor découvert|
+= Against copies of whoever turns or walks by, left on the scenery behind him: a sleeve several times\nover on the road. DLSS looks up what was in a spot before, and where somebody has just gone it finds him.\nThere it is told to forget, and to begin anew.\n\nCan be switched while playing. Costs about a tenth of a millisecond.|
+Contre les copies d'un personnage qui tourne ou qui passe, laissées sur le décor derrière lui : une manche\nplusieurs fois sur la route. DLSS regarde ce qu'il y avait avant à cet endroit, et là où quelqu'un vient de\npasser, c'est lui qu'il trouve. Il lui est dit d'oublier et de repartir de zéro.\n\nSe change en jouant. Coûte environ un dixième de milliseconde.|
 = Arrows|
 Flèches|
 = done|

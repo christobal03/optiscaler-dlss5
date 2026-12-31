@@ -131,8 +131,28 @@ bool DLSSFeatureDx12::EvaluateInternal(ID3D12GraphicsCommandList* InCommandList,
     {
         ProcessEvaluateParams(InParameters);
 
+        // The game's own vectors go back in: DLSS 5 and the frame generation read them after this.
+        ID3D12Resource* motion = nullptr;
+
+        if (Config::Instance()->ForgetUncovered.value_or_default())
+        {
+            if (_uncover == nullptr)
+                _uncover = std::make_unique<Uncover_Dx12>();
+
+            const UINT render[2] = { RenderWidth(), RenderHeight() }, display[2] = { DisplayWidth(), DisplayHeight() };
+
+            if (auto told = _uncover->Run(Device, InCommandList, InParameters, render, display, LowResMV(), DepthInverted());
+                told != nullptr && InParameters->Get(NVSDK_NGX_Parameter_MotionVectors, &motion) == NVSDK_NGX_Result_Success && motion != nullptr)
+                InParameters->Set(NVSDK_NGX_Parameter_MotionVectors, told);
+        }
+        else if (_uncover != nullptr)
+            _uncover->Rest();
+
         nvResult = EvaluateFeature()(_custom != nullptr ? InCommandList : NVNGXProxy::NgxCommandList(InCommandList),
                                      _p_dlssHandle, InParameters, NULL);
+
+        if (motion != nullptr)
+            InParameters->Set(NVSDK_NGX_Parameter_MotionVectors, motion);
 
         if (nvResult != NVSDK_NGX_Result_Success)
         {

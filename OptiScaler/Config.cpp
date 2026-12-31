@@ -589,6 +589,7 @@ bool Config::Reload(std::filesystem::path iniPath)
             UseGenericAppIdWithDlss.set_from_config(readBool("DLSS", "UseGenericAppIdWithDlss"));
 
             RenderPresetOverride.set_from_config(readBool("DLSS", "RenderPresetOverride"));
+            ForgetUncovered.set_from_config(readBool("DLSS", "ForgetUncovered"));
 
             constexpr size_t presetCount = 17;
 
@@ -2252,6 +2253,7 @@ bool Config::SaveIni()
                  GetBoolValue(Instance()->DlssNrMotionFadeSkipModel.value_for_config()).c_str());
     ini.SetValue("DlssNr", "JbuUpsample", GetBoolValue(Instance()->DlssNrJbuUpsample.value_for_config()).c_str());
     ini.SetValue("DlssNr", "JbuSigma", GetFloatValue(Instance()->DlssNrJbuSigma.value_for_config()).c_str());
+        ini.SetValue("DLSS", "ForgetUncovered", GetBoolValue(Instance()->ForgetUncovered.value_for_config()).c_str());
         ini.SetValue("DLSS", "RenderPresetOverride",
                      GetBoolValue(Instance()->RenderPresetOverride.value_for_config()).c_str());
         ini.SetValue("DLSS", "RenderPresetForAll",

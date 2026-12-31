@@ -4950,6 +4950,17 @@ void MenuCommon::RenderActiveUpscalerSettings(RenderMenuContext& ctx)
             MARK_ALL_BACKENDS_CHANGED();
         }
 
+        if (!usesDlssd)
+        {
+            if (bool uncovered = config->ForgetUncovered.value_or_default(); ImGui::Checkbox("Clean uncovered scenery", &uncovered))
+                config->ForgetUncovered = uncovered;
+
+            ShowTooltip("Against copies of whoever turns or walks by, left on the scenery behind him: a sleeve several times\n"
+                        "over on the road. DLSS looks up what was in a spot before, and where somebody has just gone it finds him.\n"
+                        "There it is told to forget, and to begin anew.\n\n"
+                        "Can be switched while playing. Costs about a tenth of a millisecond.");
+        }
+
         ImGui::Spacing();
 
         if (auto ch = ScopedCollapsingHeader(usesDlssd ? "Advanced DLSSD Settings" : "Advanced DLSS Settings");
