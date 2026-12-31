@@ -4542,14 +4542,6 @@ Todo está listo: ¡disfruta del juego!|
 Todo lo que quieras cambiar después está en el menú.|
 = How smooth do you want the game?|
 ¿Con qué fluidez quieres el juego?|
-= Too much for your graphics card in this game: choose fewer.|
-Demasiado para tu tarjeta gráfica en este juego: elige menos.|
-= Advised for this game and your graphics card.|
-Recomendado para este juego y tu tarjeta gráfica.|
-= Your graphics card can do it.|
-Tu tarjeta gráfica puede hacerlo.|
-= Frame generation x%d is on: the game itself draws %.0f of them.|
-La generación de fotogramas x%d está activa: el juego calcula %.0f de ellos.|
 = Left, Right|
 Izquierda, Derecha|
 = change|
@@ -4600,14 +4592,40 @@ En una pantalla como la tuya lo más fluido es la sincronización con un límite
 Ajustar para mi pantalla|
 = Every option, in detail, is below. \"Save Settings\" keeps them.|
 Todas las opciones, en detalle, están más abajo. «Guardar ajustes» las conserva.|
-= The limit and V-Sync are set to go with it: menu, tab Sync and limit.|
-El límite y la sincronización se ajustan a la vez: menú, pestaña Sincro y límite.|
-= The limit is set to go with it: menu, tab Sync and limit.|
-El límite se ajusta a la vez: menú, pestaña Sincro y límite.|
-= In frames per second, on your screen. It shows %d at most.|
-En fotogramas por segundo, en tu pantalla. Muestra %d como máximo.|
-= Frame generation is off. Switched on in the options of the game, 60 would leave DLSS 5 much more room.|
-La generación de fotogramas está apagada. Actívala en las opciones del juego: a 60, DLSS 5 tendría mucho más margen.|
+= later|
+más tarde|
+= its colours went wrong again and again|
+sus colores se estropeaban una y otra vez|
+= frames per second, as you see them|
+fotogramas por segundo, en pantalla|
+= %d with DLSS 5: too much for your graphics card here|
+%d con DLSS 5: demasiado para tu tarjeta gráfica en este juego|
+= %d would do.|
+Con %d sí funciona.|
+= Lower the resolution of the game, or its settings, and it will fit.|
+Baja la resolución del juego o sus ajustes, y funcionará.|
+= all right|
+de acuerdo|
+= take %d|
+elegir %d|
+= another number|
+otro número|
+= Do you play with frame generation?|
+¿Juegas con la generación de fotogramas?|
+= The option of the game that makes up one frame in two. It is off right now.|
+La opción del juego que añade una imagen de cada dos. Ahora mismo está apagada.|
+= No|
+No|
+= Switch it on in the options of the game|
+Actívala en las opciones del juego|
+= Then come back and walk a little: it goes on by itself from here. If the game has none: menu of OptiScaler, tab Frame Gen.|
+Luego vuelve y camina un poco: sigue solo desde aquí. Si el juego no tiene: menú de OptiScaler, pestaña Frame Gen.|
+= it is on already|
+ya está activada|
+= back|
+volver|
+= With frame generation it would go.|
+Con generación de fotogramas sí funcionaría.|
 = Arrows|
 Flechas|
 = done|

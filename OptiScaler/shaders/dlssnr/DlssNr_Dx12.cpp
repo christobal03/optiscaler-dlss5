@@ -42,6 +42,7 @@
 #include "DlssNr_Replay_Dx12.h"
 #include "DlssNr_Lab_Dx12.h"
 #include <dlssnr/DlssNr_Choose.h>
+#include <shaders/watch/Watch_Dx12.h>
 #include <dlssnr/DlssNr_StyleQuest.h>
 #include "DlssNr_Steps_Dx12.h"
 #include <dlssnr/DlssNr_Upright.h>
@@ -3308,8 +3309,13 @@ bool TuningMatchesFeature(const Config& cfg)
            g_nr.builtAutoMask == cfg.DlssNrAutoMask.value_or_default();
 }
 
+unsigned long long g_modelRuns = 0; // model runs so far
+unsigned long long g_modelMadeAt = 0;
+int g_modelsMade = 0;
+
 void RecordBuiltTuning(const Config& cfg)
 {
+    ++g_modelsMade, g_modelMadeAt = g_modelRuns;
     g_nr.builtPreset = cfg.DlssNrPreset.value_or_default();
     g_nr.builtIntensity = cfg.DlssNrIntensity.value_or_default();
     g_nr.builtStyle = EffStyle(cfg);
@@ -3941,6 +3947,13 @@ double g_sinceRead = 0.0;
 // Read with it, without the lock: gigabytes that are left on the card for this game. Negative: not known.
 std::atomic<double> g_memoryLeft = -1.0;
 
+// Its colours are watched (DlssNr_Watch.h).
+std::unique_ptr<Watch_Dx12> g_watch;
+DlssNrWatch::Judge g_watchJudge;
+bool g_watchApplied = false;               // the pass has put something on this frame
+bool g_watchForget = false;                // what it remembers goes with the next frame it runs on
+std::atomic<bool> g_watchPicture = false;  // a picture of DLSS 5 Lab may have been taken of that: once more
+
 int ParkedMost()
 {
     // A model takes three to five tenths of a gigabyte (costs.txt), and two or three of them are made. Something has to be left for the game to
@@ -3950,7 +3963,6 @@ int ParkedMost()
     const double left = said != nullptr ? atof(said) : g_memoryLeft.load();
     return left >= 0.0 && left < 1.2 ? 0 : kMostParked;
 }
-unsigned long long g_modelRuns = 0; // model runs so far
 unsigned long long g_modelRunsSeen = 0;
 
 std::atomic<bool> g_measuring = false; // MeasureTick has the settings
@@ -4204,6 +4216,13 @@ void AutoTick()
         // Read beside the frame, a second old at most (DlssNr_SideReader.h).
         const auto side = DlssNr::SideReader::Get();
         g_loadRead = side.load;
+
+        // Of the tests, where there is no driver to say it.
+        static const char* const said = getenv("DLSSNR_TEST_LOAD");
+
+        if (said != nullptr)
+            g_loadRead = atof(said);
+
         g_memoryRead = side.memory;
         g_memoryLeft = g_memoryRead.totalGb <= 0.0 ? -1.0 : std::max(std::min(g_memoryRead.totalGb - g_memoryRead.usedGb, g_memoryRead.given > 0.0 ? g_memoryRead.given - g_memoryRead.taken : g_memoryRead.totalGb), 0.0);
 
@@ -4419,6 +4438,7 @@ struct Lab
 constexpr size_t kChoosePictures = 13; // Combos() has no more
 DlssNrChoose::Cost g_labCost;          // of one pass, as measured at the first place
 DlssNrChoose::Room g_labRoom;
+bool g_labNoFit = false;               // the last time nothing fitted
 std::vector<DlssNrChoose::Combo> g_labCombos[3]; // what there are pictures of, to choose from
 
 DlssNrLab::Step LabStep(const DlssNrChoose::Combo& c)
@@ -5331,7 +5351,7 @@ void LabNext(Config& cfg, double now)
         LabEnd(cfg, false, g_labCombos[g_labPlace].size() < 2 ? "Nothing to choose from: only one of them fits. Allow a higher Speed, or lower the FPS wanted." : "");
 
         if (g_labCombos[g_labPlace].size() < 2)
-            g_labCombos[g_labPlace].clear();
+            g_labCombos[g_labPlace].clear(), g_labNoFit = true;
 
         return;
     }
@@ -5490,6 +5510,32 @@ void LabTick(Config& cfg, double now, int turn, bool building)
     if (span > 1.0 && l.stage != LabStage::Moment)
         l.since = l.stepSince = now, l.stage = l.stage == LabStage::Cost ? LabStage::Build : l.stage;
 
+    // DLSS 5 has just been put right (WatchColours): what was taken meanwhile may be of that. Once more, and the one before too where this one
+    // had only just begun.
+    if (g_watchPicture.exchange(false) && l.begun && l.stage != LabStage::Moment)
+    {
+        LOG_WARN("DLSS 5 Lab: picture {} once more", l.at);
+        TheLab().Want(-1);
+        l.since = l.stepSince = now;
+
+        if (l.style)
+        {
+            if (l.at < l.looks.size())
+                l.looks[l.at].reset();
+
+            l.stage = LabStage::Idle;
+        }
+        else
+        {
+            if (l.stage == LabStage::Build && l.at > 0)
+                --l.at, LabApply(cfg);
+
+            l.stage = LabStage::Build;
+        }
+
+        return;
+    }
+
     if (TheLab().Failed() && l.begun)
     {
         LabEnd(cfg, false, "Stopped: the game changed its resolution");
@@ -5625,6 +5671,7 @@ void LabTick(Config& cfg, double now, int turn, bool building)
             LabEnd(cfg, false, l.measured[0] <= 0.0 || l.measured[1] <= 0.0
                                    ? "Stopped: what DLSS 5 costs could not be measured"
                                    : "Nothing to choose from: DLSS 5 does not fit. Allow a higher Speed, or lower the FPS wanted.");
+            g_labNoFit = l.measured[0] > 0.0 && l.measured[1] > 0.0;
             break;
         }
 
@@ -9478,6 +9525,7 @@ void NoteFrame(const Config& cfg)
 // The end of the pass's GPU timing, shared by the model path and the edit cache's cached frames.
 void FinishPassTiming(ID3D12GraphicsCommandList* cmdList, ID3D12CommandQueue* timingQueue)
 {
+    g_watchApplied = true;
     NoteFrame(*Config::Instance());
 
     if (g_turn != nullptr)
@@ -10748,6 +10796,7 @@ bool StartLabChoose(int pace, double fps, bool thorough, const std::vector<DlssN
     g_labAbout = {};
     g_labNow = {};
     g_labNow.choose = true;
+    g_labNoFit = false;
     g_labNow.ran = ran, g_labNow.ranPace = ranPace, g_labNow.ranMean = ranMean;
     g_labNow.room.whole = 1000.0 / std::clamp(fps, 10.0, 500.0);
     g_labNow.thorough = thorough;
@@ -10926,7 +10975,7 @@ LabStatus GetLab()
     s.style = s.on && g_labNow.style;
     s.live = g_labNow.stage == LabStage::Live;
     s.liveReady = s.live && SmoothClock() - g_labNow.since > 0.8;
-    s.cost = g_labCost, s.room = g_labRoom;
+    s.cost = g_labCost, s.room = g_labRoom, s.noFit = g_labNoFit;
 
     s.shown = -1;
 
@@ -11906,6 +11955,7 @@ static bool FilmPending()
 }
 
 static void SameDevice(ID3D12DeviceChild* of);
+static void WatchColours(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* target);
 
 void EvaluateAfterUpscale(ID3D12GraphicsCommandList* cmdList, NVSDK_NGX_Parameter* params,
                           ID3D12CommandQueue* timingQueue)
@@ -12166,8 +12216,75 @@ void EvaluateAfterUpscale(ID3D12GraphicsCommandList* cmdList, NVSDK_NGX_Paramete
     }
 
     ++g_passAfter;
+    g_watchApplied = false;
+    frame.Reset = frame.Reset || g_watchForget;
     g_compose->Dispatch(cmdList, target, depth, motion, target, frame, timingQueue);
+    g_watchForget = g_watchForget && !g_watchApplied;
+
+    if (filmSafe)
+        WatchColours(cmdList, target);
+
     lookAtResult();
+}
+
+// Whether what DLSS 5 has made of this frame is of a colour it can be, and what is done where it is not.
+static void WatchColours(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* target)
+{
+    const Config& cfg = *Config::Instance();
+    DlssNrWatch::Reading read;
+    int frames = 0;
+
+    if (g_watch == nullptr)
+        g_watch = std::make_unique<Watch_Dx12>();
+
+    if (g_watch->Read(read, frames))
+    {
+        const auto what = g_watchJudge.Take(read, frames);
+
+        if (what != DlssNrWatch::Do::Nothing)
+        {
+            const char* const said = what == DlssNrWatch::Do::Forget ? "it starts from nothing" : what == DlssNrWatch::Do::Anew ? "another model is made" : "it stands aside";
+            LOG_WARN("DLSS-NR colours: {:.0f}% of the picture is of another colour altogether, {} of {} spots not a number; time {}: {}. {} models made, {} runs since, model {}x{}, {} passes, "
+                     "Speed x{}, video memory {:.1f} of {:.1f} GB, exposure {:.5f}",
+                     read.Share() * 100.0, read.broken, read.looked, g_watchJudge.Tried(), said, g_modelsMade, g_modelRuns - g_modelMadeAt, g_nr.workWidth, g_nr.workHeight, g_nr.passesRun,
+                     CostTurn(cfg), g_memoryRead.usedGb, g_memoryRead.totalGb, g_nr.gameExposure);
+            g_journal.Event("its colours are wrong: %s", said);
+            g_watchForget = true;
+            g_watchPicture = true;
+        }
+
+        if (what == DlssNrWatch::Do::Anew)
+        {
+            std::lock_guard<std::mutex> nrLock(g_nrMutex);
+            ParkNrFeature(g_nr.feature);
+
+            for (void*& f : g_nr.passFeature)
+                ParkNrFeature(f);
+
+            ParkFirstSmall();
+        }
+        else if (what == DlssNrWatch::Do::Stop)
+            StopHere("its colours went wrong again and again", false);
+    }
+
+    // Not where something else than the picture is shown on purpose, nor while the frame before is that of another moment.
+    if (!g_watchApplied || g_watchForget || g_nr.failed || g_async.active || ActiveCompare() != 0 || cfg.DlssNrDebugView.value_or_default() != 0 || g_nr.hdrCopy == nullptr)
+        return;
+
+    ID3D12Device* device = nullptr;
+
+    if (FAILED(target->GetDevice(IID_PPV_ARGS(&device))) || device == nullptr)
+        return;
+
+    {
+        ScopedNrStateEnvelope envelope(cmdList);
+        g_watch->Look(device, cmdList, g_nr.hdrCopy, target, OutputRestState());
+    }
+
+    if (g_compose != nullptr)
+        g_compose->LeaveAsUsual(cmdList);
+
+    device->Release();
 }
 
 // Pre-SR. The game's render-resolution colour is copied into a texture of ours, the whole pass runs on
@@ -12924,6 +13041,8 @@ void Shutdown()
     }
 
     g_capture.release();
+    g_watch.reset();
+    g_watchJudge = {};
     g_cache.reset();
     g_outline.reset();
     g_effectsRetired.clear();

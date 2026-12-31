@@ -107,11 +107,11 @@ int main()
 
     return Over("choose");
 
-    // What ran is measured, and what is said of the others follows it: three passes, 65 of 50, x4, 11.0 ms where 14 were reckoned.
+    // What ran is measured, and what is said of the others follows it: three passes, 65 of 50, x4, 11.0 ms where more were reckoned.
     const Cost here = Cost::From(15.99, 6.22);
     Room room { 15.7, 31.7, 4 };
     const Combo ran { 3, 50, 65 };
-    CHECK(room.At(ran, here, 4) > 13.0);
+    CHECK(room.At(ran, here, 4) > 12.0);
     const bool before = room.Fits({ 3, 50, 80 }, here);
     room.Measured(ran, here, 4, 11.03);
     CHECK(std::fabs(room.At(ran, here, 4) - 11.03) < 0.01 && room.Fits({ 3, 50, 80 }, here) == before);
@@ -119,4 +119,15 @@ int main()
     room.Measured(ran, here, 1, 11.03);
     room.Measured(ran, here, 4, -1.0);
     CHECK(room.around == 1.0);
+
+    // Silent Hill 2, 31/12: one whole pass on every frame takes 15.9 ms, the game 11.2. At 60 without frame generation nothing fits, with it all does.
+    const Cost seen = CostOf({ 1, 100, 100 }, 1, 15.9);
+    CHECK(std::fabs(seen.One(100) - 15.9) < 0.01);
+    CHECK(Level(seen, { 11.2, 15.8, 4 }) == 0 && Level(seen, { 12.7, 31.7, 4 }) >= 4 && Level(seen, { 5.0, 15.8, 4 }) >= 2);
+    // The same from other settings: three passes at 65, the first at 50, x4.
+    CHECK(std::fabs(CostOf({ 3, 50, 65 }, 4, room.At(ran, here, 4)).One(100) - 15.99) < 0.4);
+
+    for (int game = 2; game < 40; ++game)
+        for (int frame = game; frame < 40; ++frame)
+            CHECK(Level(seen, { (double) game, (double) frame, 4 }) <= Level(seen, { (double) game, frame + 1.0, 4 }) + 1);
 }

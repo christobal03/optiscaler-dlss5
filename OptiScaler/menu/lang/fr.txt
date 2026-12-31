@@ -4562,14 +4562,6 @@ Tout est prêt : bon jeu !|
 Tout ce que tu voudras changer plus tard est dans le menu.|
 = How smooth do you want the game?|
 Quelle fluidité veux-tu ?|
-= Too much for your graphics card in this game: choose fewer.|
-Trop pour ta carte graphique dans ce jeu : choisis moins.|
-= Advised for this game and your graphics card.|
-Conseillé pour ce jeu et ta carte graphique.|
-= Your graphics card can do it.|
-Ta carte graphique peut le faire.|
-= Frame generation x%d is on: the game itself draws %.0f of them.|
-La génération d'images x%d est active : le jeu en calcule lui-même %.0f.|
 = Left, Right|
 Gauche, Droite|
 = change|
@@ -4620,14 +4612,40 @@ Sur un écran comme le tien, le plus fluide est la synchro avec une limite qui t
 Régler pour mon écran|
 = Every option, in detail, is below. \"Save Settings\" keeps them.|
 Toutes les options, en détail, sont plus bas. « Enregistrer les réglages » les garde.|
-= The limit and V-Sync are set to go with it: menu, tab Sync and limit.|
-La limite et la synchro se règlent en même temps : menu, onglet Synchro et limite.|
-= The limit is set to go with it: menu, tab Sync and limit.|
-La limite se règle en même temps : menu, onglet Synchro et limite.|
-= In frames per second, on your screen. It shows %d at most.|
-En images par seconde, à l'écran. Le tien en affiche %d au maximum.|
-= Frame generation is off. Switched on in the options of the game, 60 would leave DLSS 5 much more room.|
-La génération d'images est éteinte. Allume-la dans les options du jeu : à 60, DLSS 5 aurait bien plus de place.|
+= later|
+plus tard|
+= its colours went wrong again and again|
+ses couleurs partaient de travers encore et encore|
+= frames per second, as you see them|
+images par seconde, à l'écran|
+= %d with DLSS 5: too much for your graphics card here|
+%d avec DLSS 5 : trop pour ta carte graphique dans ce jeu|
+= %d would do.|
+%d, ça passe.|
+= Lower the resolution of the game, or its settings, and it will fit.|
+Baisse la résolution du jeu ou ses réglages, et ça passera.|
+= all right|
+d'accord|
+= take %d|
+prendre %d|
+= another number|
+un autre nombre|
+= Do you play with frame generation?|
+Tu joues avec la génération d'images ?|
+= The option of the game that makes up one frame in two. It is off right now.|
+L'option du jeu qui ajoute une image sur deux (« frame generation »). Elle est éteinte en ce moment.|
+= No|
+Non|
+= Switch it on in the options of the game|
+Allume-la dans les options du jeu|
+= Then come back and walk a little: it goes on by itself from here. If the game has none: menu of OptiScaler, tab Frame Gen.|
+Puis reviens et marche un peu : ça reprend ici tout seul. Si le jeu n'en a pas : menu d'OptiScaler, onglet Frame Gen.|
+= it is on already|
+elle est déjà allumée|
+= back|
+retour|
+= With frame generation it would go.|
+Avec la génération d'images, ça passerait.|
 = Arrows|
 Flèches|
 = done|

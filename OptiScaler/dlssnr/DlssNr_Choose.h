@@ -45,8 +45,8 @@ struct Room
     double whole = 0.0;  // ms a frame there are for the frames that are wanted, all of them
 
     // What is carried to the frames without a pass, and corrected there, costs too, and on every frame. Measured: with one, two and three
-    // passes some 4, 6.5 and 8 ms where a whole pass is 16.
-    static double Around(int passes, const Cost& cost) { return (0.12 + 0.13 * passes) * cost.One(100); }
+    // passes some 4, 5.5 and 6.5 ms where a whole pass is 16.
+    static double Around(int passes, const Cost& cost) { return (0.17 + 0.08 * passes) * cost.One(100); }
 
     // The highest Speed is not counted on: it is for the heavier scenes.
     bool Fits(const Combo& c, const Cost& cost) const { return FitsAt(c, cost, std::min(pace, 6)); }
@@ -81,6 +81,14 @@ struct Room
         return cost.Of(c) / pace <= spare && longest <= spare + (frame - game) * 0.15; // one that is a little long is made up for by the next
     }
 };
+
+// What one pass costs, from what runs: mean ms a frame, at that Speed. The smaller size as on every card that was measured.
+inline Cost CostOf(const Combo& c, int pace, double mean)
+{
+    const Cost one = Cost::From(1.0, 0.39);
+    const double whole = mean / (one.Of(c) / std::max(pace, 1) + (pace > 1 ? Room::Around(c.passes, one) : 0.0));
+    return Cost::From(whole, whole * 0.39);
+}
 
 // Of every number of passes what fits, the finest first. thorough: more sizes, and the first pass whole.
 inline std::vector<Combo> Combos(const Cost& cost, const Room& room, bool thorough)
@@ -123,6 +131,23 @@ inline std::vector<Combo> Combos(const Cost& cost, const Room& room, bool thorou
     }
 
     return all;
+}
+
+// How good DLSS 5 can be there, for who has never seen it: 0 it does not fit, 5 as good as it gets.
+inline int Level(const Cost& cost, const Room& room)
+{
+    const auto all = Combos(cost, room, true);
+
+    // One alone is nothing to choose from, and at the very edge.
+    if (all.size() < 2 || cost.One(100) <= 0.0)
+        return 0;
+
+    double most = 0.0;
+
+    for (const auto& c : all)
+        most = std::max(most, c.ms / cost.One(100));
+
+    return most < 0.6 ? 1 : most < 0.95 ? 2 : most < 1.6 ? 3 : most < 2.2 ? 4 : 5;
 }
 
 enum class Answer

@@ -5243,6 +5243,7 @@ static void LabTable(Config* config, const DlssNrLab::Run& run, const char* id, 
 
 // Which picture is on the screen, and the way back and forth from it to the whole size.
 static int g_labAt = -1;
+static bool g_menuOpen = false;
 static double g_backUntil = -1.0; // Calibrate is done and the game is smooth: said over the game until then, and the menu stays closed
 static std::vector<int> g_labList; // the ones that are gone through, in that order. Empty: all of them
 static bool g_labFlip = false;
@@ -5378,6 +5379,9 @@ struct Tutor
         AskLab,
         Wait,     // DLSS 5 was off, or is not measured yet
         AskFps,   // how many frames a second it is to be; what the game takes is known by then
+        AskMade,  // whether one plays with frame generation, where none is on
+        SwitchOn, // yes, and it is not on yet
+        TooMany,  // DLSS 5 does not fit at that rate
         Lab,
         AskStyle,
         Style
@@ -5396,8 +5400,11 @@ struct Tutor
     double away = 0.0;                  // seconds one has walked with a question on the screen
     int passed = 0;                     // how many times one was left like that
     std::vector<int> rates;             // to choose from
-    int rate = 0, advised = -1;         // of these
-    int screen = 60;                    // Hz
+    int rate = 0;                       // of these
+    int other = 0;                      // the highest that would do instead
+    bool pending = false;               // it goes on by itself once frame generation is on
+    int refused = 0;                    // measured: DLSS 5 does not fit from there on, with that many frames for each one drawn
+    int refusedTimes = 1;
     int calibrated = -1;
 };
 static Tutor g_tutor;
@@ -6693,40 +6700,55 @@ static int TutorTimes()
     return std::max(chosen == 0 ? FrameGenFound() : chosen, 1);
 }
 
-// Milliseconds a frame that are left for DLSS 5 at that rate on the screen.
-static double TutorLeft(int rate) { return 950.0 * TutorTimes() / rate - Costs().game; }
+// How good DLSS 5 can be at that rate on the screen (DlssNrChoose::Level), as "Help me choose" will find it.
+static int TutorLevel(int rate, int times)
+{
+    const auto& t = g_tutor;
+    const auto config = Config::Instance();
+    const auto& costs = Costs();
+    const auto lab = GetLab();
 
-// The rates this screen can show. Advised is the highest that leaves DLSS 5 something to work with, that a screen shows evenly, and no more
-// than 60: above it is a matter of taste, and it costs the picture.
+    if (t.refused > 0 && times <= t.refusedTimes && rate >= t.refused)
+        return 0;
+
+    const float pace = config->DlssNrPace.value_or_default();
+    const int turn = !config->DlssNrCacheEnabled.value_or_default() ? 1 : std::clamp((int) lroundf(pace > 1.0f ? pace : (float) config->DlssNrCacheInterval.value_or_default()), 1, 16);
+    const auto cost = lab.cost.pixels > 0.0 ? lab.cost : DlssNrChoose::CostOf(StyleSizes(config), turn, std::max(costs.mean, 0.1));
+    DlssNrChoose::Room room;
+    // Frames that are made up cost something too, and what the game takes was read without them.
+    room.game = std::max(costs.game, 0.0) + (times > 1 && TutorTimes() == 1 ? 1.5 : 0.0);
+    room.frame = 1000.0 * times / rate * std::clamp(config->DlssNrAutoMaxLoad.value_or_default() * 0.01, 0.5, 0.99);
+    // As the guide is begun.
+    room.pace = std::max(config->DlssNrMaxPace.value_or_default(), g_chooseSpeed ? 4 : 1);
+    return DlssNrChoose::Level(cost, room);
+}
+
+// The rates this screen can show, 60 to begin with: what does not go there is seen to afterwards.
 static void TutorRates()
 {
     auto& t = g_tutor;
     // The one the game is on.
     const int now = Util::GetActiveRefreshRate(MenuCommon::Handle()), screen = now > 24 ? now : 60;
-    t.screen = screen;
-    const int set = Config::Instance()->DlssNrCalibrateScreenFps.value_or_default();
+    const int set = Config::Instance()->DlssNrCalibrateScreenFps.value_or_default(), first = set > 0 ? set : 60;
+    // One that a screen of a pace of its own cannot show evenly is left out.
+    const bool fixed = Vrr::Now(MenuCommon::Handle()) == Vrr::State::Off;
     t.rates.clear();
 
-    for (const int rate : { 30, 40, 50, 60, 75, 90, 120, 144, 165, 240 })
-        if (rate <= std::max(screen + 1, 30))
+    for (const int rate : { 30, 40, 48, 50, 60, 72, 75, 90, 120, 144, 165, 240 })
+        if (rate <= std::max(screen + 1, 30) && (rate == 30 || rate == 60 || (fixed ? std::abs(std::lround((double) screen / rate) * rate - screen) <= 1 : rate != 48 && rate != 72)))
             t.rates.push_back(rate);
 
     if (set > 0 && std::find(t.rates.begin(), t.rates.end(), set) == t.rates.end())
         t.rates.push_back(set), std::sort(t.rates.begin(), t.rates.end());
 
-    t.advised = -1;
+    t.rate = 0;
 
     for (int i = 0; i < (int) t.rates.size(); ++i)
-        if (const int rate = t.rates[(size_t) i]; (rate == 30 || rate == 60 || (rate == 40 && std::abs(screen - 120) < 3)) && TutorLeft(rate) >= 8.0)
-            t.advised = i;
+        if (t.rates[(size_t) i] <= first)
+            t.rate = i;
 
-    t.rate = std::max(t.advised, 0);
-
-    if (set > 0)
-        t.rate = (int) (std::find(t.rates.begin(), t.rates.end(), set) - t.rates.begin());
-
-    LOG_INFO("DLSS 5 tutorial: the game takes {:.1f} ms, frame generation x{}, the screen {} Hz: {} advised", Costs().game, TutorTimes(), screen,
-             t.advised < 0 ? 0 : t.rates[(size_t) t.advised]);
+    LOG_INFO("DLSS 5 tutorial: the game takes {:.1f} ms, DLSS 5 {:.1f}, frame generation x{}, the screen {} Hz; of 5, 30: {}, 60: {}, 60 with frame generation: {}", Costs().game, Costs().mean,
+             TutorTimes(), screen, TutorLevel(30, TutorTimes()), TutorLevel(60, TutorTimes()), TutorLevel(60, 2));
 }
 
 // The limit that goes with it, and V-Sync where the screen has a pace of its own that the rate fits. Not where frames are made that are not
@@ -6762,6 +6784,45 @@ static void TutorPace(Config* config, int rate)
 
     config->SaveIni();
     LOG_INFO("DLSS 5 tutorial: limited to {}{}", rate, sync ? ", V-Sync on" : "");
+}
+
+static void TutorGuide()
+{
+    g_choosing = {};
+    g_labAt = -1;
+    ShowLab(-1);
+    ChooseWalk(Choosing::At::Walk);
+    g_tutor.at = Tutor::At::Lab, g_tutor.pending = false;
+}
+
+// The rate is chosen: on with it, or what it takes is said.
+static void TutorGo()
+{
+    auto& t = g_tutor;
+    const int rate = t.rates[(size_t) t.rate];
+
+    if (TutorLevel(rate, TutorTimes()) > 0)
+    {
+        TutorGuide();
+        return;
+    }
+
+    t.other = 0;
+
+    for (const int r : t.rates)
+        if (r < rate && TutorLevel(r, TutorTimes()) > 0)
+            t.other = r;
+
+    t.at = Tutor::At::TooMany, t.since = ImGui::GetTime(), t.armed = false;
+    LOG_INFO("DLSS 5 tutorial: {} does not go with frame generation x{}, with x2 it would be {} of 5, {} would do", rate, TutorTimes(), TutorLevel(rate, 2), t.other);
+}
+
+static void TutorTake(int rate)
+{
+    Config* config = Config::Instance();
+    config->DlssNrCalibrateScreenFps = rate;
+    LOG_INFO("DLSS 5 tutorial: {} frames a second", rate);
+    TutorPace(config, rate);
 }
 
 static void TutorFps()
@@ -6800,7 +6861,7 @@ static void TutorTick(bool menuOpen, bool idle)
     }
 
     // Begun from the menu it closes a moment later.
-    if (menuOpen && !(t.at == At::AskFps && now - t.since < 0.5))
+    if (menuOpen && !((t.at == At::AskFps || t.at == At::TooMany) && now - t.since < 0.5))
     {
         if (TutorAsks())
             t.at = At::Off, t.asked = true;
@@ -6824,8 +6885,10 @@ static void TutorTick(bool menuOpen, bool idle)
 
     const int step = TutorStep();
     const bool style = step == 1 && t.styleAt > 0.0 && now > t.styleAt, lab = step == 0 && !t.asked;
+    // Frame generation was missing, and is there now.
+    const bool go = t.pending && t.rates.size() > 0 && TutorTimes() > 1 && TutorLevel(t.rates[(size_t) t.rate], TutorTimes()) > 0;
 
-    if (!style && !lab)
+    if (!style && !lab && !go)
         return;
 
     // Off it can be switched on. On and not running there is something else to be seen to first, and the menu says what.
@@ -6844,8 +6907,15 @@ static void TutorTick(bool menuOpen, bool idle)
     if (t.holding > 0.7)
         t.walked += span;
 
-    if ((!style && t.walked < 4.0) || g_hands.Still() < 1.0)
+    if ((!style && t.walked < (go ? 1.5 : 4.0)) || g_hands.Still() < 1.0)
         return;
+
+    if (go)
+    {
+        LOG_INFO("DLSS 5 tutorial: frame generation is on, and it goes on");
+        TutorGuide();
+        return;
+    }
 
     t.at = style ? At::AskStyle : At::AskLab;
     t.since = now, t.armed = false, t.never = false;
@@ -6926,16 +6996,57 @@ static void TutorAnswer()
 
         if (hit[0])
         {
-            config->DlssNrCalibrateScreenFps = t.rates[(size_t) t.rate];
-            TutorPace(config, t.rates[(size_t) t.rate]);
-            LOG_INFO("DLSS 5 tutorial: {} frames a second", t.rates[(size_t) t.rate]);
-            g_choosing = {};
-            g_labAt = -1;
-            ShowLab(-1);
-            ChooseWalk(Choosing::At::Walk);
-            t.at = At::Lab;
+            TutorTake(t.rates[(size_t) t.rate]);
+
+            // Seen to be on, there is nothing to ask.
+            if (TutorTimes() > 1)
+                TutorGo();
+            else
+                t.at = At::AskMade, t.since = now;
         }
         else if (hit[1])
+            t.at = At::Off, t.stay = true;
+
+        return;
+    }
+
+    if (t.at == At::AskMade)
+    {
+        if (hit[0])
+            t.at = At::SwitchOn, t.since = now;
+        else if (hit[1])
+            TutorGo();
+
+        return;
+    }
+
+    if (t.at == At::SwitchOn)
+    {
+        // Some cannot be seen from here: Smooth Motion, Lossless Scaling, FSR 3.0.
+        if (hit[2])
+        {
+            config->DlssNrCalibrateFrameGen = 2;
+            LOG_INFO("DLSS 5 tutorial: frame generation is on, it is said");
+            TutorGo();
+        }
+        else if (hit[0])
+            t.at = At::Off, t.stay = t.pending = true, t.walked = 0.0;
+        else if (hit[1])
+            t.at = At::AskFps, t.since = now;
+
+        return;
+    }
+
+    if (t.at == At::TooMany)
+    {
+        if (hit[1])
+            t.at = At::AskFps, t.since = now;
+        else if (hit[0] && t.other > 0)
+        {
+            t.rate = (int) (std::find(t.rates.begin(), t.rates.end(), t.other) - t.rates.begin());
+            TutorTake(t.other), TutorGo();
+        }
+        else if (hit[0])
             t.at = At::Off, t.stay = true;
 
         return;
@@ -6990,6 +7101,16 @@ int AfterLooking()
 
     if (std::exchange(t.stay, false))
         return 1;
+
+    // It was measured, and DLSS 5 does not fit at that rate: another one is asked for. The menu would not help anybody there.
+    if (was == At::Lab && g_choosing.chosen.empty() && GetLab().noFit)
+    {
+        t.refused = std::max(Config::Instance()->DlssNrCalibrateScreenFps.value_or_default(), 1), t.refusedTimes = TutorTimes();
+        LOG_INFO("DLSS 5 tutorial: measured, and it does not fit at {}", t.refused);
+        TutorRates();
+        TutorGo();
+        return 1;
+    }
 
     if (was == At::Style && std::exchange(t.styled, false))
     {
@@ -7068,41 +7189,18 @@ static void DrawTutor()
             ImGui::TextUnformatted(Lang::T("DLSS 5 is starting..."));
         else if (t.at == At::AskFps)
         {
-            const int rate = t.rates[(size_t) t.rate], times = TutorTimes();
-            const double left = TutorLeft(rate);
             ImGui::TextColored(green, "%s", Lang::T("How smooth do you want the game?"));
-            ImGui::PopFontSize();
-            ImGui::PushFontSize(high * 0.75f);
-            ImGui::Spacing();
-            ImGui::Text(Lang::T("In frames per second, on your screen. It shows %d at most."), t.screen);
             ImGui::Spacing();
             ImGui::PopFontSize();
-            ImGui::PushFontSize(high * 1.6f);
+            ImGui::PushFontSize(high * 1.8f);
             ImGui::TextColored(t.rate > 0 ? white : ImVec4(0.35f, 0.35f, 0.35f, 1.0f), "<");
             ImGui::SameLine(0.0f, high);
-            ImGui::Text("%d", rate);
+            ImGui::Text("%d", t.rates[(size_t) t.rate]);
             ImGui::SameLine(0.0f, high);
             ImGui::TextColored(t.rate + 1 < (int) t.rates.size() ? white : ImVec4(0.35f, 0.35f, 0.35f, 1.0f), ">");
             ImGui::PopFontSize();
             ImGui::PushFontSize(high * 0.75f);
-
-            if (left < 4.0)
-                ImGui::TextColored(orange, "%s", Lang::T("Too much for your graphics card in this game: choose fewer."));
-            else if (t.rate == t.advised)
-                ImGui::TextColored(green, "%s", Lang::T("Advised for this game and your graphics card."));
-            else if (left >= 8.0)
-                ImGui::TextUnformatted(Lang::T("Your graphics card can do it."));
-
-            if (times > 1)
-                ImGui::TextDisabled(Lang::T("Frame generation x%d is on: the game itself draws %.0f of them."), times, (double) rate / times);
-
-            // Set up to take the game's place, and the game's own is off.
-            else if (const auto input = State::Instance().activeFgInput; (input == FGInput::FSRFG || input == FGInput::DLSSG) && t.screen >= 59 && (t.advised < 0 || t.rates[(size_t) t.advised] < 60))
-                ImGui::TextColored(orange, "%s", Lang::T("Frame generation is off. Switched on in the options of the game, 60 would leave DLSS 5 much more room."));
-
-            if (bool sync = false; TutorSyncs(rate, sync))
-                ImGui::TextDisabled("%s", Lang::T(sync ? "The limit and V-Sync are set to go with it: menu, tab Sync and limit." : "The limit is set to go with it: menu, tab Sync and limit."));
-
+            ImGui::TextUnformatted(Lang::T("frames per second, as you see them"));
             ImGui::Spacing();
             ImGui::Spacing();
             ImGui::PopFontSize();
@@ -7111,7 +7209,7 @@ static void DrawTutor()
             ImGui::SameLine(0.0f, high * 1.5f);
             choice(pad ? "A" : Lang::T("Up arrow"), "that is fine", green);
             ImGui::SameLine(0.0f, high * 1.5f);
-            choice(pad ? "B" : Lang::T("Backspace"), "stop", white);
+            choice(pad ? "B" : Lang::T("Backspace"), "later", white);
 
             if (!t.armed)
             {
@@ -7119,6 +7217,64 @@ static void DrawTutor()
                 ImGui::PushFontSize(high * 0.68f);
                 ImGui::TextColored(orange, "%s", Lang::T("Let go of everything for a second, then answer."));
             }
+        }
+        else if (t.at == At::AskMade)
+        {
+            ImGui::TextColored(green, "%s", Lang::T("Do you play with frame generation?"));
+            ImGui::PopFontSize();
+            ImGui::PushFontSize(high * 0.75f);
+            ImGui::Spacing();
+            ImGui::TextUnformatted(Lang::T("The option of the game that makes up one frame in two. It is off right now."));
+            ImGui::Spacing();
+            ImGui::Spacing();
+            ImGui::PopFontSize();
+            ImGui::PushFontSize(high);
+            choice(pad ? "A" : Lang::T("Up arrow"), "Yes", green);
+            ImGui::SameLine(0.0f, high * 2.5f);
+            choice(pad ? "B" : Lang::T("Backspace"), "No", white);
+        }
+        else if (t.at == At::SwitchOn)
+        {
+            ImGui::TextColored(green, "%s", Lang::T("Switch it on in the options of the game"));
+            ImGui::PopFontSize();
+            ImGui::PushFontSize(high * 0.75f);
+            ImGui::Spacing();
+            ImGui::TextUnformatted(Lang::T("Then come back and walk a little: it goes on by itself from here. If the game has none: menu of OptiScaler, tab Frame Gen."));
+            ImGui::Spacing();
+            ImGui::Spacing();
+            ImGui::PopFontSize();
+            ImGui::PushFontSize(high);
+            choice(pad ? "A" : Lang::T("Up arrow"), "all right", green);
+            ImGui::SameLine(0.0f, high * 1.5f);
+            choice(pad ? "Y" : Lang::T("Down arrow"), "it is on already", white);
+            ImGui::SameLine(0.0f, high * 1.5f);
+            choice(pad ? "B" : Lang::T("Backspace"), "back", white);
+        }
+        else if (t.at == At::TooMany)
+        {
+            const int rate = t.rates[(size_t) t.rate];
+            ImGui::TextColored(green, Lang::T("%d with DLSS 5: too much for your graphics card here"), rate);
+            ImGui::PopFontSize();
+            ImGui::PushFontSize(high * 0.75f);
+            ImGui::Spacing();
+
+            if (TutorTimes() == 1 && TutorLevel(rate, 2) > 0)
+                ImGui::TextUnformatted(Lang::T("With frame generation it would go."));
+
+            if (t.other > 0)
+                ImGui::Text(Lang::T("%d would do."), t.other);
+            else
+                ImGui::TextUnformatted(Lang::T("Lower the resolution of the game, or its settings, and it will fit."));
+
+            ImGui::Spacing();
+            ImGui::Spacing();
+            ImGui::PopFontSize();
+            ImGui::PushFontSize(high);
+            char take[64];
+            snprintf(take, sizeof(take), Lang::T("take %d"), t.other);
+            choice(pad ? "A" : Lang::T("Up arrow"), t.other > 0 ? take : "all right", green);
+            ImGui::SameLine(0.0f, high * 1.5f);
+            choice(pad ? "B" : Lang::T("Backspace"), "another number", white);
         }
         else
         {
@@ -7175,6 +7331,7 @@ static void DrawTutor()
 void LabKeys(bool menuOpen)
 {
     using At = Choosing::At;
+    g_menuOpen = menuOpen;
     TooMuchTick();
 
     if (menuOpen)
@@ -9259,7 +9416,8 @@ static void TooMuchTick()
     const auto status = GetAutoStatus();
     const auto& c = Costs();
 
-    if (c.measuring || LabLooking() || !c.valid || !status.frames.valid || c.width == 0)
+    // Nor over the menu, nor at who has not been asked yet what he wants.
+    if (g_menuOpen || (config->MenuTutorial.value_or_default() && TutorStep() == 0) || c.measuring || LabLooking() || !c.valid || !status.frames.valid || c.width == 0)
     {
         t.since = -1.0;
         return;
@@ -9365,7 +9523,7 @@ static void DrawTooMuch()
     ImGui::End();
 }
 
-static bool TooMuchWanted() { return ImGui::GetTime() < g_tooMuch.until && !LabLooking(); }
+static bool TooMuchWanted() { return ImGui::GetTime() < g_tooMuch.until && !LabLooking() && !g_menuOpen; }
 
 // The time of the menu stands still where nothing is drawn, and the tutorial waits by it.
 static bool TutorWaits()

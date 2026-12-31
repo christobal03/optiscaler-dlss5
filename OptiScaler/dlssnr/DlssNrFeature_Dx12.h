@@ -227,6 +227,7 @@ struct LabStatus
     bool liveReady = false;                  // nothing of it is being built any more
     DlssNrChoose::Cost cost;                 // of one pass, and the room there is for it
     DlssNrChoose::Room room;
+    bool noFit = false;                      // the last time DLSS 5 fitted at no size, or at a single one
     std::vector<DlssNrChoose::Combo> combos; // what of them is there to choose from
     std::vector<DlssNrLab::Run> runs; // the newest first
 };

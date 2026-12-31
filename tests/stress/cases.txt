@@ -42,3 +42,7 @@ picture-half|150|0:still:1,60:reset|SafeStart=false;;WorkingScale=0.5|STRESS_NOD
 picture-speed|150|0:still:1,60:reset|SafeStart=false;;CacheEnabled=true;;Pace=4;;Passes=2|STRESS_NODEBUG=1
 picture-passes|150|0:still:1,60:reset|SafeStart=false;;CacheEnabled=true;;Pace=8;;Passes=3;;CutPasses=true|STRESS_NODEBUG=1
 picture-periphery|150|0:still:1,60:reset|SafeStart=false;;Periphery=true|STRESS_NODEBUG=1
+green-forgets|300||SafeStart=false|MODEL_SICK=1,60,1,9
+green-anew|400||SafeStart=false|MODEL_SICK=1,60,0,1
+green-carried|400||SafeStart=false;;CacheEnabled=true;;Pace=4;;Passes=2|MODEL_SICK=1,30,0,2
+green-for-good|1100||SafeStart=false|MODEL_SICK=1,20,0,99

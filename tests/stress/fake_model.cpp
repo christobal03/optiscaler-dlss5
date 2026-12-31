@@ -15,6 +15,9 @@ struct Feature
     unsigned int width = 0, height = 0;
     ID3D12Resource* weights = nullptr; // the video memory a pass takes
     unsigned long long usedAt = 0; // the game's frame it last ran on
+    int number = 0, runs = 0;
+    bool sick = false;
+    ID3D12Resource* green = nullptr;
 };
 
 std::set<Feature*> g_alive;
@@ -101,14 +104,14 @@ API void* dlssnr_call_create(const wchar_t*, const wchar_t*, ID3D12Device* devic
                                     (void**) &f->weights);
     g_alive.insert(f);
     g_most = g_alive.size() > g_most ? g_alive.size() : g_most;
-    ++g_created;
+    f->number = ++g_created;
     dlssnr_call_last_create = 1;
     return f;
 }
 
 static int Evaluate(ID3D12GraphicsCommandList* list, void* feature, Block* block, ID3D12Resource* colour, ID3D12Resource* depth,
                     ID3D12Resource* motion, ID3D12Resource* output, unsigned int width, unsigned int height, unsigned int guideWidth,
-                    unsigned int guideHeight)
+                    unsigned int guideHeight, bool reset)
 {
     std::lock_guard<std::mutex> lock(g_mutex);
     auto* f = (Feature*) feature;
@@ -158,6 +161,56 @@ static int Evaluate(ID3D12GraphicsCommandList* list, void* feature, Block* block
         return 1;
     }
 
+    // MODEL_SICK=from,runs,cure,models: from that model on, for that many models, its picture turns green after so many runs. cure 1: until it
+    // is told to forget, 0: for good.
+    static int from1 = 0, after1 = 0, cure1 = 0, models1 = 0;
+    static const bool sicken = getenv("MODEL_SICK") != nullptr && sscanf(getenv("MODEL_SICK"), "%d,%d,%d,%d", &from1, &after1, &cure1, &models1) == 4;
+
+    if (sicken && f->number >= from1 && f->number < from1 + models1)
+    {
+        if (++f->runs == after1)
+            f->sick = true;
+        else if (reset && cure1 != 0)
+            f->sick = false;
+    }
+
+    if (f->sick && od.Format == DXGI_FORMAT_R16G16B16A16_FLOAT)
+    {
+        const UINT64 pitch = (width * 8ull + 255) & ~255ull;
+
+        if (f->green == nullptr)
+        {
+            D3D12_HEAP_PROPERTIES up {};
+            up.Type = D3D12_HEAP_TYPE_UPLOAD;
+            D3D12_RESOURCE_DESC b {};
+            b.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
+            b.Width = pitch * height, b.Height = 1, b.DepthOrArraySize = 1, b.MipLevels = 1, b.SampleDesc.Count = 1;
+            b.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+            unsigned char* data = nullptr;
+
+            if (SUCCEEDED(f->device->CreateCommittedResource(&up, D3D12_HEAP_FLAG_NONE, &b, D3D12_RESOURCE_STATE_GENERIC_READ, nullptr, __uuidof(ID3D12Resource), (void**) &f->green)) &&
+                SUCCEEDED(f->green->Map(0, nullptr, (void**) &data)))
+            {
+                static const unsigned short texel[4] = { 0x2C00, 0x3800, 0x2C00, 0x3C00 }; // green
+
+                for (unsigned int y = 0; y < height; ++y)
+                    for (unsigned int x = 0; x < width; ++x)
+                        memcpy(data + y * pitch + x * 8, texel, 8);
+
+                f->green->Unmap(0, nullptr);
+            }
+        }
+
+        Move(list, output, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_COPY_DEST);
+        D3D12_TEXTURE_COPY_LOCATION g {}, o {};
+        g.pResource = f->green, g.Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;
+        g.PlacedFootprint.Footprint = { od.Format, width, height, 1, (UINT) pitch };
+        o.pResource = output, o.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
+        list->CopyTextureRegion(&o, 0, 0, 0, &g, nullptr);
+        Move(list, output, D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+        return 1;
+    }
+
     Move(list, colour, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_COPY_SOURCE);
     Move(list, output, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_COPY_DEST);
     D3D12_TEXTURE_COPY_LOCATION from {}, to {};
@@ -174,21 +227,21 @@ static int Evaluate(ID3D12GraphicsCommandList* list, void* feature, Block* block
 
 API int dlssnr_call_evaluate(ID3D12GraphicsCommandList* list, void* feature, Block* block, ID3D12Resource* colour, ID3D12Resource* depth,
                              ID3D12Resource* motion, ID3D12Resource* output, unsigned int width, unsigned int height,
-                             unsigned int guideWidth, unsigned int guideHeight, int, int, float, int, float, float, float, int, float mvX,
+                             unsigned int guideWidth, unsigned int guideHeight, int, int reset, float, int, float, float, float, int, float mvX,
                              float mvY)
 {
     if (!(mvX == mvX) || !(mvY == mvY))
         Fault("evaluate: the motion's scale is not a number");
 
-    return Evaluate(list, feature, block, colour, depth, motion, output, width, height, guideWidth, guideHeight);
+    return Evaluate(list, feature, block, colour, depth, motion, output, width, height, guideWidth, guideHeight, reset != 0);
 }
 
 API int dlssnr_call_evaluate_rect(ID3D12GraphicsCommandList* list, void* feature, Block* block, ID3D12Resource* colour, ID3D12Resource* depth,
                                   ID3D12Resource* motion, ID3D12Resource* output, unsigned int width, unsigned int height,
-                                  unsigned int guideWidth, unsigned int guideHeight, int, int, float, int, float, float, float, int, float,
+                                  unsigned int guideWidth, unsigned int guideHeight, int, int reset, float, int, float, float, float, int, float,
                                   float, unsigned int, unsigned int, unsigned int, unsigned int, unsigned int, unsigned int)
 {
-    return Evaluate(list, feature, block, colour, depth, motion, output, width, height, guideWidth, guideHeight);
+    return Evaluate(list, feature, block, colour, depth, motion, output, width, height, guideWidth, guideHeight, reset != 0);
 }
 
 API void dlssnr_call_release(void* feature)
@@ -207,6 +260,9 @@ API void dlssnr_call_release(void* feature)
 
     if (f->weights != nullptr)
         f->weights->Release();
+
+    if (f->green != nullptr)
+        f->green->Release();
 
     ++g_released;
     delete f;
