@@ -4418,8 +4418,12 @@ Menü, am Gamepad|
 Zwei oder mehr Tasten zusammen drücken, dann loslassen...|
 = Nothing changed: it takes two buttons at least.|
 Nichts geändert: Es braucht mindestens zwei Tasten.|
-= Up / Down|
-Hoch / Runter|
+= Arrows|
+Pfeile|
+= done|
+fertig|
+= Space|
+Leertaste|
 = Left / Right|
 Links / Rechts|
 = X held|

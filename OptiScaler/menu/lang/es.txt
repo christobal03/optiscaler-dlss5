@@ -4418,8 +4418,12 @@ Menú, con el mando|
 Pulsa dos o más botones a la vez y suéltalos...|
 = Nothing changed: it takes two buttons at least.|
 No ha cambiado nada: hacen falta al menos dos botones.|
-= Up / Down|
-Arriba / Abajo|
+= Arrows|
+Flechas|
+= done|
+listo|
+= Space|
+Espacio|
 = Left / Right|
 Izquierda / Derecha|
 = X held|

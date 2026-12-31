@@ -44,7 +44,17 @@ struct Before
 };
 static std::unordered_map<ImGuiID, Before> g_before; // what each slider was at when it was steered to first, since the menu is open
 static bool g_undo = false;
-static bool g_tuning = false; // it was taken hold of by left or right alone, and is let go of with them
+static bool g_tuning = false; // it was taken hold of by left or right alone, with the menu aside, and is let go of with them
+
+// Left with nothing there leads to the tabs, and right from them back to where one was.
+static struct
+{
+    ImGuiID id = 0, scope = 0, window = 0;
+    ImGuiNavLayer layer = ImGuiNavLayer_Main;
+    ImRect rect;
+} g_left, g_back;
+static int g_leftAt = -1; // the frame left was pressed on
+static bool g_wantsTabs = false;
 
 static bool Down(WORD b) { return (g_pad.wButtons & b) != 0; }
 static bool Pressed(WORD b) { return Down(b) && (g_was & b) == 0; }
@@ -56,6 +66,24 @@ static bool OnTabs()
 {
     const ImGuiWindow* w = ImGui::GetCurrentContext()->NavWindow;
     return w != nullptr && ImGui::GetIO().NavVisible && strstr(w->Name, "##MenuSidebar") != nullptr;
+}
+
+static bool Holding()
+{
+    const ImGuiContext& g = *ImGui::GetCurrentContext();
+    return g.ActiveId != 0 && g.ActiveId == g_slider.id;
+}
+
+static void LeftPressed()
+{
+    const ImGuiContext& g = *ImGui::GetCurrentContext();
+
+    if (g.NavWindow == nullptr || g.NavId == 0 || g.ActiveId != 0 || g.OpenPopupStack.Size > 0 || OnTabs())
+        return;
+
+    g_left.id = g.NavId, g_left.scope = g.NavFocusScopeId, g_left.window = g.NavWindow->ID, g_left.layer = g.NavLayer;
+    g_left.rect = g.NavWindow->NavRectRel[g.NavLayer];
+    g_leftAt = g.FrameCount;
 }
 
 static bool Steered(ImGuiID id, ImGuiDataType type, void* data, const char* label, const char* format)
@@ -148,6 +176,7 @@ bool Tick(bool menuOpen)
         g_slider.id = 0;
         g_undo = g_tuning = g_aside = g_capturing = false;
         g_wantsClosed = false, g_tab = 0;
+        g_leftAt = -1, g_wantsTabs = false, g_back.id = 0;
         g_wantsFocus = menuOpen, g_showFocus = g_last;
     }
 
@@ -206,12 +235,13 @@ void Feed(ImGuiIO& io)
     const bool popup = g.OpenPopupStack.Size > 0;
     g_aside = Down(XINPUT_GAMEPAD_X) && !popup && !io.WantTextInput;
 
-    // On a slider left and right move it at once: it is taken hold of first, and gets them once it is.
+    // A slider is moved once it was chosen, like everything else: left and right only walk by it. With the menu aside there is
+    // nothing to walk through, and they take hold of it by themselves.
     if (OnSlider() && !popup)
     {
-        const bool held = g.ActiveId == g_slider.id;
+        const bool held = Holding();
 
-        if (left || right)
+        if ((left || right) && (g_aside || g_tuning))
         {
             if (!held && g.ActiveId == 0)
             {
@@ -243,12 +273,19 @@ void Feed(ImGuiIO& io)
     else
         g_tuning = g_undo = false;
 
+    static bool wasLeft = false;
+
+    if (left && !wasLeft && !g_aside)
+        LeftPressed();
+
+    wasLeft = left;
+
     if (right && OnTabs() && !popup)
         right = false, g_wantsFocus = g_showFocus = true;
 
     const bool calm = !g_aside; // while it is aside only the slider is moved: nobody sees where one would be going
-    io.AddKeyEvent(ImGuiKey_GamepadDpadLeft, left && (calm || OnSlider()));
-    io.AddKeyEvent(ImGuiKey_GamepadDpadRight, right && (calm || OnSlider()));
+    io.AddKeyEvent(ImGuiKey_GamepadDpadLeft, left && (calm || Holding()));
+    io.AddKeyEvent(ImGuiKey_GamepadDpadRight, right && (calm || Holding()));
     io.AddKeyEvent(ImGuiKey_GamepadDpadUp, up && calm);
     io.AddKeyEvent(ImGuiKey_GamepadDpadDown, down && calm);
     io.AddKeyEvent(ImGuiKey_GamepadFaceDown, Down(XINPUT_GAMEPAD_A) && calm);
@@ -299,7 +336,17 @@ void After()
         if (ImGui::IsKeyPressed(key, false))
             g_last = false;
 
-    // The same with the arrow keys. The press that asked for it was made before the slider was taken hold of: it is made again.
+    // Two frames later: led nowhere, or to whichever tab was at that height.
+    if (g_leftAt >= 0 && ImGui::GetFrameCount() - g_leftAt >= 2)
+    {
+        g_leftAt = -1;
+
+        if (OnTabs() || ImGui::GetCurrentContext()->NavId == g_left.id)
+            g_wantsTabs = true, g_back = g_left;
+    }
+
+    // The same with the arrow keys. With the menu aside, the press that asked for it was made before the slider was taken hold of: it
+    // is made again.
     static int stage = 0, way = 0;
     ImGuiContext& g = *ImGui::GetCurrentContext();
     const int pressed = ImGui::IsKeyPressed(ImGuiKey_LeftArrow, false) ? -1 : ImGui::IsKeyPressed(ImGuiKey_RightArrow, false) ? 1 : 0;
@@ -309,7 +356,9 @@ void After()
         ImGui::NavMoveRequestCancel();
         g_wantsFocus = g_showFocus = true;
     }
-    else if (stage == 0 && pressed != 0 && OnSlider() && g.ActiveId == 0 && !io.WantTextInput && g.OpenPopupStack.Size == 0)
+    else if (pressed < 0 && !g_aside)
+        LeftPressed();
+    else if (stage == 0 && pressed != 0 && g_aside && OnSlider() && g.ActiveId == 0 && !io.WantTextInput && g.OpenPopupStack.Size == 0)
     {
         ImGui::NavMoveRequestCancel();
         g.NavInputSource = ImGuiInputSource_Keyboard;
@@ -358,7 +407,7 @@ int TabStep()
     g_tab = 0;
 
     if (step != 0)
-        g_wantsFocus = g_showFocus = true;
+        g_back.id = 0, g_wantsFocus = g_showFocus = true;
 
     return step;
 }
@@ -370,13 +419,38 @@ void FocusHere()
 
     g_wantsFocus = false;
     ImGuiWindow* window = ImGui::GetCurrentWindow();
-    ImGui::FocusWindow(window);
-    ImGui::NavInitWindow(window, true);
+
+    if (ImGuiWindow* back = g_back.id != 0 ? ImGui::FindWindowByID(g_back.window) : nullptr; back != nullptr && back->WasActive)
+    {
+        ImGui::FocusWindow(back);
+        ImGui::SetNavID(g_back.id, g_back.layer, g_back.scope, g_back.rect);
+    }
+    else
+    {
+        ImGui::FocusWindow(window);
+        ImGui::NavInitWindow(window, true);
+    }
+
+    g_back.id = 0;
     ImGui::SetNavCursorVisible(g_showFocus);
+}
+
+void ThisTab()
+{
+    if (!g_wantsTabs)
+        return;
+
+    g_wantsTabs = false;
+    ImGuiContext& g = *ImGui::GetCurrentContext();
+    ImGui::FocusWindow(g.CurrentWindow);
+    ImGui::SetNavID(g.LastItemData.ID, ImGuiNavLayer_Main, g.CurrentFocusScopeId, ImGui::WindowRectAbsToRel(g.CurrentWindow, g.LastItemData.Rect));
+    ImGui::SetNavCursorVisible(true);
 }
 
 void TabChosen()
 {
+    g_back.id = 0;
+
     if (ImGui::GetIO().NavVisible)
         g_wantsFocus = g_showFocus = true;
 }
@@ -429,24 +503,37 @@ void Draw(float scale, float textSize)
         }
         else if (g_last)
         {
-            const bool slider = OnSlider();
-            say(Lang::T("Up / Down"), "move");
-            say(slider ? Lang::T("Left / Right") : "A", slider ? "change it" : "choose");
+            const bool slider = OnSlider(), held = slider && Holding();
+
+            if (held)
+                say(Lang::T("Left / Right"), "change it");
+            else
+                say(Lang::T("Arrows"), "move");
+
+            say("A", held ? "done" : slider ? "change it" : "choose");
 
             if (slider)
             {
                 say(Lang::T("X held"), "see the game while changing it");
                 say("Y", "as it was");
-                say("LT", "finer");
+
+                if (held)
+                    say("LT", "finer");
             }
             else
                 say(Lang::T("X held"), "see the game");
 
-            say("LB / RB", "tabs");
-            say("B", "back, close");
+            if (!held)
+            {
+                say("LB / RB", "tabs");
+                say("B", "back, close");
+            }
         }
         else
         {
+            if (OnSlider() && ImGui::GetIO().NavVisible)
+                say(Lang::T("Space"), Holding() ? "done" : "change it");
+
             say(Lang::T("H held"), OnSlider() ? "see the game while changing it, with the left and right keys" : "see the game");
 
             if (g_there)

@@ -4418,8 +4418,12 @@ Menu, no comando|
 Prime dois ou mais botões ao mesmo tempo e larga-os...|
 = Nothing changed: it takes two buttons at least.|
 Nada mudou: são precisos pelo menos dois botões.|
-= Up / Down|
-Cima / Baixo|
+= Arrows|
+Setas|
+= done|
+concluído|
+= Space|
+Espaço|
 = Left / Right|
 Esquerda / Direita|
 = X held|

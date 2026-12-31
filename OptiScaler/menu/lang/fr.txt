@@ -4438,8 +4438,12 @@ Menu, à la manette|
 Appuie sur deux boutons ou plus en même temps, puis relâche...|
 = Nothing changed: it takes two buttons at least.|
 Rien n'a changé : il faut au moins deux boutons.|
-= Up / Down|
-Haut / Bas|
+= Arrows|
+Flèches|
+= done|
+terminé|
+= Space|
+Espace|
 = Left / Right|
 Gauche / Droite|
 = X held|

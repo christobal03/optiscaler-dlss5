@@ -23,6 +23,8 @@ int TabStep();
 
 // In the window of what is steered: goes to the first thing in it, after a tab was changed or the menu opened with the gamepad.
 void FocusHere();
+// Right after the tab that is shown, in the list of them: where left leads to when nothing else is left of where one was.
+void ThisTab();
 // A tab was taken from the list of them: on to what is in it, if that was not done with the mouse.
 void TabChosen();
 
