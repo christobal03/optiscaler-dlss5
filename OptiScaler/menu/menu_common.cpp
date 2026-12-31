@@ -11183,11 +11183,12 @@ void MenuCommon::RenderSmoothnessSettings(RenderMenuContext& ctx)
 
     const int screen = Util::GetActiveRefreshRate(_handle);
     const Vrr::State vrr = Vrr::Now(_handle);
-    ImGui::TextWrapped(Lang::T(vrr == Vrr::State::On         ? "Your screen: %d Hz. G-Sync is on: it waits for each picture of the game."
-                               : vrr == Vrr::State::Possible ? "Your screen: %d Hz. It could use G-Sync, and does not in this game now."
-                               : vrr == Vrr::State::Off      ? "Your screen: %d Hz, always at the same pace."
-                                                             : "Your screen: %d Hz. Whether it adapts to the game (G-Sync, FreeSync) cannot be read here."),
-                       screen);
+    if (screen > 0)
+        ImGui::TextWrapped(Lang::T(vrr == Vrr::State::On         ? "Your screen: %d Hz. G-Sync is on: it waits for each picture of the game."
+                                   : vrr == Vrr::State::Possible ? "Your screen: %d Hz. It could use G-Sync, and does not in this game now."
+                                   : vrr == Vrr::State::Off      ? "Your screen: %d Hz, always at the same pace."
+                                                                 : "Your screen: %d Hz. Whether it adapts to the game (G-Sync, FreeSync) cannot be read here."),
+                           screen);
 
     // Limit
     const int limit = (int) std::lround(config->FramerateLimit.value_or_default());
@@ -11289,7 +11290,9 @@ void MenuCommon::RenderSmoothnessSettings(RenderMenuContext& ctx)
         }
     }
 
-    ImGui::TextDisabled("%s", Lang::T("Every option, in detail, is below. \"Save Settings\" keeps them."));
+    ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+    ImGui::TextWrapped("%s", Lang::T("Every option, in detail, is below. \"Save Settings\" keeps them."));
+    ImGui::PopStyleColor();
 }
 
 void MenuCommon::RenderFindFrameGeneration(RenderMenuContext& ctx)

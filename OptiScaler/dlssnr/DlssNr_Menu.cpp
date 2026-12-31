@@ -5397,6 +5397,7 @@ struct Tutor
     int passed = 0;                     // how many times one was left like that
     std::vector<int> rates;             // to choose from
     int rate = 0, advised = -1;         // of these
+    int screen = 60;                    // Hz
     int calibrated = -1;
 };
 static Tutor g_tutor;
@@ -6700,9 +6701,9 @@ static double TutorLeft(int rate) { return 950.0 * TutorTimes() / rate - Costs()
 static void TutorRates()
 {
     auto& t = g_tutor;
-    DEVMODEW mode {};
-    mode.dmSize = sizeof(mode);
-    const int screen = EnumDisplaySettingsW(nullptr, ENUM_CURRENT_SETTINGS, &mode) && mode.dmDisplayFrequency > 24 ? (int) mode.dmDisplayFrequency : 60;
+    // The one the game is on.
+    const int now = Util::GetActiveRefreshRate(MenuCommon::Handle()), screen = now > 24 ? now : 60;
+    t.screen = screen;
     const int set = Config::Instance()->DlssNrCalibrateScreenFps.value_or_default();
     t.rates.clear();
 
@@ -7073,7 +7074,7 @@ static void DrawTutor()
             ImGui::PopFontSize();
             ImGui::PushFontSize(high * 0.75f);
             ImGui::Spacing();
-            ImGui::TextUnformatted(Lang::T("In frames per second, on your screen. The fewer there are, the more time DLSS 5 has for a beautiful picture."));
+            ImGui::Text(Lang::T("In frames per second, on your screen. It shows %d at most."), t.screen);
             ImGui::Spacing();
             ImGui::PopFontSize();
             ImGui::PushFontSize(high * 1.6f);
@@ -7089,13 +7090,15 @@ static void DrawTutor()
                 ImGui::TextColored(orange, "%s", Lang::T("Too much for your graphics card in this game: choose fewer."));
             else if (t.rate == t.advised)
                 ImGui::TextColored(green, "%s", Lang::T("Advised for this game and your graphics card."));
-            else if (left < 8.0)
-                ImGui::TextColored(orange, "%s", Lang::T("Possible, but DLSS 5 will have to be light."));
-            else
+            else if (left >= 8.0)
                 ImGui::TextUnformatted(Lang::T("Your graphics card can do it."));
 
             if (times > 1)
                 ImGui::TextDisabled(Lang::T("Frame generation x%d is on: the game itself draws %.0f of them."), times, (double) rate / times);
+
+            // Set up to take the game's place, and the game's own is off.
+            else if (const auto input = State::Instance().activeFgInput; (input == FGInput::FSRFG || input == FGInput::DLSSG) && t.screen >= 59 && (t.advised < 0 || t.rates[(size_t) t.advised] < 60))
+                ImGui::TextColored(orange, "%s", Lang::T("Frame generation is off. Switched on in the options of the game, 60 would leave DLSS 5 much more room."));
 
             if (bool sync = false; TutorSyncs(rate, sync))
                 ImGui::TextDisabled("%s", Lang::T(sync ? "The limit and V-Sync are set to go with it: menu, tab Sync and limit." : "The limit is set to go with it: menu, tab Sync and limit."));

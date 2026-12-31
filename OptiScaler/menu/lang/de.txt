@@ -4542,14 +4542,10 @@ Alles fertig: viel Spaß beim Spielen!|
 Was du später ändern willst, findest du im Menü.|
 = How smooth do you want the game?|
 Wie flüssig soll das Spiel sein?|
-= In frames per second, on your screen. The fewer there are, the more time DLSS 5 has for a beautiful picture.|
-In Bildern pro Sekunde, auf deinem Bildschirm. Je weniger, desto mehr Zeit hat DLSS 5 für ein schönes Bild.|
 = Too much for your graphics card in this game: choose fewer.|
 Zu viel für deine Grafikkarte in diesem Spiel: wähle weniger.|
 = Advised for this game and your graphics card.|
 Empfohlen für dieses Spiel und deine Grafikkarte.|
-= Possible, but DLSS 5 will have to be light.|
-Möglich, aber DLSS 5 muss dann leicht bleiben.|
 = Your graphics card can do it.|
 Deine Grafikkarte schafft das.|
 = Frame generation x%d is on: the game itself draws %.0f of them.|
@@ -4608,6 +4604,10 @@ Alle Optionen im Einzelnen stehen weiter unten. \"Einstellungen speichern\" beh�
 Limit und V-Sync werden passend eingestellt: Menü, Reiter Sync und Limit.|
 = The limit is set to go with it: menu, tab Sync and limit.|
 Das Limit wird passend eingestellt: Menü, Reiter Sync und Limit.|
+= In frames per second, on your screen. It shows %d at most.|
+In Bildern pro Sekunde, auf deinem Bildschirm. Er zeigt höchstens %d.|
+= Frame generation is off. Switched on in the options of the game, 60 would leave DLSS 5 much more room.|
+Frame Generation ist aus. Schalte sie in den Spieloptionen ein: Bei 60 hätte DLSS 5 viel mehr Raum.|
 = Arrows|
 Pfeile|
 = done|
