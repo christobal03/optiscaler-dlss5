@@ -4040,8 +4040,8 @@ Va dans un endroit sombre, et ne bouge plus.|
 Le menu se ferme, et une image de ton jeu s'affiche en plein écran, en deux versions. Tu passes de l'une à l'autre et tu dis laquelle est la plus belle. Après quelques questions, on connaît les réglages de DLSS 5 qui te plaisent le plus. Ta carte graphique peut faire tourner toutes les versions montrées.|
 = How long|
 Durée|
-= Before you start: stand in front of a character's face, in daylight.\nThen everything is explained on the screen, and you answer with the gamepad or the arrow keys. The menu comes back at the end.\nHow many frames per second you want is set in the tab DLSS 5.|
-Avant de commencer : place-toi devant le visage d'un personnage, en plein jour.\nEnsuite, tout est expliqué à l'écran et tu réponds à la manette ou avec les flèches du clavier. Le menu revient à la fin.\nLe nombre d'images par seconde voulu se règle dans l'onglet DLSS 5.|
+= Before you start: stand in front of a character's face, well lit.\nThen everything is explained on the screen, and you answer with the gamepad or the arrow keys. The menu comes back at the end.\nHow many frames per second you want is set in the tab DLSS 5.|
+Avant de commencer : place-toi devant le visage bien éclairé d'un personnage.\nEnsuite, tout est expliqué à l'écran et tu réponds à la manette ou avec les flèches du clavier. Le menu revient à la fin.\nLe nombre d'images par seconde voulu se règle dans l'onglet DLSS 5.|
 = Calibrate with it|
 Lancer Calibrate avec|
 = Calibrate has put on: %s|
@@ -4060,8 +4060,8 @@ Celle-ci coûte %.0f%% de moins. Est-ce qu'elle te suffit ?|
 Celle que tu as choisie. L'autre coûte %.0f%% de moins.|
 = Opening the menu stops it.|
 Ouvrir le menu arrête tout.|
-= Go in front of a face, in daylight, and stand still.|
-Place-toi devant un visage, en plein jour, et ne bouge plus.|
+= Go in front of a face, well lit, and stand still.|
+Place-toi devant un visage bien éclairé, et ne bouge plus.|
 = The pictures of your game are being prepared|
 Les images de ton jeu se préparent|
 = Now in motion: play normally, walk, and turn the view. You go between a finer version and a lighter one.|

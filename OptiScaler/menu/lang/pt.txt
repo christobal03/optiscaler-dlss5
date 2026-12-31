@@ -4020,8 +4020,8 @@ Vai para um sítio escuro e não te mexas.|
 O menu fecha-se e uma imagem do teu jogo aparece em ecrã inteiro, em duas versões. Passas de uma para a outra e dizes qual é a mais bonita. Depois de algumas perguntas, sabe-se que regulações do DLSS 5 te agradam mais. A tua placa gráfica aguenta todas as versões mostradas.|
 = How long|
 Duração|
-= Before you start: stand in front of a character's face, in daylight.\nThen everything is explained on the screen, and you answer with the gamepad or the arrow keys. The menu comes back at the end.\nHow many frames per second you want is set in the tab DLSS 5.|
-Antes de começar: põe-te diante do rosto de uma personagem, de dia.\nDepois tudo é explicado no ecrã e respondes com o comando ou com as setas do teclado. O menu volta no fim.\nQuantas imagens por segundo queres regula-se no separador DLSS 5.|
+= Before you start: stand in front of a character's face, well lit.\nThen everything is explained on the screen, and you answer with the gamepad or the arrow keys. The menu comes back at the end.\nHow many frames per second you want is set in the tab DLSS 5.|
+Antes de começar: põe-te diante do rosto bem iluminado de uma personagem.\nDepois tudo é explicado no ecrã e respondes com o comando ou com as setas do teclado. O menu volta no fim.\nQuantas imagens por segundo queres regula-se no separador DLSS 5.|
 = Calibrate with it|
 Calibrar com isto|
 = Calibrate has put on: %s|
@@ -4040,8 +4040,8 @@ Esta custa %.0f%% menos. Chega-te?|
 A que escolheste. A outra custa %.0f%% menos.|
 = Opening the menu stops it.|
 Abrir o menu para tudo.|
-= Go in front of a face, in daylight, and stand still.|
-Fica à frente de um rosto, à luz do dia, e não te mexas.|
+= Go in front of a face, well lit, and stand still.|
+Fica à frente de um rosto bem iluminado e não te mexas.|
 = The pictures of your game are being prepared|
 As imagens do teu jogo estão a ser preparadas|
 = Now in motion: play normally, walk, and turn the view. You go between a finer version and a lighter one.|

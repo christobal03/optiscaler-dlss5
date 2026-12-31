@@ -4020,8 +4020,8 @@ Geh an einen dunklen Ort und steh still.|
 Das Menü schließt sich, und ein Bild deines Spiels erscheint im Vollbild, in zwei Fassungen. Du wechselst zwischen ihnen und sagst, welche schöner ist. Nach ein paar Fragen steht fest, welche DLSS-5-Einstellungen dir am besten gefallen. Deine Grafikkarte schafft jede gezeigte Fassung.|
 = How long|
 Wie lange|
-= Before you start: stand in front of a character's face, in daylight.\nThen everything is explained on the screen, and you answer with the gamepad or the arrow keys. The menu comes back at the end.\nHow many frames per second you want is set in the tab DLSS 5.|
-Bevor du anfängst: Stell dich bei Tageslicht vor das Gesicht einer Figur.\nDann wird alles auf dem Bildschirm erklärt, und du antwortest mit dem Gamepad oder den Pfeiltasten. Das Menü kommt am Ende zurück.\nWie viele Bilder pro Sekunde du willst, stellst du im Reiter DLSS 5 ein.|
+= Before you start: stand in front of a character's face, well lit.\nThen everything is explained on the screen, and you answer with the gamepad or the arrow keys. The menu comes back at the end.\nHow many frames per second you want is set in the tab DLSS 5.|
+Bevor du anfängst: Stell dich vor das gut beleuchtete Gesicht einer Figur.\nDann wird alles auf dem Bildschirm erklärt, und du antwortest mit dem Gamepad oder den Pfeiltasten. Das Menü kommt am Ende zurück.\nWie viele Bilder pro Sekunde du willst, stellst du im Reiter DLSS 5 ein.|
 = Calibrate with it|
 Damit kalibrieren|
 = Calibrate has put on: %s|
@@ -4040,8 +4040,8 @@ Dieses kostet %.0f%% weniger. Reicht es dir?|
 Das, was du gewählt hast. Das andere kostet %.0f%% weniger.|
 = Opening the menu stops it.|
 Das Menü zu öffnen beendet es.|
-= Go in front of a face, in daylight, and stand still.|
-Stell dich vor ein Gesicht, bei Tageslicht, und bleib stehen.|
+= Go in front of a face, well lit, and stand still.|
+Stell dich vor ein gut beleuchtetes Gesicht und bleib stehen.|
 = The pictures of your game are being prepared|
 Die Bilder deines Spiels werden vorbereitet|
 = Now in motion: play normally, walk, and turn the view. You go between a finer version and a lighter one.|

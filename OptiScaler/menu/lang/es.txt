@@ -4020,8 +4020,8 @@ Ve a un sitio oscuro y no te muevas.|
 El menú se cierra y una imagen de tu juego aparece a pantalla completa, en dos versiones. Pasas de una a otra y dices cuál es más bonita. Tras unas preguntas, se sabe qué ajustes de DLSS 5 te gustan más. Tu tarjeta gráfica puede con todas las versiones que ves.|
 = How long|
 Duración|
-= Before you start: stand in front of a character's face, in daylight.\nThen everything is explained on the screen, and you answer with the gamepad or the arrow keys. The menu comes back at the end.\nHow many frames per second you want is set in the tab DLSS 5.|
-Antes de empezar: ponte delante de la cara de un personaje, de día.\nDespués todo se explica en pantalla y respondes con el mando o con las flechas del teclado. El menú vuelve al final.\nCuántas imágenes por segundo quieres se ajusta en la pestaña DLSS 5.|
+= Before you start: stand in front of a character's face, well lit.\nThen everything is explained on the screen, and you answer with the gamepad or the arrow keys. The menu comes back at the end.\nHow many frames per second you want is set in the tab DLSS 5.|
+Antes de empezar: ponte delante de la cara bien iluminada de un personaje.\nDespués todo se explica en pantalla y respondes con el mando o con las flechas del teclado. El menú vuelve al final.\nCuántas imágenes por segundo quieres se ajusta en la pestaña DLSS 5.|
 = Calibrate with it|
 Calibrar con esto|
 = Calibrate has put on: %s|
@@ -4040,8 +4040,8 @@ Esta cuesta un %.0f%% menos. ¿Te basta?|
 La que elegiste. La otra cuesta un %.0f%% menos.|
 = Opening the menu stops it.|
 Abrir el menú lo detiene.|
-= Go in front of a face, in daylight, and stand still.|
-Ponte delante de una cara, a la luz del día, y quédate quieto.|
+= Go in front of a face, well lit, and stand still.|
+Ponte delante de una cara bien iluminada y quédate quieto.|
 = The pictures of your game are being prepared|
 Se están preparando las imágenes de tu juego|
 = Now in motion: play normally, walk, and turn the view. You go between a finer version and a lighter one.|

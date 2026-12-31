@@ -6640,7 +6640,7 @@ static void DrawStyling()
         {
             const auto only = kStyleAsks[std::clamp(g_styleOnly, 0, (int) std::size(kStyleAsks) - 1)];
             Panel::Title(say(s.place == 0 && only != Ask::Done && only != Ask::Skin ? "Go in front of what you want to look at, and stand still."
-                             : s.place == 0 ? "Go in front of a face, in daylight, and stand still." : "Now a landscape: go where you can see far, and stand still."));
+                             : s.place == 0 ? "Go in front of a face, well lit, and stand still." : "Now a landscape: go where you can see far, and stand still."));
 
             if (s.place > 0)
                 Panel::Plain(say("Only one question there: the look you have just found, or the one you had before."));
@@ -7723,7 +7723,7 @@ static void DrawChoosing()
         }
         else if (c.at == At::Walk)
         {
-            Panel::Title(say(c.chosen.empty()       ? "Go in front of a face, in daylight, and stand still."
+            Panel::Title(say(c.chosen.empty()       ? "Go in front of a face, well lit, and stand still."
                              : c.chosen.size() == 1 ? "Now a landscape: go where you can see far, and stand still."
                                                     : "Go somewhere dark, and stand still."));
             BeginsText(ChooseLeft());
@@ -7938,7 +7938,7 @@ static void ChooseMenu(Config* config, const CostStatus& costs, const LabStatus&
         }
 
         ImGui::EndDisabled();
-        HelpMarker("Before you start: stand in front of a character's face, in daylight.\n"
+        HelpMarker("Before you start: stand in front of a character's face, well lit.\n"
                    "Then everything is explained on the screen, and you answer with the gamepad or the arrow keys. The menu comes back at the end.\n"
                    "How many frames per second you want is set in the tab DLSS 5.");
         return;
