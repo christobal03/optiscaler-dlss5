@@ -81,6 +81,10 @@ static void LeftPressed()
     if (g.NavWindow == nullptr || g.NavId == 0 || g.ActiveId != 0 || g.OpenPopupStack.Size > 0 || OnTabs())
         return;
 
+    // An open part of the menu is closed with it, and that is all.
+    if (g.NavWindow->StateStorage.GetInt(g.NavId, 0) != 0)
+        return;
+
     g_left.id = g.NavId, g_left.scope = g.NavFocusScopeId, g_left.window = g.NavWindow->ID, g_left.layer = g.NavLayer;
     g_left.rect = g.NavWindow->NavRectRel[g.NavLayer];
     g_leftAt = g.FrameCount;

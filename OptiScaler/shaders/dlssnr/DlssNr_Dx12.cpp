@@ -3921,6 +3921,7 @@ struct OurTime
 // Under g_autoMutex: what the frames and the GPU look like, Auto or not. Read once a second.
 DlssNrAuto::FrameMeter g_meter;
 DlssNrAuto::FrameMeter::Reading g_meterRead;
+double g_costGame = -1.0;
 double g_loadRead = -1.0;
 DlssNr::GpuLoad::Memory g_memoryRead;
 double g_sinceRead = 0.0;
@@ -4334,7 +4335,6 @@ Calibration g_cal;
 std::atomic<bool> g_measureFilmStop = false;
 
 DlssNrCosts::Window g_costNow;
-double g_costGame = -1.0;
 double g_costFrame = 0.0; // the game's frames, ms
 double g_costReadAt = 0.0;
 int g_costTurn = 1;
