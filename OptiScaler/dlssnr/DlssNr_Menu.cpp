@@ -5343,6 +5343,9 @@ struct Choosing
     int offers = 0;     // how many cheaper ones were shown at this place
     bool offer = false; // the pictures being made are for the next one
     DlssNrChoose::Speeds speeds;
+    DlssNrChoose::Keeps keeps;          // of the one that is on, while playing
+    int gaveUp = 0;                     // how many were too heavy when they were played
+    double game = 0.0;                  // what the game was seen to take then, where that is more than when the pictures were made
     double looked[2] {};                // seconds, at each of the two
     DlssNrChoose::Combo speedOf;        // what the Speed was chosen with
     DlssNrChoose::Combo own;            // the choice as it stands: by eye, or taken from the list since
@@ -5609,21 +5612,31 @@ static double ChooseLeft() { return LeftToBegin(g_choosing.at == Choosing::At::W
 // The one or the other of the two, in the game itself.
 static bool ChooseLive(bool high)
 {
-    const auto& c = g_choosing;
+    auto& c = g_choosing;
+    c.keeps.Anew();
     return c.even ? LabLive(high ? c.rival : c.best, c.pace[high]) : LabLive(c.best, high ? c.speeds.High() : c.speeds.Low());
 }
 
 // Pictures stand still, and the Speed is chosen with what they said. But for the same time on the GPU there is more of DLSS 5 less often, or
 // less of it more often: that is asked once, where there is something to it.
+// What there is room for, by what was seen since.
+static DlssNrChoose::Room ChooseRoom(const LabStatus& lab)
+{
+    auto room = lab.room;
+    room.game = std::max(room.game, g_choosing.game);
+    return room;
+}
+
 static void ChooseEven(const LabStatus& lab)
 {
+    const auto room = ChooseRoom(lab);
     auto& c = g_choosing;
     c.at = Choosing::At::Result;
     c.even = false;
     const int most = Config::Instance()->DlssNrMaxPace.value_or_default();
     auto lowest = [&](const DlssNrChoose::Combo& o)
     {
-        const auto fit = DlssNrChoose::SpeedsOf(o, lab.cost, lab.room);
+        const auto fit = DlssNrChoose::SpeedsOf(o, lab.cost, room);
         return fit.empty() ? 0 : fit[0];
     };
     const int own = lowest(c.best);
@@ -5634,10 +5647,10 @@ static void ChooseEven(const LabStatus& lab)
     // The dearer one that was liked better, at the Speed where it costs no more.
     if (c.dear.ms > c.best.ms * 1.05)
     {
-        const double same = lab.room.At(c.best, lab.cost, own) * 1.08;
+        const double same = room.At(c.best, lab.cost, own) * 1.08;
 
-        for (int pace : DlssNrChoose::SpeedsOf(c.dear, lab.cost, lab.room))
-            if (pace > own && pace <= most && lab.room.At(c.dear, lab.cost, pace) <= same)
+        for (int pace : DlssNrChoose::SpeedsOf(c.dear, lab.cost, room))
+            if (pace > own && pace <= most && room.At(c.dear, lab.cost, pace) <= same)
             {
                 c.rival = c.dear, c.pace[0] = own, c.pace[1] = pace, c.even = true;
                 break;
@@ -5670,7 +5683,7 @@ static void ChooseSpeed(const LabStatus& lab)
     if (!g_chooseSpeed || (c.speedOf == c.best && c.speedOf.ms > 0.0))
         return;
 
-    const auto fit = DlssNrChoose::SpeedsOf(c.best, lab.cost, lab.room);
+    const auto fit = DlssNrChoose::SpeedsOf(c.best, lab.cost, ChooseRoom(lab));
     c.speeds.Start(fit);
     c.even = false;
 
@@ -5787,6 +5800,89 @@ static void ChooseNext(const LabStatus& lab)
         ChooseSpeed(lab);
 }
 
+// What is on does not keep up, while playing: it was reckoned to, but the game takes more here, or the video memory is full. Nobody is to
+// judge that by eye: it goes.
+static void ChooseTooHeavy(const LabStatus& lab, const AutoStatus& seen)
+{
+    using At = Choosing::At;
+    auto& c = g_choosing;
+    const bool high = c.second != c.turned;
+    const double takes = GetCosts().game;
+    LOG_INFO("DLSS 5 Lab: too heavy while playing, passes {}, last {}%, Speed x{}: {:.1f} fps, {:.0f} / {:.0f} ms, GPU {:.0f}%, the game {:.1f} ms and not {:.1f}, video memory {:.1f} of {:.1f} GB",
+             c.best.passes, c.best.size, c.even ? c.pace[high] : high ? c.speeds.High() : c.speeds.Low(), seen.frames.fps, seen.frames.slowMs, seen.frames.fastMs, seen.load, takes, lab.room.game,
+             seen.memory.usedGb, seen.memory.totalGb);
+
+    // Two that cost the same: the other one, then, and Calibrate sees to it.
+    if (c.even)
+    {
+        if (!high)
+        {
+            c.other = c.best, c.two = true;
+            c.best = c.speedOf = c.rival;
+            c.chosen.assign(1, c.best);
+        }
+
+        c.even = false;
+        EndLabLive();
+        c.at = At::Result;
+        return;
+    }
+
+    // The heavier of two Speeds.
+    if (!high && c.speeds.Drop())
+    {
+        if (c.speeds.On())
+        {
+            ChooseRound(true);
+            ChooseLive(c.turned);
+            Note("Not fluid here: that one is set aside");
+            return;
+        }
+
+        Config::Instance()->DlssNrMaxPace = c.speeds.Best();
+        c.speedOf = c.best;
+        EndLabLive();
+        c.at = At::Result;
+        return;
+    }
+
+    // The lighter one even: another version, by what the game takes now.
+    ++c.gaveUp;
+    c.game = std::max({ c.game, takes, lab.room.game });
+    auto next = c.best;
+    bool fits = false;
+
+    for (int i = 0; i < 20 && !fits && DlssNrChoose::Lower(next, lab.cost, true, next); ++i)
+        fits = next.ms < c.best.ms * 0.9 && !DlssNrChoose::SpeedsOf(next, lab.cost, ChooseRoom(lab)).empty();
+
+    if (!fits || c.gaveUp > 3)
+    {
+        // Calibrate goes on from here, and says so where nothing holds.
+        EndLabLive();
+        c.at = At::Result;
+        return;
+    }
+
+    c.other = c.dear = c.best, c.two = true;
+    c.best = next;
+    c.chosen.assign(1, c.best);
+    LOG_INFO("DLSS 5 Lab: a lighter one: passes {}, last {}%, first {}%, {:.1f} ms", c.best.passes, c.best.size, c.best.first, c.best.ms);
+    c.speeds.Start(DlssNrChoose::SpeedsOf(c.best, lab.cost, ChooseRoom(lab)));
+    c.dear = {}; // it was seen not to go
+
+    if (!c.speeds.On())
+    {
+        Config::Instance()->DlssNrMaxPace = c.speeds.Best(), c.speedOf = c.best;
+        EndLabLive();
+        c.at = At::Result;
+        return;
+    }
+
+    ChooseRound(true);
+    ChooseLive(c.turned);
+    Note("Not fluid here: a lighter version is tried");
+}
+
 // hit: left, right, this one, no difference, back.
 static void ChooseTick(const LabStatus& lab, const bool (&hit)[5])
 {
@@ -5858,7 +5954,7 @@ static void ChooseTick(const LabStatus& lab, const bool (&hit)[5])
     default: break;
     }
 
-    if (hit[4])
+    if (hit[4] && c.at != At::Price)
     {
         ChooseOff();
         return;
@@ -5887,6 +5983,12 @@ static void ChooseTick(const LabStatus& lab, const bool (&hit)[5])
         // One of another size has to be built first.
         if (lab.liveReady)
             c.looked[c.second] += span;
+
+        if (const auto seen = GetAutoStatus(); lab.liveReady && c.keeps.Slow(span, seen.frames.valid, seen.frames.fps, DrawnWanted(Config::Instance()), seen.frames.uneven))
+        {
+            ChooseTooHeavy(lab, seen);
+            return;
+        }
 
         const bool enough = c.looked[0] >= kChooseLook && c.looked[1] >= kChooseLook;
         const bool high = c.second != c.turned; // the higher Speed is on
@@ -5956,7 +6058,11 @@ static void ChooseTick(const LabStatus& lab, const bool (&hit)[5])
 
         ShowLab(ChoosePicture(lab, c.second ? c.cheap : c.best));
 
-        if (hit[2] || hit[3])
+        // Back: the one there was, and on with what is left.
+        if (hit[4])
+            c.second = false, c.offers = 2;
+
+        if (hit[2] || hit[3] || hit[4])
         {
             // No difference: the one that costs less.
             if (c.second || hit[3])
@@ -7656,7 +7762,9 @@ static void DrawChoosing()
             const bool enough = c.looked[0] >= kChooseLook && c.looked[1] >= kChooseLook;
             TwoText(c.second);
 
-            if (!GetLab().liveReady)
+            if (g_note != nullptr && ImGui::GetTime() < g_noteUntil)
+                Panel::Words(Lang::T(g_note), 1.0f, Panel::kOrange, true);
+            else if (!GetLab().liveReady)
                 Panel::Plain(say("One moment..."));
             else if (!enough && c.looked[c.second] < kChooseLook)
             {
@@ -7669,6 +7777,23 @@ static void DrawChoosing()
                 Panel::Row({ { key("LB|RB", "<|>"), say("the other one") }, { key("A", "^"), say("this one"), true }, { key("Y", "v"), say("no difference") }, { key("B", Lang::T("Backspace")), say("stop") } });
             else
                 Panel::Row({ { key("LB|RB", "<|>"), say("the other one") }, { key("Y", "v"), say("both are fine"), true }, { key("A", "^"), say("only this one") }, { key("B", Lang::T("Backspace")), say("stop") } });
+
+            // What the game makes of it meanwhile: which of the two is less fluid is not to be guessed.
+            if (const auto now = GetAutoStatus(); GetLab().liveReady && now.frames.valid && now.frames.fps > 1.0)
+            {
+                const double wanted = DrawnWanted(Config::Instance());
+                const bool behind = now.frames.fps < wanted * 0.93;
+                snprintf(text, sizeof(text), say(behind ? "The game draws %.0f frames a second here, %.0f are wanted: not fluid." : "The game draws %.0f frames a second, of %.0f wanted."), now.frames.fps, wanted);
+                Panel::Small(text, behind ? Panel::kOrange : Panel::kFaint);
+                static double said = -10.0;
+
+                if (const double at = ImGui::GetTime(); at - said > 4.0 || at < said)
+                {
+                    said = at;
+                    LOG_INFO("DLSS 5 Lab: live, the {} one: {:.1f} fps of {:.0f}, uneven {}, GPU {:.0f}%, {:.1f} ms of DLSS 5, video memory {:.1f} of {:.1f} GB", c.second ? "second" : "first",
+                             now.frames.fps, wanted, now.frames.uneven, now.load, GetCosts().mean, now.memory.usedGb, now.memory.totalGb);
+                }
+            }
         }
         else if (c.at == At::Price)
         {
@@ -7689,8 +7814,8 @@ static void DrawChoosing()
             if (c.offers > 1)
                 Panel::Plain(say("A new version, closer to your choice."));
 
-            Panel::Row({ { key("LB|RB", "<|>"), say("from one to the other") }, { key("A", "^"), say("keep the one on the screen"), true }, { key("RT", say("Enter")), say("closer") },
-                         { MoveKeys(pad), say("move it") } });
+            Panel::Row({ { key("LB|RB", "<|>"), say("from one to the other") }, { key("A", "^"), say("keep the one on the screen"), true }, { key("B", Lang::T("Backspace")), say("keep mine, go on") },
+                         { key("RT", say("Enter")), say("closer") }, { MoveKeys(pad), say("move it") } });
         }
         else
         {

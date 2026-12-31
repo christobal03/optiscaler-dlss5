@@ -105,7 +105,56 @@ int main()
             CHECK(n < 5);
         }
 
-    return Over("choose");
+    // Those that are not fluid when they are played go from below, whatever was said before.
+    for (const auto& speeds : { std::vector<int> { 2, 3, 4, 6 }, { 3, 4, 6 }, { 4, 6 }, { 6 }, {} })
+        for (int fluid : { 2, 3, 4, 6, 8 })
+            for (int most : { 2, 3, 4, 6, 8 })
+            {
+                Speeds s;
+                s.Start(speeds);
+                int n = 0;
+                bool gone = false;
+
+                while (s.On() && n++ < 12 && !gone)
+                {
+                    if (s.Low() < fluid)
+                        gone = !s.Drop();
+                    else if (s.High() >= fluid)
+                        s.Say(s.High() > most);
+
+                    CHECK(!s.On() || s.Low() < s.High());
+                }
+
+                CHECK(n < 12);
+                // The first of those that are fluid, or a higher one that pleases as well.
+                if (!speeds.empty() && speeds.size() > 1 && fluid <= 6 && !gone)
+                    CHECK(s.Best() >= fluid || s.Best() == speeds.back());
+            }
+
+    // Behind for a while, and not for a moment, nor right after a change.
+    {
+        auto play = [](double fps, int uneven, double seconds, Keeps& k)
+        {
+            bool slow = false;
+
+            for (double t = 0.0; t < seconds; t += 1.0 / 30.0)
+                slow = k.Slow(1.0 / 30.0, true, fps, 30.0, uneven) || slow;
+
+            return slow;
+        };
+        Keeps k;
+        CHECK(!play(20.0, 0, 3.9, k)); // it settles
+        CHECK(!play(30.0, 0, 20.0, k));
+        CHECK(!play(20.0, 0, 2.5, k));
+        CHECK(!play(29.9, 2, 20.0, k)); // uneven, but there: another frame is made of them
+        CHECK(play(27.0, 0, 3.5, k));
+        CHECK(!play(20.0, 0, 9.0, k)); // said once
+        k.Anew();
+        CHECK(!play(20.0, 0, 3.9, k));
+        CHECK(play(29.0, 2, 4.0, k));
+        k.Anew();
+        CHECK(!k.Slow(100.0, false, 10.0, 30.0, 2) && !k.Slow(100.0, true, 10.0, 0.0, 2));
+    }
 
     // What ran is measured, and what is said of the others follows it: three passes, 65 of 50, x4, 11.0 ms where more were reckoned.
     const Cost here = Cost::From(15.99, 6.22);
@@ -130,4 +179,6 @@ int main()
     for (int game = 2; game < 40; ++game)
         for (int frame = game; frame < 40; ++frame)
             CHECK(Level(seen, { (double) game, (double) frame, 4 }) <= Level(seen, { (double) game, frame + 1.0, 4 }) + 1);
+
+    return Over("choose");
 }

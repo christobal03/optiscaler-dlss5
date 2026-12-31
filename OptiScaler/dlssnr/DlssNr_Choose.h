@@ -406,11 +406,54 @@ class Speeds
         _at = (_ok + _bad) / 2;
     }
 
+    // Seen not to be fluid at the lowest of them: that one goes, whatever was reckoned. False: there was no other.
+    bool Drop()
+    {
+        if (_fit.size() < 2)
+            return false;
+
+        ++_round;
+        _fit.erase(_fit.begin());
+        // What the eye turned down is turned down still, where something is left under it.
+        _bad = std::max<size_t>(_bad - 1, 1), _ok = 0;
+        _on = _bad > 1 && _fit.size() > 1;
+        _at = _on ? std::clamp<size_t>(_at > 0 ? _at - 1 : 0, 1, _bad - 1) : 0;
+        return true;
+    }
+
   private:
     std::vector<int> _fit;
     size_t _ok = 0, _bad = 0, _at = 0;
     int _round = 0;
     bool _on = false;
+};
+
+// Whether what is on now keeps up, seen while playing. It has to be behind for a while: a door that opens is no reason, nor the first
+// seconds of a change.
+class Keeps
+{
+  public:
+    static constexpr double kSettles = 4.0, kBehind = 3.0;
+
+    void Anew() { *this = {}; }
+
+    // True once: it does not.
+    bool Slow(double seconds, bool valid, double fps, double wanted, int uneven)
+    {
+        _on += seconds;
+
+        if (_said || !valid || wanted <= 0.0 || _on < kSettles)
+            return false;
+
+        const bool behind = fps < wanted * 0.93 || (uneven == 2 && fps < wanted * 0.98);
+        _behind = std::max(behind ? _behind + seconds : _behind - 2.0 * seconds, 0.0);
+        _said = _behind > kBehind;
+        return _said;
+    }
+
+  private:
+    double _on = 0.0, _behind = 0.0;
+    bool _said = false;
 };
 
 // Of this one, those that fit. Not the highest there is: that one stays in reserve for heavier scenes.

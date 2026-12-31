@@ -4616,6 +4616,16 @@ Vu pour l'instant : aucune image générée. L'option est éteinte, ou ne marche
 d'accord, je l'active|
 = I use another tool: Smooth Motion, Lossless Scaling|
 j'utilise un autre outil : Smooth Motion, Lossless Scaling|
+= keep mine, go on|
+garder la mienne et continuer|
+= The game draws %.0f frames a second here, %.0f are wanted: not fluid.|
+Le jeu calcule %.0f images par seconde ici, il en faut %.0f : pas fluide.|
+= The game draws %.0f frames a second, of %.0f wanted.|
+Le jeu calcule %.0f images par seconde, sur %.0f voulues.|
+= Not fluid here: that one is set aside|
+Pas fluide ici : celle-là est écartée|
+= Not fluid here: a lighter version is tried|
+Pas fluide ici : on essaie une version plus légère|
 = Space|
 Espace|
 = move|

@@ -738,11 +738,7 @@ static Fsr3::FfxErrorCode hkffxFsr3ConfigureFrameGeneration(void* context, Fsr3:
                 fg->ResetCounters();
             }
         }
-        else if (!config->frameGenerationEnabled && fg->IsActive())
-        {
-            fg->Disable();
-            fg->ResetCounters();
-        }
+        // Off: FGHooks::FGPresent.
 
         UINT64 width = 0;
         UINT height = 0;
@@ -820,11 +816,7 @@ static Fsr3::FfxErrorCode hkffxSetFrameGenerationConfigToSwapchainDX12(Fsr3::Ffx
                 fg->ResetCounters();
             }
         }
-        else if (!config->frameGenerationEnabled && fg->IsActive())
-        {
-            fg->Disable();
-            fg->ResetCounters();
-        }
+        // Off: FGHooks::FGPresent.
 
         UINT64 width = 0;
         UINT height = 0;

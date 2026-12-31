@@ -552,11 +552,8 @@ ffxReturnCode_t ffxConfigure_Dx12FG(ffxContext* context, ffxConfigureDescHeader*
                 fg->ResetCounters();
             }
         }
-        else if (!cDesc->frameGenerationEnabled && fg->IsActive())
-        {
-            fg->Disable();
-            fg->ResetCounters();
-        }
+        // Off is taken for it by the presents (FGHooks::FGPresent): some switch it off and on again within every frame, Silent Hill 2 does in
+        // places, and none was made there.
 
         fg->SetInterpolationRect(cDesc->generationRect.width, cDesc->generationRect.height, fIndex);
         fg->SetInterpolationPos(cDesc->generationRect.left, cDesc->generationRect.top, fIndex);

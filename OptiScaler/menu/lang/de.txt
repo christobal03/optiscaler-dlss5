@@ -4596,6 +4596,16 @@ Bisher zu sehen: kein erzeugtes Bild. Die Option ist aus oder geht in diesem Spi
 gut, ich schalte sie ein|
 = I use another tool: Smooth Motion, Lossless Scaling|
 ich nutze ein anderes Programm: Smooth Motion, Lossless Scaling|
+= keep mine, go on|
+meins behalten und weiter|
+= The game draws %.0f frames a second here, %.0f are wanted: not fluid.|
+Das Spiel berechnet hier %.0f Bilder pro Sekunde, %.0f sind gewünscht: nicht flüssig.|
+= The game draws %.0f frames a second, of %.0f wanted.|
+Das Spiel berechnet %.0f Bilder pro Sekunde, von %.0f gewünschten.|
+= Not fluid here: that one is set aside|
+Hier nicht flüssig: Diese fällt weg|
+= Not fluid here: a lighter version is tried|
+Hier nicht flüssig: Eine leichtere Fassung wird versucht|
 = Space|
 Leertaste|
 = move|

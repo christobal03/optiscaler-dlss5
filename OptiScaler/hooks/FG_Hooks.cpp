@@ -1701,6 +1701,19 @@ HRESULT FGHooks::FGPresent(IDXGISwapChain* This, UINT SyncInterval, UINT Flags,
 
     IFGFeature* fg = state.currentFG;
 
+    // The game has switched its frame generation off, and did not take it back until the next frame.
+    if (willPresent && (state.activeFgInput == FGInput::FSRFG || state.activeFgInput == FGInput::FSRFG30))
+    {
+        static UINT off = 0;
+        off = state.fsrfgInputActive ? 0 : off + 1;
+
+        if (off >= 2 && fg != nullptr && fg->IsActive())
+        {
+            fg->Disable();
+            fg->ResetCounters();
+        }
+    }
+
     if (fg != nullptr && willPresent && fg->IsActive() && !fg->IsPaused())
     {
         // Dx11wDx12SC reads them for the interop, FG presents from its own thread and the D3D11 context is the game's
