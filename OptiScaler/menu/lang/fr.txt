@@ -4506,6 +4506,12 @@ Les deux versions que tu as préférées, encore une fois, mais dans un endroit 
 Gauche, Droite : autre image    Haut maintenu : voir ton choix    Bas : va-et-vient entre les deux    Retour arrière : retour au menu|
 = Gamepad    Left, Right: another picture    A, held: your choice    X: back and forth    B: back to the menu|
 Manette    Gauche, Droite : autre image    A maintenu : voir ton choix    X : va-et-vient entre les deux    B : retour au menu|
+= %.1f / %.1f ms a frame|
+%.1f / %.1f ms par image|
+= %.1f ms: the most a frame may take for a smooth %.0f fps, with frame generation x%d|
+%.1f ms : le maximum par image pour %.0f ips fluides, avec la génération d'images x%d|
+= %.1f ms: the most a frame may take for a smooth %.0f fps|
+%.1f ms : le maximum par image pour %.0f ips fluides|
 = Arrows|
 Flèches|
 = done|

@@ -4486,6 +4486,12 @@ Las dos versiones que más te gustaron, otra vez, pero en un sitio oscuro. Medio
 Izquierda, Derecha: otra imagen    Arriba, mantenido: tu elección    Abajo: alternar entre las dos    Retroceso: volver al menú|
 = Gamepad    Left, Right: another picture    A, held: your choice    X: back and forth    B: back to the menu|
 Mando    Izquierda, Derecha: otra imagen    A mantenido: tu elección    X: alternar entre las dos    B: volver al menú|
+= %.1f / %.1f ms a frame|
+%.1f / %.1f ms por imagen|
+= %.1f ms: the most a frame may take for a smooth %.0f fps, with frame generation x%d|
+%.1f ms: el máximo por imagen para %.0f fps fluidos, con generación de fotogramas x%d|
+= %.1f ms: the most a frame may take for a smooth %.0f fps|
+%.1f ms: el máximo por imagen para %.0f fps fluidos|
 = Arrows|
 Flechas|
 = done|

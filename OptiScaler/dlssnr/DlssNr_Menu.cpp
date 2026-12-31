@@ -5390,12 +5390,51 @@ static void GainText(double gain, const char* more, const char* same)
         ImGui::TextColored(GainColour(gain), Lang::T(more), gain);
 }
 
-// The new one in the colour of what it brings, the other one beside it.
-static void FramesText(double mine, double other, double gain)
+static double DrawnWanted(Config* config);
+
+// Milliseconds there are for each frame the game draws itself, for it to stay smooth: with frame generation the ones that are made up
+// take none of them. What frame generation costs is in the time of the game.
+static double ChooseWhole(const LabStatus& lab)
 {
-    ImGui::TextColored(GainColour(gain), Lang::T("%.1f ms a frame"), mine);
+    const auto config = Config::Instance();
+    return config->DlssNrCalibrateScreenFps.value_or_default() > 0 ? 1000.0 / std::max(DrawnWanted(config), 1.0) : lab.room.whole;
+}
+
+// "26.7 / 33.3 ms a frame": what it takes, and what there is. Green with room left, as Calibrate wants it; red: too much.
+static void FrameOfText(const LabStatus& lab, double takes)
+{
+    const double whole = ChooseWhole(lab), most = std::clamp(Config::Instance()->DlssNrAutoMaxLoad.value_or_default() * 0.01, 0.5, 0.99);
+
+    if (whole <= 0.0)
+        ImGui::Text(Lang::T("%.1f ms a frame"), takes);
+    else
+        ImGui::TextColored(takes <= whole * most ? ImVec4(0.45f, 0.95f, 0.5f, 1.0f) : takes <= whole ? ImVec4(1.0f, 0.65f, 0.3f, 1.0f) : ImVec4(1.0f, 0.4f, 0.35f, 1.0f),
+                           Lang::T("%.1f / %.1f ms a frame"), takes, whole);
+}
+
+// The new one, the other one beside it.
+static void FramesText(const LabStatus& lab, double mine, double other)
+{
+    FrameOfText(lab, mine);
     ImGui::SameLine(0.0f, ImGui::GetFontSize() * 0.4f);
     ImGui::TextDisabled(Lang::T("instead of %.1f"), other);
+}
+
+// What the second number is.
+static void WholeText(const LabStatus& lab)
+{
+    const double whole = ChooseWhole(lab);
+
+    if (whole <= 0.0)
+        return;
+
+    const auto config = Config::Instance();
+    const int chosen = std::clamp(config->DlssNrCalibrateFrameGen.value_or_default(), 0, 4), times = std::max(chosen == 0 ? FrameGenFound() : chosen, 1);
+
+    if (times > 1)
+        ImGui::TextDisabled(Lang::T("%.1f ms: the most a frame may take for a smooth %.0f fps, with frame generation x%d"), whole, 1000.0 / whole * times, times);
+    else
+        ImGui::TextDisabled(Lang::T("%.1f ms: the most a frame may take for a smooth %.0f fps"), whole, 1000.0 / whole);
 }
 
 static int ChoosePicture(const LabStatus& lab, const DlssNrChoose::Combo& c)
@@ -6663,15 +6702,18 @@ static void DrawLabLabel()
             {
                 ImGui::TextColored(ImVec4(0.45f, 0.95f, 0.5f, 1.0f), "%s", Lang::T("Your choice"));
                 ImGui::SameLine(0.0f, high);
-                ImGui::Text(Lang::T("%.1f ms a frame"), ChooseFrame(lab, own));
+                FrameOfText(lab, ChooseFrame(lab, own));
             }
             else
             {
                 GainText(gain, "%+.0f%% performance against your choice", "As fast as your choice");
                 ImGui::SameLine(0.0f, high);
-                FramesText(ChooseFrame(lab, now), ChooseFrame(lab, own), gain);
+                FramesText(lab, ChooseFrame(lab, now), ChooseFrame(lab, own));
             }
 
+            ImGui::PopFontSize();
+            ImGui::PushFontSize(high * 0.68f * fit);
+            WholeText(lab);
             ImGui::PopFontSize();
         }
         ImGui::PushFontSize(high * 0.68f * fit);
@@ -6867,13 +6909,17 @@ static void DrawChoosing()
             if (c.second)
             {
                 ImGui::TextColored(green, Lang::T("This one makes the game faster: %+.0f%%. Do you like it as well?"), gain);
-                FramesText(ChooseFrame(lab, c.cheap), ChooseFrame(lab, c.best), gain);
+                FramesText(lab, ChooseFrame(lab, c.cheap), ChooseFrame(lab, c.best));
             }
             else
             {
                 ImGui::Text(Lang::T("This is the one you chose. The other one makes the game faster: %+.0f%%."), gain);
-                ImGui::Text(Lang::T("%.1f ms a frame"), ChooseFrame(lab, c.best));
+                FrameOfText(lab, ChooseFrame(lab, c.best));
             }
+
+            smaller(0.75f);
+            WholeText(lab);
+            smaller(1.0f);
 
             if (c.offers > 1)
                 line("A new version, closer to your choice.");
@@ -7061,7 +7107,7 @@ static void ChooseMenu(Config* config, const CostStatus& costs, const LabStatus&
             if (known)
             {
                 ImGui::SameLine(0.0f, 14.0f);
-                ImGui::Text(Lang::T("%.1f ms a frame"), frame(o));
+                FrameOfText(lab, frame(o));
             }
 
             ImGui::PushFontSize(ImGui::GetFontSize() / 1.15f);
@@ -7111,6 +7157,13 @@ static void ChooseMenu(Config* config, const CostStatus& costs, const LabStatus&
     }
 
     ImGui::PopFontSize();
+
+    if (known)
+    {
+        ImGui::PushTextWrapPos(0.0f);
+        WholeText(lab);
+        ImGui::PopTextWrapPos();
+    }
 
     if (heaviest)
         ImGui::TextWrapped("%s", Lang::T("Your graphics card cannot run a heavier version smoothly."));

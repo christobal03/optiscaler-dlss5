@@ -40,7 +40,9 @@ struct Room
 {
     double game = 0.0;  // ms a frame, the game alone
     double frame = 0.0; // ms a frame may take
-    int pace = 3;       // the highest Speed that is wanted
+    int pace = 3;        // the highest Speed that is wanted
+    double around = 1.0; // what is measured here of Around(), for what is said of the time; what fits stays on the safe side
+    double whole = 0.0;  // ms a frame there are for the frames that are wanted, all of them
 
     // What is carried to the frames without a pass, and corrected there, costs too, and on every frame. Measured: with one, two and three
     // passes some 4, 6.5 and 8 ms where a whole pass is 16.
@@ -50,7 +52,16 @@ struct Room
     bool Fits(const Combo& c, const Cost& cost) const { return FitsAt(c, cost, std::min(pace, 6)); }
 
     // All of it, ms a frame on average.
-    double At(const Combo& c, const Cost& cost, int pace) const { return cost.Of(c) / std::max(pace, 1) + (pace > 1 ? Around(c.passes, cost) : 0.0); }
+    double At(const Combo& c, const Cost& cost, int pace) const { return cost.Of(c) / std::max(pace, 1) + (pace > 1 ? Around(c.passes, cost) * around : 0.0); }
+
+    // What runs takes mean ms a frame at that Speed: the rest of it is what is carried and corrected.
+    void Measured(const Combo& c, const Cost& cost, int pace, double mean)
+    {
+        const double reckoned = Around(c.passes, cost);
+
+        if (pace > 1 && mean > 0.0 && reckoned > 0.0)
+            around = std::clamp((mean - cost.Of(c) / pace) / reckoned, 0.4, 1.3);
+    }
 
     // On average, and on a frame that has a pass on it.
     bool FitsAt(const Combo& c, const Cost& cost, int pace) const

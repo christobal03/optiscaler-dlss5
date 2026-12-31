@@ -4486,6 +4486,12 @@ As duas versões de que mais gostaste, outra vez, mas num sítio escuro. Meio mi
 Esquerda, Direita: outra imagem    Cima, mantido: a tua escolha    Baixo: alternar entre as duas    Retrocesso: voltar ao menu|
 = Gamepad    Left, Right: another picture    A, held: your choice    X: back and forth    B: back to the menu|
 Comando    Esquerda, Direita: outra imagem    A mantido: a tua escolha    X: alternar entre as duas    B: voltar ao menu|
+= %.1f / %.1f ms a frame|
+%.1f / %.1f ms por imagem|
+= %.1f ms: the most a frame may take for a smooth %.0f fps, with frame generation x%d|
+%.1f ms: o máximo por imagem para %.0f fps fluidos, com geração de quadros x%d|
+= %.1f ms: the most a frame may take for a smooth %.0f fps|
+%.1f ms: o máximo por imagem para %.0f fps fluidos|
 = Arrows|
 Setas|
 = done|

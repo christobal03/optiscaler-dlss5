@@ -4402,6 +4402,9 @@ struct Lab
     DlssNrChoose::Room room;
     std::vector<DlssNrChoose::Combo> combos; // known beforehand at another place
     double measured[2] = { -1.0, -1.0 };
+    DlssNrChoose::Combo ran; // what was on before, at that Speed, and the time it took: the reckoning is held against it
+    int ranPace = 1;
+    double ranMean = -1.0;
 
     // "Help me choose the style": looks[i] is what picture i is of, or is to be of.
     bool style = false;
@@ -5279,10 +5282,11 @@ bool LabCombos(double whole, double half)
 {
     Lab& l = g_labNow;
     const auto cost = DlssNrChoose::Cost::From(whole, half);
+    l.room.Measured(l.ran, cost, l.ranPace, l.ranMean);
     l.combos = DlssNrChoose::Combos(cost, l.room, l.thorough);
     g_labCost = cost, g_labRoom = l.room;
-    LOG_INFO("DLSS 5 Lab, to choose from: one pass {:.2f} ms whole, {:.2f} at half; the game {:.1f} of {:.1f} ms, Speed up to x{}: {} fit", whole, half, l.room.game,
-             l.room.frame, l.room.pace, l.combos.size());
+    LOG_INFO("DLSS 5 Lab, to choose from: one pass {:.2f} ms whole, {:.2f} at half; the game {:.1f} of {:.1f} ms, Speed up to x{}: {} fit; what ran took {:.1f} ms at x{}, carrying {:.2f} of what is reckoned", whole, half,
+             l.room.game, l.room.frame, l.room.pace, l.combos.size(), l.ranMean, l.ranPace, l.room.around);
 
     for (const auto& c : l.combos)
     {
@@ -10715,6 +10719,19 @@ bool StartLabChoose(int pace, double fps, bool thorough, const std::vector<DlssN
         return false;
     }
 
+    const int ranPace = CostTurn(cfg);
+    DlssNrChoose::Combo ran;
+    ran.passes = std::clamp((int) EffPasses(cfg), 1, 3);
+    ran.size = ran.first = std::clamp((int) std::lround(cfg.DlssNrWorkingScale.value_or_default() * 100.0f), 25, 100);
+
+    if (ran.passes > 1 && cfg.DlssNrFirstPassSmall.value_or_default())
+        ran.first = std::min(ran.size, cfg.DlssNrFirstPassHalf.value_or_default()            ? 50
+                                       : cfg.DlssNrFirstPassRatio.value_or_default() > 0.0f ? (int) std::lround(cfg.DlssNrFirstPassRatio.value_or_default() * 100.0f)
+                                                                                             : 67);
+
+    // With Periphery a pass is cheaper than the ones that are measured here.
+    const double ranMean = cfg.DlssNrPeriphery.value_or_default() ? -1.0 : g_costNow.mean;
+
     if (!MeasureKeep(cfg))
     {
         g_labSaid = "Not now: DLSS 5 has to be running, and nothing else being measured.";
@@ -10724,6 +10741,8 @@ bool StartLabChoose(int pace, double fps, bool thorough, const std::vector<DlssN
     g_labAbout = {};
     g_labNow = {};
     g_labNow.choose = true;
+    g_labNow.ran = ran, g_labNow.ranPace = ranPace, g_labNow.ranMean = ranMean;
+    g_labNow.room.whole = 1000.0 / std::clamp(fps, 10.0, 500.0);
     g_labNow.thorough = thorough;
     g_labNow.passes = 1;
     g_labNow.combos = only;

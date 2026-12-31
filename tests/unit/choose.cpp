@@ -106,4 +106,17 @@ int main()
         }
 
     return Over("choose");
+
+    // What ran is measured, and what is said of the others follows it: three passes, 65 of 50, x4, 11.0 ms where 14 were reckoned.
+    const Cost here = Cost::From(15.99, 6.22);
+    Room room { 15.7, 31.7, 4 };
+    const Combo ran { 3, 50, 65 };
+    CHECK(room.At(ran, here, 4) > 13.0);
+    const bool before = room.Fits({ 3, 50, 80 }, here);
+    room.Measured(ran, here, 4, 11.03);
+    CHECK(std::fabs(room.At(ran, here, 4) - 11.03) < 0.01 && room.Fits({ 3, 50, 80 }, here) == before);
+    room.around = 1.0;
+    room.Measured(ran, here, 1, 11.03);
+    room.Measured(ran, here, 4, -1.0);
+    CHECK(room.around == 1.0);
 }
