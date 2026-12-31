@@ -22,7 +22,7 @@ void Main(uint i : SV_GroupIndex)
     Before.GetDimensions(size.x, size.y);
     uint light = 0, seen = 0, n;
 
-    if (i == 0) { uint old; InterlockedExchange(Light, 0, old); InterlockedExchange(Seen, 0, old); InterlockedExchange(Looked, 0, old); InterlockedExchange(Wrong, 0, old); InterlockedExchange(Broken, 0, old); }
+    Light = 0; Seen = 0; Looked = 0; Wrong = 0; Broken = 0; // every one writes the same
     GroupMemoryBarrierWithGroupSync();
 
     // What counts as bright here: a dark spot has a colour of its own by chance.
