@@ -10846,6 +10846,12 @@ void ApplyLive(Config& cfg, const DlssNrChoose::Combo& c, int pace)
     CalApply(cfg, s);
 }
 
+void HeavyAnew()
+{
+    std::lock_guard<std::mutex> lock(g_costMutex);
+    g_costHeavy.Clear();
+}
+
 bool LabLive(const DlssNrChoose::Combo& c, int pace)
 {
     Config& cfg = *Config::Instance();

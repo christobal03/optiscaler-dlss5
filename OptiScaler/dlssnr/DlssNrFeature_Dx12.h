@@ -239,6 +239,8 @@ bool StartLab(int passes, int which, int other, const std::string& model); // Dl
 bool StartLabChoose(int pace, double fps, bool thorough, const std::vector<DlssNrChoose::Combo>& only);
 // This one in the game itself, at that Speed; again for another Speed. Your own settings come back with EndLabLive.
 bool LabLive(const DlssNrChoose::Combo& c, int pace);
+// CostStatus::heavy starts anew: from a place one is asked to go to because it is heavy.
+void HeavyAnew();
 void EndLabLive();
 // The same moment with every look that is wanted, the most urgent first, at the sizes that are given: they are made one after the other
 // while others are looked at. Wanted anew at any time; what is not wanted any more makes room. All of it is over with EndLabStyle.

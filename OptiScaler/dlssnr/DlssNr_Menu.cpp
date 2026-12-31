@@ -5336,7 +5336,8 @@ struct Choosing
         LiveReady, // what was chosen is on, in the game itself
         Live,      // two Speeds of it, while playing
         Town,      // to where Calibrate is to measure
-        Result
+        Result,
+        Street     // first of all, where there is much on the screen: what is chosen has to hold there
     };
     At at = At::Off;
     DlssNrChoose::Combo cheap;
@@ -5590,6 +5591,18 @@ static void ChooseWalk(Choosing::At to)
     g_choosing.since = ImGui::GetTime();
     g_choosing.armed = false;
     g_hands.Forget();
+}
+
+static constexpr double kChooseStreet = 15.0; // seconds one is to move about
+
+// The guide from its beginning.
+static void ChooseBegin()
+{
+    g_choosing = {};
+    g_labAt = -1;
+    ShowLab(-1);
+    HeavyAnew();
+    ChooseWalk(Choosing::At::Street);
 }
 
 static void ChooseOff()
@@ -5895,6 +5908,15 @@ static void ChooseTick(const LabStatus& lab, const bool (&hit)[5])
 
     switch (c.at)
     {
+    case At::Street:
+        if (g_hands.moved >= kChooseStreet)
+        {
+            LOG_INFO("DLSS 5 Lab: walked about, the game takes {:.1f} ms where it is heavy, {:.1f} now", GetCosts().heavy, GetCosts().game);
+            ChooseWalk(At::Walk);
+        }
+
+        return;
+
     case At::Walk:
         if (ChooseLeft() <= 0.0)
             ChoosePictures(c.chosen.empty() ? std::vector<DlssNrChoose::Combo> {} : std::vector<DlssNrChoose::Combo> { c.best, c.other });
@@ -6904,10 +6926,7 @@ static void TutorPace(Config* config, int rate)
 
 static void TutorGuide()
 {
-    g_choosing = {};
-    g_labAt = -1;
-    ShowLab(-1);
-    ChooseWalk(Choosing::At::Walk);
+    ChooseBegin();
     g_tutor.at = Tutor::At::Lab, g_tutor.pending = false;
 }
 
@@ -7480,7 +7499,7 @@ void LabKeys(bool menuOpen)
 
     // Opened again: that is the end of it. So is what is being made on its own, from the menu.
     const bool own = choosing && (g_choosing.at == At::Pictures || g_choosing.at == At::LiveReady || g_choosing.at == At::Live);
-    const bool without = own || g_choosing.at == At::Walk || g_choosing.at == At::Town || styling; // the pictures are not needed
+    const bool without = own || g_choosing.at == At::Street || g_choosing.at == At::Walk || g_choosing.at == At::Town || styling; // the pictures are not needed
 
     if ((lab.on && !own && !styling) || (lab.pictures.empty() && !without) || (menuOpen && closed))
     {
@@ -7495,7 +7514,7 @@ void LabKeys(bool menuOpen)
     }
 
     const bool live = g_choosing.at == At::LiveReady || g_choosing.at == At::Live;
-    const bool walks = g_choosing.at == At::Walk || g_choosing.at == At::Town || StyleWalks();
+    const bool walks = g_choosing.at == At::Street || g_choosing.at == At::Walk || g_choosing.at == At::Town || StyleWalks();
     LabHold(g_choosing.at == At::Town && g_choosing.armed && !menuOpen ? OptiInput::Hold::Buttons : walks || menuOpen ? OptiInput::Hold::None : live ? OptiInput::Hold::Buttons : OptiInput::Hold::All);
 
     auto key = [&](int vk) { return ours && OptiInput::KeyDown(vk); };
@@ -7670,7 +7689,7 @@ static void DrawChoosing()
     const bool pad = g_labPad;
 
     // In the middle where it is read before anything is done; out of the way where the game or a picture is to be seen.
-    const bool above = c.at == At::Walk || c.at == At::Town || c.at == At::Pictures;
+    const bool above = c.at == At::Street || c.at == At::Walk || c.at == At::Town || c.at == At::Pictures;
     const bool below = c.at == At::Round || c.at == At::Live || c.at == At::Result || c.at == At::Price;
     const bool light = c.at == At::Round || c.at == At::Live;
     Panel::g.pad = pad;
@@ -7685,6 +7704,22 @@ static void DrawChoosing()
         {
             WhichText(c.duels.Round() + 1, c.second);
             RoundKeys(pad, "stop");
+        }
+        else if (c.at == At::Street)
+        {
+            Panel::Title(say("First, walk about in a busy place"));
+            Panel::Plain(say("A street, a crowd, a forest: the more there is on the screen, the harder your graphics card works. DLSS 5 will be set to stay smooth there."));
+            Panel::Small(say("Set in an empty place, the game would stutter everywhere else."), Panel::kOrange);
+            Panel::Gap(0.15f);
+            Panel::Bar((float) (g_hands.moved / kChooseStreet), 26.0f);
+
+            if (const auto costs = GetCosts(); costs.valid && costs.heavy > 0.0)
+            {
+                snprintf(text, sizeof(text), say("Heaviest so far: %.0f ms a frame for the game alone"), costs.heavy);
+                Panel::Small(text, Panel::kSoft);
+            }
+
+            Panel::Small(say("Opening the menu stops it."));
         }
         else if (c.at == At::Walk)
         {
@@ -7899,12 +7934,7 @@ static void ChooseMenu(Config* config, const CostStatus& costs, const LabStatus&
             if (config->DlssNrCalibrateScreenFps.value_or_default() <= 0 && costs.game >= 0.0)
                 TutorFps();
             else
-            {
-                c = {};
-                g_labAt = -1;
-                ShowLab(-1);
-                ChooseWalk(Choosing::At::Walk);
-            }
+                ChooseBegin();
         }
 
         ImGui::EndDisabled();

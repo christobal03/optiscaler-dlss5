@@ -4610,6 +4610,14 @@ Aqui não está fluido: tenta-se uma versão mais leve|
 As personagens mantêm as cores quando a vista roda|
 = DLSS 5 colours a face by what is behind it: pale in front of fog, red in front of wood. On, what is on the screen keeps the colours it\nhas and changes them over a few seconds only. Where the light of the game itself changes, it follows at once.|
 O DLSS 5 colore um rosto conforme o que está atrás: pálido diante do nevoeiro, vermelho diante de madeira. Ligado, o que está no ecrã mantém\nas cores e só as muda ao longo de alguns segundos. Quando muda a luz do próprio jogo, acompanha logo.|
+= First, walk about in a busy place|
+Primeiro, anda por um sítio carregado|
+= A street, a crowd, a forest: the more there is on the screen, the harder your graphics card works. DLSS 5 will be set to stay smooth there.|
+Uma rua, uma multidão, uma floresta: quanto mais há no ecrã, mais trabalha a tua placa gráfica. O DLSS 5 será ajustado para se manter fluido aí.|
+= Set in an empty place, the game would stutter everywhere else.|
+Ajustado num sítio vazio, o jogo daria solavancos em todo o resto.|
+= Heaviest so far: %.0f ms a frame for the game alone|
+O mais pesado até agora: %.0f ms por imagem só para o jogo|
 = Space|
 Espaço|
 = move|
