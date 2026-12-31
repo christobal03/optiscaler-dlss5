@@ -4470,3 +4470,5 @@ O jogo fazia %.0f imagens por segundo no início, e %.0f aqui.|
 Aliviar o DLSS 5 não ajuda aqui: outra coisa trava o jogo. Volta ao início, não perdes nada.|
 = Counting for a few seconds whether it helps...|
 A contar alguns segundos para ver se ajuda...|
+= The game stopped soon after the frame generation began, so it is off now. To try it again: the tab Frame Gen.|
+O jogo parou pouco depois de a geração de fotogramas arrancar, por isso está agora desligada. Para tentar de novo: o separador Frame Gen.|

@@ -4470,3 +4470,5 @@
       "Aliviar o DLSS 5 n\303\243o ajuda aqui: outra coisa trava o jogo. Volta ao in\303\255cio, n\303\243o perdes nada." },
     { "Counting for a few seconds whether it helps...",
       "A contar alguns segundos para ver se ajuda..." },
+    { "The game stopped soon after the frame generation began, so it is off now. To try it again: the tab Frame Gen.",
+      "O jogo parou pouco depois de a gera\303\247\303\243o de fotogramas arrancar, por isso est\303\241 agora desligada. Para tentar de novo: o separador Frame Gen." },

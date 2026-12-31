@@ -4490,3 +4490,5 @@
       "All\303\251ger DLSS 5 n'aide pas ici : autre chose freine le jeu. Reviens au d\303\251part, tu n'y perds rien." },
     { "Counting for a few seconds whether it helps...",
       "Je compte quelques secondes pour voir si \303\247a aide..." },
+    { "The game stopped soon after the frame generation began, so it is off now. To try it again: the tab Frame Gen.",
+      "Le jeu s'est arr\303\252t\303\251 peu apr\303\250s le d\303\251marrage de la frame gen, elle est donc coup\303\251e. Pour r\303\251essayer : l'onglet Frame Gen." },

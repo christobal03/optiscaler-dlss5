@@ -4470,3 +4470,5 @@
       "Aligerar DLSS 5 no ayuda aqu\303\255: otra cosa frena el juego. Vuelve al principio, no pierdes nada." },
     { "Counting for a few seconds whether it helps...",
       "Contando unos segundos para ver si ayuda..." },
+    { "The game stopped soon after the frame generation began, so it is off now. To try it again: the tab Frame Gen.",
+      "El juego se cerr\303\263 poco despu\303\251s de arrancar la generaci\303\263n de fotogramas, as\303\255 que ahora est\303\241 desactivada. Para probar otra vez: la pesta\303\261a Frame Gen." },

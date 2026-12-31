@@ -21,6 +21,7 @@
 
 #include <misc/FrameLimit.h>
 #include <misc/VkQueueLock.h>
+#include <misc/StartTrial.h>
 #include <misc/DeferredRelease.h>
 #include "Reflex_Hooks.h"
 #include "ExactSwapchain_Vk.h"
@@ -609,6 +610,83 @@ static bool IsDxgiBackedCaller(void* returnAddress)
     return lastResult;
 }
 
+// The swapchain a game has with a frame generation output is not one the driver knows: given to it, it crashes in there (Detroit:
+// Become Human asks for exclusive full screen). Every function that takes one and is not hooked for itself is answered here instead.
+template <typename F, VkResult Answer> struct OwnSwapchain;
+
+template <VkResult Answer, typename R, typename... Rest>
+struct OwnSwapchain<R(VKAPI_PTR*)(VkDevice, VkSwapchainKHR, Rest...), Answer>
+{
+    using Function = R(VKAPI_PTR*)(VkDevice, VkSwapchainKHR, Rest...);
+
+    template <const char* Name> struct Of
+    {
+        static inline Function original = nullptr;
+
+        static R VKAPI_CALL Hook(VkDevice device, VkSwapchainKHR swapchain, Rest... rest)
+        {
+            if (auto fg = State::Instance().currentVkFG; fg != nullptr && fg->OwnsSwapchain(swapchain) && !fg->HasDriverSwapchain())
+            {
+                static bool said = false;
+
+                if (!said)
+                {
+                    said = true;
+                    LOG_INFO("{} is not for the swapchain of the frame generation, answered without the driver", Name);
+                }
+
+                if constexpr (std::is_void_v<R>)
+                    return;
+                else
+                    return (R) Answer;
+            }
+
+            return original(device, swapchain, rest...);
+        }
+    };
+};
+
+static constexpr char kAcquireExclusive[] = "vkAcquireFullScreenExclusiveModeEXT", kReleaseExclusive[] = "vkReleaseFullScreenExclusiveModeEXT",
+                      kSwapchainStatus[] = "vkGetSwapchainStatusKHR", kSwapchainCounter[] = "vkGetSwapchainCounterEXT",
+                      kPastTiming[] = "vkGetPastPresentationTimingGOOGLE", kRefreshCycle[] = "vkGetRefreshCycleDurationGOOGLE",
+                      kLocalDimming[] = "vkSetLocalDimmingAMD";
+
+static PFN_vkVoidFunction OwnSwapchainFunction(const char* pName, PFN_vkVoidFunction function)
+{
+    // Only there while the output is one of those: nothing is in the way of any other game.
+    if (State::Instance().currentVkFG == nullptr || function == nullptr)
+        return nullptr;
+
+    const auto take = [&]<typename H>(const char* name, H*) -> PFN_vkVoidFunction
+    {
+        if (std::strcmp(pName, name) != 0)
+            return nullptr;
+
+        if ((PFN_vkVoidFunction) H::Hook != function)
+            H::original = (decltype(H::original)) function;
+
+        return (PFN_vkVoidFunction) H::Hook;
+    };
+
+    if (auto f = take(kAcquireExclusive, (OwnSwapchain<PFN_vkAcquireFullScreenExclusiveModeEXT, VK_SUCCESS>::Of<kAcquireExclusive>*) nullptr))
+        return f;
+    if (auto f = take(kReleaseExclusive, (OwnSwapchain<PFN_vkReleaseFullScreenExclusiveModeEXT, VK_SUCCESS>::Of<kReleaseExclusive>*) nullptr))
+        return f;
+    if (auto f = take(kSwapchainStatus, (OwnSwapchain<PFN_vkGetSwapchainStatusKHR, VK_SUCCESS>::Of<kSwapchainStatus>*) nullptr))
+        return f;
+    if (auto f = take(kSwapchainCounter, (OwnSwapchain<PFN_vkGetSwapchainCounterEXT, VK_ERROR_OUT_OF_DATE_KHR>::Of<kSwapchainCounter>*) nullptr))
+        return f;
+    if (auto f = take(kPastTiming, (OwnSwapchain<PFN_vkGetPastPresentationTimingGOOGLE, VK_ERROR_OUT_OF_DATE_KHR>::Of<kPastTiming>*) nullptr))
+        return f;
+    if (auto f = take(kRefreshCycle, (OwnSwapchain<PFN_vkGetRefreshCycleDurationGOOGLE, VK_ERROR_OUT_OF_DATE_KHR>::Of<kRefreshCycle>*) nullptr))
+        return f;
+
+    return take(kLocalDimming, (OwnSwapchain<PFN_vkSetLocalDimmingAMD, VK_SUCCESS>::Of<kLocalDimming>*) nullptr);
+}
+
+// A frame generation of a Vulkan game that takes it down at the start is not begun again the next time.
+static StartTrial _fgTrial(L"frame-generation-start.txt");
+
 // The game's low latency calls go to the low latency inputs, nullptr for the other functions. dxvk and vkd3d-proton
 // use them for the D3D games' own, those are the D3D inputs.
 // fromDevice: orgFunc is from vkGetDeviceProcAddr, which only returns what the device has enabled
@@ -750,6 +828,22 @@ static IFGFeature_Vk* CreateFGFeature()
 
     if (state.currentVkFG != nullptr || !supportedInput)
         return state.currentVkFG;
+
+    if (state.activeFgOutput != FGOutput::NoFG && Config::Instance()->MainDllPath.has_value())
+    {
+        _fgTrial.Folder(Config::Instance()->MainDllPath.value());
+
+        if (_fgTrial.FailedBefore())
+        {
+            LOG_WARN("The game was gone soon after the frame generation began, the last time: it is off, in the ini too");
+            Config::Instance()->FGOutput = FGOutput::NoFG;
+            state.activeFgOutput = FGOutput::NoFG;
+            Config::Instance()->SaveIni();
+            ImGui::InsertNotification({ ImGuiToastType::Warning, 20000,
+                                        "The game stopped soon after the frame generation began, so it is off now. To try it again: the tab Frame Gen." });
+            return nullptr;
+        }
+    }
 
     if (state.activeFgOutput == FGOutput::FSRFG)
     {
@@ -1163,7 +1257,10 @@ static void hkvkDestroyDevice(VkDevice device, const VkAllocationCallbacks* pAll
         ExactSwapchain_Vk::ReleaseDevice(device);
 
         if (auto fg = State::Instance().currentVkFG; fg != nullptr && fg->Device() == device)
+        {
             fg->OnDeviceDestroyed();
+            _fgTrial.End();
+        }
 
         {
             std::scoped_lock lock(_hookedDevicesMutex);
@@ -1639,6 +1736,9 @@ static VkResult hkvkQueuePresentKHR(VkQueue queue, const VkPresentInfoKHR* pPres
         auto& state = State::Instance();
         state.fgLastFrame++;
 
+        if (fg->IsActive() && !fg->IsPaused())
+            _fgTrial.Worked();
+
         // Nvngx input frames are counted at the game's DLSSG evaluate
         if (state.activeFgInput != FGInput::NvngxFG)
             state.gameFrameRate.Present(Util::MillisecondsNow());
@@ -2003,7 +2103,11 @@ static VkResult hkvkCreateSwapchainKHR(VkDevice device, const VkSwapchainCreateI
         if (fg != nullptr && pCreateInfo != nullptr && !dxgiBacked && !State::Instance().vulkanSkipHooks)
         {
             ScopedFGCall fgCall {};
+            _fgTrial.Begin();
             fgSwapchain = fg->CreateSwapchain(device, pCreateInfo, pAllocator, pSwapchain);
+
+            if (!fgSwapchain)
+                _fgTrial.End();
         }
 
         if (!fgSwapchain)
@@ -2318,6 +2422,9 @@ PFN_vkVoidFunction hkvkGetInstanceProcAddr(VkInstance instance, const char* pNam
     if (auto direct = StreamlineSwapchainFunction(pName, _ReturnAddress()))
         return direct;
 
+    if (auto own = OwnSwapchainFunction(pName, orgFunc))
+        return own;
+
     if (auto lowLatencyInput = LowLatencyInputHook(pName, orgFunc, _ReturnAddress(), false))
         return lowLatencyInput;
 
@@ -2391,6 +2498,9 @@ PFN_vkVoidFunction hkvkGetDeviceProcAddr(VkDevice device, const char* pName)
 
     if (auto direct = StreamlineSwapchainFunction(pName, _ReturnAddress()))
         return direct;
+
+    if (auto own = OwnSwapchainFunction(pName, orgFunc))
+        return own;
 
     if (auto lowLatencyInput = LowLatencyInputHook(pName, orgFunc, _ReturnAddress(), true))
         return lowLatencyInput;

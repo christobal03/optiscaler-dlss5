@@ -4470,3 +4470,5 @@
       "Ein leichteres DLSS 5 hilft hier nicht: Etwas anderes bremst das Spiel. Geh zur\303\274ck zum Anfang, du verlierst dadurch nichts." },
     { "Counting for a few seconds whether it helps...",
       "Ein paar Sekunden z\303\244hlen, ob es hilft..." },
+    { "The game stopped soon after the frame generation began, so it is off now. To try it again: the tab Frame Gen.",
+      "Das Spiel wurde kurz nach dem Start der Bildgenerierung beendet, deshalb ist sie jetzt aus. Zum erneuten Versuch: der Reiter Frame Gen." },
