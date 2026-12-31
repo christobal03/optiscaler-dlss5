@@ -166,6 +166,7 @@ struct CostStatus
     double mean = 0.0;    // ms a frame on the GPU, DLSS 5 alone
     double longest = 0.0; // and on the frames that take longest
     double game = 0.0;    // what the game itself takes, from the GPU's load; negative when unknown
+    double heavy = 0.0;   // the same where it took much, in the last minutes (DlssNrChoose::Heavy)
     double budget = 0.0;  // how long a frame may take; 0 when nothing holds the frame rate
     bool even = false;    // the frames really do come evenly, and as many as they should
     bool Over() const { return budget > 0.0 && game >= 0.0 && game + longest > budget * 1.02; }

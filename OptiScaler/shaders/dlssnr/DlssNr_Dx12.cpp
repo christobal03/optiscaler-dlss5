@@ -3943,6 +3943,7 @@ struct OurTime
 DlssNrAuto::FrameMeter g_meter;
 DlssNrAuto::FrameMeter::Reading g_meterRead;
 double g_costGame = -1.0;
+DlssNrChoose::Heavy g_costHeavy;
 double g_loadRead = -1.0;
 DlssNr::GpuLoad::Memory g_memoryRead;
 double g_sinceRead = 0.0;
@@ -5846,6 +5847,14 @@ void CostTick()
             // The driver's load is over the last second or so: taken slowly.
             const double game = std::max(g_loadRead * 0.01 * g_costFrame - g_costNow.mean, 0.0);
             g_costGame = g_costGame < 0.0 ? game : g_costGame * 0.8 + game * 0.2;
+
+            // Another resolution is another game.
+            static unsigned long long size = 0;
+
+            if (const auto is = (unsigned long long) g_nr.width << 32 | g_nr.height; std::exchange(size, is) != is)
+                g_costHeavy.Clear();
+
+            g_costHeavy.Add(now, g_costGame);
         }
     }
 }
@@ -10755,6 +10764,7 @@ CostStatus GetCosts()
     s.mean = g_costNow.mean;
     s.longest = g_costNow.longest;
     s.game = g_costGame;
+    s.heavy = s.game < 0.0 ? s.game : g_costHeavy.Get(now, s.game);
     s.budget = DlssNrCosts::Budget(g_costFrame, DlssNr::SideReader::Get().refresh);
     s.even = g_meterRead.valid && g_meterRead.uneven == 0 && s.budget > 0.0 && g_meterRead.fps > 970.0 / s.budget;
     s.change = g_costChange;
@@ -10927,7 +10937,7 @@ bool StartLabChoose(int pace, double fps, bool thorough, const std::vector<DlssN
     g_labNow.thorough = thorough;
     g_labNow.passes = 1;
     g_labNow.combos = only;
-    g_labNow.room.game = g_costGame;
+    g_labNow.room.game = g_costHeavy.Get(SmoothClock(), g_costGame);
     g_labNow.room.frame = 1000.0 / std::clamp(fps, 10.0, 500.0) * std::clamp(cfg.DlssNrAutoMaxLoad.value_or_default() * 0.01, 0.5, 0.99);
     g_labNow.room.pace = std::clamp(pace, 1, DlssNrAuto::Controller::kMost);
 
@@ -10943,7 +10953,7 @@ bool StartLabChoose(int pace, double fps, bool thorough, const std::vector<DlssN
     g_measuring = true;
     g_measureFilmStop = false;
     g_costWatch.Forget();
-    LOG_INFO("DLSS 5 Lab: to choose from, {}, {:.0f} frames a second, the game {:.1f} ms", only.empty() ? "everything that fits" : "the two that were left", fps, g_costGame);
+    LOG_INFO("DLSS 5 Lab: to choose from, {}, {:.0f} frames a second, the game {:.1f} ms, {:.1f} now", only.empty() ? "everything that fits" : "the two that were left", fps, g_labNow.room.game, g_costGame);
     return true;
 }
 

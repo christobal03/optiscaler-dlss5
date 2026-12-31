@@ -6813,7 +6813,7 @@ static int TutorLevel(int rate, int times)
     const auto cost = lab.cost.pixels > 0.0 ? lab.cost : DlssNrChoose::CostOf(StyleSizes(config), turn, std::max(costs.mean, 0.1));
     DlssNrChoose::Room room;
     // Frames that are made up cost something too, and what the game takes was read without them.
-    room.game = std::max(costs.game, 0.0) + (times > 1 && TutorTimes() == 1 ? 1.5 : 0.0);
+    room.game = std::max(costs.heavy, 0.0) + (times > 1 && TutorTimes() == 1 ? 1.5 : 0.0);
     room.frame = 1000.0 * times / rate * std::clamp(config->DlssNrAutoMaxLoad.value_or_default() * 0.01, 0.5, 0.99);
     // As the guide is begun.
     room.pace = std::max(config->DlssNrMaxPace.value_or_default(), g_chooseSpeed ? 4 : 1);
@@ -6844,7 +6844,7 @@ static void TutorRates()
         if (t.rates[(size_t) i] <= first)
             t.rate = i;
 
-    LOG_INFO("DLSS 5 tutorial: the game takes {:.1f} ms, DLSS 5 {:.1f}, frame generation x{}, the screen {} Hz; of 5, 30: {}, 60: {}, 60 with frame generation: {}", Costs().game, Costs().mean,
+    LOG_INFO("DLSS 5 tutorial: the game takes {:.1f} ms, {:.1f} where it is heavy, DLSS 5 {:.1f}, frame generation x{}, the screen {} Hz; of 5, 30: {}, 60: {}, 60 with frame generation: {}", Costs().game, Costs().heavy, Costs().mean,
              TutorTimes(), screen, TutorLevel(30, TutorTimes()), TutorLevel(60, TutorTimes()), TutorLevel(60, 2));
 }
 

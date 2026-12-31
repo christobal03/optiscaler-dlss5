@@ -156,6 +156,30 @@ int main()
         CHECK(!k.Slow(100.0, false, 10.0, 30.0, 2) && !k.Slow(100.0, true, 10.0, 0.0, 2));
     }
 
+    // Where the game is heavy: a minute in the street, then some seconds in front of a face.
+    {
+        Heavy h;
+        double t = 0.0;
+        CHECK(h.Get(t, 12.0) == 12.0);
+
+        for (int i = 0; i < 100; ++i)
+            h.Add(t += 0.5, i % 25 == 0 ? 60.0 : 21.0 + i % 3);
+
+        for (int i = 0; i < 40; ++i)
+            h.Add(t += 0.5, 12.0);
+
+        CHECK(h.Get(t, 12.0) >= 21.0 && h.Get(t, 12.0) <= 24.0);
+        CHECK(h.Get(t, 30.0) == 30.0 && h.Get(t, 5.0) == 12.5); // not less than now, nor without measure
+        CHECK(h.Get(t + 170.0, 12.0) >= 12.0 && h.Get(t + 200.0, 12.0) == 12.0); // forgotten
+
+        for (int i = 0; i < 2000; ++i)
+            h.Add(t += 0.5, 14.0);
+
+        CHECK(h.Get(t, 12.0) == 14.0);
+        h.Clear();
+        CHECK(h.Get(t, 12.0) == 12.0);
+    }
+
     // What ran is measured, and what is said of the others follows it: three passes, 65 of 50, x4, 11.0 ms where more were reckoned.
     const Cost here = Cost::From(15.99, 6.22);
     Room room { 15.7, 31.7, 4 };

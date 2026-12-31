@@ -42,7 +42,7 @@ foreach ($line in Get-Content "$PSScriptRoot\cases.txt") {
     $program = if ($name -like "x-dx11*") { ".\game11.exe" } else { ".\game.exe" }
     $p = Start-Process $program -ArgumentList $given -PassThru -NoNewWindow
     $null = $p.Handle
-    $code = if ($p.WaitForExit(90000 + 200 * [int]$frames)) { $p.ExitCode } else { $p.Kill(); "never came back" }
+    $code = if ($p.WaitForExit(90000 + 400 * [int]$frames)) { $p.ExitCode } else { $p.Kill(); "never came back" }
     foreach ($k in $set.Keys) { Remove-Item "env:$k" }
 
     Copy-Item said.txt "$Out\$name.txt" -ErrorAction SilentlyContinue

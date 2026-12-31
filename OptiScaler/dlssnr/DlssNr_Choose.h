@@ -428,6 +428,50 @@ class Speeds
     bool _on = false;
 };
 
+// What the game takes where it takes much: as it was seen in the last minutes, and not at this moment. To choose, one stands in front of a
+// face, and with little behind it the game is light; in A Plague Tale: Requiem 12 ms there and 22 with the view on the street and its
+// people. Of the readings, a sixth may be above it: a door that opens, a place that loads.
+class Heavy
+{
+  public:
+    static constexpr double kLasts = 180.0; // seconds
+    static constexpr int kMost = 400;
+
+    void Clear() { _n = _at = 0; }
+
+    void Add(double now, double ms)
+    {
+        if (!(ms >= 0.0) || ms > 500.0)
+            return;
+
+        _when[_at] = now, _ms[_at] = ms;
+        _at = (_at + 1) % kMost;
+        _n = std::min(_n + 1, kMost);
+    }
+
+    // Never less than what it takes now, and not without measure more. Too few readings are none.
+    double Get(double now, double ms) const
+    {
+        double seen[kMost];
+        int n = 0;
+
+        for (int i = 0; i < _n; ++i)
+            if (now - _when[i] <= kLasts && now >= _when[i])
+                seen[n++] = _ms[i];
+
+        if (n < 8)
+            return ms;
+
+        const int at = std::min(n * 5 / 6, n - 1);
+        std::nth_element(seen, seen + at, seen + n);
+        return std::clamp(seen[at], ms, std::max(ms * 2.5, 1.0));
+    }
+
+  private:
+    double _when[kMost] {}, _ms[kMost] {};
+    int _n = 0, _at = 0;
+};
+
 // Whether what is on now keeps up, seen while playing. It has to be behind for a while: a door that opens is no reason, nor the first
 // seconds of a change.
 class Keeps
