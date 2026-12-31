@@ -4598,30 +4598,22 @@ seulement celle-ci|
 dernière étape : garder le jeu fluide|
 = compare again in another place first|
 comparer d'abord dans un autre endroit|
-= Arrows|
-Flèches|
+= held: see the game|
+maintenu : voir le jeu|
+= held: see the game while changing it|
+maintenu : voir le jeu en réglant|
+= held: see the game while changing it, with the left and right keys|
+maintenu : voir le jeu en réglant avec les flèches gauche et droite|
 = done|
 terminé|
 = Space|
 Espace|
-= Left / Right|
-Gauche / Droite|
-= X held|
-X maintenu|
-= H held|
-H maintenu|
 = move|
 se déplacer|
 = choose|
 choisir|
 = change it|
 régler|
-= see the game while changing it|
-voir le jeu en réglant|
-= see the game while changing it, with the left and right keys|
-voir le jeu en réglant avec les flèches gauche et droite|
-= see the game|
-voir le jeu|
 = as it was|
 comme avant|
 = finer|

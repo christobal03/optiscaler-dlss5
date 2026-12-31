@@ -58,7 +58,15 @@ struct State
 };
 inline State g;
 
-inline ImU32 Colour(const ImVec4& c, float alpha = 1.0f) { return ImGui::GetColorU32(ImVec4(c.x, c.y, c.z, c.w * alpha)); }
+// What a colour is on the screen of the game: set by the menu, where the game is in HDR.
+inline ImVec4 (*toned)(const ImVec4&) = nullptr;
+inline ImVec4 Tone(const ImVec4& c) { return toned != nullptr ? toned(c) : c; }
+
+inline ImU32 Colour(const ImVec4& c, float alpha = 1.0f) 
+{
+    const ImVec4 t = Tone(c);
+    return ImGui::GetColorU32(ImVec4(t.x, t.y, t.z, t.w * alpha));
+}
 
 // y: 0 at the top, 0.5 in the middle, 1 at the bottom, or between them, where it hangs from its top or stands on its bottom. light: a line
 // over the game, and not something to answer. Ends with End(), whatever comes back.
@@ -69,7 +77,8 @@ inline bool Begin(const char* id, float y, float widest, float unit, bool light 
     g.ready = true;
     g.column = 0.0f;
     const float hold = y < 0.4f ? 0.0f : y > 0.6f ? 1.0f : 0.5f;
-    g.width = vp->WorkSize.x * widest;
+    // In a narrow window more of it, for the lines not to break in twos.
+    g.width = std::min(std::max(vp->WorkSize.x * widest, unit * 25.0f), vp->WorkSize.x * 0.94f);
 
     // It comes up softly, each time it was away.
     static ImGuiStorage since;
@@ -87,8 +96,8 @@ inline bool Begin(const char* id, float y, float widest, float unit, bool light 
     ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, round);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 1.0f);
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(unit * 0.4f, unit * 0.32f));
-    ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0.055f, 0.063f, 0.078f, alpha));
-    ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(1.0f, 1.0f, 1.0f, 0.10f));
+    ImGui::PushStyleColor(ImGuiCol_WindowBg, Tone(ImVec4(0.055f, 0.063f, 0.078f, alpha)));
+    ImGui::PushStyleColor(ImGuiCol_Border, Tone(ImVec4(1.0f, 1.0f, 1.0f, 0.10f)));
     const bool open = ImGui::Begin(id, nullptr,
                                    ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoFocusOnAppearing |
                                        ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoMove);
@@ -108,8 +117,8 @@ inline bool Begin(const char* id, float y, float widest, float unit, bool light 
 
     ImGui::PushFont(Face(false), unit);
     ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + g.width);
-    ImGui::PushStyleColor(ImGuiCol_Text, kWhite);
-    ImGui::PushStyleColor(ImGuiCol_TextDisabled, kFaint);
+    ImGui::PushStyleColor(ImGuiCol_Text, Tone(kWhite));
+    ImGui::PushStyleColor(ImGuiCol_TextDisabled, Tone(kFaint));
     return open;
 }
 
@@ -127,7 +136,7 @@ inline void Words(const char* text, float size, const ImVec4& colour, bool stron
 {
     ImGui::PushFont(Face(strong), g.unit * size);
     ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + g.width);
-    ImGui::PushStyleColor(ImGuiCol_Text, colour);
+    ImGui::PushStyleColor(ImGuiCol_Text, Tone(colour));
     ImGui::TextUnformatted(text);
     ImGui::PopStyleColor();
     ImGui::PopTextWrapPos();

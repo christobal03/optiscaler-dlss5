@@ -1,6 +1,7 @@
 #include "pch.h"
 #include "PadMenu.h"
 #include "Language.h"
+#include "Panel.h"
 
 #include <Config.h>
 #include <menu/input/input_system.h>
@@ -470,37 +471,21 @@ void Draw(float scale, float textSize)
             if (w->Active && w->ParentWindow == nullptr && (strstr(w->Name, "###OptiScalerMenu") != nullptr || (w->Flags & (ImGuiWindowFlags_Tooltip | ImGuiWindowFlags_Popup)) != 0))
                 w->Hidden = true;
 
-    const ImGuiViewport* vp = ImGui::GetMainViewport();
-    ImGui::SetNextWindowPos(ImVec2(vp->WorkPos.x + vp->WorkSize.x * 0.5f, vp->WorkPos.y + vp->WorkSize.y - 6.0f * scale), ImGuiCond_Always, ImVec2(0.5f, 1.0f));
-    ImGui::SetNextWindowBgAlpha(Aside() ? 0.55f : 0.85f);
+    Panel::g.pad = g_last;
 
-    if (ImGui::Begin("OptiPadHints", nullptr,
-                     ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoFocusOnAppearing |
-                         ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoMove))
+    if (Panel::Begin("OptiPadHints", 0.993f, 0.96f, textSize, true, Aside() ? 0.6f : 0.9f))
     {
         ImGui::BringWindowToDisplayFront(ImGui::GetCurrentWindow());
-        ImGui::PushFontSize(textSize);
-        const ImVec4 key(1.0f, 0.82f, 0.35f, 1.0f);
-        bool first = true;
-        auto say = [&](const std::string& what, const char* does)
-        {
-            if (!first)
-                ImGui::SameLine(0.0f, 18.0f * scale);
-
-            first = false;
-            ImGui::TextColored(key, "%s", what.c_str());
-            ImGui::SameLine(0.0f, 5.0f * scale);
-            ImGui::TextUnformatted(Lang::T(does));
-        };
+        std::vector<Panel::Press> keys;
+        auto say = [&](const std::string& what, const char* does) { keys.push_back({ what, Lang::T(does) }); };
 
         if (Aside())
         {
             if (OnSlider())
             {
-                ImGui::TextUnformatted((std::string(Lang::T(g_slider.label.c_str())) + " : " + g_slider.value).c_str());
+                Panel::Words((std::string(Lang::T(g_slider.label.c_str())) + " : " + g_slider.value).c_str(), 1.0f, Panel::kWhite, true);
                 ImGui::SameLine(0.0f, 18.0f * scale);
-                first = true;
-                say(Lang::T("Left / Right"), "change it");
+                say("<|>", "change it");
             }
 
             say(g_last ? "X" : "H", "let go: the menu is back");
@@ -508,28 +493,23 @@ void Draw(float scale, float textSize)
         else if (g_last)
         {
             const bool slider = OnSlider(), held = slider && Holding();
-
-            if (held)
-                say(Lang::T("Left / Right"), "change it");
-            else
-                say(Lang::T("Arrows"), "move");
-
+            say(held ? "<|>" : "<|>|^|v", held ? "change it" : "move");
             say("A", held ? "done" : slider ? "change it" : "choose");
 
             if (slider)
             {
-                say(Lang::T("X held"), "see the game while changing it");
+                say("X", "held: see the game while changing it");
                 say("Y", "as it was");
 
                 if (held)
                     say("LT", "finer");
             }
             else
-                say(Lang::T("X held"), "see the game");
+                say("X", "held: see the game");
 
             if (!held)
             {
-                say("LB / RB", "tabs");
+                say("LB|RB", "tabs");
                 say("B", "back, close");
             }
         }
@@ -538,15 +518,15 @@ void Draw(float scale, float textSize)
             if (OnSlider() && ImGui::GetIO().NavVisible)
                 say(Lang::T("Space"), Holding() ? "done" : "change it");
 
-            say(Lang::T("H held"), OnSlider() ? "see the game while changing it, with the left and right keys" : "see the game");
+            say("H", OnSlider() ? "held: see the game while changing it, with the left and right keys" : "held: see the game");
 
             if (g_there)
                 say(Name(Config::Instance()->MenuPadButtons.value_or_default()), "this menu with the gamepad");
         }
 
-        ImGui::PopFontSize();
+        Panel::Row(keys);
     }
 
-    ImGui::End();
+    Panel::End();
 }
 } // namespace PadMenu

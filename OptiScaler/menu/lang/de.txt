@@ -4578,30 +4578,22 @@ nur diese|
 letzter Schritt: das Spiel flüssig halten|
 = compare again in another place first|
 erst an einem anderen Ort vergleichen|
-= Arrows|
-Pfeile|
+= held: see the game|
+halten: das Spiel sehen|
+= held: see the game while changing it|
+halten: beim Ändern das Spiel sehen|
+= held: see the game while changing it, with the left and right keys|
+halten: beim Ändern mit den Pfeiltasten links und rechts das Spiel sehen|
 = done|
 fertig|
 = Space|
 Leertaste|
-= Left / Right|
-Links / Rechts|
-= X held|
-X gehalten|
-= H held|
-H gehalten|
 = move|
 bewegen|
 = choose|
 wählen|
 = change it|
 ändern|
-= see the game while changing it|
-beim Ändern das Spiel sehen|
-= see the game while changing it, with the left and right keys|
-beim Ändern mit den Pfeiltasten links und rechts das Spiel sehen|
-= see the game|
-das Spiel sehen|
 = as it was|
 wie vorher|
 = finer|

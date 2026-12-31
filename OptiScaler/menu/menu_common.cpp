@@ -1,6 +1,7 @@
 #include "pch.h"
 #include "menu_common.h"
 #include "Language.h"
+#include "Panel.h"
 #include "PadMenu.h"
 #include <framegen/FGChoice.h>
 #include <framegen/FGBench.h>
@@ -13382,6 +13383,7 @@ void MenuCommon::Init(HWND InHwnd, bool isUWP)
 
     OptiInput::Initialize(_handle, isUWP);
 
+    Panel::toned = toneMapColor;
     ApplyThemeStyle();
     _isInited = true;
 }

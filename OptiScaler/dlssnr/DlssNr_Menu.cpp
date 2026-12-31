@@ -2688,13 +2688,13 @@ static void SectionLive(Config* config)
             static const char* kStyleShort[] = { "Default", "Natural", "Cinematic" };
 
             if (live.enabled)
-                ImGui::TextColored(tint, "%.1f fps rendered - DLSS 5 pass %.2f ms - model %ux%u %s%s - %s, %u pass%s",
+                ImGui::TextColored(Panel::Tone(tint), "%.1f fps rendered - DLSS 5 pass %.2f ms - model %ux%u %s%s - %s, %u pass%s",
                                    live.renderedFps, live.nrMs, live.modelWidth, live.modelHeight,
                                    Lang::T(live.preSr ? "before the upscaler" : "after the upscaler"),
                                    live.cache ? Lang::T(", edit cache on") : "", Lang::T(kStyleShort[std::min(live.style, 2u)]),
                                    live.passes, live.passes > 1 ? "es" : "");
             else
-                ImGui::TextColored(tint, "%.1f fps rendered - Neural Rendering off", live.renderedFps);
+                ImGui::TextColored(Panel::Tone(tint), "%.1f fps rendered - Neural Rendering off", live.renderedFps);
         }
 
         bool show = config->DlssNrShowStats.value_or_default();
@@ -5442,7 +5442,7 @@ static double ChooseGain(const LabStatus& lab, const DlssNrChoose::Combo& c, con
 
 static ImVec4 GainColour(double gain)
 {
-    return gain >= 1.0 ? ImVec4(0.45f, 0.95f, 0.5f, 1.0f) : gain <= -1.0 ? ImVec4(1.0f, 0.65f, 0.3f, 1.0f) : ImVec4(0.8f, 0.8f, 0.8f, 1.0f);
+    return Panel::Tone(gain >= 1.0 ? ImVec4(0.45f, 0.95f, 0.5f, 1.0f) : gain <= -1.0 ? ImVec4(1.0f, 0.65f, 0.3f, 1.0f) : ImVec4(0.8f, 0.8f, 0.8f, 1.0f));
 }
 
 static void GainText(double gain, const char* more, const char* same)
@@ -5471,7 +5471,7 @@ static void FrameOfText(const LabStatus& lab, double takes)
     if (whole <= 0.0)
         ImGui::Text(Lang::T("%.1f ms a frame"), takes);
     else
-        ImGui::TextColored(takes <= whole * most ? ImVec4(0.45f, 0.95f, 0.5f, 1.0f) : takes <= whole ? ImVec4(1.0f, 0.65f, 0.3f, 1.0f) : ImVec4(1.0f, 0.4f, 0.35f, 1.0f),
+        ImGui::TextColored(Panel::Tone(takes <= whole * most ? ImVec4(0.45f, 0.95f, 0.5f, 1.0f) : takes <= whole ? ImVec4(1.0f, 0.65f, 0.3f, 1.0f) : ImVec4(1.0f, 0.4f, 0.35f, 1.0f)),
                            Lang::T("%.1f / %.1f ms a frame"), takes, whole);
 }
 
@@ -9091,14 +9091,13 @@ static void DrawAutoLine(float alpha, bool belowStats)
             ImGui::SameLine();
 
             if (now.memory.Short() || now.memory.Full())
-                ImGui::TextColored(ImVec4(1.0f, 0.65f, 0.3f, 1.0f), " |  VRAM %.1f / %.1f GB", now.memory.usedGb, now.memory.totalGb);
+                ImGui::TextColored(Panel::Tone(Panel::kOrange), " |  VRAM %.1f / %.1f GB", now.memory.usedGb, now.memory.totalGb);
             else
                 ImGui::Text(" |  VRAM %.1f / %.1f GB", now.memory.usedGb, now.memory.totalGb);
         }
 
         ImGui::SameLine();
-        const ImVec4 colours[3] = { ImVec4(0.45f, 0.9f, 0.5f, 1.0f), ImVec4(0.9f, 0.9f, 0.5f, 1.0f),
-                                    ImVec4(1.0f, 0.65f, 0.3f, 1.0f) };
+        const ImVec4 colours[3] = { Panel::Tone(Panel::kGreen), Panel::Tone(ImVec4(0.9f, 0.9f, 0.5f, 1.0f)), Panel::Tone(Panel::kOrange) };
         ImGui::TextColored(colours[std::clamp(std::max(now.frames.uneven, now.load >= 98.0 ? 1 : 0), 0, 2)], " |  %s", EvennessText(now.frames, now.load).c_str());
 
         if (const auto costs = DlssNr::GetCosts(); costs.valid && costs.TooLong())
@@ -9416,9 +9415,9 @@ void RenderOverlay(float alpha)
     if (Panel::Begin("DlssNrLive", 0.008f, 0.96f, OverlayText(vp), true, std::max(alpha, 0.6f)))
     {
         if (live.benchmark)
-            ImGui::TextColored(tint, "DLSS 5 benchmark - %s - stand still", Lang::T(live.mode));
+            ImGui::TextColored(Panel::Tone(tint), "DLSS 5 benchmark - %s - stand still", Lang::T(live.mode));
         else
-            ImGui::TextColored(tint, "DLSS 5: %s", Lang::T(live.enabled ? live.mode : "Off"));
+            ImGui::TextColored(Panel::Tone(tint), "DLSS 5: %s", Lang::T(live.enabled ? live.mode : "Off"));
 
         ImGui::SameLine();
         ImGui::Text(" |  %.1f fps rendered", live.renderedFps);
