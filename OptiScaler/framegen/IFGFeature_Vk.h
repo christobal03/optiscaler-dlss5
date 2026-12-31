@@ -66,6 +66,7 @@ class IFGFeature_Vk : public virtual IFGFeature
         bool present = false;
         uint32_t family = UINT32_MAX;
         uint32_t index = 0;
+        bool borrowed = false; // the game asked for it, and may use it too
         VkQueue queue = VK_NULL_HANDLE;
     };
 

@@ -4462,3 +4462,5 @@
       "Izquierda" },
     { "Right",
       "Derecha" },
+    { "FSR frame generation can't start in this game: the graphics card has nothing left for it to present from.",
+      "La generaci\303\263n de fotogramas FSR no puede arrancar en este juego: no queda nada libre en la gr\303\241fica para mostrar sus im\303\241genes." },

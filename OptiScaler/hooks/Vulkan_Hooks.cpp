@@ -20,6 +20,7 @@
 #include <fsr4/FSR4DriverProviderVk.h>
 
 #include <misc/FrameLimit.h>
+#include <misc/VkQueueLock.h>
 #include <misc/DeferredRelease.h>
 #include "Reflex_Hooks.h"
 #include "ExactSwapchain_Vk.h"
@@ -325,6 +326,8 @@ static VkResult FGOutputQueuePresent(VkQueue queue, const VkPresentInfoKHR* pPre
     MenuCommon::FGOutputPresent();
     Lfx2Device::vk_driver_present();
     ScopedVulkanCreatingSC scopedVulkanCreatingSC {};
+    // One that is the game's as well (IFGFeature_Vk::PrepareDevice) is given work from two sides.
+    VkQueueLock queueLock(queue);
     return o_QueuePresentKHR(queue, pPresentInfo);
 }
 

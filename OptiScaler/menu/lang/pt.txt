@@ -4462,3 +4462,5 @@ Baixo|
 Esquerda|
 = Right|
 Direita|
+= FSR frame generation can't start in this game: the graphics card has nothing left for it to present from.|
+A geração de fotogramas FSR não pode arrancar neste jogo: já não há nada livre na placa para mostrar as suas imagens.|

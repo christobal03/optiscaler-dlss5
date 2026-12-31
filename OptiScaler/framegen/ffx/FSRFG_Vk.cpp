@@ -412,6 +412,14 @@ bool FSRFG_Vk::CreateSwapchain(VkDevice device, const VkSwapchainCreateInfoKHR* 
         acquireQueue.queue == VK_NULL_HANDLE)
     {
         LOG_WARN("Queues for the FG swapchain are missing");
+        static bool said = false;
+
+        if (!said)
+        {
+            said = true;
+            ImGui::InsertNotification({ ImGuiToastType::Error, 15000, "FSR frame generation can't start in this game: the graphics card has nothing left for it to present from." });
+        }
+
         return false;
     }
 

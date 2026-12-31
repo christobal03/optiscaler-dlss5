@@ -162,6 +162,25 @@ void IFGFeature_Vk::PrepareDevice(VkPhysicalDevice physicalDevice, VkDeviceCreat
 
         queue.family = groupFamily != UINT32_MAX ? groupFamily : pickFamily(queue, 1);
 
+        // A game that asks for every queue the card has (Detroit: Become Human) leaves none to present from. It works with one
+        // or two of them, the first ones: the last is used along with it. What each of the two gives it goes through VkQueueLock.
+        if (queue.family == UINT32_MAX && queue.present)
+        {
+            for (auto& info : _queueCreateInfos)
+                if (info.flags == 0 && info.queueCount >= 3 && (families[info.queueFamilyIndex].queueFlags & VK_QUEUE_GRAPHICS_BIT) &&
+                    vkGetPhysicalDeviceWin32PresentationSupportKHR(physicalDevice, info.queueFamilyIndex))
+                {
+                    queue.family = info.queueFamilyIndex;
+                    queue.index = info.queueCount - 1;
+                    queue.borrowed = true;
+                    LOG_INFO("The game asked for all the queues, its last one is used along with it: family {}, index {}", queue.family, queue.index);
+                    break;
+                }
+
+            if (queue.borrowed)
+                continue;
+        }
+
         if (queue.family == UINT32_MAX)
         {
             LOG_WARN("No free queue for flags: {:X}, present: {}", queue.flags, queue.present);

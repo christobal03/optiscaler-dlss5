@@ -7,6 +7,10 @@
 
 #include <cstring>
 #include <vector>
+#include <mutex>
+#include <set>
+#include <intrin.h>
+#include <Util.h>
 
 namespace OptiInput
 {
@@ -369,7 +373,13 @@ void TrackDirectInputDeviceLocked(void* device, DirectInputDeviceKind kind)
 
     MarkDirectInputDeviceKindSeenLocked(kind);
 
-    LOG_INFO("DirectInput device captured device:{} kind:{}", device, DirectInputDeviceKindName(kind));
+    // Some games look for gamepads all the time, and each look is a dozen devices.
+    static unsigned int captured = 0;
+
+    if (++captured <= 24)
+        LOG_INFO("DirectInput device captured device:{} kind:{}", device, DirectInputDeviceKindName(kind));
+    else if (captured % 1000 == 0)
+        LOG_INFO("DirectInput devices captured so far: {}", captured);
 }
 
 bool HookDirectInputDeviceLocked(void* device, DirectInputDeviceKind kind)
@@ -1049,6 +1059,17 @@ HRESULT WINAPI hkDirectInputCreateDevice(void* directInput, REFGUID guid, void**
     {
         std::unique_lock lock(_state.Mutex);
         original = DirectInputCreateDeviceHooks[Slot].Trampoline;
+    }
+
+    // Who looks, once each.
+    {
+        static std::mutex mutex;
+        static std::set<HMODULE> seen;
+        const HMODULE caller = Util::GetCallerModule(_ReturnAddress());
+        std::scoped_lock lock(mutex);
+
+        if (seen.insert(caller).second)
+            LOG_INFO("DirectInput devices are asked for by {}", caller != nullptr ? Util::ModulePath(caller).filename().string() : "?");
     }
 
     HRESULT result = CallDirectInputCreateDeviceOriginal(original, directInput, guid, device, outer);
