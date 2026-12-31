@@ -7212,9 +7212,16 @@ static void DrawTutor()
         const ImVec4 white(1.0f, 1.0f, 1.0f, 1.0f), orange(1.0f, 0.75f, 0.3f, 1.0f);
 
         // Shown as they are to be used: grey while the game still has the buttons.
-        auto choice = [&](const char* key, const char* what, const ImVec4& colour)
+        const float right = ImGui::GetCursorScreenPos().x + vp->WorkSize.x * 0.55f - ImGui::GetStyle().WindowPadding.x;
+        auto choice = [&](const char* key, const char* what, const ImVec4& colour, bool beside = false)
         {
-            ImGui::TextColored(t.armed ? colour : ImVec4(0.5f, 0.5f, 0.5f, 1.0f), "%s%s%s", key, colon, Lang::T(what));
+            const std::string text = std::string(key) + colon + Lang::T(what);
+
+            // On a line of its own where there is no room left beside the last one: another language, a small window.
+            if (beside && ImGui::GetItemRectMax().x + high * 1.5f + ImGui::CalcTextSize(text.c_str()).x < right)
+                ImGui::SameLine(0.0f, high * 1.5f);
+
+            ImGui::TextColored(t.armed ? colour : ImVec4(0.5f, 0.5f, 0.5f, 1.0f), "%s", text.c_str());
         };
 
         if (t.at == At::Wait)
@@ -7240,10 +7247,8 @@ static void DrawTutor()
             ImGui::PopFontSize();
             ImGui::PushFontSize(high);
             choice(pad ? "LB, RB" : Lang::T("Left, Right"), "change", white);
-            ImGui::SameLine(0.0f, high * 1.5f);
-            choice(pad ? "A" : Lang::T("Up arrow"), "that is fine", green);
-            ImGui::SameLine(0.0f, high * 1.5f);
-            choice(pad ? "B" : Lang::T("Backspace"), load ? "back" : "later", white);
+            choice(pad ? "A" : Lang::T("Up arrow"), "that is fine", green, true);
+            choice(pad ? "B" : Lang::T("Backspace"), load ? "back" : "later", white, true);
 
             if (!t.armed)
             {
@@ -7264,8 +7269,7 @@ static void DrawTutor()
             ImGui::PopFontSize();
             ImGui::PushFontSize(high);
             choice(pad ? "A" : Lang::T("Up arrow"), "Yes", green);
-            ImGui::SameLine(0.0f, high * 2.5f);
-            choice(pad ? "B" : Lang::T("Backspace"), "No", white);
+            choice(pad ? "B" : Lang::T("Backspace"), "No", white, true);
         }
         else if (t.at == At::SwitchOn)
         {
@@ -7279,10 +7283,8 @@ static void DrawTutor()
             ImGui::PopFontSize();
             ImGui::PushFontSize(high);
             choice(pad ? "A" : Lang::T("Up arrow"), "all right", green);
-            ImGui::SameLine(0.0f, high * 1.5f);
-            choice(pad ? "Y" : Lang::T("Down arrow"), "it is on already", white);
-            ImGui::SameLine(0.0f, high * 1.5f);
-            choice(pad ? "B" : Lang::T("Backspace"), "back", white);
+            choice(pad ? "Y" : Lang::T("Down arrow"), "it is on already", white, true);
+            choice(pad ? "B" : Lang::T("Backspace"), "back", white, true);
         }
         else if (t.at == At::TooMany)
         {
@@ -7307,8 +7309,7 @@ static void DrawTutor()
             char take[64];
             snprintf(take, sizeof(take), Lang::T("take %d"), t.other);
             choice(pad ? "A" : Lang::T("Up arrow"), t.other > 0 ? take : "all right", green);
-            ImGui::SameLine(0.0f, high * 1.5f);
-            choice(pad ? "B" : Lang::T("Backspace"), "another number", white);
+            choice(pad ? "B" : Lang::T("Backspace"), "another number", white, true);
         }
         else
         {
@@ -7330,8 +7331,7 @@ static void DrawTutor()
             ImGui::PushFontSize(high);
 
             choice(pad ? "A" : Lang::T("Up arrow"), "Yes", green);
-            ImGui::SameLine(0.0f, high * 2.5f);
-            choice(pad ? "B" : Lang::T("Backspace"), "No, not now", white);
+            choice(pad ? "B" : Lang::T("Backspace"), "No, not now", white, true);
             ImGui::PopFontSize();
             ImGui::PushFontSize(high * 0.68f);
             ImGui::Spacing();
