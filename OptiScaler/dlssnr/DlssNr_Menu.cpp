@@ -129,11 +129,11 @@ static void SectionStatus(Config* config)
     if (ImGui::Checkbox("Enable Neural Rendering", &enabled))
         config->DlssNrEnabled = enabled;
 
-    HelpMarker("Synthesises detail in the upscaler's output, before frame generation sees it."
-                   "\n\nNeeds two similarly named files beside OptiScaler, one character apart:"
-                   "\n  nvngx_dlssnr.dll       NVIDIA's model (~165 MB) -- you supply it"
-                   "\n  nvngx.dll_dlssnr.dll   the forwarder (~13 KB) -- ships in this package"
-                   "\nUndocumented and driven directly, so none of this is officially supported.");
+    HelpMarker("DLSS 5 is NVIDIA's artificial intelligence that redraws every picture of the game: more realistic light, skin and materials.\n\n"
+               "Two files with nearly the same name have to be next to OptiScaler:\n"
+               "  nvngx_dlssnr.dll       NVIDIA's own (~165 MB): you have to get it yourself\n"
+               "  nvngx.dll_dlssnr.dll   the link between the two (~13 KB): it comes with OptiScaler\n"
+               "NVIDIA does not support this use officially.");
 
     // The toggle can be bound to a key, and nobody would think to look for it under Keybinds
     // unless told. Dimmed, because it is a note rather than a setting.
@@ -179,7 +179,7 @@ static void SectionStatus(Config* config)
             }
         }
         else if (enabled)
-            ImGui::TextUnformatted("Waiting for the upscaler to run.");
+            ImGui::TextWrapped("%s", Lang::T("Waiting for the game itself: in a menu or while it loads, that is normal. If it stays so while you play, turn on DLSS, FSR or XeSS in the game's options."));
     }
     else
     {
@@ -224,7 +224,7 @@ static void SectionSteps()
 {
     ImGui::Spacing();
     ImGui::AlignTextToFramePadding();
-    ImGui::TextUnformatted("First time in a game:");
+    ImGui::TextUnformatted("First time in this game? Do these three steps, in order:");
 
     if (ImGui::Button("1. Help me choose"))
         g_tabWanted = "DLSS 5 Lab";
@@ -237,8 +237,10 @@ static void SectionSteps()
     if (ImGui::Button("3. Choose the style"))
         g_tabWanted = "DLSS 5 Style";
 
-    HelpMarker("1: you say which picture you like better, and it finds how large and how strong DLSS 5 is to be. 2: it finds how often it can"
-               "\nrun so that the game stays smooth. 3: the colours, the contrast, the skin. Each of them can be done alone, and again at any time.");
+    HelpMarker("1. You are shown pictures of your own game, and you say which ones you like better. That sets how strong DLSS 5 is.\n"
+               "2. Your graphics card is tested, so that the game stays smooth with that choice.\n"
+               "3. The look, to your taste: colours, contrast, skin.\n\n"
+               "Each step can be done alone, and again whenever you like.");
 }
 
 // ---- Speed and Trails/Stability -----------------------------------------------------------------
@@ -897,7 +899,7 @@ static void SectionCalibrate(Config* config)
 {
     ImGui::SeparatorText("Calibrate");
     const auto& c = Costs();
-    ImGui::TextWrapped("Finds the best picture that stays smooth where you are. A heavy scene is best, with people walking about if there are some. If the game stutters in another one later, calibrate again there.");
+    ImGui::TextWrapped("Finds the most beautiful picture your graphics card can keep smooth. Go to a heavy place, a town or a crowd for example, and stand still: it takes two to three minutes. If the game stutters somewhere else later, do it again there.");
 
     if (c.calibrating)
     {
@@ -909,7 +911,7 @@ static void SectionCalibrate(Config* config)
         if (ImGui::SmallButton("Stop##calibrate"))
             DlssNr::CancelMeasure();
 
-        ImGui::TextDisabled("Stand still. The menu closes meanwhile and comes back at the end; open it to stop. The same half second is shown again and again: that is how the settings are compared.");
+        ImGui::TextWrapped("%s", Lang::T("Stand still, the test is running. The menu closes and comes back at the end; open it to stop. The same half second of the game is shown again and again: that is normal, it is how the settings are compared."));
         return;
     }
 
@@ -919,30 +921,32 @@ static void SectionCalibrate(Config* config)
     const int fixed = config->DlssNrCalibrateScale.value_or_default();
     ImGui::BeginDisabled(fixed > 0);
 
-    if (ImGui::SliderInt("Passes wanted", &passes, 1, 3))
+    if (ImGui::SliderInt("Passes of DLSS 5", &passes, 1, 3))
         config->DlssNrCalibratePasses = passes;
 
     ImGui::EndDisabled();
 
-    HelpMarker("How strong DLSS 5 is. Calibrate never takes one away: when they do not fit, it says so.");
+    HelpMarker("A pass is DLSS 5 working on the picture once. With 2 or 3, it works again on its own result: a stronger effect, but more work for the\n"
+               "graphics card. 1 or 2 suit most cards, 3 is for fast ones.\n"
+               "Calibrate never takes one away: when they are too heavy, it says so.");
 
     if (fixed > 0)
     {
         ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.45f, 0.95f, 0.5f, 1.0f));
 
         if (passes > 1 && config->DlssNrCalibrateFirst.value_or_default() < fixed)
-            ImGui::TextWrapped(Lang::T("Your choice by eye: passes: %d, %d%%, the first one %d%%. Calibrate keeps it, and looks for the Speed that goes with it."), passes,
+            ImGui::TextWrapped(Lang::T("What you chose by eye: %d pass(es), at %d%% of the size, the first one at %d%%. Calibrate keeps that and makes the game smooth with it."), passes,
                                fixed, config->DlssNrCalibrateFirst.value_or_default());
         else
-            ImGui::TextWrapped(Lang::T("Your choice by eye: passes: %d, %d%%. Calibrate keeps it, and looks for the Speed that goes with it."), passes, fixed);
+            ImGui::TextWrapped(Lang::T("What you chose by eye: %d pass(es), at %d%% of the size. Calibrate keeps that and makes the game smooth with it."), passes, fixed);
 
         ImGui::PopStyleColor();
 
         if (ImGui::SmallButton("Forget my choice"))
             config->DlssNrCalibrateScale = 0;
 
-        HelpMarker("Calibrate then chooses the size of the passes as well. Nothing changes before the next one."
-                   "\nTo choose by eye again: DLSS 5 Lab, Help me choose.");
+        HelpMarker("Calibrate will then decide everything by itself. Nothing changes until you start it.\n"
+                   "To choose by eye again: tab DLSS 5 Lab, \"Help me choose\".");
     }
 
     // Asked for as they are seen, on the screen. With frame generation the game draws only a part of them.
@@ -968,7 +972,7 @@ static void SectionCalibrate(Config* config)
     char label[48];
     snprintf(label, sizeof(label), "%d", kFps[at]);
 
-    if (ImGui::SliderInt("FPS wanted on screen", &at, 0, kFpsCount - 1, label, ImGuiSliderFlags_NoInput))
+    if (ImGui::SliderInt("Frames per second you want on screen", &at, 0, kFpsCount - 1, label, ImGuiSliderFlags_NoInput))
         config->DlssNrCalibrateScreenFps = kFps[std::clamp(at, 0, kFpsCount - 1)];
 
     HelpMarker("What you see on the screen, the frames of frame generation included."
@@ -997,8 +1001,8 @@ static void SectionCalibrate(Config* config)
     if (ImGui::SliderInt("Max GPU load", &maxLoad, 50, 99, "%d%%"))
         config->DlssNrAutoMaxLoad = (float) maxLoad;
 
-    HelpMarker("Calibrate leaves this much free, and Speed goes up when the GPU works harder than this. 95% suits most games."
-               "\nLower: more in reserve for heavy scenes and a cooler GPU, but a picture with more saved on it.");
+    HelpMarker("How much of your graphics card may be used. The rest stays free for the heavier moments of the game: above this, DLSS 5 makes itself\n"
+               "lighter. 95% suits most games. Lower: a cooler card and more in reserve, but a slightly less beautiful picture.");
     MaxPaceCombo(config);
 
     if (frames.valid)
@@ -1044,11 +1048,11 @@ static void SectionCalibrate(Config* config)
             DlssNr::UndoCalibration();
     }
 
-    HelpMarker("Go where the game is heavy and stand still, for two or three minutes. First it looks at how smooth the game is with your own"
-               "\nsettings. Then every setting is tried on the same half second of the game, played again: what it saves, and how far its"
-               "\npicture is from DLSS 5 with nothing saved. Then the best ones run for real, from the best picture down, and the first that"
-               "\nis smooth is put on and saved. Yours are kept when nothing better is smooth. Undo brings back the ones from before."
-               "\nClean outlines, Trails and the look of DLSS 5 stay as they are.");
+    HelpMarker("What happens during the test:\n"
+               "1. It checks whether the game is smooth with your settings of now.\n"
+               "2. It tries the others on the same half second of the game, and compares what each one saves and what it does to the picture.\n"
+               "3. It keeps the most beautiful one that is really smooth, and saves it.\n\n"
+               "If nothing is better, yours stay. \"Undo\" brings the old ones back. Your look (colours, contrast, skin) is not touched.");
 
     if (!c.problem.empty())
     {
@@ -1161,8 +1165,9 @@ static void SectionManual(Config* config)
         ApplyPace(config, shown);
     }
 
-    HelpMarker("Frames per model run. x1: the model sees every frame, no trails. Higher: cheaper, more trails."
-               "\nWith \"Adjust Speed by itself\" this is the one it starts from and comes back to.");
+    HelpMarker("DLSS 5 does not have to work on every frame. x1: on every one, the most exact. x4: on one frame in four, and what it did is carried\n"
+               "over to the three others: much lighter, but there can be small trails behind what moves.\n"
+               "With \"Adjust Speed by itself\", this is where it starts, and comes back to.");
 
     // What trails is an edit's age in time, not in frames: 8 at 90 fps is as fresh as 3 at 30.
     if (const auto frames = DlssNr::GetAutoStatus().frames;
@@ -1186,9 +1191,9 @@ static void SectionManual(Config* config)
             config->DlssNrPasses = (uint32_t) p;
     }
 
-    HelpMarker("How many times the model runs on its own answer: more detail each time, and one more model's cost and"
-               "\nvideo memory (about 0.3 GB at 1080p). 1 or 2 for most games; 3 is for fast cards."
-               "\n2 passes from x2 and 3 passes from x3 run on a frame each, so that none is much longer than the others.");
+    HelpMarker("A pass is DLSS 5 working on the picture once. With 2 or 3, it works again on its own result: a stronger effect, but more work for the\n"
+               "graphics card. 1 or 2 suit most cards, 3 is for fast ones.\n"
+               "Each one also takes video memory: about 0.3 GB at 1080p.");
 
     MeasuredTag(DlssNrCosts::What::Passes);
     const bool several = passes == 2 || passes == 3;
@@ -1500,8 +1505,8 @@ static std::string FlipSaid(Config* config, const std::string& key, const std::s
         { "CutPasses", "Cut passes in two", nullptr },
         { "CleanOutlines", "Clean outlines", nullptr }, { "WorkingScale", "Model resolution", nullptr },
         { "TransferStrength", "Strength", nullptr }, { "ColourStrength", "Colour", nullptr }, { "Light", "Added light", nullptr }, { "Shadows", "Added shadows", nullptr }, { "Warmth", "Cold <> Warm", nullptr }, { "Intensity", "Intensity", nullptr },
-        { "LocalStructure", "Local structure", nullptr }, { "LocalTone", "Local tone", nullptr },
-        { "SkinStructure", "Skin structure", nullptr }, { "CacheModelHistory", "Trails <> Stability", nullptr } };
+        { "LocalStructure", "Relief and detail", nullptr }, { "LocalTone", "Local contrast", nullptr },
+        { "SkinStructure", "Relief of the skin", nullptr }, { "CacheModelHistory", "Trails <> Stability", nullptr } };
     std::string name = key;
 
     for (const auto& n : kNames)
@@ -5189,7 +5194,7 @@ static void LabTable(Config* config, const DlssNrLab::Run& run, const char* id, 
 
             if (used)
             {
-                ImGui::TextColored(ImVec4(0.45f, 0.95f, 0.5f, 1.0f), "Calibrate starts from this one.");
+                ImGui::TextColored(ImVec4(0.45f, 0.95f, 0.5f, 1.0f), "The calibration starts from this one.");
                 ImGui::SameLine();
 
                 if (ImGui::SmallButton("Not any more##lab"))
@@ -6315,7 +6320,7 @@ static void DrawStyling()
         {
             const auto only = kStyleAsks[std::clamp(g_styleOnly, 0, (int) std::size(kStyleAsks) - 1)];
             line(s.place == 0 && only != Ask::Done && only != Ask::Skin ? "Go in front of what you want to look at, and stand still."
-                 : s.place == 0 ? "Go in front of a face, in daylight, and stand still." : "Now an open scene: go where you can see far, some pretty scenery, and stand still.");
+                 : s.place == 0 ? "Go in front of a face, in daylight, and stand still." : "Now a landscape: go where you can see far, and stand still.");
             const double left = LeftToBegin(s.place > 0);
             smaller(0.75f);
 
@@ -6327,7 +6332,7 @@ static void DrawStyling()
             else
             {
                 if (s.place > 0)
-                    line("Only one choice there: what you found, or what you had.");
+                    line("Only one question there: the look you have just found, or the one you had before.");
 
                 line("Let go of the controls: it begins by itself.");
                 ImGui::TextDisabled("%s", Lang::T("Opening the menu stops it."));
@@ -6335,7 +6340,7 @@ static void DrawStyling()
         }
         else if (s.at == At::First)
         {
-            line("The pictures are being made");
+            line("The pictures of your game are being prepared");
             // Some eight seconds: the moment, then two of them.
             const float t = (float) (ImGui::GetTime() - s.since);
             ImGui::ProgressBar(1.0f - std::exp(-t / 5.0f), ImVec2(high * 18.0f, high * 0.5f), "");
@@ -6344,9 +6349,9 @@ static void DrawStyling()
         }
         else if (s.at == At::Ready)
         {
-            line("Two pictures at a time: which one do you like better?");
+            line("You will see the same picture in two versions. Which one do you like better?");
             smaller(0.8f);
-            line("One of them is what you have now. What changes is said, but not which is which.");
+            line("One of the two is your game as it is now. You are told what changes, the colours for example, but not which one is yours.");
             ImGui::Spacing();
             line(pad ? "LB, RB: from one to the other" : "Left arrow, right arrow: from one to the other");
             line(pad ? "A: the one on the screen" : "Up arrow: the one on the screen");
@@ -6375,7 +6380,7 @@ static void DrawStyling()
 
             // Without knowing which it was.
             if (s.liked[1] == 0)
-                ImGui::TextColored(ImVec4(1.0f, 0.75f, 0.3f, 1.0f), "%s", Lang::T("In the open scene you did not like it better than what you had."));
+                ImGui::TextColored(ImVec4(1.0f, 0.75f, 0.3f, 1.0f), "%s", Lang::T("In front of the landscape you liked the one from before better."));
 
             ImGui::Spacing();
             line(pad ? "LB, RB: before, after" : "Left arrow, right arrow: before, after");
@@ -6394,7 +6399,7 @@ static void DrawStyling()
 static void StyleHelp(Config* config, const CostStatus& costs, const LabStatus& lab)
 {
     auto& s = g_styling;
-    ImGui::TextWrapped("%s", Lang::T("Two pictures at a time, on the whole screen: you say which one you like better, and the sliders below are set for you."));
+    ImGui::TextWrapped("%s", Lang::T("The menu closes, and a picture of your game is shown on the whole screen, in two versions. You say which one is more beautiful, several times over. The sliders below are then set for you."));
 
     const char* const kWhat[] = { "Everything", "How much DLSS 5 changes", "Light and shade", "The colours", "The relief: folds, pores, stone", "The skin" };
     ImGui::SetNextItemWidth(ComboWide(kWhat, IM_ARRAYSIZE(kWhat)));
@@ -6403,18 +6408,18 @@ static void StyleHelp(Config* config, const CostStatus& costs, const LabStatus& 
     if (ImGui::Combo("What##style", &g_styleOnly, kWhat, IM_ARRAYSIZE(kWhat)))
         g_styleFine = g_styleOnly > 0;
 
-    const char* const kFinely[] = { "Large steps: 2 or 3 pairs each", "Fine: up to 5 pairs each" };
+    const char* const kFinely[] = { "Quick: 2 or 3 questions for each setting", "Precise: up to 5 questions for each setting" };
     int finely = g_styleFine ? 1 : 0;
     ImGui::SetNextItemWidth(ComboWide(kFinely, 2));
 
     if (ImGui::Combo("How finely##style", &finely, kFinely, 2))
         g_styleFine = finely == 1;
 
-    HelpMarker("Fine: around what you like the steps get smaller and smaller, down to a few percent. For everything that is some twenty-five pairs, a few minutes;"
-               "\nfor one thing alone, less than one.");
+    HelpMarker("Precise: the two versions become more and more alike, to come as close as possible to your taste.\n"
+               "About twenty-five questions for everything, a few minutes. For one setting alone, less than a minute.");
 
     int length = g_styleThorough ? 1 : 0;
-    const char* const kLength[] = { "Quick: a face only", "Thorough: a face, then an open scene" };
+    const char* const kLength[] = { "Quick: one place, in front of a face", "Thorough: two places, a face and then a landscape" };
 
     ImGui::SetNextItemWidth(ComboWide(kLength, 2));
 
@@ -6434,9 +6439,9 @@ static void StyleHelp(Config* config, const CostStatus& costs, const LabStatus& 
     }
 
     ImGui::EndDisabled();
-    HelpMarker("It begins with your settings of now: something else is only taken when you like it better, and at the end you see both once more."
-               "\nWhere there is nothing to see between two pictures you are not asked."
-               "\nIt costs no frames, but for Clean outlines, a little. Best after Help me choose of DLSS 5 Lab: the number of passes changes the look as well.");
+    HelpMarker("It starts from your settings of now. A new one is only kept if you like it better, and at the end you compare before and after.\n"
+               "Where two versions cannot be told apart, you are not asked.\n"
+               "The look does not slow the game down. Do \"Help me choose\" of the tab DLSS 5 Lab first: what you choose there changes the look too.");
 
     if (g_styleBefore.has_value())
     {
@@ -6448,9 +6453,9 @@ static void StyleHelp(Config* config, const CostStatus& costs, const LabStatus& 
 
     if (g_styleFound.has_value() && !LabLooking())
     {
-        ImGui::TextWrapped(Lang::T("Found, and not put on yet: %s"), LookSaid(*g_styleFound).c_str());
+        ImGui::TextWrapped(Lang::T("Found, but not in use yet: %s"), LookSaid(*g_styleFound).c_str());
 
-        if (ImGui::Button("Put it on"))
+        if (ImGui::Button("Use it"))
         {
             g_styleBefore = LookNow(config);
             LookPut(config, *g_styleFound);
@@ -6728,18 +6733,18 @@ static void DrawChoosing()
         else if (c.at == At::Walk)
         {
             line(c.chosen.empty()       ? "Go in front of a face, in daylight, and stand still."
-                 : c.chosen.size() == 1 ? "Now an open scene: go where you can see far, some pretty scenery, and stand still."
+                 : c.chosen.size() == 1 ? "Now a landscape: go where you can see far, and stand still."
                                         : "Go somewhere dark, and stand still.");
             count();
         }
         else if (c.at == At::Town)
         {
-            line("Now Calibrate. Go to a busy place, a town or a crowd: what is smooth there is smooth everywhere.");
+            line("Last step: keeping the game smooth. Go to a heavy place, a town or a crowd: what is smooth there is smooth everywhere.");
 
             if (c.armed)
             {
                 smaller(1.3f);
-                ImGui::TextColored(green, "%s", Lang::T(pad ? "A: start Calibrate" : "Up arrow: start Calibrate"));
+                ImGui::TextColored(green, "%s", Lang::T(pad ? "A: start the test (2 to 3 minutes, without moving)" : "Up arrow: start the test (2 to 3 minutes, without moving)"));
                 smaller(0.75f);
                 line("Not there yet? Just walk on.");
             }
@@ -6753,14 +6758,14 @@ static void DrawChoosing()
         else if (c.at == At::Pictures)
         {
             const auto costs = GetCosts();
-            line("The pictures are being made");
+            line("The pictures of your game are being prepared");
             ImGui::ProgressBar(costs.steps > 0 ? std::clamp((float) (costs.step - 1) / (float) costs.steps, 0.0f, 1.0f) : 0.0f, ImVec2(high * 18.0f, high * 0.5f), "");
             smaller(0.75f);
             line(pad ? "The game does not get your controls meanwhile. B: stop" : "The game does not get your controls meanwhile. Backspace: stop");
         }
         else if (c.at == At::Ready)
         {
-            line("Two pictures at a time: which one do you like better?");
+            line("You will see the same picture in two versions. Which one do you like better?");
             smaller(0.8f);
             ImGui::Spacing();
             line(pad ? "LB, RB: from one to the other" : "Left arrow, right arrow: from one to the other");
@@ -6775,13 +6780,13 @@ static void DrawChoosing()
         {
             if (c.even)
             {
-                line("One last question, in the game itself: which one do you like better?");
-                line("Walk, stop, and look: both cost the same.");
+                line("One last question, this time while playing: which of the two versions do you like better?");
+                line("Walk, stop, look around. The game is just as fast with both: only your eyes decide.");
             }
             else
             {
-                line("Now the Speed, in the game itself: walk, and turn the view.");
-                line("Are both fine with you while playing?");
+                line("Now in motion: play normally, walk, and turn the view. You go between a finer version and a lighter one.");
+                line("Does either of them bother you while playing, with trails or flicker for example?");
             }
 
             smaller(0.8f);
@@ -6794,13 +6799,13 @@ static void DrawChoosing()
             }
             else
             {
-                line(pad ? "Y: both are fine" : "Down arrow: both are fine");
-                line(pad ? "A: only the one that is on is fine" : "Up arrow: only the one that is on is fine");
+                line(pad ? "Y: neither, both are fine" : "Down arrow: neither, both are fine");
+                line(pad ? "A: the other one bothers me, keep the one on the screen" : "Up arrow: the other one bothers me, keep the one on the screen");
             }
 
             line(pad ? "B: stop" : "Backspace: stop");
             ImGui::TextColored(green, "%s", Lang::T(c.even ? "The game stutters for a moment at every change: DLSS 5 is loaded anew. That does not count."
-                                                           : "A small visual concession here gives much elsewhere: a smoother game, and room for heavy scenes."));
+                                                           : "The lighter one makes the game smoother, and keeps some reserve for heavy scenes."));
             ImGui::TextDisabled("%s", Lang::T(pad ? "The sticks and triggers stay with the game, its buttons do not." : "The mouse and all other keys stay with the game."));
             ImGui::Spacing();
 
@@ -6848,17 +6853,17 @@ static void DrawChoosing()
 
             if (c.second)
             {
-                ImGui::TextColored(green, Lang::T("This one: %+.0f%% performance. Is it good enough?"), gain);
+                ImGui::TextColored(green, Lang::T("This one makes the game faster: %+.0f%%. Do you like it as well?"), gain);
                 FramesText(ChooseFrame(lab, c.cheap), ChooseFrame(lab, c.best), gain);
             }
             else
             {
-                ImGui::Text(Lang::T("The one you chose. The other: %+.0f%% performance."), gain);
+                ImGui::Text(Lang::T("This is the one you chose. The other one makes the game faster: %+.0f%%."), gain);
                 ImGui::Text(Lang::T("%.1f ms a frame"), ChooseFrame(lab, c.best));
             }
 
             if (c.offers > 1)
-                line("Between the two: closer to your choice.");
+                line("A new version, closer to your choice.");
 
             smaller(0.75f);
             line(pad ? "LB, RB: from one to the other" : "Left arrow, right arrow: from one to the other");
@@ -6873,10 +6878,10 @@ static void DrawChoosing()
                 ImGui::TextColored(green, Lang::T("Speed: x%d at most"), Config::Instance()->DlssNrMaxPace.value_or_default());
 
             smaller(0.75f);
-            line(pad ? "A: on to Calibrate" : "Up arrow: on to Calibrate");
+            line(pad ? "A: last step, keep the game smooth" : "Up arrow: last step, keep the game smooth");
 
             if (c.two && c.chosen.size() < 3)
-                line(pad ? "Y: see at another place first" : "Down arrow: see at another place first");
+                line(pad ? "Y: compare again in another place first" : "Down arrow: compare again in another place first");
 
             line(pad ? "B: back to the menu" : "Backspace: back to the menu");
         }
@@ -6899,12 +6904,13 @@ static void MaxPaceCombo(Config* config)
         if (config->DlssNrMaxPace.value_or_default() <= kPace[i])
             at = i;
 
-    if (ImGui::Combo("Speed to aim for, at most", &at, kName, IM_ARRAYSIZE(kName)))
+    if (ImGui::Combo("Highest Speed of DLSS 5", &at, kName, IM_ARRAYSIZE(kName)))
         config->DlssNrMaxPace = kPace[at];
 
-    HelpMarker("DLSS 5 on every second, third... frame leaves room for more of it, and shows more faults where things move."
-               "\nCalibrate goes above this only where nothing else is smooth. What is above is the reserve: Auto goes there in heavier scenes, and comes back."
-               "\nx4 leaves a good one. x8 leaves none. DLSS 5 Lab lets you see it while you play.");
+    HelpMarker("x4 means that DLSS 5 works on one frame in four, and its work is carried over to the three others. The higher, the lighter for your graphics\n"
+               "card, but the more small faults are seen where things move.\n"
+               "The test does not go above this unless nothing else is smooth. In a heavy scene DLSS 5 may go higher for a moment, then it comes back.\n"
+               "x4 is a good middle: it keeps some reserve. x8 keeps none.");
 }
 
 static void ChooseMenu(Config* config, const CostStatus& costs, const LabStatus& lab)
@@ -6916,20 +6922,20 @@ static void ChooseMenu(Config* config, const CostStatus& costs, const LabStatus&
         LabAt(0);
 
     ImGui::SeparatorText("Help me choose");
-    ImGui::TextWrapped("%s", Lang::T("Two at a time, on the whole screen, without a word of what they are: you say which one you like better, and Calibrate does the rest."
-                                     " Only what your graphics card can carry is shown."));
+    ImGui::TextWrapped("%s", Lang::T("The menu closes, and a picture of your game is shown on the whole screen, in two versions. You go from one to the other and say which one is more beautiful. After a few questions, the DLSS 5 settings you like best are known. Your graphics card can run every version you are shown."));
 
     if (c.chosen.empty())
     {
-        ImGui::Checkbox("The Speed too, while playing", &g_chooseSpeed);
-        HelpMarker("How high Speed may go is a matter of taste as well: more of DLSS 5 fits, and more faults are seen where things move."
-                   "\nAfter the pictures you walk around in your game with what you chose, and a button goes from one Speed to another.");
+        ImGui::Checkbox("Then compare in motion too, while playing", &g_chooseSpeed);
+        HelpMarker("DLSS 5 can work on every frame of the game, or only on one in two, three, four... That is its Speed. The higher it is, the lighter for your\n"
+                   "graphics card, but the more small faults can be seen where things move.\n"
+                   "Ticked: after the pictures you walk around in your game, a button goes from one Speed to another, and you say whether you mind.");
 
         if (!g_chooseSpeed)
             MaxPaceCombo(config);
 
         int length = g_chooseThorough ? 1 : 0;
-        const char* const kLength[] = { "Quick: a face only", "Thorough: a face, then an open scene" };
+        const char* const kLength[] = { "Quick: one place, in front of a face", "Thorough: two places, a face and then a landscape" };
 
         ImGui::SetNextItemWidth(ComboWide(kLength, 2));
 
@@ -6948,13 +6954,14 @@ static void ChooseMenu(Config* config, const CostStatus& costs, const LabStatus&
         }
 
         ImGui::EndDisabled();
-        HelpMarker("Everything is said on the screen, and done with the gamepad or the arrow keys: the menu closes and comes back at the end."
-                   "\nBest in front of a face, in daylight. How many frames the game is to draw is taken from Calibrate, in the DLSS 5 tab.");
+        HelpMarker("Before you start: stand in front of a character's face, in daylight.\n"
+                   "Then everything is explained on the screen, and you answer with the gamepad or the arrow keys. The menu comes back at the end.\n"
+                   "How many frames per second you want is set in the tab DLSS 5.");
         return;
     }
 
     if (const int same = (int) std::count(c.chosen.begin(), c.chosen.end(), c.best); c.chosen.size() > 1)
-        ImGui::Text(Lang::T("%.1f ms a time. Chosen at %d of %d places."), c.best.ms, same, (int) c.chosen.size());
+        ImGui::Text(Lang::T("You chose this version in %d of the %d places."), same, (int) c.chosen.size());
 
     // What is next to it, on both sides: two lighter ones, two heavier ones, and the one chosen by eye in green between them.
     if (c.own.ms <= 0.0)
@@ -7003,9 +7010,9 @@ static void ChooseMenu(Config* config, const CostStatus& costs, const LabStatus&
     const int own = (int) (std::find(list.begin(), list.end(), c.own) - list.begin());
     const ImVec4 green(0.45f, 0.95f, 0.5f, 1.0f);
     ImGui::Spacing();
-    ImGui::TextUnformatted("Lighter or heavier? In green, the one you chose by eye.");
+    ImGui::TextWrapped("%s", Lang::T("Your choice is in green. Above it, versions that make the game faster; below it, heavier ones."));
     ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
-    ImGui::TextWrapped("%s", Lang::T("The look is compared on your own pictures: colours and contrast. Another number of passes is mostly another one."));
+    ImGui::TextWrapped("%s", Lang::T("\"Same look\" means that colours and light are nearly those of your choice. It is measured, but trust your eyes: press \"See it\"."));
     ImGui::PopStyleColor();
     ImGui::PushFontSize(ImGui::GetFontSize() * 1.15f);
 
@@ -7093,7 +7100,7 @@ static void ChooseMenu(Config* config, const CostStatus& costs, const LabStatus&
     ImGui::PopFontSize();
 
     if (heaviest)
-        ImGui::TextDisabled("%s", Lang::T("Nothing heavier fits at that Speed."));
+        ImGui::TextWrapped("%s", Lang::T("Your graphics card cannot run a heavier version smoothly."));
 
     ImGui::Spacing();
 
@@ -7120,7 +7127,7 @@ static void ChooseMenu(Config* config, const CostStatus& costs, const LabStatus&
     ImGui::BeginDisabled(costs.measuring || !costs.valid);
 
     // Not for the one it was done with: there would be nothing new. In a heavier place, the DLSS 5 tab has it.
-    if (!on && ImGui::Button("Calibrate with the green one"))
+    if (!on && ImGui::Button("Last step: make the game smooth with my choice"))
     {
         g_labAt = -1;
         ShowLab(-1);
@@ -7128,14 +7135,14 @@ static void ChooseMenu(Config* config, const CostStatus& costs, const LabStatus&
     }
 
     if (!on)
-        ImGui::TextWrapped("%s", Lang::T("It keeps your choice, looks for the Speed that stays smooth with it, and puts it on. That is all that is left to do."));
+        ImGui::TextWrapped("%s", Lang::T("Your graphics card is tested for two to three minutes with the green version, and what keeps the game smooth is set for you. This is what is called \"calibrating\"."));
 
     if (c.two && c.chosen.size() < 3)
     {
-        if (ImGui::Button("Check it at another place"))
+        if (ImGui::Button("Compare again in another place"))
             ChooseWalk(Choosing::At::Walk);
 
-        ImGui::TextWrapped("%s", Lang::T(c.chosen.size() == 1 ? "The two pictures you liked best once more, where you can see far. Half a minute." : "The two pictures you liked best once more, somewhere dark. Half a minute."));
+        ImGui::TextWrapped("%s", Lang::T(c.chosen.size() == 1 ? "The two versions you liked best, once more, this time in front of a landscape. Half a minute, to be sure." : "The two versions you liked best, once more, this time somewhere dark. Half a minute, to be sure."));
     }
 
     ImGui::EndDisabled();
@@ -7236,7 +7243,7 @@ void RenderLighten(Config* config, float menuResScale)
         ImGui::PopFontSize();
         ImGui::SameLine();
         ImGui::AlignTextToFramePadding();
-        ImGui::TextUnformatted("Go to the right, one step at a time: only DLSS 5 gets lighter.");
+        ImGui::TextUnformatted("Choose a button further to the right: DLSS 5 gets lighter.");
 
         const float high = ImGui::GetTextLineHeight() * 2.0f + ImGui::GetStyle().FramePadding.y * 2.0f, arrow = 46.0f * menuResScale;
         ImGui::BeginDisabled(at == 0);
@@ -7387,14 +7394,13 @@ void RenderLabMenu(Config* config, float menuResScale)
     ImGui::Spacing();
 
     // For who wants to know more.
-    if (!ImGui::CollapsingHeader("Measure every size yourself"))
+    if (!ImGui::CollapsingHeader("For the curious: measure every size of DLSS 5"))
     {
         ImGui::PopItemWidth();
         return;
     }
 
-    ImGui::TextWrapped("%s", Lang::T("What a smaller DLSS 5 costs, and what it does to the picture. From 100% to 50%, on the same half second of the game, with everything else"
-                                     " off: no Speed, no Periphery, no corrections."));
+    ImGui::TextWrapped("%s", Lang::T("DLSS 5 can work on a smaller copy of the picture: that is lighter, but less fine. Here every size from 100% to 50% is tried on the same half second of your game, to see what each one costs and what it does to the picture. You do not need this to play."));
     static int passes = 1, which = 1, other = 75;
     ImGui::SliderInt("Passes##lab", &passes, 1, 3);
     HelpMarker("One is DLSS 5 by itself. With more of them each works on what the one before has made.");
@@ -7975,12 +7981,12 @@ void RenderStyleMenu(Config* config, float menuResScale)
 {
     static std::optional<Looks> before;
     ImGui::PushItemWidth(260.0f * menuResScale);
-    ImGui::TextWrapped("%s", Lang::T("All that changes how the picture looks. What makes it smoother or lighter is in the tab DLSS 5."));
+    ImGui::TextWrapped("%s", Lang::T("Everything about the look of the picture: colours, contrast, skin. For a smoother game, see the tab DLSS 5."));
 
     if (const int key = config->DlssNrCompareKey.value_or_default(); key >= VK_F1 && key <= VK_F24)
     {
         ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
-        ImGui::TextWrapped(Lang::T("F%d in the game: your settings, DLSS 5 as it was made, and without it, in turn."), key - VK_F1 + 1);
+        ImGui::TextWrapped(Lang::T("Press F%d while playing to compare: your settings, then DLSS 5 without any setting, then the game without DLSS 5."), key - VK_F1 + 1);
         ImGui::PopStyleColor();
     }
 
@@ -8040,16 +8046,8 @@ void RenderStyleMenu(Config* config, float menuResScale)
     if (std::fabs(transfer - 1.0f) > 0.005f && ImGui::SmallButton("Reset##detail"))
         config->DlssNrTransferStrength = 1.0f;
 
-    HelpMarker("How far the frame moves toward the model's picture."
-                   "\n\nThe model's answer is not added to the frame -- it is a complete picture of its"
-                   "\nown, rescaled so its luminance sits where the original says it should. This"
-                   "\nblends between the two, so both ends are real pictures and everything between"
-                   "\nthem is one too."
-                   "\n\n0 gives back exactly what the upscaler produced. 1 is the model's picture."
-                   "\n\nAbove 1 carries on past it in the same direction, which is not something the"
-                   "\nmodel asked for -- use it to see what it is doing, then come back down. This"
-                   "\nis the control to push if you want more effect: Intensity belongs to the model"
-                   "\nand it decides what to do with it.");
+    HelpMarker("How much of DLSS 5 you see. This is the first slider to use for a stronger or a weaker effect.\n\n"
+               "0: the game without DLSS 5. 1: as DLSS 5 made it. Between the two: a mix. Above 1: the effect is exaggerated.");
 
     StylePart("Added light", config->DlssNrLight, 0.0f, 1.0f, "%d%%");
     HelpMarker("What DLSS 5 makes brighter. 0%: the light stays the game's own. 100%: as DLSS 5 made it. 200%: twice as far.");
@@ -8057,7 +8055,7 @@ void RenderStyleMenu(Config* config, float menuResScale)
     HelpMarker("What DLSS 5 makes darker, each place next to an object included. 0%: the shadows stay the game's own. 100%: as DLSS 5 made them."
                "\n200%: twice as deep.");
 
-    DeferredSlider("Local tone", &config->DlssNrLocalTone, 0.0f, 2.0f, 1.0f);
+    DeferredSlider("Local contrast", &config->DlssNrLocalTone, 0.0f, 2.0f, 1.0f);
 
     HelpMarker("How much darker the dark places and brighter the bright ones become, each next to what is around it. Read when the model is built:"
                "\nthe picture stops for a moment when the slider is let go of.");
@@ -8082,23 +8080,14 @@ void RenderStyleMenu(Config* config, float menuResScale)
     if (std::fabs(colour - 1.0f) > 0.005f && ImGui::SmallButton("Reset##colour"))
         config->DlssNrColourStrength = 1.0f;
 
-    HelpMarker("Whether the model's colour arrives with its light."
-                   "\n\n0 keeps the game's own hue exactly -- every pixel is the original colour with"
-                   "\nonly its brightness carrying the model's verdict. Game-accurate colour, with"
-                   "\nthe detail. 1 brings the model's colour as well, in its own hue, clamped into"
-                   "\nAP1 so nothing unreachable is asked for."
-                   "\n\nThis cannot shift hue on its own: it interpolates between two finished"
-                   "\npictures rather than adding a colour difference to one, which is what used to"
-                   "\nlet a warm subject come back green."
-                   "\n\nAbove 1 it OVER-SATURATES: the colour keeps its hue but grows more vivid,"
-                   "\nand rolls off at the edge of what the display can show rather than clipping"
-                   "\ninto a flat blown patch. 1 is the model's own colour; push past it for punch.");
+    HelpMarker("How much of DLSS 5's colours you see.\n\n"
+               "0: the game's own colours, only light and shade change. 1: the colours of DLSS 5. Above 1: more vivid.");
 
     StylePart("Cold <> Warm", config->DlssNrWarmth, -1.0f, 0.0f, "%+d%%");
     HelpMarker("The whole picture a little bluer to the left, a little more golden to the right. Its brightness stays. In the middle nothing is changed.");
 
     ImGui::SeparatorText("Detail and sharpness");
-    DeferredSlider("Local structure", &config->DlssNrLocalStructure, 0.0f, 2.0f, 1.0f);
+    DeferredSlider("Relief and detail", &config->DlssNrLocalStructure, 0.0f, 2.0f, 1.0f);
 
 
     HelpMarker("How much relief DLSS 5 draws: folds, pores, bark, stone. Read when the model is built: the picture stops for a moment when the slider"
@@ -8107,16 +8096,16 @@ void RenderStyleMenu(Config* config, float menuResScale)
     ImGui::TextDisabled("%s", Lang::T("The sharpness of the whole picture is at the bottom of this page."));
 
     ImGui::SeparatorText("Faces and skin");
-    DeferredSlider("Skin structure", &config->DlssNrSkinStructure, -1.0f, 2.0f, -1.0f);
+    DeferredSlider("Relief of the skin", &config->DlssNrSkinStructure, -1.0f, 2.0f, -1.0f);
 
-    HelpMarker("-1 means follow local structure, and is the model's own default -- it is not a"
-                   "\nstrength of zero. 0 and above set skin independently of the rest of the frame.");
+    HelpMarker("-1: the skin follows \"Relief and detail\", as DLSS 5 does by itself. From 0 up, the skin has a setting of its own: 0 for none, higher for\n"
+               "more marked pores and wrinkles.");
 
     bool autoMask = config->DlssNrAutoMask.value_or_default();
     if (ImGui::Checkbox("Auto skin mask", &autoMask))
         config->DlssNrAutoMask = autoMask;
 
-    HelpMarker("DLSS 5 looks for the skin itself, and Skin structure is for what it found. Off, that slider does nothing on its own.");
+    HelpMarker("DLSS 5 finds the skin in the picture by itself, and \"Relief of the skin\" acts on it. Leave it on: without it that slider does nothing.");
 
     ImGui::SeparatorText("Only a part of the picture");
     static const char* regionNames[] = { "Whole frame", "Scenery only (keep characters)",

@@ -2,12 +2,12 @@
 Fotograma más largo: compensado por los demás|
 = What the GPU has to do on the heaviest frames, the game's part (from the GPU's load, so roughly) and DLSS 5's, against\nthe time each frame has at your frame rate. A frame that takes longer only matters when the light ones after it do not\nmake up for it: whether they do is measured. When they do not, frames come late even though the average is fine, and\nthe picture is less smooth. A higher Speed does not shorten them, it only makes them rarer: Periphery,\nthe first pass at two thirds or one pass less do.|
 Lo que la tarjeta gráfica debe hacer en los fotogramas más pesados: la parte del juego (según la carga, así que aproximada) y la\nde DLSS 5, frente al tiempo que tiene cada fotograma. Uno demasiado largo solo importa si los ligeros que siguen no lo compensan:\nse mide. Si no, llegan tarde aunque la media sea buena, y la imagen es menos fluida.\nUna Speed más alta no los acorta, solo los hace más raros: lo que ayuda es Periphery, la primera pasada a dos tercios o una\npasada menos.|
-= Finds the best picture that stays smooth where you are. A heavy scene is best, with people walking about if there are some. If the game stutters in another one later, calibrate again there.|
-Encuentra la mejor imagen que sigue fluida donde estás. Lo ideal es una escena pesada, con gente que pase si la hay. Si el juego da tirones después en otro sitio, calibra allí de nuevo.|
+= Finds the most beautiful picture your graphics card can keep smooth. Go to a heavy place, a town or a crowd for example, and stand still: it takes two to three minutes. If the game stutters somewhere else later, do it again there.|
+Encuentra la imagen más bonita que tu tarjeta gráfica puede mantener fluida. Ve a un sitio pesado, una ciudad o una multitud por ejemplo, y no te muevas: tarda dos o tres minutos. Si el juego va a tirones en otro sitio más tarde, repítelo allí.|
 = Stand still. The menu may be closed. The same half second is shown again and again: that is how the settings are compared.|
 No te muevas. El menú puede estar cerrado. El mismo medio segundo se repite una y otra vez: así se comparan los ajustes.|
-= Go where the game is heavy and stand still, for two or three minutes. First it looks at how smooth the game is with your own\nsettings. Then every setting is tried on the same half second of the game, played again: what it saves, and how far its\npicture is from DLSS 5 with nothing saved. Then the best ones run for real, from the best picture down, and the first that\nis smooth is put on and saved. Yours are kept when nothing better is smooth. Undo brings back the ones from before.\nClean outlines, Trails and the look of DLSS 5 stay as they are.|
-Ve a donde el juego sea pesado y quédate quieto dos o tres minutos. Primero mira si el juego es fluido con tus ajustes. Luego cada\najuste se prueba con el mismo medio segundo del juego, repetido: lo que ahorra y cuánto se aleja su imagen de DLSS 5 sin ahorrar\nnada. Después los mejores funcionan de verdad, de la mejor imagen hacia abajo, y el primero que es fluido se aplica y se guarda.\nLos tuyos se quedan si nada mejor es fluido. Deshacer devuelve los de antes.\nClean outlines, Trails y el estilo de DLSS 5 no cambian.|
+= What happens during the test:\n1. It checks whether the game is smooth with your settings of now.\n2. It tries the others on the same half second of the game, and compares what each one saves and what it does to the picture.\n3. It keeps the most beautiful one that is really smooth, and saves it.\n\nIf nothing is better, yours stay. \"Undo\" brings the old ones back. Your look (colours, contrast, skin) is not touched.|
+Qué pasa durante la prueba:\n1. Se comprueba si el juego va fluido con tus ajustes de ahora.\n2. Se prueban los demás en el mismo medio segundo del juego, para comparar lo que ahorra cada uno y lo que cambia en la imagen.\n3. Se queda y se guarda el más bonito que sea fluido de verdad.\n\nSi nada es mejor, se quedan los tuyos. «Deshacer» recupera los anteriores. Tu estilo (colores, contraste, piel) no se toca.|
 = Coverage|
 Cobertura|
 = Intensity|
@@ -22,12 +22,12 @@ Resolución del modelo|
 Fuerza|
 = Colour|
 Color|
-= Local structure|
-Estructura local|
-= Local tone|
-Tonos locales|
-= Skin structure|
-Estructura de la piel|
+= Relief and detail|
+Relieve y detalle|
+= Local contrast|
+Contraste local|
+= Relief of the skin|
+Relieve de la piel|
 = custom|
 personalizado|
 = Default|
@@ -112,12 +112,12 @@ movimiento rápido: modelo el doble de veces|
 Cambia la frecuencia del modelo según lo que se mueve en la imagen, en tres regímenes estables:\n\n  quieto             la mitad de veces (hasta 1 fotograma de 8): nada que rehacer\n  en movimiento      el intervalo ajustado arriba\n  movimiento rápido  el doble de veces: hay más de nuevo en cada fotograma\n\nUn régimen solo cambia cuando el movimiento lo ha dejado claramente: el ritmo se mantiene.|
 = Detail strength|
 Fuerza del detalle|
-= How far the frame moves toward the model's picture.\n\nThe model's answer is not added to the frame -- it is a complete picture of its\nown, rescaled so its luminance sits where the original says it should. This\nblends between the two, so both ends are real pictures and everything between\nthem is one too.\n\n0 gives back exactly what the upscaler produced. 1 is the model's picture.\n\nAbove 1 carries on past it in the same direction, which is not something the\nmodel asked for -- use it to see what it is doing, then come back down. This\nis the control to push if you want more effect: Intensity belongs to the model\nand it decides what to do with it.|
-Hasta dónde va la imagen hacia la del modelo.\n\n0 devuelve exactamente lo que produjo el escalador. 1 es la imagen del modelo. Entre ambos, una mezcla.\n\nPor encima de 1 sigue en la misma dirección, algo que el modelo no pidió: sirve para ver lo que hace.\nEs el control para tener más efecto: Intensidad pertenece al modelo, que decide qué hacer con ella.|
+= How much of DLSS 5 you see. This is the first slider to use for a stronger or a weaker effect.\n\n0: the game without DLSS 5. 1: as DLSS 5 made it. Between the two: a mix. Above 1: the effect is exaggerated.|
+Cuánto ves de DLSS 5. Es el primer control que tocar para un efecto más fuerte o más discreto.\n\n0: el juego sin DLSS 5. 1: tal como lo hizo DLSS 5. Entre los dos: una mezcla. Más de 1: el efecto se exagera.|
 = Colour strength|
 Fuerza del color|
-= Whether the model's colour arrives with its light.\n\n0 keeps the game's own hue exactly -- every pixel is the original colour with\nonly its brightness carrying the model's verdict. Game-accurate colour, with\nthe detail. 1 brings the model's colour as well, in its own hue, clamped into\nAP1 so nothing unreachable is asked for.\n\nThis cannot shift hue on its own: it interpolates between two finished\npictures rather than adding a colour difference to one, which is what used to\nlet a warm subject come back green.\n\nAbove 1 it OVER-SATURATES: the colour keeps its hue but grows more vivid,\nand rolls off at the edge of what the display can show rather than clipping\ninto a flat blown patch. 1 is the model's own colour; push past it for punch.|
-Si el color del modelo llega con su luz.\n\n0 conserva exactamente el tono del juego, solo el brillo sigue al modelo. 1 trae también el color del modelo.\n\nPor encima de 1 SOBRESATURA: el tono se mantiene, el color es más vivo y se suaviza en el límite de la pantalla.|
+= How much of DLSS 5's colours you see.\n\n0: the game's own colours, only light and shade change. 1: the colours of DLSS 5. Above 1: more vivid.|
+Cuánto ves de los colores de DLSS 5.\n\n0: los colores del juego, solo cambian la luz y las sombras. 1: los colores de DLSS 5. Más de 1: más vivos.|
 = Whole frame|
 Toda la imagen|
 = Scenery only (keep characters)|
@@ -462,8 +462,8 @@ Preset del modelo|
 nvngx_dlssnr.dll 310.9.16 trae dos modelos, y Por defecto es ahí el Preset 2. Los archivos más antiguos solo tienen el primero.\nEl Preset 1 dibuja sombras y reflejos más fuertes, y más halo alrededor de los personajes.|
 = The model's own strength control, applied inside it. Distinct from detail\nstrength above, which scales the result afterwards.|
 La fuerza propia del modelo, aplicada dentro de él. Distinta de Fuerza del detalle, que dosifica el resultado después.|
-= -1 means follow local structure, and is the model's own default -- it is not a\nstrength of zero. 0 and above set skin independently of the rest of the frame.|
--1 sigue la estructura local: es lo que trae el modelo, no una fuerza nula. Desde 0, la piel se ajusta aparte.|
+= -1: the skin follows \"Relief and detail\", as DLSS 5 does by itself. From 0 up, the skin has a setting of its own: 0 for none, higher for\nmore marked pores and wrinkles.|
+-1: la piel sigue a «Relieve y detalle», como hace DLSS 5 por sí solo. A partir de 0, la piel tiene su propio ajuste: 0 para ninguno, más alto\npara poros y arrugas más marcados.|
 = Auto skin mask|
 Máscara de piel automática|
 = Lets the model find skin itself rather than treating the frame uniformly.|
@@ -2132,8 +2132,8 @@ Desactiva|
 Activa|
 = Clear|
 Vaciar|
-= Synthesises detail in the upscaler's output, before frame generation sees it.\n\nNeeds two similarly named files beside OptiScaler, one character apart:\n  nvngx_dlssnr.dll       NVIDIA's model (~165 MB) -- you supply it\n  nvngx.dll_dlssnr.dll   the forwarder (~13 KB) -- ships in this package\nUndocumented and driven directly, so none of this is officially supported.|
-Añade detalle a la imagen ampliada, antes de que la vea la generación de fotogramas.\n\nHacen falta dos archivos de nombre parecido junto a OptiScaler:\n  nvngx_dlssnr.dll       el modelo de NVIDIA (~165 MB), lo pones tú\n  nvngx.dll_dlssnr.dll   el intermediario (~13 KB), viene incluido\nSin documentar y manejado directamente: nada de esto tiene soporte oficial.|
+= DLSS 5 is NVIDIA's artificial intelligence that redraws every picture of the game: more realistic light, skin and materials.\n\nTwo files with nearly the same name have to be next to OptiScaler:\n  nvngx_dlssnr.dll       NVIDIA's own (~165 MB): you have to get it yourself\n  nvngx.dll_dlssnr.dll   the link between the two (~13 KB): it comes with OptiScaler\nNVIDIA does not support this use officially.|
+DLSS 5 es la inteligencia artificial de NVIDIA que redibuja cada imagen del juego: luz, piel y materiales más realistas.\n\nDos archivos con nombres casi iguales tienen que estar junto a OptiScaler:\n  nvngx_dlssnr.dll       el de NVIDIA (~165 MB): lo tienes que conseguir tú\n  nvngx.dll_dlssnr.dll   el enlace entre los dos (~13 KB): viene con OptiScaler\nNVIDIA no admite oficialmente este uso.|
 = Can be toggled with a key -- bind it under Keybinds, \"Neural Rendering\".|
 Una tecla puede activarlo: Menú, luego Teclas.|
 = Off. The model stays loaded, so turning this back on is immediate.|
@@ -2142,8 +2142,8 @@ No. El modelo sigue cargado: volver a activarlo es inmediato.|
 Desactivado en esta sesión: %s.|
 = Retry|
 Reintentar|
-= Waiting for the upscaler to run.|
-Esperando a que arranque el escalador.|
+= Waiting for the game itself: in a menu or while it loads, that is normal. If it stays so while you play, turn on DLSS, FSR or XeSS in the game's options.|
+Esperando al juego: en un menú o durante la carga es normal. Si sigue así mientras juegas, activa DLSS, FSR o XeSS en las opciones del juego.|
 =   (model running, edit hidden)|
   (modelo en marcha, efecto oculto)|
 = Running%s - %.2f ms per frame%s|
@@ -2287,7 +2287,7 @@ Algunos juegos de Vulkan dibujan del revés y giran la imagen al final: DLSS 5 v
 = Not possible here.|
 Aquí no es posible.|
 = Adjust Speed by itself|
-Ajustar Speed solo|
+Ajustar la velocidad solo|
 = Speed goes up when the GPU is over Max GPU load, up to x8, and comes back when there is room again.\nIt needs a frame limit: the game's, V-Sync or the driver's. Without one the GPU is always full, and Speed stays high.\nOff: Speed stays where you put it. Direct3D 12, NVIDIA driver.|
 Speed sube cuando la GPU pasa de Carga máxima de la GPU, hasta x8, y baja cuando vuelve a haber sitio.\nHace falta un límite de fotogramas: del juego, V-Sync o el controlador. Sin él la GPU está siempre al límite y Speed se queda alta.\nDesactivado: Speed se queda donde la pongas. Direct3D 12, controlador NVIDIA.|
 = Now: GPU %.0f%%|
@@ -2322,12 +2322,12 @@ Mostrar el estado en pantalla|
 La Speed real (fotogramas por ejecución del modelo, contados), los fotogramas calculados por segundo sin generación, la carga de la GPU y\nsi todos duran igual. Algo irregular apenas se ve. Los tirones se notan a cualquier frecuencia: un modelo más ligero (1 pasada,\nPeriphery, menor resolución) lo iguala.|
 = Calibrate|
 Calibrar|
-= Passes wanted|
-Pasadas deseadas|
-= How strong DLSS 5 is. Calibrate never takes one away: when they do not fit, it says so.|
-La fuerza de DLSS 5. Calibrar nunca quita ninguna: si no caben, lo dice.|
-= FPS wanted on screen|
-FPS deseados en pantalla|
+= Passes of DLSS 5|
+Pasadas de DLSS 5|
+= A pass is DLSS 5 working on the picture once. With 2 or 3, it works again on its own result: a stronger effect, but more work for the\ngraphics card. 1 or 2 suit most cards, 3 is for fast ones.\nCalibrate never takes one away: when they are too heavy, it says so.|
+Una pasada es DLSS 5 trabajando una vez en la imagen. Con 2 o 3 vuelve a trabajar sobre su propio resultado: más efecto, pero más trabajo\npara la tarjeta gráfica. 1 o 2 van bien en la mayoría de las tarjetas, 3 en las rápidas.\nLa calibración nunca quita ninguna: si es demasiado, lo dice.|
+= Frames per second you want on screen|
+Imágenes por segundo deseadas|
 = What you see on the screen, the frames of frame generation included.\nThe game, V-Sync or the driver has to hold that rate: Calibrate makes room for it, it does not limit anything.|
 Lo que ves en pantalla, incluidos los fotogramas generados.\nEl juego, V-Sync o el controlador deben mantener esa frecuencia: Calibrar le hace sitio, no limita nada.|
 = Found: on, x%d|
@@ -2352,8 +2352,8 @@ Se detecta sola la de OptiScaler, DLSS Frame Generation y FSR 3.1 o posterior de
 %d en pantalla, sin generación: el juego dibuja los %.0f.|
 = Max GPU load|
 Carga máxima de la GPU|
-= Calibrate leaves this much free, and Speed goes up when the GPU works harder than this. 95% suits most games.\nLower: more in reserve for heavy scenes and a cooler GPU, but a picture with more saved on it.|
-Calibrar deja libre esa parte, y Speed sube cuando la GPU trabaja más. 95% va bien en casi todos los juegos.\nMás bajo: más reserva para escenas pesadas y una tarjeta más fresca, pero una imagen con más ahorro.|
+= How much of your graphics card may be used. The rest stays free for the heavier moments of the game: above this, DLSS 5 makes itself\nlighter. 95% suits most games. Lower: a cooler card and more in reserve, but a slightly less beautiful picture.|
+Qué parte de tu tarjeta gráfica se puede usar. El resto queda libre para los momentos más pesados: por encima, DLSS 5 se aligera solo.\nEl 95 % va bien en la mayoría de los juegos. Más bajo: tarjeta más fresca y más reserva, pero una imagen algo menos bonita.|
 = The game draws %.0f now, not %.0f: check the FPS wanted and frame generation.|
 El juego dibuja ahora %.0f, no %.0f: revisa los FPS deseados y la generación de fotogramas.|
 = The game draws %.0f now.|
@@ -2384,8 +2384,8 @@ no está invertida|
 El juego, o el mod que le añade DLSS, dice al escalador al revés lo que está cerca y lejos. La gente deja entonces una estela en el suelo.\nDeshacer lo deja como dice el juego, para siempre.|
 = Manual|
 Manual|
-= Frames per model run. x1: the model sees every frame, no trails. Higher: cheaper, more trails.\nWith \"Adjust Speed by itself\" this is the one it starts from and comes back to.|
-Fotogramas por ejecución del modelo. x1: el modelo ve cada uno, sin estelas. Más alto: más barato, más estelas.\nCon \"Ajustar Speed solo\", es el valor del que parte y al que vuelve.|
+= DLSS 5 does not have to work on every frame. x1: on every one, the most exact. x4: on one frame in four, and what it did is carried\nover to the three others: much lighter, but there can be small trails behind what moves.\nWith \"Adjust Speed by itself\", this is where it starts, and comes back to.|
+DLSS 5 no tiene que trabajar en cada imagen. x1: en todas, lo más exacto. x4: en una de cada cuatro, y su trabajo se traslada a las otras\ntres: mucho más ligero, pero puede haber pequeñas estelas detrás de lo que se mueve.\nCon «Ajustar la velocidad solo», es la velocidad de partida, a la que se vuelve.|
 = Old edits (up to %.2f s): more ghosting likely.|
 Respuestas viejas (hasta %.2f s): probablemente más estelas.|
 = Safe start: Speed and the extra passes wait for the game to load.|
@@ -2394,8 +2394,8 @@ Inicio seguro: Speed y las pasadas extra esperan a que cargue el juego.|
 Inicio seguro: Speed y las pasadas extra llegan tras unos segundos.|
 = Passes|
 Pasadas|
-= How many times the model runs on its own answer: more detail each time, and one more model's cost and\nvideo memory (about 0.3 GB at 1080p). 1 or 2 for most games; 3 is for fast cards.\n2 passes from x2 and 3 passes from x3 run on a frame each, so that none is much longer than the others.|
-Cuántas veces trabaja el modelo sobre su propia respuesta: más detalle cada vez, y el coste y la memoria de vídeo de otro modelo (unos\n0.3 GB a 1080p). 1 o 2 en casi todos los juegos; 3 para tarjetas rápidas.\n2 pasadas desde x2 y 3 desde x3 van cada una en su fotograma, para que ninguno sea mucho más largo.|
+= A pass is DLSS 5 working on the picture once. With 2 or 3, it works again on its own result: a stronger effect, but more work for the\ngraphics card. 1 or 2 suit most cards, 3 is for fast ones.\nEach one also takes video memory: about 0.3 GB at 1080p.|
+Una pasada es DLSS 5 trabajando una vez en la imagen. Con 2 o 3 vuelve a trabajar sobre su propio resultado: más efecto, pero más trabajo\npara la tarjeta gráfica. 1 o 2 van bien en la mayoría de las tarjetas, 3 en las rápidas.\nCada una ocupa también memoria de vídeo: unos 0,3 GB a 1080p.|
 = Light|
 Ligero|
 = Medium|
@@ -3750,8 +3750,8 @@ casi llena|
 falta amd_fidelityfx_framegeneration_dx12.dll|
 = FSR FG is missing amd_fidelityfx_framegeneration_dx12.dll: XeFG is used instead|
 A FSR FG le falta amd_fidelityfx_framegeneration_dx12.dll: se usa XeFG|
-= Stand still. The menu closes meanwhile and comes back at the end; open it to stop. The same half second is shown again and again: that is how the settings are compared.|
-No te muevas. El menú se cierra y vuelve al final; ábrelo para parar. El mismo medio segundo se repite: así se comparan los ajustes.|
+= Stand still, the test is running. The menu closes and comes back at the end; open it to stop. The same half second of the game is shown again and again: that is normal, it is how the settings are compared.|
+No te muevas, la prueba está en marcha. El menú se cierra y vuelve al final; ábrelo para parar. Se ve una y otra vez el mismo medio segundo del juego: es normal, así se comparan los ajustes.|
 = The view turned too fast for the picture to be judged: measure again, half as fast.|
 La vista giró demasiado rápido para juzgar la imagen: mide otra vez, a la mitad de velocidad.|
 = without DLSS 5|
@@ -3792,8 +3792,8 @@ Hasta %d%% la imagen no cambia más de lo que DLSS 5 cambia por sí solo: %.1f m
 DLSS 5: %s|
 = Left, Right: another size    Up: hold for 100%    Down: back and forth    End: the game|
 Izquierda, Derecha: otro tamaño    Arriba: mantener para 100 %    Abajo: alternar    Fin: el juego|
-= What a smaller DLSS 5 costs, and what it does to the picture. From 100% to 50%, on the same half second of the game, with everything else off: no Speed, no Periphery, no corrections.|
-Lo que cuesta un DLSS 5 más pequeño y lo que le hace a la imagen. Del 100 % al 50 %, en el mismo medio segundo del juego, con todo lo demás apagado: sin velocidad, sin Periphery, sin correcciones.|
+= DLSS 5 can work on a smaller copy of the picture: that is lighter, but less fine. Here every size from 100% to 50% is tried on the same half second of your game, to see what each one costs and what it does to the picture. You do not need this to play.|
+DLSS 5 puede trabajar en una copia más pequeña de la imagen: más ligero, pero menos fino. Aquí se prueban todos los tamaños del 100 % al 50 % en el mismo medio segundo de tu juego, para ver lo que cuesta cada uno y lo que le hace a la imagen. No lo necesitas para jugar.|
 = Stand still. The menu closes meanwhile and comes back at the end; open it to stop.|
 No te muevas. El menú se cierra y vuelve al final; ábrelo para parar.|
 = One is DLSS 5 by itself. With more of them each works on what the one before has made.|
@@ -3874,8 +3874,8 @@ Qué parte de la imagen es al menos una décima más clara u oscura. Otro ambien
 La memoria de vídeo en uso entonces, juego incluido.|
 = From %s to %s, one place against another|
 De %s a %s, de un sitio a otro|
-= Calibrate starts from this one.|
-Calibrate parte de esta.|
+= The calibration starts from this one.|
+La calibración parte de esta.|
 = Not any more|
 Ya no|
 = Use for Calibrate|
@@ -3942,8 +3942,8 @@ Izquierda, Derecha: otra imagen    Retroceso: volver al menú|
 Mando    Izquierda, Derecha: otra imagen    B: volver al menú|
 = Choice %d|
 Elección %d|
-= Two pictures at a time: which one do you like better?|
-Dos imágenes cada vez: ¿cuál te gusta más?|
+= You will see the same picture in two versions. Which one do you like better?|
+Vas a ver la misma imagen en dos versiones. ¿Cuál prefieres?|
 = A: the one on the screen|
 A: prefiero la que se ve|
 = Y: no difference|
@@ -3968,8 +3968,8 @@ Dos imágenes cada vez, a pantalla completa, sin decir qué son: dices cuál te 
 Velocidad, como máximo|
 = About a minute for the pictures, standing still, then the choice. Best in front of a face, in daylight.\nHow many frames the game is to draw is taken from Calibrate, in the DLSS 5 tab.|
 Alrededor de un minuto para las imágenes, sin moverse, y luego la elección. Mejor ante una cara, de día.\nCuántas imágenes debe dibujar el juego se toma de Calibrate, en la pestaña DLSS 5.|
-= %.1f ms a time. Chosen at %d of %d places.|
-%.1f ms cada vez. Elegido en %d de %d sitios.|
+= You chose this version in %d of the %d places.|
+Elegiste esta versión en %d de los %d sitios.|
 = At another place|
 En otro sitio|
 = Start over|
@@ -4000,14 +4000,14 @@ Este juego: %.1f GB, de %.1f que le da Windows|
 Al menos %.1f GB de más|
 = VRAM too short|
 VRAM insuficiente|
-= Measure every size yourself|
-Medir tú mismo todos los tamaños|
+= For the curious: measure every size of DLSS 5|
+Para curiosos: medir DLSS 5 en todos los tamaños|
 = Lighter|
 Más ligero|
 = Heavier|
 Más pesado|
-= Nothing heavier fits at that Speed.|
-Nada más pesado cabe a esa velocidad.|
+= Your graphics card cannot run a heavier version smoothly.|
+Tu tarjeta gráfica no puede con una versión más pesada sin tirones.|
 = See it|
 Verlo|
 = Take it|
@@ -4033,29 +4033,29 @@ Baja la resolución del juego.|
 =  |  VRAM too short|
  |  VRAM insuficiente|
 = Speed: x%d at most|
-Velocidad: x%d como máximo|
+Velocidad de DLSS 5: x%d como máximo|
 = Go somewhere dark, and stand still.|
 Ve a un sitio oscuro y no te muevas.|
-= Y: see at another place first|
-Y: verlo antes en otro sitio|
+= Y: compare again in another place first|
+Y: comparar antes en otro sitio|
 = B: back to the menu|
 B: volver al menú|
 = Backspace: back to the menu|
 Retroceso: volver al menú|
-= Two at a time, on the whole screen, without a word of what they are: you say which one you like better, and Calibrate does the rest. Only what your graphics card can carry is shown.|
-De dos en dos, a pantalla completa, sin decir qué son: dices cuál te gusta más y Calibrate hace el resto. Solo se muestra lo que tu tarjeta gráfica puede con ello.|
+= The menu closes, and a picture of your game is shown on the whole screen, in two versions. You go from one to the other and say which one is more beautiful. After a few questions, the DLSS 5 settings you like best are known. Your graphics card can run every version you are shown.|
+El menú se cierra y una imagen de tu juego aparece a pantalla completa, en dos versiones. Pasas de una a otra y dices cuál es más bonita. Tras unas preguntas, se sabe qué ajustes de DLSS 5 te gustan más. Tu tarjeta gráfica puede con todas las versiones que ves.|
 = How long|
 Duración|
-= Everything is said on the screen, and done with the gamepad or the arrow keys: the menu closes and comes back at the end.\nBest in front of a face, in daylight. How many frames the game is to draw is taken from Calibrate, in the DLSS 5 tab.|
-Todo se explica en pantalla y se hace con el mando o las flechas: el menú se cierra y vuelve al final.\nMejor ante una cara, de día. Cuántas imágenes debe dibujar el juego se toma de Calibrate, en la pestaña DLSS 5.|
+= Before you start: stand in front of a character's face, in daylight.\nThen everything is explained on the screen, and you answer with the gamepad or the arrow keys. The menu comes back at the end.\nHow many frames per second you want is set in the tab DLSS 5.|
+Antes de empezar: ponte delante de la cara de un personaje, de día.\nDespués todo se explica en pantalla y respondes con el mando o con las flechas del teclado. El menú vuelve al final.\nCuántas imágenes por segundo quieres se ajusta en la pestaña DLSS 5.|
 = Calibrate with it|
 Calibrar con esto|
 = Calibrate has put on: %s|
 Calibrate ha puesto: %s|
-= Speed to aim for, at most|
-Velocidad deseada, como máximo|
-= DLSS 5 on every second, third... frame leaves room for more of it, and shows more faults where things move.\nCalibrate goes above this only where nothing else is smooth. What is above is the reserve: Auto goes there in heavier scenes, and comes back.\nx4 leaves a good one. x8 leaves none. DLSS 5 Lab lets you see it while you play.|
-DLSS 5 en una de cada dos, tres... imágenes deja sitio para más, y muestra más fallos en movimiento.\nCalibrate solo lo supera si nada más es fluido. Lo que queda por encima es la reserva: Auto sube ahí en escenas pesadas y vuelve.\nx4 deja una buena. x8 no deja ninguna. DLSS 5 Lab te lo enseña mientras juegas.|
+= Highest Speed of DLSS 5|
+Velocidad máxima de DLSS 5|
+= x4 means that DLSS 5 works on one frame in four, and its work is carried over to the three others. The higher, the lighter for your graphics\ncard, but the more small faults are seen where things move.\nThe test does not go above this unless nothing else is smooth. In a heavy scene DLSS 5 may go higher for a moment, then it comes back.\nx4 is a good middle: it keeps some reserve. x8 keeps none.|
+x4 significa que DLSS 5 trabaja en una imagen de cada cuatro, y su trabajo se traslada a las otras tres. Cuanto más alto, más ligero para tu\ntarjeta gráfica, pero más pequeños defectos se ven cuando algo se mueve.\nLa prueba solo pasa de este valor si nada más es fluido. En una escena pesada DLSS 5 puede subir un momento, y luego vuelve.\nx4 es un buen término medio: queda reserva. Con x8 no queda.|
 =  Speed is at its highest already, with nothing in reserve for a heavier scene: something lighter is safer, a pass less or a smaller size.|
  La velocidad ya está al máximo, sin reserva para una escena más pesada: algo más ligero es más seguro, una pasada menos o un tamaño menor.|
 =  Nothing was smooth up to the x%d you aim for.|
@@ -4070,12 +4070,12 @@ A: quedarse con la que se ve|
 Abrir el menú lo detiene.|
 = Go in front of a face, in daylight, and stand still.|
 Ponte delante de una cara, a la luz del día, y quédate quieto.|
-= Now Calibrate. Go to a busy place, a town or a crowd: what is smooth there is smooth everywhere.|
-Ahora Calibrate. Ve a un sitio cargado, una ciudad o una multitud: lo que va fluido ahí va fluido en todas partes.|
-= The pictures are being made|
-Se están preparando las imágenes|
-= Now the Speed, in the game itself: walk, and turn the view.|
-Ahora la velocidad, en el propio juego: camina y gira la cámara.|
+= Last step: keeping the game smooth. Go to a heavy place, a town or a crowd: what is smooth there is smooth everywhere.|
+Último paso: que el juego siga fluido. Ve a un sitio pesado, una ciudad o una multitud: lo que va fluido ahí va fluido en todas partes.|
+= The pictures of your game are being prepared|
+Se están preparando las imágenes de tu juego|
+= Now in motion: play normally, walk, and turn the view. You go between a finer version and a lighter one.|
+Ahora en movimiento: juega normal, camina, gira la cámara. Pasas de una versión más fina a otra más ligera.|
 = LB, RB: from one to the other|
 LB, RB: de una a otra|
 = Left arrow, right arrow: from one to the other|
@@ -4092,62 +4092,62 @@ Muévete y mira... %.0f|
 LB, RB: ahora la otra|
 = Left, right arrow: now the other one|
 Flecha izquierda, derecha: ahora la otra|
-= A: on to Calibrate|
-A: pasar a Calibrate|
-= The Speed too, while playing|
-También la velocidad, jugando|
-= How high Speed may go is a matter of taste as well: more of DLSS 5 fits, and more faults are seen where things move.\nAfter the pictures you walk around in your game with what you chose, and a button goes from one Speed to another.|
-La velocidad máxima también es cuestión de gusto: cabe más DLSS 5, pero se ven más defectos cuando algo se mueve.\nDespués de las imágenes te paseas por tu juego con lo que elegiste, y un botón pasa de una velocidad a otra.|
-= Y: both are fine|
-Y: las dos me valen|
-= Down arrow: both are fine|
-Flecha abajo: las dos me valen|
-= A: only the one that is on is fine|
-A: solo me vale la que estoy viendo|
-= Up arrow: only the one that is on is fine|
-Flecha arriba: solo me vale la que estoy viendo|
+= A: last step, keep the game smooth|
+A: último paso, mantener el juego fluido|
+= Then compare in motion too, while playing|
+Comparar después en movimiento, jugando|
+= DLSS 5 can work on every frame of the game, or only on one in two, three, four... That is its Speed. The higher it is, the lighter for your\ngraphics card, but the more small faults can be seen where things move.\nTicked: after the pictures you walk around in your game, a button goes from one Speed to another, and you say whether you mind.|
+DLSS 5 puede trabajar en cada imagen del juego, o solo en una de cada dos, tres, cuatro... Es su velocidad. Cuanto más alta, más ligero para tu\ntarjeta gráfica, pero más pequeños defectos se pueden ver cuando algo se mueve.\nMarcado: después de las imágenes te paseas por tu juego, un botón pasa de una velocidad a otra, y dices si te molesta.|
+= Y: neither, both are fine|
+Y: ninguna, las dos me valen|
+= Down arrow: neither, both are fine|
+Flecha abajo: ninguna, las dos me valen|
+= A: the other one bothers me, keep the one on the screen|
+A: la otra me molesta, quedarme con la de la pantalla|
+= Up arrow: the other one bothers me, keep the one on the screen|
+Flecha arriba: la otra me molesta, quedarme con la de la pantalla|
 = LB, RB: the other one    Y: both are fine    A: only this one    B: stop|
 LB, RB: la otra    Y: las dos me valen    A: solo esta    B: parar|
 = Left, right arrow: the other one    Down: both are fine    Up: only this one    Backspace: stop|
 Flecha izquierda, derecha: la otra    Abajo: las dos me valen    Arriba: solo esta    Retroceso: parar|
-= A: start Calibrate|
-A: iniciar Calibrate|
-= Up arrow: start Calibrate|
-Flecha arriba: iniciar Calibrate|
+= A: start the test (2 to 3 minutes, without moving)|
+A: iniciar la prueba (2 a 3 minutos, sin moverte)|
+= Up arrow: start the test (2 to 3 minutes, without moving)|
+Flecha arriba: iniciar la prueba (2 a 3 minutos, sin moverte)|
 = Not there yet? Just walk on.|
 ¿Aún no has llegado? Sigue caminando.|
 = Stand still|
 No te muevas|
 = Step %d of %d|
 Paso %d de %d|
-= Lighter or heavier? In green, the one you chose by eye.|
-¿Más ligero o más pesado? En verde, el que elegiste a ojo.|
+= Your choice is in green. Above it, versions that make the game faster; below it, heavier ones.|
+Tu elección está en verde. Encima, versiones que hacen el juego más rápido; debajo, más pesadas.|
 = Your choice|
 Tu elección|
 = Taken|
 Elegido|
-= Are both fine with you while playing?|
-¿Te valen las dos al jugar?|
-= A small visual concession here gives much elsewhere: a smoother game, and room for heavy scenes.|
-Una pequeña concesión visual aquí aporta mucho en lo demás: más fluidez y margen para las escenas pesadas.|
-= Now an open scene: go where you can see far, some pretty scenery, and stand still.|
-Ahora una escena abierta: ve donde se vea a lo lejos, un bonito decorado, y quédate quieto.|
+= Does either of them bother you while playing, with trails or flicker for example?|
+¿Alguna de las dos te molesta al jugar, con estelas o parpadeo por ejemplo?|
+= The lighter one makes the game smoother, and keeps some reserve for heavy scenes.|
+La más ligera hace el juego más fluido y deja reserva para las escenas pesadas.|
+= Now a landscape: go where you can see far, and stand still.|
+Ahora un paisaje: ve donde se vea lejos, y no te muevas.|
 = Now an open scene, where you can see far: only the last two meet again, in half a minute.|
 Ahora una escena abierta, donde se vea a lo lejos: solo los dos últimos se vuelven a comparar, en medio minuto.|
 = One more, somewhere dark.|
 Uno más, en un sitio oscuro.|
-= Quick: a face only|
-Rápido: solo una cara|
-= Thorough: a face, then an open scene|
-Completo: una cara y luego una escena abierta|
+= Quick: one place, in front of a face|
+Rápido: un solo sitio, delante de una cara|
+= Thorough: two places, a face and then a landscape|
+Completo: dos sitios, una cara y luego un paisaje|
 = Is the game laggy, or stuttering?|
 ¿El juego va lento o a tirones?|
 = Your graphics card is at %.0f%% only: something else than DLSS 5 may be slowing the game down.|
 Tu tarjeta gráfica está solo al %.0f%%: quizá lo que frena el juego no sea DLSS 5.|
-= One last question, in the game itself: which one do you like better?|
-Una última pregunta, en el propio juego: ¿cuál prefieres?|
-= Walk, stop, and look: both cost the same.|
-Camina, párate y mira: los dos cuestan lo mismo.|
+= One last question, this time while playing: which of the two versions do you like better?|
+Una última pregunta, esta vez jugando: ¿cuál de las dos versiones prefieres?|
+= Walk, stop, look around. The game is just as fast with both: only your eyes decide.|
+Camina, párate, mira. El juego va igual de rápido con las dos: solo deciden tus ojos.|
 = The game stutters for a moment at every change: DLSS 5 is loaded anew. That does not count.|
 En cada cambio el juego se traba un instante: DLSS 5 se vuelve a cargar. Eso no cuenta.|
 = LB, RB: the other one    A: this one    Y: no difference    B: stop|
@@ -4168,10 +4168,10 @@ Flecha arriba: prefiero la que se ve|
 Flecha arriba para empezar|
 = Up arrow: keep the one on the screen|
 Flecha arriba: quedarme con la que se ve|
-= Up arrow: on to Calibrate|
-Flecha arriba: pasar a Calibrate|
-= Down arrow: see at another place first|
-Flecha abajo: ver primero en otro sitio|
+= Up arrow: last step, keep the game smooth|
+Flecha arriba: último paso, mantener el juego fluido|
+= Down arrow: compare again in another place first|
+Flecha abajo: comparar antes en otro sitio|
 = RT: closer    Right stick: move it to the face|
 RT: acercar    Stick derecho: ir a la cara|
 = Enter: closer    %c %c %c %c: move it to the face|
@@ -4180,16 +4180,16 @@ Intro: acercar    %c %c %c %c: ir a la cara|
 Flecha abajo: sin diferencia|
 = Picture: it differs from what you chose by eye on about %.0f%% of it.|
 Imagen: difiere de lo que elegiste a ojo en un %.0f %% aproximadamente.|
-= The look is compared on your own pictures: colours and contrast. Another number of passes is mostly another one.|
-El aspecto se compara en tus propias imágenes: colores y contraste. Otro número de pasadas casi siempre da otro.|
+= \"Same look\" means that colours and light are nearly those of your choice. It is measured, but trust your eyes: press \"See it\".|
+«Mismo aspecto» significa que los colores y la luz son casi los de tu elección. Está medido, pero fíate de tus ojos: pulsa «Verlo».|
 = same look|
 mismo aspecto|
 = close look|
 aspecto parecido|
 = another look|
 otro aspecto|
-= Go to the right, one step at a time: only DLSS 5 gets lighter.|
-Ve hacia la derecha, paso a paso: solo se aligera DLSS 5.|
+= Choose a button further to the right: DLSS 5 gets lighter.|
+Elige un botón más a la derecha: DLSS 5 será más ligero.|
 = Back: finer, and heavier|
 Atrás: más fino y más pesado|
 = Forward: lighter|
@@ -4204,10 +4204,10 @@ DLSS 5 ya está al mínimo. Baja los ajustes del propio juego.|
 Estilo DLSS 5|
 = How it looks, Clean outlines included, is set in the tab DLSS 5 Style.|
 Su aspecto, contornos limpios incluidos, se ajusta en la pestaña Estilo DLSS 5.|
-= All that changes how the picture looks. What makes it smoother or lighter is in the tab DLSS 5.|
-Todo lo que cambia el aspecto de la imagen. Lo que la hace más fluida o ligera está en la pestaña DLSS 5.|
-= F%d in the game: your settings, DLSS 5 as it was made, and without it, in turn.|
-F%d en el juego: tus ajustes, DLSS 5 original y sin él, por turnos.|
+= Everything about the look of the picture: colours, contrast, skin. For a smoother game, see the tab DLSS 5.|
+Todo sobre el aspecto de la imagen: colores, contraste, piel. Para un juego más fluido, mira la pestaña DLSS 5.|
+= Press F%d while playing to compare: your settings, then DLSS 5 without any setting, then the game without DLSS 5.|
+Pulsa F%d mientras juegas para comparar: tus ajustes, luego DLSS 5 sin ningún ajuste, luego el juego sin DLSS 5.|
 = Everything here as it was made|
 Dejar todo como de fábrica|
 = Every slider of this page in its middle. The model style, Clean outlines and the white point stay as they are.|
@@ -4240,28 +4240,28 @@ Cuánto se oscurecen las zonas oscuras y se aclaran las claras, cada una respect
 El relieve que dibuja DLSS 5: pliegues, poros, corteza, piedra.\nLa imagen se detiene un instante al soltar el control: DLSS 5 se vuelve a cargar.|
 = How boldly DLSS 5 redraws, inside of it: it decides itself what to do with that. Overall strength, below, takes its finished picture\nand gives more or less of it.|
 Con cuánta fuerza redibuja DLSS 5, por dentro: él mismo decide qué hacer con eso.\nLa fuerza general, más abajo, toma su imagen terminada y da más o menos de ella.|
-= DLSS 5 looks for the skin itself, and Skin structure is for what it found. Off, that slider does nothing on its own.|
-DLSS 5 busca la piel por sí mismo, y «Estructura de la piel» actúa sobre lo que encontró. Desactivado, ese control no hace nada por sí solo.|
-= Your choice by eye: passes: %d, %d%%, the first one %d%%. Calibrate keeps it, and looks for the Speed that goes with it.|
-Tu elección a ojo: pasadas: %d, %d%%, la primera %d%%. Calibrate la conserva y busca la velocidad adecuada.|
-= Your choice by eye: passes: %d, %d%%. Calibrate keeps it, and looks for the Speed that goes with it.|
-Tu elección a ojo: pasadas: %d, %d%%. Calibrate la conserva y busca la velocidad adecuada.|
+= DLSS 5 finds the skin in the picture by itself, and \"Relief of the skin\" acts on it. Leave it on: without it that slider does nothing.|
+DLSS 5 encuentra la piel en la imagen por sí solo, y «Relieve de la piel» actúa sobre ella. Déjalo marcado: sin esto ese control no hace nada.|
+= What you chose by eye: %d pass(es), at %d%% of the size, the first one at %d%%. Calibrate keeps that and makes the game smooth with it.|
+Lo que elegiste mirando: %d pasada(s), al %d%% del tamaño, la primera al %d%%. La calibración lo conserva y deja el juego fluido con ello.|
+= What you chose by eye: %d pass(es), at %d%% of the size. Calibrate keeps that and makes the game smooth with it.|
+Lo que elegiste mirando: %d pasada(s), al %d%% del tamaño. La calibración lo conserva y deja el juego fluido con ello.|
 = Forget my choice|
 Olvidar mi elección|
-= Calibrate then chooses the size of the passes as well. Nothing changes before the next one.\nTo choose by eye again: DLSS 5 Lab, Help me choose.|
-Calibrate elegirá entonces también el tamaño de las pasadas. Nada cambia antes del próximo.\nPara volver a elegir a ojo: DLSS 5 Lab, Ayúdame a elegir.|
+= Calibrate will then decide everything by itself. Nothing changes until you start it.\nTo choose by eye again: tab DLSS 5 Lab, \"Help me choose\".|
+La calibración decidirá entonces todo por sí sola. Nada cambia hasta que la inicies.\nPara volver a elegir mirando: pestaña DLSS 5 Lab, «Ayúdame a elegir».|
 = Help me choose the style|
 Ayúdame a elegir el estilo|
 = By hand|
 A mano|
-= Two pictures at a time, on the whole screen: you say which one you like better, and the sliders below are set for you.|
-Dos imágenes a la vez, en toda la pantalla: dices cuál te gusta más, y los controles de abajo se ajustan por ti.|
-= It begins with your settings of now: something else is only taken when you like it better, and at the end you see both once more.\nWhere there is nothing to see between two pictures you are not asked.\nIt costs no frames, but for Clean outlines, a little. Best after Help me choose of DLSS 5 Lab: the number of passes changes the look as well.|
-Empieza con tus ajustes de ahora: solo se toma otra cosa si te gusta más, y al final ves las dos otra vez.\nDonde no hay nada que ver entre dos imágenes, no se te pregunta.\nNo cuesta imágenes por segundo, salvo Contornos limpios, un poco. Mejor después de Ayúdame a elegir de DLSS 5 Lab: el número de pasadas también cambia el aspecto.|
-= Found, and not put on yet: %s|
-Encontrado, pero aún sin poner: %s|
-= Put it on|
-Ponerlo|
+= The menu closes, and a picture of your game is shown on the whole screen, in two versions. You say which one is more beautiful, several times over. The sliders below are then set for you.|
+El menú se cierra y una imagen de tu juego aparece a pantalla completa, en dos versiones. Dices cuál es más bonita, varias veces seguidas. Luego los controles de abajo se ajustan por ti.|
+= It starts from your settings of now. A new one is only kept if you like it better, and at the end you compare before and after.\nWhere two versions cannot be told apart, you are not asked.\nThe look does not slow the game down. Do \"Help me choose\" of the tab DLSS 5 Lab first: what you choose there changes the look too.|
+Se parte de tus ajustes de ahora. Uno nuevo solo se queda si te gusta más, y al final comparas antes y después.\nCuando no se pueden distinguir dos versiones, no se te pregunta.\nEl estilo no ralentiza el juego. Haz antes «Ayúdame a elegir» en la pestaña DLSS 5 Lab: lo que elijas allí también cambia el aspecto.|
+= Found, but not in use yet: %s|
+Encontrado, pero aún sin aplicar: %s|
+= Use it|
+Aplicarlo|
 = strength|
 fuerza|
 = contrast|
@@ -4290,10 +4290,10 @@ la piel: acércate a la cara|
 el borde de los personajes|
 = the whole picture|
 la imagen entera|
-= Only one choice there: what you found, or what you had.|
-Allí solo una elección: lo que has encontrado, o lo que tenías.|
-= One of them is what you have now. What changes is said, but not which is which.|
-Una de las dos es lo que tienes ahora. Se dice qué cambia, pero no cuál es cuál.|
+= Only one question there: the look you have just found, or the one you had before.|
+Allí solo una pregunta: el estilo que acabas de encontrar, o el que tenías antes.|
+= One of the two is your game as it is now. You are told what changes, the colours for example, but not which one is yours.|
+Una de las dos es tu juego tal como está ahora. Se te dice qué cambia, los colores por ejemplo, pero no cuál es la tuya.|
 = B: enough, on to the last question|
 B: basta, ir a la última pregunta|
 = Backspace: enough, on to the last question|
@@ -4306,8 +4306,8 @@ Flecha arriba: volver al menú|
 Lo que tenías antes:|
 = What you found:|
 Lo que has encontrado:|
-= In the open scene you did not like it better than what you had.|
-En la escena abierta no te gustó más que lo que tenías.|
+= In front of the landscape you liked the one from before better.|
+Delante del paisaje preferiste el de antes.|
 = LB, RB: before, after|
 LB, RB: antes, después|
 = Left arrow, right arrow: before, after|
@@ -4322,16 +4322,16 @@ Detenido: DLSS 5 no tomó los ajustes que se iban a comparar|
 Teclas|
 = Report, profiles, tests|
 Informe, perfiles, pruebas|
-= First time in a game:|
-Primera vez en un juego:|
+= First time in this game? Do these three steps, in order:|
+¿Primera vez en este juego? Haz estos tres pasos, en orden:|
 = 1. Help me choose|
 1. Ayúdame a elegir|
 = 2. Calibrate|
 2. Calibrar|
 = 3. Choose the style|
 3. Elegir el estilo|
-= 1: you say which picture you like better, and it finds how large and how strong DLSS 5 is to be. 2: it finds how often it can\nrun so that the game stays smooth. 3: the colours, the contrast, the skin. Each of them can be done alone, and again at any time.|
-1: dices qué imagen te gusta más, y encuentra el tamaño y la fuerza de DLSS 5. 2: encuentra cada cuánto puede funcionar\npara que el juego siga fluido. 3: los colores, el contraste, la piel. Cada paso se puede hacer solo, y repetir cuando quieras.|
+= 1. You are shown pictures of your own game, and you say which ones you like better. That sets how strong DLSS 5 is.\n2. Your graphics card is tested, so that the game stays smooth with that choice.\n3. The look, to your taste: colours, contrast, skin.\n\nEach step can be done alone, and again whenever you like.|
+1. Ves imágenes de tu propio juego y dices cuáles te gustan más. Eso ajusta la fuerza de DLSS 5.\n2. Se prueba tu tarjeta gráfica, para que el juego siga fluido con esa elección.\n3. El aspecto, a tu gusto: colores, contraste, piel.\n\nCada paso se puede hacer por separado, y repetir cuando quieras.|
 = A defect in the picture|
 Un defecto en la imagen|
 = The game stutters|
@@ -4363,15 +4363,15 @@ El relieve: pliegues, poros, piedra|
 = The skin|
 La piel|
 = What|
-Qué|
+Qué ajustar|
 = How finely|
-Con qué finura|
-= Large steps: 2 or 3 pairs each|
-A pasos grandes: 2 o 3 pares cada uno|
-= Fine: up to 5 pairs each|
-Fino: hasta 5 pares cada uno|
-= Fine: around what you like the steps get smaller and smaller, down to a few percent. For everything that is some twenty-five pairs, a few minutes;\nfor one thing alone, less than one.|
-Fino: alrededor de lo que te gusta los pasos son cada vez más pequeños. Para todo son unos veinticinco pares, unos minutos;\npara una sola cosa, menos de uno.|
+Precisión|
+= Quick: 2 or 3 questions for each setting|
+Rápido: 2 o 3 preguntas por ajuste|
+= Precise: up to 5 questions for each setting|
+Preciso: hasta 5 preguntas por ajuste|
+= Precise: the two versions become more and more alike, to come as close as possible to your taste.\nAbout twenty-five questions for everything, a few minutes. For one setting alone, less than a minute.|
+Preciso: las dos versiones se parecen cada vez más, para acercarse lo máximo a tu gusto.\nUnas veinticinco preguntas para todo, unos minutos. Para un solo ajuste, menos de un minuto.|
 = Go in front of what you want to look at, and stand still.|
 Ponte delante de lo que quieras mirar, y no te muevas.|
 =  |  VRAM %.1f / %.1f GB|
@@ -4440,8 +4440,8 @@ Retroceso|
 Limpiar el decorado descubierto|
 = Against copies of whoever turns or walks by, left on the scenery behind him: a sleeve several times\nover on the road. DLSS looks up what was in a spot before, and where somebody has just gone it finds him.\nThere it is told to forget, and to begin anew.\n\nCan be switched while playing. Costs about a tenth of a millisecond.|
 Contra las copias de alguien que gira o pasa, dejadas en el decorado detrás de él: una manga varias veces\nsobre la carretera. DLSS mira lo que había antes en ese punto, y donde alguien acaba de pasar lo encuentra a él.\nAhí se le dice que olvide y empiece de nuevo.\n\nSe puede cambiar jugando. Cuesta alrededor de una décima de milisegundo.|
-= Between the two: closer to your choice.|
-Entre las dos: más cerca de tu elección.|
+= A new version, closer to your choice.|
+Una versión nueva, más cercana a tu elección.|
 = Your choice: %.1f ms|
 Tu elección: %.1f ms|
 = Lighter: %+.0f%%, %.1f ms|
@@ -4456,10 +4456,10 @@ en lugar de %.1f|
 %+.0f%% de rendimiento frente a tu elección|
 = As fast as your choice|
 Tan rápida como tu elección|
-= This one: %+.0f%% performance. Is it good enough?|
-Esta: %+.0f%% de rendimiento. ¿Te basta?|
-= The one you chose. The other: %+.0f%% performance.|
-La que elegiste. La otra: %+.0f%% de rendimiento.|
+= This one makes the game faster: %+.0f%%. Do you like it as well?|
+Con esta el juego va más rápido: %+.0f%%. ¿También te gusta?|
+= This is the one you chose. The other one makes the game faster: %+.0f%%.|
+Esta es la que elegiste. Con la otra el juego va más rápido: %+.0f%%.|
 = %+.0f%% performance|
 %+.0f%% de rendimiento|
 = As fast|
@@ -4472,16 +4472,16 @@ Ya está puesto con tu elección: cierra el menú y juega.|
 En uso: %s|
 = Only if you want to:|
 Solo si quieres:|
-= Calibrate with the green one|
-Calibrar con mi elección (en verde)|
-= It keeps your choice, looks for the Speed that stays smooth with it, and puts it on. That is all that is left to do.|
-Conserva tu elección, busca la velocidad que va fluida con ella y la aplica. Es todo lo que queda por hacer.|
-= Check it at another place|
-Comprobar en otro sitio|
-= The two pictures you liked best once more, where you can see far. Half a minute.|
-Las dos imágenes que más te gustaron otra vez, donde se ve lejos. Medio minuto.|
-= The two pictures you liked best once more, somewhere dark. Half a minute.|
-Las dos imágenes que más te gustaron otra vez, en un sitio oscuro. Medio minuto.|
+= Last step: make the game smooth with my choice|
+Último paso: hacer el juego fluido con mi elección|
+= Your graphics card is tested for two to three minutes with the green version, and what keeps the game smooth is set for you. This is what is called \"calibrating\".|
+Tu tarjeta gráfica se prueba dos o tres minutos con la versión en verde, y se ajusta por ti lo que mantiene el juego fluido. Es lo que se llama «calibrar».|
+= Compare again in another place|
+Comparar otra vez en otro sitio|
+= The two versions you liked best, once more, this time in front of a landscape. Half a minute, to be sure.|
+Las dos versiones que más te gustaron, otra vez, pero delante de un paisaje. Medio minuto, para estar seguro.|
+= The two versions you liked best, once more, this time somewhere dark. Half a minute, to be sure.|
+Las dos versiones que más te gustaron, otra vez, pero en un sitio oscuro. Medio minuto, para estar seguro.|
 = Arrows|
 Flechas|
 = done|
