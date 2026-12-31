@@ -4560,6 +4560,16 @@ Esquerda, Direita|
 mudar|
 = that is fine|
 está bem|
+= Question %d|
+Pergunta %d|
+= picture %d of 2|
+imagem %d de 2|
+= Look at this one too, then answer|
+Vê também esta e depois responde|
+= No difference: noted. Here are two others|
+Sem diferença: anotado. Aqui estão outras duas|
+= Noted. Here are two others|
+Anotado. Aqui estão outras duas|
 = Arrows|
 Setas|
 = done|

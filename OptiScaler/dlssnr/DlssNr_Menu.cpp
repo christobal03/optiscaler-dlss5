@@ -14,6 +14,7 @@
 
 #include <Config.h>
 #include <menu/menu_common.h>
+#include <upscalers/UpscalerInstances.h>
 #include <menu/input/input_system.h>
 #include <hooks/Streamline_Hooks.h>
 #include <hudfix/Stages_Vk.h>
@@ -5509,6 +5510,25 @@ static double DrawnWanted(Config* config)
     return frames.valid ? frames.fps : 60.0;
 }
 
+// What a press has done, said for a moment: two that are alike are followed by two others that are, and nothing seems to have happened.
+static const char* g_note = nullptr;
+static double g_noteUntil = -1.0;
+
+static void Note(const char* text) { g_note = text, g_noteUntil = ImGui::GetTime() + 2.5; }
+
+// Which of the two is on the screen, and that. Not what it is.
+static void WhichText(bool second, float gap)
+{
+    ImGui::SameLine(0.0f, gap);
+    ImGui::Text(Lang::T("picture %d of 2"), second ? 2 : 1);
+
+    if (g_note != nullptr && ImGui::GetTime() < g_noteUntil)
+    {
+        ImGui::SameLine(0.0f, gap);
+        ImGui::TextColored(ImVec4(0.45f, 0.95f, 0.5f, 1.0f), "%s", Lang::T(g_note));
+    }
+}
+
 static void ChooseRound(bool live = false)
 {
     auto& c = g_choosing;
@@ -5953,10 +5973,11 @@ static void ChooseTick(const LabStatus& lab, const bool (&hit)[5])
     const bool two = c.second != c.turned; // which one is on the screen
 
     // Only once both were looked at.
-    if (hit[2] && !c.seen[1])
-        c.second = c.seen[1] = true;
+    if ((hit[2] || hit[3]) && !c.seen[1])
+        c.second = c.seen[1] = true, Note("Look at this one too, then answer");
     else if (hit[2] || hit[3])
     {
+        Note(hit[3] ? "No difference: noted. Here are two others" : "Noted. Here are two others");
         c.duels.Say(hit[3] ? DlssNrChoose::Answer::Same : two ? DlssNrChoose::Answer::Two : DlssNrChoose::Answer::One);
 
         if (!c.duels.On())
@@ -6399,10 +6420,11 @@ static void StyleTick(const LabStatus& lab, const bool (&hit)[5])
         s.second = !s.second, s.seen[s.second] = true;
 
     // Only once both were looked at.
-    if (hit[2] && !s.seen[1])
-        s.second = s.seen[1] = true;
+    if ((hit[2] || hit[3]) && !s.seen[1])
+        s.second = s.seen[1] = true, Note("Look at this one too, then answer");
     else if (hit[2] || hit[3])
     {
+        Note(hit[3] ? "No difference: noted. Here are two others" : "Noted. Here are two others");
         const bool other = s.second != s.turned;
         LOG_INFO("DLSS 5 style: question {}: {}", (int) s.quest.Asking(), hit[3] ? "no difference" : other ? "the other one" : "what there was");
         s.quest.Say(hit[3] ? DlssNrStyle::Answer::Same : other ? DlssNrStyle::Answer::Other : DlssNrStyle::Answer::Kept);
@@ -6448,9 +6470,10 @@ static void DrawStyling()
             // Where to look, and nothing of what they are.
             static const char* const kWhere[] = { "the character of the picture", "how much DLSS 5 changes", "light and shade", "the colours",      "the relief: folds, pores, stone, bark",
                                                   "the skin: come closer to the face", "the edges of the characters", "the whole picture" };
-            ImGui::Text("Choice %d", s.choice);
+            ImGui::Text("Question %d", s.choice);
             ImGui::SameLine(0.0f, high);
             ImGui::TextColored(green, "%s", Lang::T(kWhere[std::min((int) s.quest.Asking(), (int) Ask::Whole)]));
+            WhichText(s.second, high);
             RoundKeys(high, pad, "enough");
         }
         else if (s.at == At::Walk)
@@ -6691,6 +6714,12 @@ static void TutorRates()
              t.advised < 0 ? 0 : t.rates[(size_t) t.advised]);
 }
 
+static void TutorFps()
+{
+    TutorRates();
+    g_tutor.at = Tutor::At::AskFps, g_tutor.since = ImGui::GetTime(), g_tutor.armed = false;
+}
+
 // Whether it is time to ask, and the answer.
 static void TutorTick(bool menuOpen, bool idle)
 {
@@ -6720,7 +6749,8 @@ static void TutorTick(bool menuOpen, bool idle)
             t.styleAt = now + 7.0;
     }
 
-    if (menuOpen)
+    // Begun from the menu it closes a moment later.
+    if (menuOpen && !(t.at == At::AskFps && now - t.since < 0.5))
     {
         if (TutorAsks())
             t.at = At::Off, t.asked = true;
@@ -6734,10 +6764,7 @@ static void TutorTick(bool menuOpen, bool idle)
     {
         // The first seconds are those of a model that is being made.
         if (costs.valid && costs.game >= 0.0 && !costs.measuring && now - t.since > 5.0)
-        {
-            TutorRates();
-            t.at = At::AskFps, t.since = now, t.armed = false;
-        }
+            TutorFps();
 
         return;
     }
@@ -6752,7 +6779,7 @@ static void TutorTick(bool menuOpen, bool idle)
         return;
 
     // Off it can be switched on. On and not running there is something else to be seen to first, and the menu says what.
-    if (State::Instance().currentFeature == nullptr || (config->DlssNrEnabled.value_or_default() ? !costs.valid || costs.game < 0.0 : style || !ModelThere()))
+    if (UpscalerInstances::Primary() == nullptr || (config->DlssNrEnabled.value_or_default() ? !costs.valid || costs.game < 0.0 : style || !ModelThere()))
         return;
 
     DWORD foreground = 0;
@@ -7375,7 +7402,8 @@ static void DrawChoosing()
 
         if (c.at == At::Round)
         {
-            ImGui::Text("Choice %d", c.duels.Round() + 1);
+            ImGui::Text("Question %d", c.duels.Round() + 1);
+            WhichText(c.second, high);
             RoundKeys(high, pad, "stop");
         }
         else if (c.at == At::Walk)
@@ -7598,11 +7626,16 @@ static void ChooseMenu(Config* config, const CostStatus& costs, const LabStatus&
 
         if (ImGui::Button("Help me choose##go"))
         {
-            c = {};
-
-            g_labAt = -1;
-            ShowLab(-1);
-            ChooseWalk(Choosing::At::Walk);
+            // What it is to be smooth at comes first: it is what decides what can be shown.
+            if (config->DlssNrCalibrateScreenFps.value_or_default() <= 0 && costs.game >= 0.0)
+                TutorFps();
+            else
+            {
+                c = {};
+                g_labAt = -1;
+                ShowLab(-1);
+                ChooseWalk(Choosing::At::Walk);
+            }
         }
 
         ImGui::EndDisabled();
@@ -9264,7 +9297,15 @@ static void DrawTooMuch()
 
 static bool TooMuchWanted() { return ImGui::GetTime() < g_tooMuch.until && !LabLooking(); }
 
-bool OverlayWanted() { return LabLooking() || TooMuchWanted() || OutlineWanted() || StatsWanted() || AutoLineWanted() || CountdownWanted(); }
+// The time of the menu stands still where nothing is drawn, and the tutorial waits by it.
+static bool TutorWaits()
+{
+    const auto config = Config::Instance();
+    return config->MenuTutorial.value_or_default() && ((!g_tutor.asked && TutorStep() == 0) || g_tutor.styleAt > 0.0) && UpscalerInstances::Primary() != nullptr &&
+           (config->DlssNrEnabled.value_or_default() || ModelThere());
+}
+
+bool OverlayWanted() { return LabLooking() || TutorWaits() || TooMuchWanted() || OutlineWanted() || StatsWanted() || AutoLineWanted() || CountdownWanted(); }
 
 void RenderOverlay(float alpha)
 {

@@ -4560,6 +4560,16 @@ Links, Rechts|
 ändern|
 = that is fine|
 passt so|
+= Question %d|
+Frage %d|
+= picture %d of 2|
+Bild %d von 2|
+= Look at this one too, then answer|
+Sieh dir auch dieses an, dann antworte|
+= No difference: noted. Here are two others|
+Kein Unterschied: notiert. Hier sind zwei andere|
+= Noted. Here are two others|
+Notiert. Hier sind zwei andere|
 = Arrows|
 Pfeile|
 = done|

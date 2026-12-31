@@ -4580,6 +4580,16 @@ Gauche, Droite|
 changer|
 = that is fine|
 c'est bon|
+= Question %d|
+Question %d|
+= picture %d of 2|
+image %d sur 2|
+= Look at this one too, then answer|
+Regarde aussi celle-ci, puis réponds|
+= No difference: noted. Here are two others|
+Aucune différence : c'est noté. En voici deux autres|
+= Noted. Here are two others|
+C'est noté. En voici deux autres|
 = Arrows|
 Flèches|
 = done|

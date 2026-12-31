@@ -3,6 +3,7 @@
 
 #include <Config.h>
 #include <State.h>
+#include <upscalers/UpscalerInstances.h>
 #include <Util.h>
 #include <menu/Language.h>
 #include <dlssnr/DlssNrFeature_Dx12.h>
@@ -493,7 +494,7 @@ void Tick(Config* config, bool menuOpen)
     auto& state = State::Instance();
 
     // Nothing to wait for in the menus of the game, before there is a picture to work on.
-    if (state.currentFeature == nullptr || !state.currentFeature->IsInited() || state.currentFeature->IsFrozen())
+    if (const auto feature = UpscalerInstances::Primary(); feature == nullptr || !feature->IsInited() || feature->IsFrozen())
         return;
 
     if (Running())
