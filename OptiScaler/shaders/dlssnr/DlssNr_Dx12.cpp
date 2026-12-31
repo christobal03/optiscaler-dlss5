@@ -7401,6 +7401,14 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
         f.seconds = (float) std::clamp(now - before, 0.002, 0.2);
         before = now, setBefore = set;
         g_holdAt = g_frames;
+
+        // How long it goes on without a new start says whether it does anything here.
+        static int kept = 0;
+        kept = f.restart ? 0 : kept + 1;
+
+        if (kept == 90)
+            LOG_INFO("DLSS-NR: the colours of what is on the screen are held, {}x{}", width, height);
+
         g_hold->Run(cmdList, f);
 
         if (originalState != read)
