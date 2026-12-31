@@ -5890,6 +5890,16 @@ static void ChooseTick(const LabStatus& lab, const bool (&hit)[5])
         ShowLab(picture);
 }
 
+// The picture of what was chosen by eye. -1: there is none.
+static int LabOwn(const LabStatus& lab) { return g_choosing.own.ms > 0.0 ? ChoosePicture(lab, g_choosing.own) : -1; }
+
+// What the others are held against, for as long as a button is held: that one, or the one that is whole.
+static int LabAgainst(const LabStatus& lab)
+{
+    const int own = LabOwn(lab);
+    return own >= 0 ? own : LabWhole(lab);
+}
+
 static void LabLook(const LabStatus& lab)
 {
     g_labAt = std::max(LabWhole(lab), 0);
@@ -6580,7 +6590,7 @@ void LabKeys(bool menuOpen)
         return;
     }
 
-    const int last = (int) lab.pictures.size() - 1, whole = LabWhole(lab);
+    const int last = (int) lab.pictures.size() - 1, whole = LabAgainst(lab);
     g_labAt = std::min(g_labAt, last);
 
     if (hit[4])
@@ -6601,6 +6611,7 @@ void LabKeys(bool menuOpen)
 static void DrawLabLabel()
 {
     const auto lab = GetLab();
+    const bool own = LabOwn(lab) >= 0;
 
     if (lab.shown < 0 || lab.shown >= (int) lab.pictures.size())
         return;
@@ -6609,8 +6620,10 @@ static void DrawLabLabel()
     const ImGuiViewport* vp = ImGui::GetMainViewport();
     const float high = std::max(vp->WorkSize.y * 0.032f, 20.0f);
     const bool whole = LabWhole(lab) >= 0;
-    const char* const keys = !whole ? Lang::T("Left, Right: another picture    Backspace: back to the menu") : Lang::T("Left, Right: another size    Up: hold for 100%    Down: back and forth    Backspace: back to the menu");
-    const char* const pad = !whole ? Lang::T("Gamepad    Left, Right: another picture    B: back to the menu") : Lang::T("Gamepad    Left, Right: another size    A: hold for 100%    X: back and forth    B: back to the menu");
+    const char* const keys = own ? Lang::T("Left, Right: another picture    Up, held: your choice    Down: back and forth    Backspace: back to the menu")
+                             : !whole ? Lang::T("Left, Right: another picture    Backspace: back to the menu") : Lang::T("Left, Right: another size    Up: hold for 100%    Down: back and forth    Backspace: back to the menu");
+    const char* const pad = own ? Lang::T("Gamepad    Left, Right: another picture    A, held: your choice    X: back and forth    B: back to the menu")
+                            : !whole ? Lang::T("Gamepad    Left, Right: another picture    B: back to the menu") : Lang::T("Gamepad    Left, Right: another size    A: hold for 100%    X: back and forth    B: back to the menu");
     ImGui::PushFontSize(high * 0.68f);
     const float wide = std::max(ImGui::CalcTextSize(keys).x, g_labPad ? ImGui::CalcTextSize(pad).x : 0.0f);
     ImGui::PopFontSize();

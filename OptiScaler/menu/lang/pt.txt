@@ -4482,6 +4482,10 @@ Comparar de novo noutro sítio|
 As duas versões de que mais gostaste, outra vez, mas diante de uma paisagem. Meio minuto, para ter a certeza.|
 = The two versions you liked best, once more, this time somewhere dark. Half a minute, to be sure.|
 As duas versões de que mais gostaste, outra vez, mas num sítio escuro. Meio minuto, para ter a certeza.|
+= Left, Right: another picture    Up, held: your choice    Down: back and forth    Backspace: back to the menu|
+Esquerda, Direita: outra imagem    Cima, mantido: a tua escolha    Baixo: alternar entre as duas    Retrocesso: voltar ao menu|
+= Gamepad    Left, Right: another picture    A, held: your choice    X: back and forth    B: back to the menu|
+Comando    Esquerda, Direita: outra imagem    A mantido: a tua escolha    X: alternar entre as duas    B: voltar ao menu|
 = Arrows|
 Setas|
 = done|

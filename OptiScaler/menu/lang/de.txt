@@ -4482,6 +4482,10 @@ An einem anderen Ort noch einmal vergleichen|
 Deine zwei liebsten Fassungen noch einmal, diesmal vor einer Landschaft. Eine halbe Minute, um sicherzugehen.|
 = The two versions you liked best, once more, this time somewhere dark. Half a minute, to be sure.|
 Deine zwei liebsten Fassungen noch einmal, diesmal an einem dunklen Ort. Eine halbe Minute, um sicherzugehen.|
+= Left, Right: another picture    Up, held: your choice    Down: back and forth    Backspace: back to the menu|
+Links, Rechts: anderes Bild    Hoch halten: deine Wahl    Runter: hin und her    Rücktaste: zurück zum Menü|
+= Gamepad    Left, Right: another picture    A, held: your choice    X: back and forth    B: back to the menu|
+Gamepad    Links, Rechts: anderes Bild    A halten: deine Wahl    X: hin und her    B: zurück zum Menü|
 = Arrows|
 Pfeile|
 = done|

@@ -4502,6 +4502,10 @@ Comparer encore dans un autre endroit|
 Les deux versions que tu as préférées, encore une fois, mais devant un paysage. Une demi-minute, pour être sûr.|
 = The two versions you liked best, once more, this time somewhere dark. Half a minute, to be sure.|
 Les deux versions que tu as préférées, encore une fois, mais dans un endroit sombre. Une demi-minute, pour être sûr.|
+= Left, Right: another picture    Up, held: your choice    Down: back and forth    Backspace: back to the menu|
+Gauche, Droite : autre image    Haut maintenu : voir ton choix    Bas : va-et-vient entre les deux    Retour arrière : retour au menu|
+= Gamepad    Left, Right: another picture    A, held: your choice    X: back and forth    B: back to the menu|
+Manette    Gauche, Droite : autre image    A maintenu : voir ton choix    X : va-et-vient entre les deux    B : retour au menu|
 = Arrows|
 Flèches|
 = done|
