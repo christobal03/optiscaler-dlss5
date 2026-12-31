@@ -328,22 +328,25 @@ inline void Bar(float part, float wide)
 inline void Choose(const char* value, const char* unit, bool lower, bool higher)
 {
     const float high = g.unit * 3.1f;
-    ImGui::PushFont(Face(true), g.unit * 2.9f);
+    // A word takes more room than a number.
+    const float size = g.unit * (value[0] >= '0' && value[0] <= '9' ? 2.9f : 2.2f);
+    ImGui::PushFont(Face(true), size);
     const ImVec2 s = ImGui::CalcTextSize(value);
     ImGui::PopFont();
-    const float w = std::max(ImGui::GetWindowSize().x - 2.0f * ImGui::GetStyle().WindowPadding.x, g.unit * 13.0f);
+    const float aside = std::max(g.unit * 4.4f, s.x * 0.5f + g.unit * 1.8f);
+    const float w = std::max(ImGui::GetWindowSize().x - 2.0f * ImGui::GetStyle().WindowPadding.x, std::max(g.unit * 13.0f, 2.0f * (aside + g.unit)));
     const ImVec2 at = ImGui::GetCursorScreenPos(), mid(at.x + w * 0.5f, at.y + high * 0.5f);
     auto* d = ImGui::GetWindowDrawList();
 
     for (int i = 0; i < 2; ++i)
     {
         const bool can = i == 0 ? lower : higher;
-        const ImVec2 c(mid.x + (i == 0 ? -1.0f : 1.0f) * g.unit * 4.4f, mid.y);
+        const ImVec2 c(mid.x + (i == 0 ? -1.0f : 1.0f) * aside, mid.y);
         d->AddCircleFilled(c, g.unit * 0.95f, Colour(kWhite, can ? 0.12f : 0.04f), 32);
         Arrow(d, c, g.unit * 0.48f, i == 0 ? '<' : '>', Colour(kWhite, can ? 0.95f : 0.18f));
     }
 
-    ImGui::PushFont(Face(true), g.unit * 2.9f);
+    ImGui::PushFont(Face(true), size);
     d->AddText(ImVec2(mid.x - s.x * 0.5f, mid.y - s.y * 0.54f), Colour(kGreen), value);
     ImGui::PopFont();
     ImGui::Dummy(ImVec2(w, high));
@@ -351,7 +354,7 @@ inline void Choose(const char* value, const char* unit, bool lower, bool higher)
     const ImVec2 u = ImGui::CalcTextSize(unit);
     d->AddText(ImVec2(mid.x - u.x * 0.5f, at.y + high), Colour(kFaint), unit);
     ImGui::PopFont();
-    ImGui::Dummy(ImVec2(w, u.y));
+    ImGui::Dummy(ImVec2(std::max(w, u.x), u.y));
 }
 
 // How far one is in a few questions.

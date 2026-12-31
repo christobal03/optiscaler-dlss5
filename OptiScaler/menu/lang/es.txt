@@ -4586,6 +4586,12 @@ mantenido: ver el juego mientras ajustas|
 mantenido: ver el juego mientras ajustas con las flechas izquierda y derecha|
 = done|
 listo|
+= Unlimited|
+Ilimitado|
+= No limit, but how many at least?|
+Sin límite, pero ¿cuántos como mínimo?|
+= as many as the game can make: no limit, no V-Sync added|
+tantos como pueda el juego: sin límite ni V-Sync añadida|
 = Space|
 Espacio|
 = move|

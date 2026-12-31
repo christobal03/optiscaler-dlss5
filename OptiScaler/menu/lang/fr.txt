@@ -4606,6 +4606,12 @@ maintenu : voir le jeu en réglant|
 maintenu : voir le jeu en réglant avec les flèches gauche et droite|
 = done|
 terminé|
+= Unlimited|
+Illimité|
+= No limit, but how many at least?|
+Sans limite, mais au moins combien ?|
+= as many as the game can make: no limit, no V-Sync added|
+autant que le jeu peut en faire : ni limite, ni V-Sync ajoutée|
 = Space|
 Espace|
 = move|

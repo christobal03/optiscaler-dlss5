@@ -5380,6 +5380,7 @@ struct Tutor
         AskLab,
         Wait,     // DLSS 5 was off, or is not measured yet
         AskFps,   // how many frames a second it is to be; what the game takes is known by then
+        AskLeast, // without a limit: how many there are to be at least, for DLSS 5 to go by
         AskLoad,  // how hard the graphics card may work
         AskMade,  // whether one plays with frame generation, where none is on
         SwitchOn, // yes, and it is not on yet
@@ -5402,7 +5403,8 @@ struct Tutor
     double away = 0.0;                  // seconds one has walked with a question on the screen
     int passed = 0;                     // how many times one was left like that
     std::vector<int> rates;             // to choose from
-    int rate = 0;                       // of these
+    int rate = 0;                       // of these; one past the last while it is asked for: without a limit
+    bool unlimited = false;
     int load = 95;                      // percent
     int other = 0;                      // the highest that would do instead
     bool pending = false;               // it goes on by itself once frame generation is on
@@ -6757,6 +6759,25 @@ static void TutorPace(Config* config, int rate)
 {
     bool sync = false;
 
+    // As fast as it goes: no limit, and no V-Sync of ours, which would be one. Said in the box.
+    if (g_tutor.unlimited)
+    {
+        const bool waits = config->ForceVsync.value_or(false);
+        config->FramerateLimit = 0.0f;
+
+        if (waits)
+        {
+            config->ForceVsync.reset();
+
+            if (auto& state = State::Instance(); state.activeFgOutput == FGOutput::XeFG && state.currentFG != nullptr)
+                state.WAR_xefgRequestFGToggle = true;
+        }
+
+        config->SaveIni();
+        LOG_INFO("DLSS 5 tutorial: without a limit, {} at least{}", rate, waits ? ", V-Sync as the game does" : "");
+        return;
+    }
+
     if (!TutorSyncs(rate, sync))
         return;
 
@@ -6817,6 +6838,7 @@ static void TutorTake(int rate)
 static void TutorFps()
 {
     TutorRates();
+    g_tutor.unlimited = false;
     g_tutor.at = Tutor::At::AskFps, g_tutor.since = ImGui::GetTime(), g_tutor.armed = false;
 }
 
@@ -6875,7 +6897,7 @@ static void TutorTick(bool menuOpen, bool idle)
     const int step = TutorStep();
     const bool style = step == 1 && t.styleAt > 0.0 && now > t.styleAt, lab = step == 0 && !t.asked;
     // Frame generation was missing, and is there now.
-    const bool go = t.pending && t.rates.size() > 0 && TutorTimes() > 1 && TutorLevel(t.rates[(size_t) t.rate], TutorTimes()) > 0;
+    const bool go = t.pending && t.rate < (int) t.rates.size() && TutorTimes() > 1 && TutorLevel(t.rates[(size_t) t.rate], TutorTimes()) > 0;
 
     if (!style && !lab && !go)
         return;
@@ -6979,23 +7001,47 @@ static void TutorAnswer()
 
     LabHold(t.armed ? OptiInput::Hold::Buttons : OptiInput::Hold::None);
 
-    if (t.at == At::AskFps)
+    if (t.at == At::AskFps || t.at == At::AskLeast)
     {
-        if (hit[3] || hit[4])
-            t.rate = std::clamp(t.rate + (hit[4] ? 1 : -1), 0, (int) t.rates.size() - 1);
+        const bool least = t.at == At::AskLeast;
+        const int count = (int) t.rates.size();
 
-        if (hit[0])
+        if (hit[3] || hit[4])
+            t.rate = std::clamp(t.rate + (hit[4] ? 1 : -1), 0, least ? count - 1 : count);
+
+        if (hit[0] && t.rate >= count)
         {
+            TutorRates();
+            t.unlimited = true;
+            t.at = At::AskLeast, t.since = now;
+        }
+        else if (hit[0])
+        {
+            t.unlimited = least;
             TutorTake(t.rates[(size_t) t.rate]);
 
             t.load = std::clamp((int) lroundf(config->DlssNrAutoMaxLoad.value_or_default()), 60, 99);
-            t.at = At::AskLoad, t.since = now;
+
+            // Without a limit the graphics card is always full: how hard it may work is no question then.
+            if (!least)
+                t.at = At::AskLoad;
+            else if (TutorTimes() > 1)
+                TutorGo();
+            else
+                t.at = At::AskMade;
+
+            t.since = now;
         }
+        else if (hit[1] && least)
+            t.at = At::AskFps, t.since = now, t.rate = count, t.unlimited = false;
         else if (hit[1])
             t.at = At::Off, t.stay = true;
 
         return;
     }
+
+    // Back to where the number was chosen.
+    const At number = t.unlimited ? At::AskLeast : At::AskFps;
 
     if (t.at == At::AskLoad)
     {
@@ -7006,7 +7052,7 @@ static void TutorAnswer()
             t.load = std::min(t.load / 5 * 5 + 5, 99);
 
         if (hit[1])
-            t.at = At::AskFps, t.since = now;
+            t.at = number, t.since = now;
         else if (hit[0])
         {
             config->DlssNrAutoMaxLoad = (float) t.load;
@@ -7051,7 +7097,7 @@ static void TutorAnswer()
         else if (hit[0])
             t.at = At::Off, t.stay = t.pending = true, t.walked = 0.0;
         else if (hit[1])
-            t.at = At::AskFps, t.since = now;
+            t.at = number, t.since = now;
 
         return;
     }
@@ -7059,7 +7105,7 @@ static void TutorAnswer()
     if (t.at == At::TooMany)
     {
         if (hit[1])
-            t.at = At::AskFps, t.since = now;
+            t.at = number, t.since = now;
         else if (hit[0] && t.other > 0)
         {
             t.rate = (int) (std::find(t.rates.begin(), t.rates.end(), t.other) - t.rates.begin());
@@ -7193,18 +7239,21 @@ static void DrawTutor()
 
         if (t.at == At::Wait)
             Panel::Title(say("DLSS 5 is starting..."));
-        else if (t.at == At::AskFps || t.at == At::AskLoad)
+        else if (t.at == At::AskFps || t.at == At::AskLeast || t.at == At::AskLoad)
         {
+            const int count = (int) t.rates.size();
+            const bool least = t.at == At::AskLeast, none = t.at == At::AskFps && t.rate >= count;
             const bool load = t.at == At::AskLoad;
-            Panel::Steps(load ? 1 : 0, 3);
+            Panel::Steps(load || least ? 1 : 0, 3);
             Panel::Gap(0.2f);
-            Panel::Title(say(load ? "How hard may your graphics card work?" : "How smooth do you want the game?"));
-            const std::string value = load ? std::to_string(t.load) + "%" : std::to_string(t.rates[(size_t) t.rate]);
-            Panel::Choose(value.c_str(), say(load ? "at most" : "frames per second, as you see them"), load ? t.load > 60 : t.rate > 0, load ? t.load < 99 : t.rate + 1 < (int) t.rates.size());
+            Panel::Title(say(load ? "How hard may your graphics card work?" : least ? "No limit, but how many at least?" : "How smooth do you want the game?"));
+            const std::string value = load ? std::to_string(t.load) + "%" : none ? std::string(say("Unlimited")) : std::to_string(t.rates[(size_t) std::min(t.rate, count - 1)]);
+            Panel::Choose(value.c_str(), say(load ? "at most" : none ? "as many as the game can make: no limit, no V-Sync added" : "frames per second, as you see them"), load ? t.load > 60 : t.rate > 0,
+                          load ? t.load < 99 : t.rate < (least ? count - 1 : count));
             Panel::Gap();
             Panel::Key(key("LB|RB", "<|>"), say("change"), false);
             Panel::Key(key("A", "^"), say("that is fine"), true, true);
-            Panel::Key(key("B", Lang::T("Backspace")), say(load ? "back" : "later"), true);
+            Panel::Key(key("B", Lang::T("Backspace")), say(load || least ? "back" : "later"), true);
         }
         else if (t.at == At::AskMade)
         {
