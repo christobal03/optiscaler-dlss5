@@ -46,6 +46,7 @@
 #include "DlssNr_Steps_Dx12.h"
 #include <dlssnr/DlssNr_Upright.h>
 #include <dlssnr/DlssNr_Views.h>
+#include <dlssnr/DlssNr_Exposure.h>
 #include <imgui/ImGuiNotify.hpp>
 #include "DlssNr_Turn_Dx12.h"
 #include "DlssNr_Fill_Dx12.h"
@@ -390,11 +391,8 @@ struct NrState
     // that is not a stable exposure: Control's moved from 0.00025 to 116 within seconds, which put the
     // white point at the 0.01 floor one moment and the 4096 ceiling the next. The model was then shown
     // a black frame, then a blown one, and answered with black patches popping on and off. Once seen, it
-    // is latched for the session and the paper white slider takes over.
-    bool exposureUnreliable = false;
-    float exposureLogWhite[120] = {};
-    unsigned int exposureReadings = 0;
-    unsigned int exposureOutOfRange = 0;
+    // is latched for the session and the measured white point, or the paper white slider, takes over.
+    DlssNrExposure::Belief exposure;
 
     // What the game OFFERS, as opposed to what has been read. Recorded from the parameter block every
     // frame whether or not the setting is on, and deliberately so: the menu has to be able to answer
@@ -1876,35 +1874,14 @@ void ConsumeMeterReadback()
     {
         g_nr.gameExposure = src[0];
 
-        // The white point this exposure implies, judged for plausibility. A real exposure moves a few
-        // stops between a cave and daylight and never asks for a white point near the clamps; a value
-        // that does either is something else under the exposure's name.
-        if (!g_nr.exposureUnreliable)
+        // The white point this exposure implies, judged for plausibility.
+        if (!g_nr.exposure.Lost() && !g_nr.exposure.Read(g_nr.gamePreExposure / src[0]))
         {
-            const float white = g_nr.gamePreExposure / src[0];
-            const unsigned int n = sizeof(g_nr.exposureLogWhite) / sizeof(float);
-            g_nr.exposureLogWhite[g_nr.exposureReadings % n] = std::log2(std::max(white, 1e-9f));
-            g_nr.exposureReadings++;
-
-            if (white < 0.02f || white > 512.0f)
-                g_nr.exposureOutOfRange++;
-
-            const unsigned int have = std::min(g_nr.exposureReadings, n);
-            float lo = 1e9f, hi = -1e9f;
-
-            for (unsigned int i = 0; i < have; ++i)
-            {
-                lo = std::min(lo, g_nr.exposureLogWhite[i]);
-                hi = std::max(hi, g_nr.exposureLogWhite[i]);
-            }
-
-            if (g_nr.exposureOutOfRange >= 3 || (have >= 30 && hi - lo > 8.0f))
-            {
-                g_nr.exposureUnreliable = true;
-                LOG_WARN("DLSS-NR: the game's exposure is not a usable exposure (white point {:.4f}..{:.1f}, {} "
-                         "readings out of range) -- ignoring it for this session, paper white is used instead",
-                         std::exp2(lo), std::exp2(hi), g_nr.exposureOutOfRange);
-            }
+            // What the picture was measured at before the game's exposure took over is of another scene.
+            g_nr.autoWhiteValid = false;
+            LOG_WARN("DLSS-NR: the game's exposure is not a usable exposure (white point {:.4f}..{:.1f}, {} "
+                     "readings out of range) -- ignoring it for this session",
+                     g_nr.exposure.Lowest(), g_nr.exposure.Highest(), g_nr.exposure.OutOfRange());
         }
     }
 
@@ -2082,7 +2059,7 @@ uint32_t EffectiveWhitePointSource(const Config& cfg)
     const uint32_t source = cfg.DlssNrWhitePointSource.value_or_default();
 
     if (source == 3 && cfg.DlssNrAutoFollowsGameExposure.value_or_default() && g_nr.exposureEverOffered &&
-        !g_nr.exposureUnreliable)
+        !g_nr.exposure.Lost())
         return 1;
 
     return source;
@@ -2128,6 +2105,12 @@ float ResolveWhitePoint(const Config& cfg, bool isHdrBuffer)
         return std::clamp(std::exp2(g_nr.autoWhiteLog) * trim, 0.01f, 65536.0f);
     }
 
+    // The game's exposure has just been dropped and the first measure of the picture comes four frames later: the last light
+    // that made sense, rather than the slider, which has nothing to do with the scene.
+    if (source == 3 && g_nr.exposure.Lost() && g_nr.exposure.Last() > 0.0f)
+        return std::clamp(g_nr.exposure.Last() * std::clamp(cfg.DlssNrWhitePointTrim.value_or_default(), 0.25f, 4.0f), 0.01f,
+                          4096.0f);
+
     if (source == 2)
     {
         // Multi-point: one or more calibration points the user placed, interpolated in log space by
@@ -2141,7 +2124,7 @@ float ResolveWhitePoint(const Config& cfg, bool isHdrBuffer)
             return w;
     }
 
-    if (source == 1 && g_nr.gameExposure > 1e-6f && !g_nr.exposureUnreliable)
+    if (source == 1 && g_nr.gameExposure > 1e-6f && !g_nr.exposure.Lost())
     {
         // Its own setting, not the manual divisor. See Config: they are different quantities with
         // different units and different sensible ranges, and sharing one value meant adjusting the
@@ -6744,7 +6727,7 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
     uint32_t useGameExposure = 0;
     float exposurePreMul = 0.0f;
 
-    if (EffectiveWhitePointSource(cfg) == 1 && frame.ExposureTexture != nullptr && !g_nr.exposureUnreliable)
+    if (EffectiveWhitePointSource(cfg) == 1 && frame.ExposureTexture != nullptr && !g_nr.exposure.Lost())
     {
         exposureTex = (ID3D12Resource*) frame.ExposureTexture;
         useGameExposure = 1;
@@ -12554,7 +12537,7 @@ ExposureStatus GameExposureStatus()
     s.everOffered = g_nr.exposureEverOffered;
     s.exposure = g_nr.gameExposure;
     s.preExposure = g_nr.gamePreExposure;
-    s.unreliable = g_nr.exposureUnreliable;
+    s.unreliable = g_nr.exposure.Lost();
     return s;
 }
 
