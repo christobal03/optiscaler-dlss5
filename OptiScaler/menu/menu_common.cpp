@@ -111,7 +111,10 @@ static bool hasGamepad = false;
 namespace DlssNr
 {
 bool Calibrating(); // DlssNrFeature_Dx12.h
-bool BackToGame();
+int AfterLooking();
+bool TabCalls(const char* tab);
+void TutorialBox(Config* config);
+bool Teaching();
 void LabKeys(bool menuOpen);
 bool LabLooking();
 void RenderLabMenu(Config* config, float menuResScale);
@@ -2870,7 +2873,8 @@ void MenuCommon::HandleMenuShortcuts(RenderMenuContext& ctx)
                 closedForIt = false;
             else if (!calibrating && before)
             {
-                if (const bool play = DlssNr::BackToGame(); closedForIt && !_isVisible && !play)
+                // 0: as it was before, 1: closed, 2: open.
+                if (const int after = DlssNr::AfterLooking(); !_isVisible && (after == 2 || (after == 0 && closedForIt)))
                     inputMenu = true;
 
                 closedForIt = false;
@@ -11161,6 +11165,10 @@ void MenuCommon::RenderLanguageSettings(RenderMenuContext& ctx)
         ctx.config->MenuLanguage = language;
 
     ImGui::TextWrapped("Save Settings keeps it. The names of the settings themselves are in English in the guides.");
+
+    // Without the list of tabs on the side, where it is otherwise.
+    if (modernTheme)
+        DlssNr::TutorialBox(ctx.config);
 }
 
 void MenuCommon::RenderFindFrameGeneration(RenderMenuContext& ctx)
@@ -12175,6 +12183,14 @@ void MenuCommon::RenderMainMenuTabs(RenderMenuContext& ctx)
                                 : tabs[i].displayLabel != nullptr ? tabs[i].displayLabel(ctx)
                                                                   : tabs[i].label;
 
+            // The next step of the tutorial, gently.
+            if (!pluginTab && !selected && DlssNr::TabCalls(tabs[i].label))
+            {
+                const float glow = 0.5f - 0.5f * std::cos((float) ImGui::GetTime() * 3.2f);
+                drawList->AddRectFilled(rectMin, rectMax, ImGui::GetColorU32(ImVec4(0.45f, 0.95f, 0.5f, 0.06f + 0.26f * glow)), 3.0f * menuResScale);
+                drawList->AddRect(rectMin, rectMax, ImGui::GetColorU32(ImVec4(0.45f, 0.95f, 0.5f, 0.25f + 0.65f * glow)), 3.0f * menuResScale);
+            }
+
             // Long plugin names are cut at the edge of the sidebar
             drawList->PushClipRect(rectMin, rectMax, true);
             drawList->AddText(
@@ -12182,6 +12198,9 @@ void MenuCommon::RenderMainMenuTabs(RenderMenuContext& ctx)
                 ImGui::GetColorU32(ImGuiCol_Text), pluginTab ? label : Lang::T(label));
             drawList->PopClipRect();
         }
+
+        ImGui::Spacing();
+        DlssNr::TutorialBox(config);
 
         // Compact state of the upscaler and FG pinned to the bottom of the sidebar
         const auto statusItems = GetCompactStatus(state, config, currentFeature, ctx.upscalers);
@@ -13069,7 +13088,8 @@ bool MenuCommon::RenderMenu()
         nvngxPickSnapshot.reset();
     }
 
-    Lang::Set(ctx.config->MenuLanguage.value_or_default());
+    const int language = ctx.config->MenuLanguage.value_or_default();
+    Lang::Set(language < 0 ? Lang::OfWindows() : language);
     FGChoice::Tick(ctx.config, _isVisible);
 
     // 1) Collect timing and input state before any ImGui drawing.

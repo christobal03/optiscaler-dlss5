@@ -748,6 +748,8 @@ bool Config::Reload(std::filesystem::path iniPath)
             ShowFps.set_from_config(readBool("Menu", "ShowFps"));
             UseHQFont.set_from_config(readBool("Menu", "UseHQFont"));
             MenuLanguage.set_from_config(readInt("Menu", "Language"));
+            MenuTutorial.set_from_config(readBool("Menu", "Tutorial"));
+            MenuTutorialStep.set_from_config(readInt("Menu", "TutorialStep"));
             DisableSplash.set_from_config(readBool("Menu", "DisableSplash"));
 
             ReadOverlaySettings(false);
@@ -2397,6 +2399,8 @@ bool Config::SaveIni()
         ini.SetValue("Menu", "ShowFps", GetBoolValue(Instance()->ShowFps.value_for_config()).c_str());
         ini.SetValue("Menu", "UseHQFont", GetBoolValue(Instance()->UseHQFont.value_for_config()).c_str());
         ini.SetValue("Menu", "Language", GetIntValue(Instance()->MenuLanguage.value_for_config()).c_str());
+        ini.SetValue("Menu", "Tutorial", GetBoolValue(Instance()->MenuTutorial.value_for_config()).c_str());
+        ini.SetValue("Menu", "TutorialStep", GetIntValue(Instance()->MenuTutorialStep.value_for_config()).c_str());
         ini.SetValue("Menu", "DisableSplash", GetBoolValue(Instance()->DisableSplash.value_for_config()).c_str());
 
         setting = Instance()->FGShortcutKey.value_for_config();
@@ -2758,6 +2762,16 @@ bool Config::SaveXeFG()
     auto pathWStr = absoluteFileName.wstring();
     LOG_INFO("Trying to save ini to: {0}", wstring_to_string(pathWStr));
 
+    return WriteIni(ini, absoluteFileName);
+}
+
+// Alone: whatever else was changed in the menu and not saved stays so.
+bool Config::SaveTutorial()
+{
+    std::lock_guard<std::recursive_mutex> lock(iniMutex);
+
+    ini.SetValue("Menu", "Tutorial", GetBoolValue(Instance()->MenuTutorial.value_for_config()).c_str());
+    ini.SetValue("Menu", "TutorialStep", GetIntValue(Instance()->MenuTutorialStep.value_for_config()).c_str());
     return WriteIni(ini, absoluteFileName);
 }
 

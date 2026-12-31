@@ -220,28 +220,39 @@ static void SectionStatus(Config* config)
 static const char* g_tabWanted = nullptr;
 const char* TabWanted() { return std::exchange(g_tabWanted, nullptr); }
 
-// The way through it, for who opens this for the first time.
+static int TutorStep();
+
+// The way through it, for who opens this for the first time. Green: done.
 static void SectionSteps()
 {
+    const int step = TutorStep();
+    auto done = [&](bool is, auto&& draw)
+    {
+        if (is)
+            ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.45f, 0.95f, 0.5f, 1.0f));
+
+        draw();
+
+        if (is)
+            ImGui::PopStyleColor();
+    };
     ImGui::Spacing();
     ImGui::AlignTextToFramePadding();
     ImGui::TextUnformatted("First time in this game? Do these three steps, in order:");
 
-    if (ImGui::Button("1. Help me choose"))
-        g_tabWanted = "DLSS 5 Lab";
+    done(step >= 1, [] { if (ImGui::Button("1. Help me choose")) g_tabWanted = "DLSS 5 Lab"; });
 
     ImGui::SameLine();
     ImGui::AlignTextToFramePadding();
-    ImGui::TextUnformatted("2. Calibrate");
+    done(step >= 1, [] { ImGui::TextUnformatted("2. Calibrate"); });
     ImGui::SameLine();
 
-    if (ImGui::Button("3. Choose the style"))
-        g_tabWanted = "DLSS 5 Style";
+    done(step >= 2, [] { if (ImGui::Button("3. Choose the style")) g_tabWanted = "DLSS 5 Style"; });
 
     HelpMarker("1. You are shown pictures of your own game, and you say which ones you like better. That sets how strong DLSS 5 is.\n"
                "2. Your graphics card is tested, so that the game stays smooth with that choice.\n"
                "3. The look, to your taste: colours, contrast, skin.\n\n"
-               "Each step can be done alone, and again whenever you like.");
+               "What is green has been done. Each step can be done alone, and again whenever you like.");
 }
 
 // ---- Speed and Trails/Stability -----------------------------------------------------------------
@@ -5355,8 +5366,40 @@ static bool g_chooseThorough = true;
 
 static bool g_chooseSpeed = true; // the Speed too, while playing
 
+// The tutorial: who plays with this for the first time is asked, in the game itself, whether DLSS 5 is to be set up; then the same for the
+// style. It only leads to what the menu has too.
+struct Tutor
+{
+    enum class At
+    {
+        Off,
+        AskLab,
+        Wait,     // DLSS 5 was off, or is not measured yet
+        AskFps,   // how many frames a second it is to be; what the game takes is known by then
+        Lab,
+        AskStyle,
+        Style
+    };
+    At at = At::Off;
+    double since = 0.0, last = 0.0;
+    double walked = 0.0, holding = 0.0; // seconds one has walked: in the game, then, and not in its menus
+    double styleAt = -1.0;              // when the style is to be asked for
+    double doneUntil = -1.0;            // that all of it is done is said until then
+    bool armed = false;                 // nothing is touched: the next press is an answer, not for the game
+    bool never = false;                 // the box in it
+    bool asked = false, askedStyle = false; // once each time the game is started
+    bool styled = false;                // the style was gone through to its end
+    bool stay = false;                  // it was a no: the menu stays closed
+    double answered = -10.0;            // the last press that was one
+    std::vector<int> rates;             // to choose from
+    int rate = 0, advised = -1;         // of these
+    int calibrated = -1;
+};
+static Tutor g_tutor;
+static bool TutorAsks() { return g_tutor.at != Tutor::At::Off && g_tutor.at != Tutor::At::Lab && g_tutor.at != Tutor::At::Style; }
+
 static bool StylingOn();
-bool LabLooking() { return g_labAt >= 0 || g_choosing.at != Choosing::At::Off || StylingOn(); }
+bool LabLooking() { return g_labAt >= 0 || g_choosing.at != Choosing::At::Off || StylingOn() || TutorAsks(); }
 
 static DlssNrLab::Step ChooseStep(const DlssNrChoose::Combo& c)
 {
@@ -6140,6 +6183,30 @@ static std::string LookSaid(const DlssNrStyle::Look& l)
     return s;
 }
 
+// How far one has come. Where it was never written down, what is set says it.
+static int TutorStep()
+{
+    const Config& c = *Config::Instance();
+
+    if (const int step = c.MenuTutorialStep.value_or_default(); step >= 0)
+        return std::min(step, 2);
+
+    const bool styled = c.DlssNrStyle.has_value() || c.DlssNrTransferStrength.has_value() || c.DlssNrLocalTone.has_value() || c.DlssNrColourStrength.has_value() ||
+                        c.DlssNrLocalStructure.has_value() || c.DlssNrSkinStructure.has_value();
+    return c.DlssNrCalibrateScale.value_or_default() <= 0 ? 0 : styled ? 2 : 1;
+}
+
+static void TutorProgress(int step)
+{
+    Config* config = Config::Instance();
+
+    if (TutorStep() >= step && config->MenuTutorialStep.value_or_default() >= 0)
+        return;
+
+    config->MenuTutorialStep = std::max(step, TutorStep());
+    config->SaveTutorial();
+}
+
 static void StyleOff()
 {
     if (g_styling.at == Styling::At::Off)
@@ -6274,6 +6341,9 @@ static void StyleTick(const LabStatus& lab, const bool (&hit)[5])
         ShowLabStyle(s.old ? s.yours : s.found);
 
         // A: the one that is on the screen.
+        if (hit[2] || hit[4])
+            TutorProgress(2), g_tutor.styled = true;
+
         if (hit[2])
         {
             const auto take = s.old ? s.yours : s.found, yours = s.yours;
@@ -6463,6 +6533,17 @@ static void DrawStyling()
 }
 
 // In the tab DLSS 5 Style, on top of it.
+static void StyleBegin(Config* config)
+{
+    auto& s = g_styling;
+    g_labAt = -1;
+    ShowLab(-1);
+    s = {};
+    s.yours = s.found = LookNow(config);
+    g_styleFound.reset();
+    StyleWalk(0);
+}
+
 static void StyleHelp(Config* config, const CostStatus& costs, const LabStatus& lab)
 {
     auto& s = g_styling;
@@ -6496,14 +6577,7 @@ static void StyleHelp(Config* config, const CostStatus& costs, const LabStatus& 
     ImGui::BeginDisabled(costs.measuring || !costs.valid || LabLooking());
 
     if (ImGui::Button("Help me choose the style"))
-    {
-        g_labAt = -1;
-        ShowLab(-1);
-        s = {};
-        s.yours = s.found = LookNow(config);
-        g_styleFound.reset();
-        StyleWalk(0);
-    }
+        StyleBegin(config);
 
     ImGui::EndDisabled();
     HelpMarker("It starts from your settings of now. A new one is only kept if you like it better, and at the end you compare before and after.\n"
@@ -6559,6 +6633,448 @@ static void LabHold(OptiInput::Hold hold)
     OptiInput::HoldKeyboard(hold == OptiInput::Hold::None ? OptiInput::HoldKeys::None : hold == OptiInput::Hold::All ? OptiInput::HoldKeys::All : OptiInput::HoldKeys::Arrows);
 }
 
+// ---- The tutorial ---------------------------------------------------------------------------------------------------------
+
+static void TutorOff(Config* config)
+{
+    config->MenuTutorial = false;
+    config->SaveTutorial();
+}
+
+// Without its file there is nothing to propose.
+static bool ModelThere()
+{
+    static const bool there = Util::FindFilePath(Util::DllPath().remove_filename(), "nvngx_dlssnr.dll").has_value() ||
+                              Util::FindFilePath(Util::ExePath().remove_filename(), "nvngx_dlssnr.dll").has_value();
+    return there;
+}
+
+static int TutorTimes()
+{
+    const int chosen = std::clamp(Config::Instance()->DlssNrCalibrateFrameGen.value_or_default(), 0, 4);
+    return std::max(chosen == 0 ? FrameGenFound() : chosen, 1);
+}
+
+// Milliseconds a frame that are left for DLSS 5 at that rate on the screen.
+static double TutorLeft(int rate) { return 950.0 * TutorTimes() / rate - Costs().game; }
+
+// The rates this screen can show. Advised is the highest that leaves DLSS 5 something to work with, that a screen shows evenly, and no more
+// than 60: above it is a matter of taste, and it costs the picture.
+static void TutorRates()
+{
+    auto& t = g_tutor;
+    DEVMODEW mode {};
+    mode.dmSize = sizeof(mode);
+    const int screen = EnumDisplaySettingsW(nullptr, ENUM_CURRENT_SETTINGS, &mode) && mode.dmDisplayFrequency > 24 ? (int) mode.dmDisplayFrequency : 60;
+    const int set = Config::Instance()->DlssNrCalibrateScreenFps.value_or_default();
+    t.rates.clear();
+
+    for (const int rate : { 30, 40, 50, 60, 75, 90, 120, 144, 165, 240 })
+        if (rate <= std::max(screen + 1, 30))
+            t.rates.push_back(rate);
+
+    if (set > 0 && std::find(t.rates.begin(), t.rates.end(), set) == t.rates.end())
+        t.rates.push_back(set), std::sort(t.rates.begin(), t.rates.end());
+
+    t.advised = -1;
+
+    for (int i = 0; i < (int) t.rates.size(); ++i)
+        if (const int rate = t.rates[(size_t) i]; (rate == 30 || rate == 60 || (rate == 40 && std::abs(screen - 120) < 3)) && TutorLeft(rate) >= 8.0)
+            t.advised = i;
+
+    t.rate = std::max(t.advised, 0);
+
+    if (set > 0)
+        t.rate = (int) (std::find(t.rates.begin(), t.rates.end(), set) - t.rates.begin());
+
+    LOG_INFO("DLSS 5 tutorial: the game takes {:.1f} ms, frame generation x{}, the screen {} Hz: {} advised", Costs().game, TutorTimes(), screen,
+             t.advised < 0 ? 0 : t.rates[(size_t) t.advised]);
+}
+
+// Whether it is time to ask, and the answer.
+static void TutorTick(bool menuOpen, bool idle)
+{
+    using At = Tutor::At;
+    auto& t = g_tutor;
+    Config* config = Config::Instance();
+    const double now = ImGui::GetTime(), span = std::clamp(now - t.last, 0.0, 0.25);
+    const auto& costs = Costs();
+    t.last = now;
+
+    if (t.calibrated < 0)
+        t.calibrated = costs.calibrated;
+
+    // From what is set, once: a choice that is not calibrated yet is no step.
+    if (config->MenuTutorialStep.value_or_default() < 0)
+        config->MenuTutorialStep = TutorStep();
+
+    // Whoever began it.
+    if (costs.calibrated != t.calibrated)
+    {
+        t.calibrated = costs.calibrated;
+
+        if (config->DlssNrCalibrateScale.value_or_default() > 0)
+            TutorProgress(1);
+
+        if (costs.good && !t.askedStyle)
+            t.styleAt = now + 7.0;
+    }
+
+    if (menuOpen)
+    {
+        if (TutorAsks())
+            t.at = At::Off, t.asked = true;
+
+        t.styleAt = -1.0, t.doneUntil = -1.0;
+        t.walked = std::min(t.walked, 100.0);
+        return;
+    }
+
+    if (t.at == At::Wait)
+    {
+        // The first seconds are those of a model that is being made.
+        if (costs.valid && costs.game >= 0.0 && !costs.measuring && now - t.since > 5.0)
+        {
+            TutorRates();
+            t.at = At::AskFps, t.since = now, t.armed = false;
+        }
+
+        return;
+    }
+
+    if (!config->MenuTutorial.value_or_default() || TutorAsks() || !idle || costs.measuring)
+        return;
+
+    const int step = TutorStep();
+    const bool style = step == 1 && t.styleAt > 0.0 && now > t.styleAt, lab = step == 0 && !t.asked;
+
+    if (!style && !lab)
+        return;
+
+    // Off it can be switched on. On and not running there is something else to be seen to first, and the menu says what.
+    if (State::Instance().currentFeature == nullptr || (config->DlssNrEnabled.value_or_default() ? !costs.valid || costs.game < 0.0 : style || !ModelThere()))
+        return;
+
+    DWORD foreground = 0;
+    GetWindowThreadProcessId(GetForegroundWindow(), &foreground);
+    XINPUT_GAMEPAD pad {};
+    const bool there = OptiInput::ReadGamepad(pad), ours = foreground == GetCurrentProcessId();
+    g_hands.Tick(ours, there, pad);
+
+    // In the menus of a game a direction is not held for long.
+    constexpr int kStick = 14000;
+    bool walks = there && (std::abs((int) pad.sThumbLX) > kStick || std::abs((int) pad.sThumbLY) > kStick);
+
+    for (const UINT scan : { 0x11u, 0x1Eu, 0x1Fu, 0x20u })
+        walks = walks || (ours && OptiInput::KeyDown((int) MapVirtualKeyW(scan, MAPVK_VSC_TO_VK)));
+
+    t.holding = walks ? t.holding + span : 0.0;
+
+    if (t.holding > 0.7)
+        t.walked += span;
+
+    if ((!style && t.walked < 4.0) || g_hands.Still() < 1.0)
+        return;
+
+    t.at = style ? At::AskStyle : At::AskLab;
+    t.since = now, t.armed = false, t.never = false;
+    (style ? t.askedStyle : t.asked) = true;
+    t.styleAt = -1.0;
+    g_backUntil = -1.0;
+    LOG_INFO("DLSS 5 tutorial: asked about {}", style ? "the style" : "DLSS 5 Lab");
+}
+
+// One question is on the screen.
+static void TutorAnswer()
+{
+    using At = Tutor::At;
+    auto& t = g_tutor;
+    Config* config = Config::Instance();
+    const double now = ImGui::GetTime();
+
+    DWORD foreground = 0;
+    GetWindowThreadProcessId(GetForegroundWindow(), &foreground);
+    const bool ours = foreground == GetCurrentProcessId();
+    XINPUT_GAMEPAD pad {};
+    const bool there = OptiInput::ReadGamepad(pad);
+    g_hands.Tick(ours, there, pad);
+
+    if (t.at == At::Wait)
+    {
+        LabHold(OptiInput::Hold::None);
+
+        // It does not come: the menu says why.
+        if (now - t.since > 40.0)
+            t.at = At::Off, g_tabWanted = "DLSS 5";
+
+        return;
+    }
+
+    auto on = [&](int vk, int mask) { return ours && (OptiInput::KeyDown(vk) || (there && (pad.wButtons & mask) != 0)); };
+    const bool down[5] = { on(VK_UP, XINPUT_GAMEPAD_A), on(VK_BACK, XINPUT_GAMEPAD_B), on(VK_DOWN, XINPUT_GAMEPAD_Y),
+                           on(VK_LEFT, XINPUT_GAMEPAD_LEFT_SHOULDER | XINPUT_GAMEPAD_DPAD_LEFT), on(VK_RIGHT, XINPUT_GAMEPAD_RIGHT_SHOULDER | XINPUT_GAMEPAD_DPAD_RIGHT) };
+    static bool before[5] = { true, true, true, true, true };
+    bool hit[5] {}, any = false;
+
+    for (int i = 0; i < 5; ++i)
+        hit[i] = t.armed && down[i] && !before[i], before[i] = down[i], any = any || down[i];
+
+    // Anything but these gives the game its buttons back. After one of them the next may come at once.
+    if (hit[0] || hit[1] || hit[2] || hit[3] || hit[4])
+        t.answered = now;
+
+    if (!any)
+        t.armed = g_hands.Still() > 0.6 || now - t.answered < 1.5;
+
+    LabHold(t.armed ? OptiInput::Hold::Buttons : OptiInput::Hold::None);
+
+    if (t.at == At::AskFps)
+    {
+        if (hit[3] || hit[4])
+            t.rate = std::clamp(t.rate + (hit[4] ? 1 : -1), 0, (int) t.rates.size() - 1);
+
+        if (hit[0])
+        {
+            config->DlssNrCalibrateScreenFps = t.rates[(size_t) t.rate];
+            LOG_INFO("DLSS 5 tutorial: {} frames a second", t.rates[(size_t) t.rate]);
+            g_choosing = {};
+            g_labAt = -1;
+            ShowLab(-1);
+            ChooseWalk(Choosing::At::Walk);
+            t.at = At::Lab;
+        }
+        else if (hit[1])
+            t.at = At::Off, t.stay = true;
+
+        return;
+    }
+
+    if (hit[2])
+        t.never = !t.never;
+
+    if (!hit[0] && !hit[1] && now - t.since < 60.0)
+        return;
+
+    if (t.never)
+        TutorOff(config);
+
+    LOG_INFO("DLSS 5 tutorial: {}{}", hit[0] ? "yes" : hit[1] ? "no" : "no answer", t.never ? ", and never again" : "");
+
+    if (!hit[0])
+        t.at = At::Off, t.stay = true;
+    else if (t.at == At::AskStyle)
+    {
+        g_styleOnly = 0;
+        StyleBegin(config);
+        t.at = At::Style;
+    }
+    else
+    {
+        if (!config->DlssNrEnabled.value_or_default())
+        {
+            config->DlssNrEnabled = true;
+            config->SaveIni();
+        }
+
+        t.at = At::Wait, t.since = now;
+    }
+}
+
+int AfterLooking()
+{
+    using At = Tutor::At;
+    auto& t = g_tutor;
+    static int seen = 0;
+    const auto costs = GetCosts();
+    const bool news = costs.calibrated != seen, good = news && costs.good;
+    const At was = std::exchange(t.at, At::Off);
+    seen = costs.calibrated;
+
+    if (good)
+    {
+        g_backUntil = ImGui::GetTime() + 14.0;
+        return 1;
+    }
+
+    if (std::exchange(t.stay, false))
+        return 1;
+
+    if (was == At::Style && std::exchange(t.styled, false))
+    {
+        t.doneUntil = ImGui::GetTime() + 12.0;
+        return 1;
+    }
+
+    t.styled = false;
+
+    if (was == At::Off)
+        return g_tabWanted != nullptr ? 2 : 0;
+
+    g_tabWanted = was == At::Style ? "DLSS 5 Style" : news || !costs.problem.empty() ? "DLSS 5" : "DLSS 5 Lab";
+    return 2;
+}
+
+// Which tab of the menu is next.
+bool TabCalls(const char* tab)
+{
+    if (!Config::Instance()->MenuTutorial.value_or_default())
+        return false;
+
+    const int step = TutorStep();
+    return step < 2 && strcmp(tab, step == 0 ? "DLSS 5 Lab" : "DLSS 5 Style") == 0;
+}
+
+// Below the languages.
+void TutorialBox(Config* config)
+{
+    bool on = config->MenuTutorial.value_or_default();
+
+    if (ImGui::Checkbox("Tutorial", &on))
+    {
+        config->MenuTutorial = on;
+
+        // From the beginning, and without a walk: one is in the game.
+        if (on)
+            config->MenuTutorialStep = 0, g_tutor = {}, g_tutor.walked = 100.0;
+
+        config->SaveTutorial();
+    }
+
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+        ImGui::SetTooltip("%s", Lang::T("Guides you through setting up DLSS 5: first how strong it is, then its colours and light.\n"
+                                        "The next tab to open blinks gently. Untick it to be left alone, tick it again to start over."));
+}
+
+static void DrawTutor()
+{
+    using At = Tutor::At;
+    const auto& t = g_tutor;
+    const ImGuiViewport* vp = ImGui::GetMainViewport();
+    const float high = std::max(vp->WorkSize.y * 0.032f, 20.0f);
+    const bool pad = g_labPad;
+    const ImVec4 green(0.45f, 0.95f, 0.5f, 1.0f);
+    ImGui::SetNextWindowPos(ImVec2(vp->WorkPos.x + vp->WorkSize.x * 0.5f, vp->WorkPos.y + vp->WorkSize.y * 0.5f), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+    ImGui::SetNextWindowBgAlpha(0.88f);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(high, high * 0.8f));
+
+    if (ImGui::Begin("DlssNrTutorial", nullptr,
+                     ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoFocusOnAppearing |
+                         ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoMove))
+    {
+        ImGui::PushTextWrapPos(vp->WorkSize.x * 0.55f);
+        ImGui::PushFontSize(high * 1.1f);
+        const char* const colon = Lang::Get() == Lang::French ? " : " : ": ";
+        const ImVec4 white(1.0f, 1.0f, 1.0f, 1.0f), orange(1.0f, 0.75f, 0.3f, 1.0f);
+
+        // Shown as they are to be used: grey while the game still has the buttons.
+        auto choice = [&](const char* key, const char* what, const ImVec4& colour)
+        {
+            ImGui::TextColored(t.armed ? colour : ImVec4(0.5f, 0.5f, 0.5f, 1.0f), "%s%s%s", key, colon, Lang::T(what));
+        };
+
+        if (t.at == At::Wait)
+            ImGui::TextUnformatted(Lang::T("DLSS 5 is starting..."));
+        else if (t.at == At::AskFps)
+        {
+            const int rate = t.rates[(size_t) t.rate], times = TutorTimes();
+            const double left = TutorLeft(rate);
+            ImGui::TextColored(green, "%s", Lang::T("How smooth do you want the game?"));
+            ImGui::PopFontSize();
+            ImGui::PushFontSize(high * 0.75f);
+            ImGui::Spacing();
+            ImGui::TextUnformatted(Lang::T("In frames per second, on your screen. The fewer there are, the more time DLSS 5 has for a beautiful picture."));
+            ImGui::Spacing();
+            ImGui::PopFontSize();
+            ImGui::PushFontSize(high * 1.6f);
+            ImGui::TextColored(t.rate > 0 ? white : ImVec4(0.35f, 0.35f, 0.35f, 1.0f), "<");
+            ImGui::SameLine(0.0f, high);
+            ImGui::Text("%d", rate);
+            ImGui::SameLine(0.0f, high);
+            ImGui::TextColored(t.rate + 1 < (int) t.rates.size() ? white : ImVec4(0.35f, 0.35f, 0.35f, 1.0f), ">");
+            ImGui::PopFontSize();
+            ImGui::PushFontSize(high * 0.75f);
+
+            if (left < 4.0)
+                ImGui::TextColored(orange, "%s", Lang::T("Too much for your graphics card in this game: choose fewer."));
+            else if (t.rate == t.advised)
+                ImGui::TextColored(green, "%s", Lang::T("Advised for this game and your graphics card."));
+            else if (left < 8.0)
+                ImGui::TextColored(orange, "%s", Lang::T("Possible, but DLSS 5 will have to be light."));
+            else
+                ImGui::TextUnformatted(Lang::T("Your graphics card can do it."));
+
+            if (times > 1)
+                ImGui::TextDisabled(Lang::T("Frame generation x%d is on: the game itself draws %.0f of them."), times, (double) rate / times);
+
+            ImGui::Spacing();
+            ImGui::Spacing();
+            ImGui::PopFontSize();
+            ImGui::PushFontSize(high);
+            choice(pad ? "LB, RB" : Lang::T("Left, Right"), "change", white);
+            ImGui::SameLine(0.0f, high * 1.5f);
+            choice(pad ? "A" : Lang::T("Up arrow"), "that is fine", green);
+            ImGui::SameLine(0.0f, high * 1.5f);
+            choice(pad ? "B" : Lang::T("Backspace"), "stop", white);
+
+            if (!t.armed)
+            {
+                ImGui::PopFontSize();
+                ImGui::PushFontSize(high * 0.68f);
+                ImGui::TextColored(orange, "%s", Lang::T("Let go of everything for a second, then answer."));
+            }
+        }
+        else
+        {
+            const bool style = t.at == At::AskStyle;
+            ImGui::TextColored(green, "%s", Lang::T(style ? "The game is smooth! Shall we choose the look too?" : "Shall we set up DLSS 5 for this game?"));
+            ImGui::PopFontSize();
+            ImGui::PushFontSize(high * 0.75f);
+            ImGui::Spacing();
+            ImGui::TextUnformatted(Lang::T(style ? "Colours, light, contrast, skin: two versions of your game again, and you say which is more beautiful. It does not slow the game down. A few minutes."
+                                                 : "DLSS 5 makes the light, the skin and the materials of your game look more real. You are shown pictures of your own game and say which ones you like best: the settings "
+                                                   "are then made for you. Five to ten minutes."));
+
+            if (!Config::Instance()->DlssNrEnabled.value_or_default())
+                ImGui::TextUnformatted(Lang::T("DLSS 5 is off for now: \"Yes\" switches it on."));
+
+            ImGui::Spacing();
+            ImGui::Spacing();
+            ImGui::PopFontSize();
+            ImGui::PushFontSize(high);
+
+            choice(pad ? "A" : Lang::T("Up arrow"), "Yes", green);
+            ImGui::SameLine(0.0f, high * 2.5f);
+            choice(pad ? "B" : Lang::T("Backspace"), "No, not now", white);
+            ImGui::PopFontSize();
+            ImGui::PushFontSize(high * 0.68f);
+            ImGui::Spacing();
+            ImGui::Spacing();
+
+            // A box as in the menu.
+            const float side = ImGui::GetTextLineHeight();
+            const ImVec2 at = ImGui::GetCursorScreenPos();
+            auto* draw = ImGui::GetWindowDrawList();
+            draw->AddRect(at, ImVec2(at.x + side, at.y + side), ImGui::GetColorU32(ImGuiCol_TextDisabled), 2.0f, 0, 1.5f);
+
+            if (t.never)
+                ImGui::RenderCheckMark(draw, ImVec2(at.x + side * 0.2f, at.y + side * 0.2f), ImGui::GetColorU32(green), side * 0.6f);
+
+            ImGui::Dummy(ImVec2(side, side));
+            ImGui::SameLine(0.0f, side * 0.5f);
+            ImGui::TextDisabled("%s%s%s", pad ? "Y" : Lang::T("Down arrow"), colon, Lang::T("switch the tutorial off for this game"));
+
+            if (!t.armed)
+                ImGui::TextColored(orange, "%s", Lang::T("Let go of everything for a second, then answer."));
+        }
+
+        ImGui::PopFontSize();
+        ImGui::PopTextWrapPos();
+    }
+
+    ImGui::End();
+    ImGui::PopStyleVar();
+}
+
 void LabKeys(bool menuOpen)
 {
     using At = Choosing::At;
@@ -6572,6 +7088,14 @@ void LabKeys(bool menuOpen)
     static bool before[5] {};
 
     const bool choosing = g_choosing.at != At::Off, styling = StylingOn();
+    TutorTick(menuOpen, g_labAt < 0 && !choosing && !styling);
+
+    if (TutorAsks())
+    {
+        letting = true;
+        TutorAnswer();
+        return;
+    }
 
     if (g_labAt < 0 && !choosing && !styling)
     {
@@ -8488,22 +9012,9 @@ static void DrawAutoLine(float alpha, bool belowStats)
 }
 
 // The countdown of a recording, once the menu is closed, and how it went. Drawn after the recording took the frame.
-bool BackToGame()
-{
-    static int seen = 0;
-    const auto costs = GetCosts();
-    const bool news = costs.calibrated != seen && costs.good;
-    seen = costs.calibrated;
-
-    if (news)
-        g_backUntil = ImGui::GetTime() + 14.0;
-
-    return news;
-}
-
 static bool CountdownWanted()
 {
-    if (ImGui::GetTime() < g_backUntil)
+    if (ImGui::GetTime() < std::max(g_backUntil, g_tutor.doneUntil))
         return true;
 
     const auto now = DlssNr::GetRecordingStatus();
@@ -8559,9 +9070,19 @@ static void DrawCountdown()
             ImGui::Text("DLSS 5: %s", costs.chosen.c_str());
             ImGui::PushFontSize(high * 0.75f);
             ImGui::TextUnformatted(costs.verdict.c_str());
-            ImGui::TextDisabled("%s", Lang::T("Colours and light can be chosen too, if you like: in the menu, tab DLSS 5 Style."));
+
+            if (g_tutor.styleAt < 0.0)
+                ImGui::TextDisabled("%s", Lang::T("Colours and light can be chosen too, if you like: in the menu, tab DLSS 5 Style."));
+
             ImGui::PopFontSize();
             ImGui::PopTextWrapPos();
+        }
+        else if (ImGui::GetTime() < g_tutor.doneUntil && !costs.measuring)
+        {
+            ImGui::TextColored(ImVec4(0.45f, 0.95f, 0.5f, 1.0f), "%s", Lang::T("All is done: enjoy your game!"));
+            ImGui::PushFontSize(high * 0.75f);
+            ImGui::TextUnformatted(Lang::T("Whatever you want to change later is in the menu."));
+            ImGui::PopFontSize();
         }
         else if (const int bench = FGBench::Countdown(); bench >= 0)
             ImGui::Text("Frame generation is measured in %d: then turn the view, left and right", bench);
@@ -8747,6 +9268,12 @@ bool OverlayWanted() { return LabLooking() || TooMuchWanted() || OutlineWanted()
 
 void RenderOverlay(float alpha)
 {
+    if (TutorAsks())
+    {
+        DrawTutor();
+        return;
+    }
+
     // Nothing else on the pictures one is to choose from.
     if (StylingOn())
     {

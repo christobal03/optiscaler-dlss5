@@ -1066,7 +1066,9 @@ class Config
     CustomOptional<float> FpsOverlayRounding { 2.0f };
     CustomOptional<float> MenuRounding { 2.0f };
     CustomOptional<bool> UseHQFont { true };
-    CustomOptional<int> MenuLanguage { 0 }; // menu/Language.h
+    CustomOptional<int> MenuLanguage { -1 }; // menu/Language.h; -1: the one of Windows, where there is a table for it
+    CustomOptional<bool> MenuTutorial { true };  // who opens this for the first time is taken by the hand (DlssNr_Menu.cpp)
+    CustomOptional<int> MenuTutorialStep { -1 }; // how far that has come: 0 nothing, 1 DLSS 5 Lab, 2 the style too; -1 by what is set
     CustomOptional<bool> DisableSplash { false };
     CustomOptional<float> FontSize { 14.0f };
     CustomOptional<std::wstring, NoDefault> TTFFontPath;
@@ -1481,6 +1483,7 @@ class Config
     bool LoadFromPath(const wchar_t* InPath);
     bool SaveIni();
     bool SaveXeFG();
+    bool SaveTutorial();
 
     // Keys that aren't OptiScaler options (plugin settings), kept in the ini as they are
     std::optional<std::string> GetRawValue(const char* section, const char* key);

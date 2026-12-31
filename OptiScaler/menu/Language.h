@@ -20,6 +20,9 @@ enum : int
 void Set(int language);
 int Get();
 
+// The one of Windows, English where there is no table for it.
+int OfWindows();
+
 // The same text when there is no other for it. With its %d and %s, in the same order.
 const char* T(const char* text);
 

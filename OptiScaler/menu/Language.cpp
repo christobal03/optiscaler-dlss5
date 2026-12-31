@@ -110,6 +110,18 @@ void Set(int language)
     GImTranslate = language != English ? &Find : nullptr;
 }
 
+int OfWindows()
+{
+    switch (PRIMARYLANGID(GetUserDefaultUILanguage()))
+    {
+    case LANG_FRENCH: return French;
+    case LANG_GERMAN: return German;
+    case LANG_SPANISH: return Spanish;
+    case LANG_PORTUGUESE: return Portuguese;
+    default: return English;
+    }
+}
+
 int Get() { return g_language.load(std::memory_order_relaxed); }
 
 const char* T(const char* text)

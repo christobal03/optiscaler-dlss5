@@ -4330,8 +4330,8 @@ Zum ersten Mal in diesem Spiel? Diese drei Schritte, der Reihe nach:|
 2. Kalibrieren|
 = 3. Choose the style|
 3. Stil wählen|
-= 1. You are shown pictures of your own game, and you say which ones you like better. That sets how strong DLSS 5 is.\n2. Your graphics card is tested, so that the game stays smooth with that choice.\n3. The look, to your taste: colours, contrast, skin.\n\nEach step can be done alone, and again whenever you like.|
-1. Du siehst Bilder aus deinem eigenen Spiel und sagst, welche dir besser gefallen. Das bestimmt, wie stark DLSS 5 ist.\n2. Deine Grafikkarte wird getestet, damit das Spiel mit dieser Wahl flüssig bleibt.\n3. Das Aussehen nach deinem Geschmack: Farben, Kontrast, Haut.\n\nJeder Schritt geht auch einzeln, und jederzeit noch einmal.|
+= 1. You are shown pictures of your own game, and you say which ones you like better. That sets how strong DLSS 5 is.\n2. Your graphics card is tested, so that the game stays smooth with that choice.\n3. The look, to your taste: colours, contrast, skin.\n\nWhat is green has been done. Each step can be done alone, and again whenever you like.|
+1. Du siehst Bilder aus deinem eigenen Spiel und sagst, welche dir besser gefallen. Das bestimmt, wie stark DLSS 5 ist.\n2. Deine Grafikkarte wird getestet, damit das Spiel mit dieser Wahl flüssig bleibt.\n3. Das Aussehen nach deinem Geschmack: Farben, Kontrast, Haut.\n\nWas grün ist, ist erledigt. Jeder Schritt geht auch einzeln, und jederzeit noch einmal.|
 = A defect in the picture|
 Ein Fehler im Bild|
 = The game stutters|
@@ -4508,6 +4508,58 @@ Farben und Licht kannst du auch wählen, wenn du möchtest: im Menü, Reiter DLS
 Deine Grafikkarte wird zwei bis drei Minuten mit dieser Fassung getestet, und was das Spiel flüssig hält, wird für dich eingestellt. Das heißt \"Kalibrieren\". Danach bist du wieder im Spiel.|
 = Your choice was added later: there is no picture of it among these.|
 Deine Wahl kam später dazu: Hier gibt es kein Bild davon.|
+= Tutorial|
+Einführung|
+= Guides you through setting up DLSS 5: first how strong it is, then its colours and light.\nThe next tab to open blinks gently. Untick it to be left alone, tick it again to start over.|
+Führt dich durch die Einrichtung von DLSS 5: erst die Stärke, dann Farben und Licht.\nDer nächste Reiter blinkt sanft. Häkchen weg: keine Hinweise mehr. Wieder setzen: von vorne beginnen.|
+= DLSS 5 is starting...|
+DLSS 5 startet...|
+= The game is smooth! Shall we choose the look too?|
+Das Spiel läuft flüssig! Wählen wir auch das Aussehen?|
+= Shall we set up DLSS 5 for this game?|
+Richten wir DLSS 5 für dieses Spiel ein?|
+= Colours, light, contrast, skin: two versions of your game again, and you say which is more beautiful. It does not slow the game down. A few minutes.|
+Farben, Licht, Kontrast, Haut: Du siehst dein Spiel wieder in zwei Fassungen und sagst, welche schöner ist. Das macht das Spiel nicht langsamer. Ein paar Minuten.|
+= DLSS 5 makes the light, the skin and the materials of your game look more real. You are shown pictures of your own game and say which ones you like best: the settings are then made for you. Five to ten minutes.|
+DLSS 5 lässt Licht, Haut und Materialien deines Spiels echter aussehen. Du siehst Bilder aus deinem eigenen Spiel und sagst, welche dir am besten gefallen: Danach wird alles für dich eingestellt. Fünf bis zehn Minuten.|
+= DLSS 5 is off for now: \"Yes\" switches it on.|
+DLSS 5 ist gerade aus: \"Ja\" schaltet es ein.|
+= Up arrow|
+Pfeil hoch|
+= Down arrow|
+Pfeil runter|
+= Yes|
+Ja|
+= No, not now|
+Nein, nicht jetzt|
+= switch the tutorial off for this game|
+Einführung für dieses Spiel abschalten|
+= Let go of everything for a second, then answer.|
+Lass kurz alles los, dann antworte.|
+= All is done: enjoy your game!|
+Alles fertig: viel Spaß beim Spielen!|
+= Whatever you want to change later is in the menu.|
+Was du später ändern willst, findest du im Menü.|
+= How smooth do you want the game?|
+Wie flüssig soll das Spiel sein?|
+= In frames per second, on your screen. The fewer there are, the more time DLSS 5 has for a beautiful picture.|
+In Bildern pro Sekunde, auf deinem Bildschirm. Je weniger, desto mehr Zeit hat DLSS 5 für ein schönes Bild.|
+= Too much for your graphics card in this game: choose fewer.|
+Zu viel für deine Grafikkarte in diesem Spiel: wähle weniger.|
+= Advised for this game and your graphics card.|
+Empfohlen für dieses Spiel und deine Grafikkarte.|
+= Possible, but DLSS 5 will have to be light.|
+Möglich, aber DLSS 5 muss dann leicht bleiben.|
+= Your graphics card can do it.|
+Deine Grafikkarte schafft das.|
+= Frame generation x%d is on: the game itself draws %.0f of them.|
+Frame Generation x%d ist an: Das Spiel berechnet selbst %.0f davon.|
+= Left, Right|
+Links, Rechts|
+= change|
+ändern|
+= that is fine|
+passt so|
 = Arrows|
 Pfeile|
 = done|

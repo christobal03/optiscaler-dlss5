@@ -212,7 +212,7 @@ double ScreenRate();
 // settings from before it.
 bool StartCalibration(int passes, double fps, const std::string& notes = {});
 bool Calibrating(); // or DLSS 5 Lab
-bool BackToGame();  // it is over, and all is well: there is nothing to come back to the menu for. Said on the screen instead
+int AfterLooking(); // it is over: 0 the menu is as it was before, 1 all is well and one plays, 2 the menu opens
 
 // DLSS 5 Lab: the model alone, from the whole size down to half of it, on the same half second of the game. model: whose it is, for the
 // results.
