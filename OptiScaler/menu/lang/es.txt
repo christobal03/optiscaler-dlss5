@@ -4626,6 +4626,10 @@ ya está activada|
 volver|
 = With frame generation it would go.|
 Con generación de fotogramas sí funcionaría.|
+= How hard may your graphics card work?|
+¿Hasta dónde puede trabajar tu tarjeta gráfica?|
+= at most|
+como máximo|
 = Arrows|
 Flechas|
 = done|

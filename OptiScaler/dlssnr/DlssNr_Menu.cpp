@@ -5379,6 +5379,7 @@ struct Tutor
         AskLab,
         Wait,     // DLSS 5 was off, or is not measured yet
         AskFps,   // how many frames a second it is to be; what the game takes is known by then
+        AskLoad,  // how hard the graphics card may work
         AskMade,  // whether one plays with frame generation, where none is on
         SwitchOn, // yes, and it is not on yet
         TooMany,  // DLSS 5 does not fit at that rate
@@ -5401,6 +5402,7 @@ struct Tutor
     int passed = 0;                     // how many times one was left like that
     std::vector<int> rates;             // to choose from
     int rate = 0;                       // of these
+    int load = 95;                      // percent
     int other = 0;                      // the highest that would do instead
     bool pending = false;               // it goes on by itself once frame generation is on
     int refused = 0;                    // measured: DLSS 5 does not fit from there on, with that many frames for each one drawn
@@ -6952,7 +6954,6 @@ static void TutorAnswer()
     }
 
     // One walks on: not now, then. It comes back at another stop, twice at most.
-    if (t.at == At::AskLab || t.at == At::AskStyle)
     {
         t.away = TutorWalks(there, ours, pad) ? t.away + t.span : 0.0;
 
@@ -6963,6 +6964,8 @@ static void TutorAnswer()
 
             if (t.at == At::AskStyle)
                 t.askedStyle = !again, t.styleAt = again ? now + 5.0 : -1.0;
+            else if (t.at == At::SwitchOn)
+                t.pending = true, --t.passed;
             else
                 t.asked = !again;
 
@@ -6998,14 +7001,36 @@ static void TutorAnswer()
         {
             TutorTake(t.rates[(size_t) t.rate]);
 
+            t.load = std::clamp((int) lroundf(config->DlssNrAutoMaxLoad.value_or_default()), 60, 99);
+            t.at = At::AskLoad, t.since = now;
+        }
+        else if (hit[1])
+            t.at = At::Off, t.stay = true;
+
+        return;
+    }
+
+    if (t.at == At::AskLoad)
+    {
+        // In fives, and 99 at the end of them.
+        if (hit[3])
+            t.load = std::max((t.load + 4) / 5 * 5 - 5, 60);
+        else if (hit[4])
+            t.load = std::min(t.load / 5 * 5 + 5, 99);
+
+        if (hit[1])
+            t.at = At::AskFps, t.since = now;
+        else if (hit[0])
+        {
+            config->DlssNrAutoMaxLoad = (float) t.load;
+            LOG_INFO("DLSS 5 tutorial: the graphics card at {}% at most", t.load);
+
             // Seen to be on, there is nothing to ask.
             if (TutorTimes() > 1)
                 TutorGo();
             else
                 t.at = At::AskMade, t.since = now;
         }
-        else if (hit[1])
-            t.at = At::Off, t.stay = true;
 
         return;
     }
@@ -7022,6 +7047,13 @@ static void TutorAnswer()
 
     if (t.at == At::SwitchOn)
     {
+        // It is seen to come on meanwhile.
+        if (TutorTimes() > 1)
+        {
+            TutorGo();
+            return;
+        }
+
         // Some cannot be seen from here: Smooth Motion, Lossless Scaling, FSR 3.0.
         if (hit[2])
         {
@@ -7187,20 +7219,22 @@ static void DrawTutor()
 
         if (t.at == At::Wait)
             ImGui::TextUnformatted(Lang::T("DLSS 5 is starting..."));
-        else if (t.at == At::AskFps)
+        else if (t.at == At::AskFps || t.at == At::AskLoad)
         {
-            ImGui::TextColored(green, "%s", Lang::T("How smooth do you want the game?"));
+            const bool load = t.at == At::AskLoad;
+            const bool lower = load ? t.load > 60 : t.rate > 0, higher = load ? t.load < 99 : t.rate + 1 < (int) t.rates.size();
+            ImGui::TextColored(green, "%s", Lang::T(load ? "How hard may your graphics card work?" : "How smooth do you want the game?"));
             ImGui::Spacing();
             ImGui::PopFontSize();
             ImGui::PushFontSize(high * 1.8f);
-            ImGui::TextColored(t.rate > 0 ? white : ImVec4(0.35f, 0.35f, 0.35f, 1.0f), "<");
+            ImGui::TextColored(lower ? white : ImVec4(0.35f, 0.35f, 0.35f, 1.0f), "<");
             ImGui::SameLine(0.0f, high);
-            ImGui::Text("%d", t.rates[(size_t) t.rate]);
+            ImGui::Text(load ? "%d%%" : "%d", load ? t.load : t.rates[(size_t) t.rate]);
             ImGui::SameLine(0.0f, high);
-            ImGui::TextColored(t.rate + 1 < (int) t.rates.size() ? white : ImVec4(0.35f, 0.35f, 0.35f, 1.0f), ">");
+            ImGui::TextColored(higher ? white : ImVec4(0.35f, 0.35f, 0.35f, 1.0f), ">");
             ImGui::PopFontSize();
             ImGui::PushFontSize(high * 0.75f);
-            ImGui::TextUnformatted(Lang::T("frames per second, as you see them"));
+            ImGui::TextUnformatted(Lang::T(load ? "at most" : "frames per second, as you see them"));
             ImGui::Spacing();
             ImGui::Spacing();
             ImGui::PopFontSize();
@@ -7209,7 +7243,7 @@ static void DrawTutor()
             ImGui::SameLine(0.0f, high * 1.5f);
             choice(pad ? "A" : Lang::T("Up arrow"), "that is fine", green);
             ImGui::SameLine(0.0f, high * 1.5f);
-            choice(pad ? "B" : Lang::T("Backspace"), "later", white);
+            choice(pad ? "B" : Lang::T("Backspace"), load ? "back" : "later", white);
 
             if (!t.armed)
             {

@@ -4646,6 +4646,10 @@ elle est déjà allumée|
 retour|
 = With frame generation it would go.|
 Avec la génération d'images, ça passerait.|
+= How hard may your graphics card work?|
+Jusqu'où ta carte graphique peut-elle travailler ?|
+= at most|
+au maximum|
 = Arrows|
 Flèches|
 = done|

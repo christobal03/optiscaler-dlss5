@@ -4626,6 +4626,10 @@ já está ligada|
 voltar|
 = With frame generation it would go.|
 Com geração de quadros já dava.|
+= How hard may your graphics card work?|
+Até onde pode trabalhar a tua placa gráfica?|
+= at most|
+no máximo|
 = Arrows|
 Setas|
 = done|

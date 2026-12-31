@@ -4626,6 +4626,10 @@ sie ist schon an|
 zurück|
 = With frame generation it would go.|
 Mit Frame Generation würde es gehen.|
+= How hard may your graphics card work?|
+Wie stark darf deine Grafikkarte arbeiten?|
+= at most|
+höchstens|
 = Arrows|
 Pfeile|
 = done|
