@@ -1363,6 +1363,8 @@ bool EnsureCapabilityParams(ID3D12Device* device)
 
     // Before anything is written to it, work out where this block keeps floats.
     DiscoverFloatSlot(g_nr.capabilityParams);
+    // What a model that is let go had is given back, and not kept for the next one.
+    g_nr.capabilityParams->Set(NVSDK_NGX_Parameter_FreeMemOnReleaseFeature, 1);
 
     // Ask the model what scaling ratio it wants, once, for every quality level it might accept.
     //
@@ -1523,6 +1525,11 @@ void ReloadEffects()
 // changes of three passes leave.
 constexpr int kMostParked = 8;
 
+// How many of them may still be there when one is made. Where the video memory is full they may not: for some seconds there are the old ones
+// and the new ones then, Windows moves the game's own things out to make room, and takes ten to twenty seconds to bring them back. In Silent
+// Hill 2 with 8 GB that was 10 frames a second after every change of size. So the old ones go first: half a second without DLSS 5.
+int ParkedMost();
+
 int ParkedModels()
 {
     return (int) std::count_if(g_nrRetired.begin(), g_nrRetired.end(), [](const NrRetired& r) { return r.feature != nullptr; });
@@ -1536,6 +1543,11 @@ void ParkNrFeature(void*& feature)
     NrRetired r;
     r.feature = feature;
     feature = nullptr;
+
+    // More than the frames a graphics card is ever behind, still: DXGI lets it be sixteen.
+    if (ParkedMost() == 0)
+        r.framesLeft = 18;
+
     g_nrRetired.push_back(r);
 }
 
@@ -3925,6 +3937,19 @@ double g_costGame = -1.0;
 double g_loadRead = -1.0;
 DlssNr::GpuLoad::Memory g_memoryRead;
 double g_sinceRead = 0.0;
+
+// Read with it, without the lock: gigabytes that are left on the card for this game. Negative: not known.
+std::atomic<double> g_memoryLeft = -1.0;
+
+int ParkedMost()
+{
+    // A model takes three to five tenths of a gigabyte (costs.txt), and two or three of them are made. Something has to be left for the game to
+    // turn round in.
+    // The variable is for tests/stress: its graphics card has no such driver to ask.
+    static const char* const said = getenv("DLSSNR_TEST_MEMORY_LEFT");
+    const double left = said != nullptr ? atof(said) : g_memoryLeft.load();
+    return left >= 0.0 && left < 1.2 ? 0 : kMostParked;
+}
 unsigned long long g_modelRuns = 0; // model runs so far
 unsigned long long g_modelRunsSeen = 0;
 
@@ -4180,6 +4205,7 @@ void AutoTick()
         const auto side = DlssNr::SideReader::Get();
         g_loadRead = side.load;
         g_memoryRead = side.memory;
+        g_memoryLeft = g_memoryRead.totalGb <= 0.0 ? -1.0 : std::max(std::min(g_memoryRead.totalGb - g_memoryRead.usedGb, g_memoryRead.given > 0.0 ? g_memoryRead.given - g_memoryRead.taken : g_memoryRead.totalGb), 0.0);
 
         // The last full reading stays through a pause: loading, or the game left for another window.
         if (const auto read = g_meter.Read(); read.valid)
@@ -6318,7 +6344,7 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
     }
 
     // Too many of them let go just now: this one is kept while it still fits, or the frame is left as it is until they are gone.
-    if ((g_nr.feature == nullptr || resolutionChanged || tuningChanged) && ParkedModels() >= kMostParked)
+    if (g_nr.feature == nullptr ? ParkedModels() > std::max(ParkedMost() - 1, 0) : (resolutionChanged || tuningChanged) && ParkedModels() >= kMostParked)
     {
         if (g_nr.feature == nullptr || resolutionChanged)
         {
@@ -6342,6 +6368,7 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
             ParkNrFeature(f);
 
         ParkFirstSmall();
+        const bool goFirst = ParkedMost() == 0;
 
         // Only a resolution change invalidates the scratch textures. Tuning does not, and throwing
         // them away for it would mean a reallocation every time a slider moves.
@@ -6354,6 +6381,13 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
             ParkNrResource(g_nr.hdrCopy);
             ParkNrResource(g_nr.colorSmall);
             ParkNrResource(g_nr.outputNative);
+        }
+
+        if (goFirst)
+        {
+            LOG_INFO("DLSS-NR: the video memory is nearly full: the models of before go first");
+            device->Release();
+            return;
         }
     }
 
@@ -8654,6 +8688,10 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
         }
 
         if (g_passFails > 0 && RecordClock() < g_passRetryAt)
+            break;
+
+        // One of another style takes the place of the one before it.
+        if (ParkedModels() > 0 && ParkedMost() == 0)
             break;
 
         auto snip = Util::FindFilePath(g_dllDir, "nvngx_dlssnr.dll");

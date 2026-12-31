@@ -6,9 +6,40 @@
 
 using namespace DlssNrChoose;
 
+// One between the choice and the cheaper one that was turned down.
+static void Betweens(const Cost& cost)
+{
+    for (int pace : { 1, 2, 3, 4, 8 })
+        for (int passes = 1; passes <= 3; ++passes)
+            for (int size = 50; size <= 100; size += 5)
+                for (int first = 50; first <= size; first += 5)
+                {
+                    Combo now { passes, passes < 2 || pace < passes ? size : first, size };
+                    now.ms = cost.Of(now);
+
+                    for (double part : { 0.0, 0.5, 0.7, 0.8 })
+                    {
+                        Combo c;
+
+                        if (!Between(now, now.ms * part, cost, pace, c))
+                            continue;
+
+                        CHECK(c.passes == now.passes && c.size <= now.size && c.first <= now.first && c.size >= 50 && c.first >= 50);
+                        CHECK(c.ms < now.ms * 0.95 && c.ms > now.ms * part && c.ms == cost.Of(c));
+                        CHECK(c.first == c.size || (passes > 1 && pace >= passes));
+                    }
+                }
+
+    // Silent Hill 2, 31/12: two whole passes, and the one that costs a third less was not liked.
+    Combo now { 2, 100, 100 }, c;
+    now.ms = cost.Of(now);
+    CHECK(Between(now, now.ms * 0.7, cost, 4, c) && c.passes == 2 && c.size == 100 && c.first == 80);
+}
+
 int main()
 {
     const Cost cost = Cost::From(16.14, 5.72);
+    Betweens(cost);
     std::mt19937 r(3);
     std::uniform_real_distribution<double> u(0, 1);
     std::normal_distribution<double> doubt(0, .12);

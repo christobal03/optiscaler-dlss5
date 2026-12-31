@@ -82,6 +82,7 @@ cbuffer Params : register(b0)
     float gTurnMostY;
     float gPan;             // 0 to 1: the whole view turns fast
     uint  gWalkShown;       // mode 2: the walk to the new answer begins at what was on screen: 1 the frame before's (at t6), 2 this one's
+    float gViewSpeed;       // how far the view goes a frame, on average over the picture, in pixels of 1080 rows
 };
 
 // One step alone, when it is compiled for it: what the others need is left out, and the GPU runs more of it at once.
@@ -2633,6 +2634,46 @@ void CSMain(uint3 id : SV_DispatchThreadID, uint3 gtid : SV_GroupThreadID, uint3
             const float4 is = gRegNow.SampleLevel(gLinear, beside, 0);
             const float alike = 1.0 - smoothstep(0.04, 0.16, abs(was.a - is.a));
             outEdit -= HeldBack(is.rgb - was.rgb) * gPan * (1.0 - held) * (1.0 - held) * alike;
+        }
+
+        // DLSS 5 changes its mind: somebody it had darkened by a stop in front of a dark wood it brightens in front of the sky, from
+        // one answer to the next, while the game's own light on him has not moved. What has been in view for a while keeps its
+        // light and its tint then, and walks to the new ones, as an eye adapts. In view for a while: counted, or, where the whole
+        // view turns, what hardly moves in it -- whom the camera follows. He may come closer meanwhile: his distance is not held to
+        // be the same, only not another one altogether.
+        [branch] if (gAntiPopStep > 0.0 && gTemporalValid != 0 && gTestB < 0.5)
+        {
+            const float2 q = uv + MotionUvOffset(uv);
+            const float moved = length((q - uv) * float2(gWidth, gHeight)) * 1080.0 / float(gHeight);
+            const float followed = smoothstep(12.0, 24.0, gViewSpeed) * (1.0 - smoothstep(0.3, 0.5, moved / max(gViewSpeed, 1.0)));
+            const float known = max(smoothstep(8.0, 20.0, seen), followed);
+
+            const float3 hist = gAux1.SampleLevel(gLinear, q, 0).rgb;
+            const float3 differs = abs(e - hist);
+
+            // Most of the picture is through here: nothing new was said about it.
+            [branch] if (known > 0.0 && max(differs.r, max(differs.g, differs.b)) > 0.15 && all(q > 0.0) && all(q < 1.0))
+            {
+                const float far = gHistGuide.Load(int3(id.xy, 0)).x;
+                const float2 px = 5.0 * float(gHeight) / 1080.0 / float2(gWidth, gHeight);
+                float3 turned = 0.0;
+                float on = 0.0;
+
+                [unroll] for (int s5 = 0; s5 < 4; ++s5)
+                {
+                    const float2 o = float2(s5 & 1 ? px.x : -px.x, s5 & 2 ? px.y : -px.y);
+                    const float w = smoothstep(0.6, 0.3, RelDepthDiff(gAux2.Load(int3((q + o) * float2(gWidth, gHeight), 0)).x, far));
+                    turned += (gAux0.SampleLevel(gLinear, uv + o, 0).rgb - gAux1.SampleLevel(gLinear, q + o, 0).rgb) * w;
+                    on += w;
+                }
+
+                turned /= max(on, 1.0);
+                const float much = max(abs(turned.r), max(abs(turned.g), abs(turned.b)));
+                // How much of the way to the new ones is gone on this frame already, and how much of it may be.
+                const float gone = dot(outEdit - hist, turned) / max(dot(turned, turned), 1e-6);
+                const float may = lerp(1.0, 1.0 - exp(-gAntiPopStep / 0.375), known * saturate(on * 0.5) * smoothstep(0.2, 0.45, much));
+                outEdit -= turned * clamp(gone - may, 0.0, 1.0);
+            }
         }
 
         const float eps = Eps();

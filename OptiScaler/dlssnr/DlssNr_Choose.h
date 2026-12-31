@@ -429,6 +429,39 @@ inline bool Lower(const Combo& now, const Cost& cost, bool own, Combo& next)
     return next.ms < cost.Of(now);
 }
 
+// One that costs less than now, and more than cheap ms: as many passes, so that the look stays, and what is seen least is given up first. That
+// is the first pass, then the size of all of them. pace: the highest Speed that is wanted. False: there is nothing between worth it.
+inline bool Between(const Combo& now, double cheap, const Cost& cost, int pace, Combo& found)
+{
+    std::vector<Combo> all;
+    const bool own = now.passes >= 2 && pace >= now.passes;
+
+    if (own)
+        for (int first : { 80, 90, 65, 50 })
+            if (first <= now.first - 10)
+                all.push_back({ now.passes, first, now.size });
+
+    for (int less : { 10, 5, 15, 20 })
+        if (now.size - less >= 50)
+            all.push_back({ now.passes, own ? std::min(now.first, now.size - less) : now.size - less, now.size - less });
+
+    const double most = cost.Of(now);
+
+    for (Combo& c : all)
+    {
+        c.ms = cost.Of(c);
+
+        // A twentieth at least, or nobody would notice; and not all but the one that was turned down.
+        if (c.ms < most * 0.95 && c.ms > cheap + (most - cheap) * 0.2)
+        {
+            found = c;
+            return true;
+        }
+    }
+
+    return false;
+}
+
 // What is next to it on both sides, the heaviest first: of as many passes up to the whole size, and down as Lower goes. at: where it is.
 inline std::vector<Combo> Ladder(const Combo& now, const Cost& cost, bool own, size_t& at)
 {

@@ -261,6 +261,10 @@ ID3D12Resource* Uncover_Dx12::Run(ID3D12Device* device, ID3D12GraphicsCommandLis
     params->Get(NVSDK_NGX_Parameter_MV_Scale_X, &scale[0]);
     params->Get(NVSDK_NGX_Parameter_MV_Scale_Y, &scale[1]);
 
+    // Said to be as large as the screen, and they are not: as large as what was drawn, then.
+    if (!mvLowRes && (c.mvSize[0] > md.Width || c.mvSize[1] > md.Height) && render[0] <= md.Width && render[1] <= md.Height)
+        c.mvSize[0] = render[0], c.mvSize[1] = render[1];
+
     // Not what is known: hands off.
     if (dd.SampleDesc.Count != 1 || md.SampleDesc.Count != 1 || c.depthBase[0] + render[0] > dd.Width || c.depthBase[1] + render[1] > dd.Height ||
         c.mvBase[0] + c.mvSize[0] > md.Width || c.mvBase[1] + c.mvSize[1] > md.Height || c.mvSize[0] == 0 || c.mvSize[1] == 0 || !(std::abs(scale[0]) > 0.0f) ||

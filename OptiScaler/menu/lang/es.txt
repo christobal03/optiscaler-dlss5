@@ -4440,6 +4440,14 @@ Retroceso|
 Limpiar el decorado descubierto|
 = Against copies of whoever turns or walks by, left on the scenery behind him: a sleeve several times\nover on the road. DLSS looks up what was in a spot before, and where somebody has just gone it finds him.\nThere it is told to forget, and to begin anew.\n\nCan be switched while playing. Costs about a tenth of a millisecond.|
 Contra las copias de alguien que gira o pasa, dejadas en el decorado detrás de él: una manga varias veces\nsobre la carretera. DLSS mira lo que había antes en ese punto, y donde alguien acaba de pasar lo encuentra a él.\nAhí se le dice que olvide y empiece de nuevo.\n\nSe puede cambiar jugando. Cuesta alrededor de una décima de milisegundo.|
+= Between the two: closer to your choice.|
+Entre las dos: más cerca de tu elección.|
+= Your choice: %.1f ms|
+Tu elección: %.1f ms|
+= Lighter: %+.0f%%, %.1f ms|
+Más ligera: %+.0f%%, %.1f ms|
+= Heavier: %+.0f%%, %.1f ms|
+Más pesada: %+.0f%%, %.1f ms|
 = Arrows|
 Flechas|
 = done|

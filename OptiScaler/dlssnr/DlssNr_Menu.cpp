@@ -5317,6 +5317,8 @@ struct Choosing
     };
     At at = At::Off;
     DlssNrChoose::Combo cheap;
+    int offers = 0;     // how many cheaper ones were shown at this place
+    bool offer = false; // the pictures being made are for the next one
     DlssNrChoose::Speeds speeds;
     double looked[2] {};                // seconds, at each of the two
     DlssNrChoose::Combo speedOf;        // what the Speed was chosen with
@@ -5541,11 +5543,12 @@ static void ChooseDone(const LabStatus& lab)
     c.two = c.two && !(c.other == c.best);
     c.since = ImGui::GetTime();
 
-    // Chosen without a word, and now once with the price: the finest one that costs a fifth less, of those there is a picture of. And only one
-    // that looks like it, in colour and in light: mostly of as many passes, each of them changes both.
+    // Chosen without a word, and now once with the price: of those that cost a fifth less and that there is a picture of, the one that looks most
+    // like it, in colour and in light. Mostly it has as many passes, each of them changes both. Where two are as like it, the finer one.
     if (c.chosen.size() == 1)
     {
         const DlssNrChoose::Combo* cheap = nullptr;
+        double closest = 0.0;
         const int mine = ChoosePicture(lab, c.best);
 
         for (const auto& o : c.all)
@@ -5554,13 +5557,18 @@ static void ChooseDone(const LabStatus& lab)
             const double unlike = LabUnlike(mine, picture);
             LOG_INFO("  against the choice, passes {}, last {}%, first {}%: {:.1f} ms, another look on {:.0f}% of it", o.passes, o.size, o.first, o.ms, unlike);
 
-            if (picture >= 0 && o.ms < c.best.ms * 0.8 && (unlike < 0.0 ? o.passes == c.best.passes : unlike <= DlssNrLab::kCloseLook) &&
-                (cheap == nullptr || o.ms > cheap->ms))
-                cheap = &o;
+            if (picture < 0 || o.ms >= c.best.ms * 0.8 || (unlike < 0.0 ? o.passes != c.best.passes : unlike > DlssNrLab::kCloseLook))
+                continue;
+
+            // Another number of passes is another look, however little of it is measured.
+            const double apart = std::max(unlike, 0.0) + (o.passes == c.best.passes ? 0.0 : 10.0);
+
+            if (cheap == nullptr || apart < closest - 1.0 || (apart < closest + 1.0 && o.ms > cheap->ms))
+                cheap = &o, closest = apart;
         }
 
         if (cheap != nullptr)
-            c.cheap = *cheap, c.second = false, c.at = Choosing::At::Price;
+            c.cheap = *cheap, c.second = false, c.offers = 1, c.at = Choosing::At::Price;
     }
 
     LOG_INFO("DLSS 5 Lab: chosen after {} rounds: passes {}, last {}%, first {}%, {:.1f} ms", c.duels.Round(), c.duels.Best().passes, c.duels.Best().size,
@@ -5574,6 +5582,7 @@ static void ChooseDone(const LabStatus& lab)
 static void ChooseNext(const LabStatus& lab)
 {
     auto& c = g_choosing;
+    c.offers = 0;
 
     if (g_chooseThorough && c.chosen.size() == 1 && c.two)
     {
@@ -5619,6 +5628,20 @@ static void ChooseTick(const LabStatus& lab, const bool (&hit)[5])
         {
             if (hit[4])
                 CancelMeasure(), c.at = At::Off;
+
+            return;
+        }
+
+        if (c.offer)
+        {
+            c.offer = false;
+            c.second = false;
+
+            // Not made: then without it.
+            if (ChoosePicture(lab, c.best) >= 0 && ChoosePicture(lab, c.cheap) >= 0)
+                c.at = At::Price;
+            else
+                ChooseNext(lab);
 
             return;
         }
@@ -5750,6 +5773,22 @@ static void ChooseTick(const LabStatus& lab, const bool (&hit)[5])
             }
 
             LOG_INFO("DLSS 5 Lab: with the price: passes {}, last {}%, first {}%, {:.1f} ms", c.best.passes, c.best.size, c.best.first, c.best.ms);
+
+            // Too much was lost for it: one between the two then, that costs less all the same. Its picture has to be made.
+            DlssNrChoose::Combo between;
+
+            if (!c.second && !hit[3] && c.offers == 1 && DlssNrChoose::Between(c.best, c.cheap.ms, lab.cost, lab.room.pace, between))
+            {
+                LOG_INFO("DLSS 5 Lab: one between the two: passes {}, last {}%, first {}%, {:.1f} ms", between.passes, between.size, between.first, between.ms);
+                c.offers = 2, c.offer = true, c.cheap = between;
+                ChoosePictures({ c.best, between });
+
+                if (c.at == At::Pictures)
+                    return;
+
+                c.offer = false;
+            }
+
             ChooseNext(lab);
         }
 
@@ -5844,6 +5883,7 @@ static void RoundKeys(float high, bool pad, const char* back)
 
     keys.push_back({ pad ? "B" : Lang::T("Backspace"), back });
     float size = high * 0.6f;
+    ImGui::PushTextWrapPos(-1.0f); // made to fit below
     ImGui::PushFontSize(size);
     float wide = 0.0f;
 
@@ -5866,6 +5906,7 @@ static void RoundKeys(float high, bool pad, const char* back)
     }
 
     ImGui::PopFontSize();
+    ImGui::PopTextWrapPos();
 }
 
 // The picture larger, to look at a face from a sofa. It stays so from one picture to the other, and where it was moved to: the face is there.
@@ -6211,6 +6252,7 @@ static void DrawStyling()
                      ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoFocusOnAppearing |
                          ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoMove))
     {
+        ImGui::PushTextWrapPos(ImGui::GetMainViewport()->WorkSize.x * 0.88f); // no line is wider than the screen
         const ImVec4 green(0.45f, 0.95f, 0.5f, 1.0f);
         auto line = [](const char* text) { ImGui::TextUnformatted(Lang::T(text)); };
         auto smaller = [&](float by) { ImGui::PopFontSize(), ImGui::PushFontSize(high * by); };
@@ -6301,6 +6343,7 @@ static void DrawStyling()
         }
 
         ImGui::PopFontSize();
+        ImGui::PopTextWrapPos();
     }
 
     ImGui::End();
@@ -6534,6 +6577,7 @@ static void DrawLabLabel()
                      ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoFocusOnAppearing |
                          ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoMove))
     {
+        ImGui::PushTextWrapPos(ImGui::GetMainViewport()->WorkSize.x * 0.88f); // no line is wider than the screen
         ImGui::PushFontSize(high);
         ImGui::Text("%d / %d", lab.shown + 1, (int) lab.pictures.size());
         ImGui::SameLine(0.0f, high);
@@ -6555,6 +6599,7 @@ static void DrawLabLabel()
         ImGui::TextUnformatted(ZoomKeys(g_labPad).c_str());
 
         ImGui::PopFontSize();
+        ImGui::PopTextWrapPos();
     }
 
     ImGui::End();
@@ -6584,6 +6629,7 @@ static void DrawChoosing()
                      ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoFocusOnAppearing |
                          ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoMove))
     {
+        ImGui::PushTextWrapPos(ImGui::GetMainViewport()->WorkSize.x * 0.88f); // no line is wider than the screen
         const ImVec4 green(0.45f, 0.95f, 0.5f, 1.0f), grey(0.6f, 0.6f, 0.6f, 1.0f);
         auto line = [](const char* text) { ImGui::TextUnformatted(Lang::T(text)); };
         auto smaller = [&](float by) { ImGui::PopFontSize(), ImGui::PushFontSize(high * by); };
@@ -6738,6 +6784,9 @@ static void DrawChoosing()
             else
                 ImGui::Text(Lang::T("The one you chose. The other costs %.0f%% less."), less);
 
+            if (c.offers > 1)
+                line("Between the two: closer to your choice.");
+
             smaller(0.75f);
             line(pad ? "LB, RB: from one to the other" : "Left arrow, right arrow: from one to the other");
             line(pad ? "A: keep the one on the screen" : "Up arrow: keep the one on the screen");
@@ -6760,6 +6809,7 @@ static void DrawChoosing()
         }
 
         ImGui::PopFontSize();
+        ImGui::PopTextWrapPos();
     }
 
     ImGui::End();
@@ -6883,8 +6933,13 @@ static void ChooseMenu(Config* config, const CostStatus& costs, const LabStatus&
     ImGui::PopStyleColor();
     ImGui::PushFontSize(ImGui::GetFontSize() * 1.15f);
 
-    if (ImGui::BeginTable("##beside", 6, ImGuiTableFlags_Borders | ImGuiTableFlags_SizingFixedFit))
+    // The buttons first: whatever is written beside them is broken into lines where it is too long, in any language.
+    if (ImGui::BeginTable("##beside", 3, ImGuiTableFlags_BordersOuter | ImGuiTableFlags_BordersInnerH | ImGuiTableFlags_SizingFixedFit))
     {
+        ImGui::TableSetupColumn("##what", ImGuiTableColumnFlags_WidthStretch);
+        ImGui::TableSetupColumn("##see", ImGuiTableColumnFlags_WidthFixed);
+        ImGui::TableSetupColumn("##take", ImGuiTableColumnFlags_WidthFixed);
+
         for (int i = 0; i < (int) list.size(); ++i)
         {
             const auto o = list[(size_t) i];
@@ -6900,23 +6955,25 @@ static void ChooseMenu(Config* config, const CostStatus& costs, const LabStatus&
 
             ImGui::TableNextColumn();
             ImGui::AlignTextToFramePadding();
-            ImGui::TextUnformatted(Lang::T(mine ? "Your choice" : o.ms < c.own.ms ? "Lighter" : "Heavier"));
-            ImGui::TableNextColumn();
-            ImGui::TextUnformatted(LabName(ChooseStep(o)).c_str());
-            ImGui::TableNextColumn();
+            ImGui::PushTextWrapPos(0.0f);
 
             if (mine)
-                ImGui::Text("%.1f ms", o.ms);
+                ImGui::Text(Lang::T("Your choice: %.1f ms"), o.ms);
             else
-                ImGui::Text("%.1f ms (%+.0f%%)", o.ms, 100.0 * (o.ms / std::max(c.own.ms, 0.1) - 1.0));
+                ImGui::Text(Lang::T(o.ms < c.own.ms ? "Lighter: %+.0f%%, %.1f ms" : "Heavier: %+.0f%%, %.1f ms"), 100.0 * (o.ms / std::max(c.own.ms, 0.1) - 1.0), o.ms);
+
+            ImGui::PushFontSize(ImGui::GetFontSize() / 1.15f);
+            ImGui::TextUnformatted(LabName(ChooseStep(o)).c_str());
 
             if (mine)
                 ImGui::PopStyleColor();
 
-            ImGui::TableNextColumn();
-
             if (const double far_ = mine ? -1.0 : unlike(o); far_ >= 0.0)
             {
+                // On the same line where there is room for it.
+                if (ImGui::GetItemRectMax().x + ImGui::CalcTextSize(Lang::T("another look")).x + 24.0f < ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x)
+                    ImGui::SameLine(0.0f, 16.0f);
+
                 if (far_ <= DlssNrLab::kSameLook)
                     ImGui::TextColored(green, "%s", Lang::T("same look"));
                 else if (far_ <= DlssNrLab::kCloseLook)
@@ -6925,6 +6982,8 @@ static void ChooseMenu(Config* config, const CostStatus& costs, const LabStatus&
                     ImGui::TextDisabled("%s", Lang::T("another look"));
             }
 
+            ImGui::PopFontSize();
+            ImGui::PopTextWrapPos();
             ImGui::TableNextColumn();
 
             // From there the others are a press away.
@@ -8355,6 +8414,7 @@ static void DrawTooMuch()
                      ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoFocusOnAppearing |
                          ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoMove))
     {
+        ImGui::PushTextWrapPos(ImGui::GetMainViewport()->WorkSize.x * 0.88f); // no line is wider than the screen
         ImGui::PushFontSize(high);
         ImGui::TextColored(ImVec4(1.0f, 0.3f, 0.25f, 1.0f), "%s", t.title.c_str());
         ImGui::PopFontSize();
@@ -8362,6 +8422,7 @@ static void DrawTooMuch()
         ImGui::TextUnformatted(t.why.c_str());
         ImGui::TextUnformatted(t.what.c_str());
         ImGui::PopFontSize();
+        ImGui::PopTextWrapPos();
     }
 
     ImGui::End();

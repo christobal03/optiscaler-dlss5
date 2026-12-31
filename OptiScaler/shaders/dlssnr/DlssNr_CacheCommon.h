@@ -220,4 +220,5 @@ struct alignas(256) DlssNrCacheConstants
     float TurnMostY;
     float Pan;              // 0 to 1: the whole view turns fast
     uint32_t WalkShown;     // 1 the walk begins at what the frame before showed, 2 at what this one did
+    float ViewSpeed;        // how far the view goes a frame, on average over the picture, in pixels of 1080 rows
 };

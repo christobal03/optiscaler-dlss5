@@ -16,6 +16,7 @@ split-screen|300|60:split:1,200:split:0|SafeStart=false|
 other-device|300|150:device||
 gpu-lost-off|300|150:lost,0:set:Enabled=0|SafeStart=false|
 gpu-lost|300|150:lost|SafeStart=false;;CacheEnabled=true;;Pace=4;;Passes=2|
+memory-full|400|80:size:640x360,160:set:WorkingScale=0.7,220:set:WorkingScale=1,280:set:Passes=2|SafeStart=false;;CacheEnabled=true;;Pace=4;;Passes=3|DLSSNR_TEST_MEMORY_LEFT=0.5
 ngx-again|300|100:ngx,200:ngx|SafeStart=false|
 second-window|200|60:chains,90:chains||
 full-screen|300|100:full:1,200:full:0||

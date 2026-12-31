@@ -4091,7 +4091,7 @@ Ouvrir le menu arrête tout.|
 = Go in front of a face, in daylight, and stand still.|
 Place-toi devant un visage, en plein jour, et ne bouge plus.|
 = Now Calibrate. Go to a busy place, a town or a crowd: what is smooth there is smooth everywhere.|
-Maintenant, Calibrate. Va dans un endroit chargé, une ville ou une foule : ce qui est fluide là l'est partout.|
+Maintenant, le calibrage. Va dans un endroit chargé, une ville ou une foule : ce qui est fluide là l'est partout.|
 = The pictures are being made|
 Les images se préparent|
 = Now the Speed, in the game itself: walk, and turn the view.|
@@ -4460,6 +4460,14 @@ Retour arrière|
 Nettoyer le décor découvert|
 = Against copies of whoever turns or walks by, left on the scenery behind him: a sleeve several times\nover on the road. DLSS looks up what was in a spot before, and where somebody has just gone it finds him.\nThere it is told to forget, and to begin anew.\n\nCan be switched while playing. Costs about a tenth of a millisecond.|
 Contre les copies d'un personnage qui tourne ou qui passe, laissées sur le décor derrière lui : une manche\nplusieurs fois sur la route. DLSS regarde ce qu'il y avait avant à cet endroit, et là où quelqu'un vient de\npasser, c'est lui qu'il trouve. Il lui est dit d'oublier et de repartir de zéro.\n\nSe change en jouant. Coûte environ un dixième de milliseconde.|
+= Between the two: closer to your choice.|
+Entre les deux : plus proche de ton choix.|
+= Your choice: %.1f ms|
+Ton choix : %.1f ms|
+= Lighter: %+.0f%%, %.1f ms|
+Plus léger : %+.0f%%, %.1f ms|
+= Heavier: %+.0f%%, %.1f ms|
+Plus lourd : %+.0f%%, %.1f ms|
 = Arrows|
 Flèches|
 = done|

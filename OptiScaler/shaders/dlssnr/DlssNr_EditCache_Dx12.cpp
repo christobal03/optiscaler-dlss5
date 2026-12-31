@@ -1179,6 +1179,7 @@ DlssNrCacheConstants DlssNrEditCache_Dx12::BaseConstants(const DlssNrCacheInputs
     c.Despeckle = _despeckle ? 1u : 0u;
     c.CrossfadeOn = _crossfadeOn ? 1u : 0u;
     c.Pan = _pan;
+    c.ViewSpeed = std::max(_speed, 0.0f) * 1080.0f / (float) std::max(_height, 1u);
     c.Crossfade = _crossfade;
     c.Temporal = _debugView == 0 ? _temporal : 0.0f;
     c.LowTemporal = _lowTemporal;
