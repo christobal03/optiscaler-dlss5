@@ -1,5 +1,6 @@
 #include "pch.h"
 #include "Hudfix_Vk.h"
+#include "Stages_Vk.h"
 
 #include <State.h>
 #include <Config.h>
@@ -101,6 +102,9 @@ static std::atomic<uint64_t> _searchDoneFrame { 0 };
 // Last frame the hudless was rebuilt from the game's UI texture
 static std::atomic<uint64_t> _hudlessFromUiFrame { 0 };
 
+// Where in the frame a picture is looked at, for Stages_Vk.
+static thread_local const char* _where = "the upscaler's";
+
 static std::mutex _captureMutex;
 static int _candidateCount = 0;
 
@@ -189,6 +193,9 @@ static bool IsFGRunning()
 
 static bool IsSearching()
 {
+    if (Stages_Vk::On())
+        return true;
+
     const auto upscaleFrame = _upscaleFrame.load(std::memory_order_acquire);
     if (upscaleFrame <= _searchDoneFrame.load(std::memory_order_acquire))
         return false;
@@ -211,12 +218,34 @@ void Hudfix_Vk::UpscaleEnd(VkCommandBuffer cmdBuffer)
     if (auto bindings = FindComputeBindings(cmdBuffer, false))
         *bindings = {};
 
+    Stages_Vk::FrameBegins(VulkanHooks::GamePhysicalDevice(), VulkanHooks::GameDevice());
+
     std::scoped_lock lock(_captureMutex);
     _candidateCount = 0;
     _upscaleFrame.fetch_add(1, std::memory_order_release);
 }
 
-void Hudfix_Vk::PresentStart() { _searchDoneFrame.store(_upscaleFrame.load(std::memory_order_acquire)); }
+// How often a frame had one, for the log.
+static std::atomic<uint32_t> _framesFound { 0 };
+
+void Hudfix_Vk::PresentStart()
+{
+    const auto frame = _upscaleFrame.load(std::memory_order_acquire);
+    _searchDoneFrame.store(frame);
+    Stages_Vk::FrameEnds();
+
+    static uint64_t since = 0;
+    static int said = 0;
+
+    if (!IsFGRunning())
+        since = frame, _framesFound = 0;
+    else if (frame - since >= 600 && said < 5)
+    {
+        ++said;
+        LOG_INFO("The picture without the interface was found in {} of the last {} frames", _framesFound.exchange(0), frame - since);
+        since = frame;
+    }
+}
 
 // The image as it is now, FG copies it into the command buffer
 static VkFGResource CopiedResource(FG_ResourceType type, VkCommandBuffer cmdBuffer, VkImage image, VkFormat format,
@@ -246,10 +275,29 @@ void Hudfix_Vk::CheckImage(VkCommandBuffer cmdBuffer, VkImage image, VkFormat fo
     }
 
     auto fg = State::Instance().currentVkFG;
+
+    if (fg == nullptr)
+        return;
+
     auto swapchainExtent = fg->SwapchainExtent();
 
     if (extent.width != swapchainExtent.width || extent.height != swapchainExtent.height)
         return;
+
+    if (Stages_Vk::On())
+    {
+        bool swapchain = false;
+        {
+            std::shared_lock track(_trackMutex);
+            auto it = _images.find(image);
+            swapchain = it != _images.end() && it->second.swapchain;
+        }
+
+        Stages_Vk::Picture(cmdBuffer, image, format, extent, layout, _where, swapchain);
+
+        if (!IsFGRunning())
+            return;
+    }
 
     // The FG copy blits other formats to the swapchain's
     if (!Config::Instance()->FGHUDFixExtended.value_or_default() &&
@@ -274,7 +322,10 @@ void Hudfix_Vk::CheckImage(VkCommandBuffer cmdBuffer, VkImage image, VkFormat fo
     auto resource = CopiedResource(FG_ResourceType::HudlessColor, cmdBuffer, image, format, extent, layout);
 
     if (fg->SetResource(&resource))
+    {
+        _framesFound.fetch_add(1, std::memory_order_relaxed);
         LOG_DEBUG("Hudless: {:X}, frame: {}, candidate: {}", (size_t) image, frame, _candidateCount);
+    }
 
     _searchDoneFrame.store(frame, std::memory_order_release);
 }
@@ -315,7 +366,10 @@ static void BeginPass(VkCommandBuffer cmdBuffer, const std::vector<Attachment>& 
     for (auto& attachment : attachments)
     {
         if (attachment.load)
+        {
+            _where = "before a pass";
             CheckTrackedImage(cmdBuffer, attachment.image, attachment.beginLayout);
+        }
 
         if (attachment.store)
             stored.push_back({ attachment.image, attachment.endLayout });
@@ -352,6 +406,8 @@ static void EndPass(VkCommandBuffer cmdBuffer)
         _pendingEnds.erase(it);
         _hasPendingEnds.store(!_pendingEnds.empty(), std::memory_order_release);
     }
+
+    _where = "after a pass";
 
     for (auto& image : stored)
         CheckTrackedImage(cmdBuffer, image.image, image.layout);
@@ -694,6 +750,8 @@ static void CheckDispatch(VkCommandBuffer cmdBuffer)
 
     if (!IsSearching())
         return;
+
+    _where = "after a dispatch";
 
     for (auto& image : images)
     {

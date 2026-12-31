@@ -16,6 +16,7 @@
 #include <menu/menu_common.h>
 #include <menu/input/input_system.h>
 #include <hooks/Streamline_Hooks.h>
+#include <hudfix/Stages_Vk.h>
 #include <framegen/synced/FGMeter.h>
 #include <framegen/FGBench.h>
 
@@ -2025,7 +2026,11 @@ static void DrawFilmPicker(Config* config)
     ImGui::PopStyleVar();
 }
 
-void FilmNow(Config* config) { ToggleFilm(ReportText(config)); }
+void FilmNow(Config* config)
+{
+    Stages_Vk::Ask(); // Vulkan only: nobody else looks
+    ToggleFilm(ReportText(config));
+}
 
 static float ComboWide(const char* const* items, int count)
 {

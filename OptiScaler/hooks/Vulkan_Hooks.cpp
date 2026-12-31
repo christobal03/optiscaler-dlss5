@@ -25,6 +25,7 @@
 #include <misc/DeferredRelease.h>
 #include "Reflex_Hooks.h"
 #include "ExactSwapchain_Vk.h"
+#include <hudfix/Stages_Vk.h>
 
 #include <spoofing/Vulkan_Spoofing.h>
 #include <hudfix/Hudfix_Vk.h>
@@ -1255,6 +1256,7 @@ static void hkvkDestroyDevice(VkDevice device, const VkAllocationCallbacks* pAll
     {
         MenuOverlayVk::ReleaseDevice(device);
         ExactSwapchain_Vk::ReleaseDevice(device);
+        Stages_Vk::DeviceGone(device);
 
         if (auto fg = State::Instance().currentVkFG; fg != nullptr && fg->Device() == device)
         {
