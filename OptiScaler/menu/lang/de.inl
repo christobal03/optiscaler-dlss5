@@ -4472,8 +4472,6 @@
       "In Gebrauch: %s" },
     { "Only if you want to:",
       "Nur wenn du m\303\266chtest:" },
-    { "Calibrate again",
-      "Erneut kalibrieren" },
     { "Calibrate with the green one",
       "Mit meiner Wahl kalibrieren (gr\303\274n)" },
     { "It keeps your choice, looks for the Speed that stays smooth with it, and puts it on. That is all that is left to do.",

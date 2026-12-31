@@ -4492,8 +4492,6 @@
       "En place : %s" },
     { "Only if you want to:",
       "Seulement si tu en as envie :" },
-    { "Calibrate again",
-      "Refaire le calibrage" },
     { "Calibrate with the green one",
       "Calibrer avec mon choix (en vert)" },
     { "It keeps your choice, looks for the Speed that stays smooth with it, and puts it on. That is all that is left to do.",

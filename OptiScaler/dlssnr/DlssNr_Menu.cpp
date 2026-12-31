@@ -7119,7 +7119,8 @@ static void ChooseMenu(Config* config, const CostStatus& costs, const LabStatus&
 
     ImGui::BeginDisabled(costs.measuring || !costs.valid);
 
-    if (ImGui::Button(on ? "Calibrate again" : "Calibrate with the green one"))
+    // Not for the one it was done with: there would be nothing new. In a heavier place, the DLSS 5 tab has it.
+    if (!on && ImGui::Button("Calibrate with the green one"))
     {
         g_labAt = -1;
         ShowLab(-1);

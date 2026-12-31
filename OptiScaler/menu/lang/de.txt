@@ -4472,8 +4472,6 @@ Deine Wahl ist eingestellt: Menü schließen und spielen.|
 In Gebrauch: %s|
 = Only if you want to:|
 Nur wenn du möchtest:|
-= Calibrate again|
-Erneut kalibrieren|
 = Calibrate with the green one|
 Mit meiner Wahl kalibrieren (grün)|
 = It keeps your choice, looks for the Speed that stays smooth with it, and puts it on. That is all that is left to do.|
