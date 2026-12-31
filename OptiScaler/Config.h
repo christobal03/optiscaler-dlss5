@@ -921,7 +921,7 @@ class Config
     // DLSS
     CustomOptional<bool> DLSSEnabled { true };
     CustomOptional<bool> RenderPresetOverride { false };
-    CustomOptional<bool> ForgetUncovered { false }; // shaders/uncover/Uncover_Dx12.h
+    CustomOptional<bool> ForgetUncovered { true }; // shaders/uncover/Uncover_Dx12.h
     CustomOptional<uint32_t> RenderPresetForAll { 0 };
     CustomOptional<uint32_t> RenderPresetDLAA { 0 };
     CustomOptional<uint32_t> RenderPresetUltraQuality { 0 };

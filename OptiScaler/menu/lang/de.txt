@@ -4448,6 +4448,42 @@ Deine Wahl: %.1f ms|
 Leichter: %+.0f%%, %.1f ms|
 = Heavier: %+.0f%%, %.1f ms|
 Schwerer: %+.0f%%, %.1f ms|
+= %.1f ms a frame|
+%.1f ms pro Bild|
+= instead of %.1f|
+statt %.1f|
+= %+.0f%% performance against your choice|
+%+.0f%% Leistung gegenüber deiner Wahl|
+= As fast as your choice|
+So schnell wie deine Wahl|
+= This one: %+.0f%% performance. Is it good enough?|
+Dieses hier: %+.0f%% Leistung. Reicht es dir?|
+= The one you chose. The other: %+.0f%% performance.|
+Das von dir gewählte. Das andere: %+.0f%% Leistung.|
+= %+.0f%% performance|
+%+.0f%% Leistung|
+= As fast|
+Genauso schnell|
+= What now?|
+Und jetzt?|
+= Your choice is on, and smooth: close the menu and play.|
+Deine Wahl ist eingestellt: Menü schließen und spielen.|
+= In use: %s|
+In Gebrauch: %s|
+= Only if you want to:|
+Nur wenn du möchtest:|
+= Calibrate again|
+Erneut kalibrieren|
+= Calibrate with the green one|
+Mit meiner Wahl kalibrieren (grün)|
+= It keeps your choice, looks for the Speed that stays smooth with it, and puts it on. That is all that is left to do.|
+Behält deine Wahl, sucht die Geschwindigkeit, die damit flüssig bleibt, und stellt sie ein. Mehr ist nicht zu tun.|
+= Check it at another place|
+An einem anderen Ort prüfen|
+= The two pictures you liked best once more, where you can see far. Half a minute.|
+Deine zwei liebsten Bilder noch einmal, wo man weit sieht. Eine halbe Minute.|
+= The two pictures you liked best once more, somewhere dark. Half a minute.|
+Deine zwei liebsten Bilder noch einmal, an einem dunklen Ort. Eine halbe Minute.|
 = Arrows|
 Pfeile|
 = done|

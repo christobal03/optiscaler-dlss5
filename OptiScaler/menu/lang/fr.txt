@@ -3895,13 +3895,13 @@ La mémoire vidéo utilisée à ce moment, jeu compris.|
 = From %s to %s, one place against another|
 De %s à %s, d'un endroit à l'autre|
 = Calibrate starts from this one.|
-Calibrate part de celle-ci.|
+Le calibrage part de celle-ci.|
 = Not any more|
 Ne plus l'utiliser|
 = Use for Calibrate|
-Utiliser pour Calibrate|
+Utiliser pour le calibrage|
 = Calibrate then leaves these sizes and the number of passes as they are, and looks for the rest: Speed, Periphery, passes cut in two.\nYou start it yourself, in the DLSS 5 tab. It can be taken back here or there.|
-Calibrate garde alors ces tailles et ce nombre de passes, et cherche le reste : vitesse, Periphery, passes coupées en deux.\nTu le lances toi-même, dans l'onglet DLSS 5. Tu peux l'annuler ici ou là-bas.|
+Le calibrage garde alors ces tailles et ce nombre de passes, et cherche le reste : vitesse, Periphery, passes coupées en deux.\nTu le lances toi-même, dans l'onglet DLSS 5. Tu peux l'annuler ici ou là-bas.|
 = At least %.0f%% of the detail: down to %s, %.1f ms saved.|
 Au moins %.0f%% du détail : jusqu'à %s, %.1f ms gagnées.|
 = All of them|
@@ -3937,7 +3937,7 @@ La compter de nouveau dans la moyenne|
 = Leave it out of the average|
 La laisser hors de la moyenne|
 = Click a line to have Calibrate start from it. The line at the end is everything whole, measured twice: how far DLSS 5 is from itself.|
-Clique sur une ligne pour que Calibrate parte d'elle. La dernière ligne est tout en entier, mesuré deux fois : l'écart de DLSS 5 avec lui-même.|
+Clique sur une ligne pour que le calibrage parte d'elle. La dernière ligne est tout en entier, mesuré deux fois : l'écart de DLSS 5 avec lui-même.|
 = %d%% of the size|
 %d%% de la taille|
 = Size of the first pass|
@@ -3987,7 +3987,7 @@ Deux images à la fois, en plein écran, sans dire ce que c'est : tu dis laquell
 = Speed, at most|
 Vitesse, au plus|
 = About a minute for the pictures, standing still, then the choice. Best in front of a face, in daylight.\nHow many frames the game is to draw is taken from Calibrate, in the DLSS 5 tab.|
-Environ une minute pour les images, sans bouger, puis le choix. Le mieux : devant un visage, en plein jour.\nLe nombre d'images que le jeu doit tenir vient de Calibrate, dans l'onglet DLSS 5.|
+Environ une minute pour les images, sans bouger, puis le choix. Le mieux : devant un visage, en plein jour.\nLe nombre d'images que le jeu doit tenir vient du calibrage, dans l'onglet DLSS 5.|
 = %.1f ms a time. Chosen at %d of %d places.|
 %.1f ms à chaque fois. Choisi à %d endroit(s) sur %d.|
 = At another place|
@@ -4063,11 +4063,11 @@ B : retour au menu|
 = Backspace: back to the menu|
 Retour arrière : retour au menu|
 = Two at a time, on the whole screen, without a word of what they are: you say which one you like better, and Calibrate does the rest. Only what your graphics card can carry is shown.|
-Deux à la fois, en plein écran, sans dire ce que c'est : tu dis laquelle tu préfères, et Calibrate fait le reste. Tu ne vois que ce que ta carte graphique peut tenir.|
+Deux à la fois, en plein écran, sans dire ce que c'est : tu dis laquelle tu préfères, et le calibrage fait le reste. Tu ne vois que ce que ta carte graphique peut tenir.|
 = How long|
 Durée|
 = Everything is said on the screen, and done with the gamepad or the arrow keys: the menu closes and comes back at the end.\nBest in front of a face, in daylight. How many frames the game is to draw is taken from Calibrate, in the DLSS 5 tab.|
-Tout est expliqué à l'écran et se fait à la manette ou au clavier (les flèches) : le menu se ferme et revient à la fin.\nLe mieux : devant un visage, en plein jour. Le nombre d'images que le jeu doit tenir vient de Calibrate, dans l'onglet DLSS 5.|
+Tout est expliqué à l'écran et se fait à la manette ou au clavier (les flèches) : le menu se ferme et revient à la fin.\nLe mieux : devant un visage, en plein jour. Le nombre d'images que le jeu doit tenir vient du calibrage, dans l'onglet DLSS 5.|
 = Calibrate with it|
 Lancer Calibrate avec|
 = Calibrate has put on: %s|
@@ -4075,7 +4075,7 @@ Calibrate a appliqué : %s|
 = Speed to aim for, at most|
 Vitesse visée, au plus|
 = DLSS 5 on every second, third... frame leaves room for more of it, and shows more faults where things move.\nCalibrate goes above this only where nothing else is smooth. What is above is the reserve: Auto goes there in heavier scenes, and comes back.\nx4 leaves a good one. x8 leaves none. DLSS 5 Lab lets you see it while you play.|
-DLSS 5 une image sur deux, sur trois... laisse la place d'en mettre plus, mais montre plus de défauts quand ça bouge.\nCalibrate ne dépasse cette valeur que si rien d'autre n'est fluide. Le reste est la réserve : Auto y monte dans les scènes lourdes, puis redescend.\nx4 laisse une bonne réserve. x8 n'en laisse aucune. DLSS 5 Lab te la montre pendant que tu joues.|
+DLSS 5 une image sur deux, sur trois... laisse la place d'en mettre plus, mais montre plus de défauts quand ça bouge.\nLe calibrage ne dépasse cette valeur que si rien d'autre n'est fluide. Le reste est la réserve : Auto y monte dans les scènes lourdes, puis redescend.\nx4 laisse une bonne réserve. x8 n'en laisse aucune. DLSS 5 Lab te la montre pendant que tu joues.|
 =  Speed is at its highest already, with nothing in reserve for a heavier scene: something lighter is safer, a pass less or a smaller size.|
  La vitesse est déjà au maximum, sans réserve pour une scène plus lourde : quelque chose de plus léger est plus sûr, une passe de moins ou une taille plus petite.|
 =  Nothing was smooth up to the x%d you aim for.|
@@ -4113,7 +4113,7 @@ LB, RB : à l'autre maintenant|
 = Left, right arrow: now the other one|
 Flèche gauche, droite : à l'autre maintenant|
 = A: on to Calibrate|
-A : passer à Calibrate|
+A : passer au calibrage|
 = The Speed too, while playing|
 La vitesse aussi, en jouant|
 = How high Speed may go is a matter of taste as well: more of DLSS 5 fits, and more faults are seen where things move.\nAfter the pictures you walk around in your game with what you chose, and a button goes from one Speed to another.|
@@ -4131,9 +4131,9 @@ LB, RB : l'autre    Y : les deux me vont    A : seulement celle-ci    B : arrêt
 = Left, right arrow: the other one    Down: both are fine    Up: only this one    Backspace: stop|
 Flèche gauche, droite : l'autre    Bas : les deux me vont    Haut : seulement celle-ci    Retour arrière : arrêter|
 = A: start Calibrate|
-A : lancer Calibrate|
+A : lancer le calibrage|
 = Up arrow: start Calibrate|
-Flèche haut : lancer Calibrate|
+Flèche haut : lancer le calibrage|
 = Not there yet? Just walk on.|
 Pas encore arrivé ? Continue simplement à marcher.|
 = Stand still|
@@ -4189,7 +4189,7 @@ Flèche haut pour commencer|
 = Up arrow: keep the one on the screen|
 Flèche haut : garder celle affichée|
 = Up arrow: on to Calibrate|
-Flèche haut : passer à Calibrate|
+Flèche haut : passer au calibrage|
 = Down arrow: see at another place first|
 Flèche bas : vérifier d'abord à un autre endroit|
 = RT: closer    Right stick: move it to the face|
@@ -4263,13 +4263,13 @@ Le relief que DLSS 5 dessine : plis, pores, écorce, pierre.\nL'image se fige un
 = DLSS 5 looks for the skin itself, and Skin structure is for what it found. Off, that slider does nothing on its own.|
 DLSS 5 cherche la peau lui-même, et « Structure de la peau » agit sur ce qu'il a trouvé. Décoché, ce curseur ne fait rien à lui seul.|
 = Your choice by eye: passes: %d, %d%%, the first one %d%%. Calibrate keeps it, and looks for the Speed that goes with it.|
-Ton choix à l'oeil : passes : %d, %d%%, la première %d%%. Calibrate le garde, et cherche la vitesse qui va avec.|
+Ton choix à l'oeil : passes : %d, %d%%, la première %d%%. Le calibrage le garde, et cherche la vitesse qui va avec.|
 = Your choice by eye: passes: %d, %d%%. Calibrate keeps it, and looks for the Speed that goes with it.|
-Ton choix à l'oeil : passes : %d, %d%%. Calibrate le garde, et cherche la vitesse qui va avec.|
+Ton choix à l'oeil : passes : %d, %d%%. Le calibrage le garde, et cherche la vitesse qui va avec.|
 = Forget my choice|
 Oublier mon choix|
 = Calibrate then chooses the size of the passes as well. Nothing changes before the next one.\nTo choose by eye again: DLSS 5 Lab, Help me choose.|
-Calibrate choisira alors aussi la taille des passes. Rien ne change avant le prochain.\nPour rechoisir en regardant : DLSS 5 Lab, Aide-moi à choisir.|
+Le calibrage choisira alors aussi la taille des passes. Rien ne change avant le prochain.\nPour rechoisir en regardant : DLSS 5 Lab, Aide-moi à choisir.|
 = Help me choose the style|
 Aide-moi à choisir le style|
 = By hand|
@@ -4468,6 +4468,42 @@ Ton choix : %.1f ms|
 Plus léger : %+.0f%%, %.1f ms|
 = Heavier: %+.0f%%, %.1f ms|
 Plus lourd : %+.0f%%, %.1f ms|
+= %.1f ms a frame|
+%.1f ms par image|
+= instead of %.1f|
+au lieu de %.1f|
+= %+.0f%% performance against your choice|
+%+.0f%% de performances par rapport à ton choix|
+= As fast as your choice|
+Aussi rapide que ton choix|
+= This one: %+.0f%% performance. Is it good enough?|
+Celle-ci : %+.0f%% de performances. Est-ce qu'elle te suffit ?|
+= The one you chose. The other: %+.0f%% performance.|
+Celle que tu as choisie. L'autre : %+.0f%% de performances.|
+= %+.0f%% performance|
+%+.0f%% de performances|
+= As fast|
+Aussi rapide|
+= What now?|
+Et maintenant ?|
+= Your choice is on, and smooth: close the menu and play.|
+C'est réglé avec ton choix : ferme le menu et joue.|
+= In use: %s|
+En place : %s|
+= Only if you want to:|
+Seulement si tu en as envie :|
+= Calibrate again|
+Refaire le calibrage|
+= Calibrate with the green one|
+Calibrer avec mon choix (en vert)|
+= It keeps your choice, looks for the Speed that stays smooth with it, and puts it on. That is all that is left to do.|
+Garde ton choix, cherche la vitesse qui reste fluide avec, et l'applique. C'est tout ce qu'il reste à faire.|
+= Check it at another place|
+Vérifier dans un autre décor|
+= The two pictures you liked best once more, where you can see far. Half a minute.|
+Les deux images que tu as préférées repassent, là où on voit loin. Une demi-minute.|
+= The two pictures you liked best once more, somewhere dark. Half a minute.|
+Les deux images que tu as préférées repassent, dans un endroit sombre. Une demi-minute.|
 = Arrows|
 Flèches|
 = done|

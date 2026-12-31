@@ -17,23 +17,26 @@ static void Betweens(const Cost& cost)
                     Combo now { passes, passes < 2 || pace < passes ? size : first, size };
                     now.ms = cost.Of(now);
 
-                    for (double part : { 0.0, 0.5, 0.7, 0.8 })
+                    for (int cheaper : { 100, 80, 65, 50 })
                     {
+                        const Room room { 15.7, 31.7, pace };
+                        const Combo cheap { passes, std::min(first, cheaper), std::min(size, cheaper) };
+                        auto frame = [&](const Combo& o) { return room.game + room.At(o, cost, PaceOf(o, pace)); };
                         Combo c;
 
-                        if (!Between(now, now.ms * part, cost, pace, c))
+                        if (!Between(now, cheap, cost, room, pace, c))
                             continue;
 
                         CHECK(c.passes == now.passes && c.size <= now.size && c.first <= now.first && c.size >= 50 && c.first >= 50);
-                        CHECK(c.ms < now.ms * 0.95 && c.ms > now.ms * part && c.ms == cost.Of(c));
+                        CHECK(frame(c) < frame(now) * 0.98 && frame(c) > frame(cheap) && c.ms == cost.Of(c));
                         CHECK(c.first == c.size || (passes > 1 && pace >= passes));
                     }
                 }
 
-    // Silent Hill 2, 31/12: two whole passes, and the one that costs a third less was not liked.
+    // Silent Hill 2, 31/12: two whole passes, and the one with the first of them at half was not liked.
     Combo now { 2, 100, 100 }, c;
     now.ms = cost.Of(now);
-    CHECK(Between(now, now.ms * 0.7, cost, 4, c) && c.passes == 2 && c.size == 100 && c.first == 80);
+    CHECK(Between(now, { 2, 50, 100 }, cost, { 15.7, 31.7, 4 }, 4, c) && c.passes == 2 && c.size == 100 && c.first == 80);
 }
 
 int main()

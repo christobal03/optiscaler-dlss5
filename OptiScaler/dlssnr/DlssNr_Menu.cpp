@@ -5355,6 +5355,44 @@ static DlssNrLab::Step ChooseStep(const DlssNrChoose::Combo& c)
     return s;
 }
 
+// Milliseconds a frame with it, the game included, at the Speed that is wanted: what is left of a difference between two of them for who
+// plays. Negative: not known.
+static double ChooseFrame(const LabStatus& lab, const DlssNrChoose::Combo& c)
+{
+    if (lab.cost.pixels <= 0.0 || lab.room.game <= 0.0 || c.ms <= 0.0)
+        return -1.0;
+
+    return lab.room.game + lab.room.At(c, lab.cost, DlssNrChoose::PaceOf(c, Config::Instance()->DlssNrMaxPace.value_or_default()));
+}
+
+// Percent more frames than with the other one.
+static double ChooseGain(const LabStatus& lab, const DlssNrChoose::Combo& c, const DlssNrChoose::Combo& than)
+{
+    const double mine = ChooseFrame(lab, c), other = ChooseFrame(lab, than);
+    return mine > 0.0 && other > 0.0 ? 100.0 * (other / mine - 1.0) : 0.0;
+}
+
+static ImVec4 GainColour(double gain)
+{
+    return gain >= 1.0 ? ImVec4(0.45f, 0.95f, 0.5f, 1.0f) : gain <= -1.0 ? ImVec4(1.0f, 0.65f, 0.3f, 1.0f) : ImVec4(0.8f, 0.8f, 0.8f, 1.0f);
+}
+
+static void GainText(double gain, const char* more, const char* same)
+{
+    if (std::fabs(gain) < 1.0)
+        ImGui::TextColored(GainColour(gain), "%s", Lang::T(same));
+    else
+        ImGui::TextColored(GainColour(gain), Lang::T(more), gain);
+}
+
+// The new one in the colour of what it brings, the other one beside it.
+static void FramesText(double mine, double other, double gain)
+{
+    ImGui::TextColored(GainColour(gain), Lang::T("%.1f ms a frame"), mine);
+    ImGui::SameLine(0.0f, ImGui::GetFontSize() * 0.4f);
+    ImGui::TextDisabled(Lang::T("instead of %.1f"), other);
+}
+
 static int ChoosePicture(const LabStatus& lab, const DlssNrChoose::Combo& c)
 {
     const auto s = ChooseStep(c);
@@ -5520,6 +5558,8 @@ static int ChoosePicture(const LabStatus& lab, const DlssNrChoose::Combo& c);
 
 static void ChooseNext(const LabStatus& lab);
 
+static constexpr double kWorthIt = 7.0; // percent more frames
+
 static void ChooseDone(const LabStatus& lab)
 {
     auto& c = g_choosing;
@@ -5543,7 +5583,7 @@ static void ChooseDone(const LabStatus& lab)
     c.two = c.two && !(c.other == c.best);
     c.since = ImGui::GetTime();
 
-    // Chosen without a word, and now once with the price: of those that cost a fifth less and that there is a picture of, the one that looks most
+    // Chosen without a word, and now once with the price: of those that make the game faster and that there is a picture of, the one that looks most
     // like it, in colour and in light. Mostly it has as many passes, each of them changes both. Where two are as like it, the finer one.
     if (c.chosen.size() == 1)
     {
@@ -5555,9 +5595,10 @@ static void ChooseDone(const LabStatus& lab)
         {
             const int picture = ChoosePicture(lab, o);
             const double unlike = LabUnlike(mine, picture);
-            LOG_INFO("  against the choice, passes {}, last {}%, first {}%: {:.1f} ms, another look on {:.0f}% of it", o.passes, o.size, o.first, o.ms, unlike);
+            LOG_INFO("  against the choice, passes {}, last {}%, first {}%: {:.1f} ms, {:+.1f}% frames, another look on {:.0f}% of it", o.passes, o.size, o.first, o.ms,
+                     ChooseGain(lab, o, c.best), unlike);
 
-            if (picture < 0 || o.ms >= c.best.ms * 0.8 || (unlike < 0.0 ? o.passes != c.best.passes : unlike > DlssNrLab::kCloseLook))
+            if (picture < 0 || ChooseGain(lab, o, c.best) < kWorthIt || (unlike < 0.0 ? o.passes != c.best.passes : unlike > DlssNrLab::kCloseLook))
                 continue;
 
             // Another number of passes is another look, however little of it is measured.
@@ -5777,7 +5818,7 @@ static void ChooseTick(const LabStatus& lab, const bool (&hit)[5])
             // Too much was lost for it: one between the two then, that costs less all the same. Its picture has to be made.
             DlssNrChoose::Combo between;
 
-            if (!c.second && !hit[3] && c.offers == 1 && DlssNrChoose::Between(c.best, c.cheap.ms, lab.cost, lab.room.pace, between))
+            if (!c.second && !hit[3] && c.offers == 1 && DlssNrChoose::Between(c.best, c.cheap, lab.cost, lab.room, Config::Instance()->DlssNrMaxPace.value_or_default(), between))
             {
                 LOG_INFO("DLSS 5 Lab: one between the two: passes {}, last {}%, first {}%, {:.1f} ms", between.passes, between.size, between.first, between.ms);
                 c.offers = 2, c.offer = true, c.cheap = between;
@@ -6590,6 +6631,31 @@ static void DrawLabLabel()
         }
 
         ImGui::PopFontSize();
+
+        // From "Help me choose": what it brings against the one that was chosen.
+        if (const auto& own = g_choosing.own; own.ms > 0.0 && ChooseFrame(lab, own) > 0.0)
+        {
+            const auto& step = lab.pictures[(size_t) lab.shown];
+            DlssNrChoose::Combo now { (int) step.passes, (int) step.first, (int) step.size };
+            now.ms = lab.cost.Of(now);
+            const double gain = ChooseGain(lab, now, own);
+            ImGui::PushFontSize(high * 0.85f);
+
+            if (now == own)
+            {
+                ImGui::TextColored(ImVec4(0.45f, 0.95f, 0.5f, 1.0f), "%s", Lang::T("Your choice"));
+                ImGui::SameLine(0.0f, high);
+                ImGui::Text(Lang::T("%.1f ms a frame"), ChooseFrame(lab, own));
+            }
+            else
+            {
+                GainText(gain, "%+.0f%% performance against your choice", "As fast as your choice");
+                ImGui::SameLine(0.0f, high);
+                FramesText(ChooseFrame(lab, now), ChooseFrame(lab, own), gain);
+            }
+
+            ImGui::PopFontSize();
+        }
         ImGui::PushFontSize(high * 0.68f * fit);
         ImGui::TextUnformatted(g_labPad ? pad : keys);
 
@@ -6777,12 +6843,19 @@ static void DrawChoosing()
         }
         else if (c.at == At::Price)
         {
-            const double less = 100.0 * (1.0 - c.cheap.ms / std::max(c.best.ms, 0.1));
+            const auto lab = GetLab();
+            const double gain = ChooseGain(lab, c.cheap, c.best);
 
             if (c.second)
-                ImGui::TextColored(green, Lang::T("This one costs %.0f%% less. Is it good enough?"), less);
+            {
+                ImGui::TextColored(green, Lang::T("This one: %+.0f%% performance. Is it good enough?"), gain);
+                FramesText(ChooseFrame(lab, c.cheap), ChooseFrame(lab, c.best), gain);
+            }
             else
-                ImGui::Text(Lang::T("The one you chose. The other costs %.0f%% less."), less);
+            {
+                ImGui::Text(Lang::T("The one you chose. The other: %+.0f%% performance."), gain);
+                ImGui::Text(Lang::T("%.1f ms a frame"), ChooseFrame(lab, c.best));
+            }
 
             if (c.offers > 1)
                 line("Between the two: closer to your choice.");
@@ -6896,16 +6969,19 @@ static void ChooseMenu(Config* config, const CostStatus& costs, const LabStatus&
     // Of the lighter ones the two that look most like it, and of the heavier ones: what they cost alone says nothing of that.
     const int mineAt = ChoosePicture(lab, c.own);
     auto unlike = [&](const DlssNrChoose::Combo& o) { return LabUnlike(mineAt, ChoosePicture(lab, o)); };
+    // By what is left of it for the game: three small passes cost less than two whole ones, and more is to be carried from frame to frame.
+    const bool known = ChooseFrame(lab, c.own) > 0.0;
+    auto frame = [&](const DlssNrChoose::Combo& o) { return known ? ChooseFrame(lab, o) : o.ms; };
     auto nearest = [&](bool lighter)
     {
         std::vector<std::pair<double, DlssNrChoose::Combo>> of;
 
         for (const auto& o : list)
-            if (!(o == c.own) && (lighter ? o.ms < c.own.ms : o.ms >= c.own.ms))
+            if (!(o == c.own) && (lighter ? frame(o) < frame(c.own) : frame(o) >= frame(c.own)))
             {
                 const double far_ = unlike(o);
                 // One that saves nothing is not worth another look; where it is not known the cost is all there is.
-                of.push_back({ (far_ < 0.0 ? 50.0 : far_) + (std::fabs(o.ms / std::max(c.own.ms, 0.1) - 1.0) < 0.05 ? 30.0 : 0.0) + std::fabs(o.ms - c.own.ms) * 0.2, o });
+                of.push_back({ (far_ < 0.0 ? 50.0 : far_) + (std::fabs(ChooseGain(lab, o, c.own)) < 2.5 ? 30.0 : 0.0) + std::fabs(frame(o) - frame(c.own)) * 0.5, o });
             }
 
         std::stable_sort(of.begin(), of.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
@@ -6921,9 +6997,9 @@ static void ChooseMenu(Config* config, const CostStatus& costs, const LabStatus&
     if (std::find(rows.begin(), rows.end(), c.best) == rows.end())
         rows.push_back(c.best);
 
-    const bool heaviest = std::none_of(list.begin(), list.end(), [&](const auto& o) { return o.ms > c.own.ms; });
+    const bool heaviest = std::none_of(list.begin(), list.end(), [&](const auto& o) { return frame(o) > frame(c.own); });
     list = rows;
-    std::stable_sort(list.begin(), list.end(), [](const auto& a, const auto& b) { return a.ms < b.ms; });
+    std::stable_sort(list.begin(), list.end(), [&](const auto& a, const auto& b) { return frame(a) < frame(b); });
     const int own = (int) (std::find(list.begin(), list.end(), c.own) - list.begin());
     const ImVec4 green(0.45f, 0.95f, 0.5f, 1.0f);
     ImGui::Spacing();
@@ -6958,9 +7034,15 @@ static void ChooseMenu(Config* config, const CostStatus& costs, const LabStatus&
             ImGui::PushTextWrapPos(0.0f);
 
             if (mine)
-                ImGui::Text(Lang::T("Your choice: %.1f ms"), o.ms);
+                ImGui::TextUnformatted(Lang::T("Your choice"));
             else
-                ImGui::Text(Lang::T(o.ms < c.own.ms ? "Lighter: %+.0f%%, %.1f ms" : "Heavier: %+.0f%%, %.1f ms"), 100.0 * (o.ms / std::max(c.own.ms, 0.1) - 1.0), o.ms);
+                GainText(ChooseGain(lab, o, c.own), "%+.0f%% performance", "As fast");
+
+            if (known)
+            {
+                ImGui::SameLine(0.0f, 14.0f);
+                ImGui::Text(Lang::T("%.1f ms a frame"), frame(o));
+            }
 
             ImGui::PushFontSize(ImGui::GetFontSize() / 1.15f);
             ImGui::TextUnformatted(LabName(ChooseStep(o)).c_str());
@@ -7015,41 +7097,50 @@ static void ChooseMenu(Config* config, const CostStatus& costs, const LabStatus&
 
     ImGui::Spacing();
 
-    if (c.two && c.chosen.size() < 3)
+    // What there is to do now, and what may be done.
+    const Config& set = *Config::Instance();
+    const bool on = !costs.chosen.empty() && (int) set.DlssNrCalibrateScale.value_or_default() == c.best.size && (int) set.DlssNrCalibratePasses.value_or_default() == c.best.passes &&
+                    (c.best.passes < 2 || (int) set.DlssNrCalibrateFirst.value_or_default() == c.best.first);
+    ImGui::SeparatorText("What now?");
+
+    if (on)
     {
-        ImGui::TextWrapped("%s", Lang::T(c.chosen.size() == 1 ? "Now an open scene, where you can see far: only the last two meet again, in half a minute."
-                                                             : "One more, somewhere dark."));
-        ImGui::BeginDisabled(costs.measuring || !costs.valid);
+        ImGui::PushStyleColor(ImGuiCol_Text, green);
+        ImGui::TextWrapped("%s", Lang::T("Your choice is on, and smooth: close the menu and play."));
+        ImGui::PopStyleColor();
+        ImGui::TextWrapped(Lang::T("In use: %s"), costs.chosen.c_str());
 
-        if (ImGui::Button("At another place"))
-            ChooseWalk(Choosing::At::Walk);
+        if (!costs.verdict.empty())
+            ImGui::TextWrapped("%s", costs.verdict.c_str());
 
-        ImGui::EndDisabled();
-        ImGui::SameLine();
+        ImGui::Spacing();
+        ImGui::TextDisabled("%s", Lang::T("Only if you want to:"));
     }
 
     ImGui::BeginDisabled(costs.measuring || !costs.valid);
 
-    if (ImGui::Button("Calibrate with it"))
+    if (ImGui::Button(on ? "Calibrate again" : "Calibrate with the green one"))
     {
         g_labAt = -1;
         ShowLab(-1);
         ChooseWalk(Choosing::At::Town);
     }
 
+    if (!on)
+        ImGui::TextWrapped("%s", Lang::T("It keeps your choice, looks for the Speed that stays smooth with it, and puts it on. That is all that is left to do."));
+
+    if (c.two && c.chosen.size() < 3)
+    {
+        if (ImGui::Button("Check it at another place"))
+            ChooseWalk(Choosing::At::Walk);
+
+        ImGui::TextWrapped("%s", Lang::T(c.chosen.size() == 1 ? "The two pictures you liked best once more, where you can see far. Half a minute." : "The two pictures you liked best once more, somewhere dark. Half a minute."));
+    }
+
     ImGui::EndDisabled();
-    ImGui::SameLine();
 
     if (ImGui::Button("Start over##choose"))
         c = {};
-
-    if (!costs.chosen.empty())
-    {
-        ImGui::TextWrapped(Lang::T("Calibrate has put on: %s"), costs.chosen.c_str());
-
-        if (!costs.verdict.empty())
-            ImGui::TextWrapped("%s", costs.verdict.c_str());
-    }
 }
 
 // "Is the game laggy?", above every tab: what is next to DLSS 5 as it is, lighter and heavier, and nothing else changed.

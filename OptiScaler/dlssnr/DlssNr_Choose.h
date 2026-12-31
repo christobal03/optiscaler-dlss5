@@ -429,9 +429,12 @@ inline bool Lower(const Combo& now, const Cost& cost, bool own, Combo& next)
     return next.ms < cost.Of(now);
 }
 
-// One that costs less than now, and more than cheap ms: as many passes, so that the look stays, and what is seen least is given up first. That
-// is the first pass, then the size of all of them. pace: the highest Speed that is wanted. False: there is nothing between worth it.
-inline bool Between(const Combo& now, double cheap, const Cost& cost, int pace, Combo& found)
+// The Speed it is to be used at: every pass needs a frame of its own.
+inline int PaceOf(const Combo& c, int pace) { return std::max(std::clamp(pace, 1, 6), c.passes > 1 ? c.passes : 1); }
+
+// One that is faster than now, and closer to it than cheap: as many passes, so that the look stays, and what is seen least is given up first.
+// That is the first pass, then the size of all of them. False: there is nothing between worth it.
+inline bool Between(const Combo& now, const Combo& cheap, const Cost& cost, const Room& room, int pace, Combo& found)
 {
     std::vector<Combo> all;
     const bool own = now.passes >= 2 && pace >= now.passes;
@@ -445,14 +448,15 @@ inline bool Between(const Combo& now, double cheap, const Cost& cost, int pace, 
         if (now.size - less >= 50)
             all.push_back({ now.passes, own ? std::min(now.first, now.size - less) : now.size - less, now.size - less });
 
-    const double most = cost.Of(now);
+    auto frame = [&](const Combo& c) { return room.game + room.At(c, cost, PaceOf(c, pace)); };
+    const double most = frame(now), least = std::min(frame(cheap), most);
 
     for (Combo& c : all)
     {
         c.ms = cost.Of(c);
 
-        // A twentieth at least, or nobody would notice; and not all but the one that was turned down.
-        if (c.ms < most * 0.95 && c.ms > cheap + (most - cheap) * 0.2)
+        // A fortieth at least, or it is not worth a question; and not all but the one that was turned down.
+        if (const double takes = frame(c); takes < most * 0.975 && takes > least + (most - least) * 0.2)
         {
             found = c;
             return true;
