@@ -7087,11 +7087,17 @@ static void TutorAnswer()
             return;
         }
 
-        // Some cannot be seen from here: Smooth Motion, Lossless Scaling, FSR 3.0.
+        // Some cannot be seen from here: Smooth Motion, Lossless Scaling. They double what the game hands out, and it is that which the
+        // limit counts.
         if (hit[2])
         {
             config->DlssNrCalibrateFrameGen = 2;
-            LOG_INFO("DLSS 5 tutorial: frame generation is on, it is said");
+
+            if (!t.unlimited)
+                config->FramerateLimit = (float) t.rates[(size_t) t.rate] * 0.5f;
+
+            config->SaveIni();
+            LOG_INFO("DLSS 5 tutorial: frame generation is on with another tool, it is said; limited to {:.0f}", config->FramerateLimit.value_or_default());
             TutorGo();
         }
         else if (hit[0])
@@ -7269,10 +7275,11 @@ static void DrawTutor()
         {
             Panel::Title(say("Switch it on in the options of the game"));
             Panel::Plain(say("Then come back and walk a little: it goes on by itself from here. If the game has none: menu of OptiScaler, tab Frame Gen."));
+            // Whoever has it on already sees here that it is not.
+            Panel::Words(say("Seen so far: no made-up frame. It is off, or it does not work in this game."), 1.0f, Panel::kOrange);
             Panel::Gap();
-            Panel::Key(key("A", "^"), say("all right"), false, true);
-            Panel::Key(key("Y", "v"), say("it is on already"), true);
-            Panel::Key(key("B", Lang::T("Backspace")), say("back"), true);
+            Panel::List({ { key("A", "^"), say("all right, I switch it on"), true }, { key("Y", "v"), say("I use another tool: Smooth Motion, Lossless Scaling") },
+                          { key("B", Lang::T("Backspace")), say("back") } });
         }
         else if (t.at == At::TooMany)
         {

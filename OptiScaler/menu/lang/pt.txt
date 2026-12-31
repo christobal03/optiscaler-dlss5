@@ -4516,8 +4516,6 @@ Não|
 Liga-a nas opções do jogo|
 = Then come back and walk a little: it goes on by itself from here. If the game has none: menu of OptiScaler, tab Frame Gen.|
 Depois volta e anda um pouco: continua sozinho a partir daqui. Se o jogo não tiver: menu do OptiScaler, separador Frame Gen.|
-= it is on already|
-já está ligada|
 = back|
 voltar|
 = With frame generation it would go.|
@@ -4592,6 +4590,12 @@ Ilimitado|
 Sem limite, mas quantas no mínimo?|
 = as many as the game can make: no limit, no V-Sync added|
 tantas quantas o jogo conseguir: sem limite nem V-Sync acrescentada|
+= Seen so far: no made-up frame. It is off, or it does not work in this game.|
+Visto até agora: nenhuma imagem gerada. A opção está desligada ou não funciona neste jogo.|
+= all right, I switch it on|
+está bem, vou ativá-la|
+= I use another tool: Smooth Motion, Lossless Scaling|
+uso outra ferramenta: Smooth Motion, Lossless Scaling|
 = Space|
 Espaço|
 = move|

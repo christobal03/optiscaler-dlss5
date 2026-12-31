@@ -5856,7 +5856,7 @@ void CalFinish()
     std::optional<CalibrationUndo> undo;
     std::string words, verdict;
     double picture = -1.0, noise = 0.0;
-    bool held = false;
+    bool held = false, kept = false;
 
     {
         std::lock_guard<std::mutex> lock(g_costMutex);
@@ -5878,14 +5878,26 @@ void CalFinish()
             g_measure.pictureYours = -1.0;
             g_measureFilmStop = true;
             MeasureEnd(cfg, "Calibrated: your settings are kept");
-            return;
+            kept = true;
         }
+        else
+        {
+            if (g_cal.pictures && g_cal.basePicture >= 0.0 && g_cal.missing.missing == 0)
+                picture = std::min(g_cal.known.picture + DlssNrCalibrate::Work(g_cal.known, s).picture, 100.0);
 
-        if (g_cal.pictures && g_cal.basePicture >= 0.0 && g_cal.missing.missing == 0)
-            picture = std::min(g_cal.known.picture + DlssNrCalibrate::Work(g_cal.known, s).picture, 100.0);
-        noise = g_cal.known.noise;
-        g_measureFilmStop = true;
-        MeasureEnd(cfg, "Calibrated: the settings are on, and saved");
+            noise = g_cal.known.noise;
+            g_measureFilmStop = true;
+            MeasureEnd(cfg, "Calibrated: the settings are on, and saved");
+        }
+    }
+
+    // They were chosen in "Help me choose" a moment before, more often than not, and are nowhere but here until now.
+    if (kept)
+    {
+        std::lock_guard<std::mutex> lock(g_autoMutex);
+        AutoRestore(cfg);
+        cfg.SaveIni();
+        return;
     }
 
     {
