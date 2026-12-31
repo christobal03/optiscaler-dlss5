@@ -163,17 +163,19 @@ void IFGFeature_Vk::PrepareDevice(VkPhysicalDevice physicalDevice, VkDeviceCreat
         queue.family = groupFamily != UINT32_MAX ? groupFamily : pickFamily(queue, 1);
 
         // A game that asks for every queue the card has (Detroit: Become Human) leaves none to present from. It works with one
-        // or two of them, the first ones: the last is used along with it. What each of the two gives it goes through VkQueueLock.
-        if (queue.family == UINT32_MAX && queue.present)
+        // or two of them, the first ones: the last are used along with it. What each of the two gives them goes through VkQueueLock.
+        if (queue.family == UINT32_MAX && queue.flags == 0)
         {
+            const auto lent = (uint32_t) std::ranges::count_if(_extraQueues, [](const ExtraQueue& other) { return other.borrowed; });
+
             for (auto& info : _queueCreateInfos)
-                if (info.flags == 0 && info.queueCount >= 3 && (families[info.queueFamilyIndex].queueFlags & VK_QUEUE_GRAPHICS_BIT) &&
+                if (info.flags == 0 && info.queueCount >= 3 + lent && (families[info.queueFamilyIndex].queueFlags & VK_QUEUE_GRAPHICS_BIT) &&
                     vkGetPhysicalDeviceWin32PresentationSupportKHR(physicalDevice, info.queueFamilyIndex))
                 {
                     queue.family = info.queueFamilyIndex;
-                    queue.index = info.queueCount - 1;
+                    queue.index = info.queueCount - 1 - lent;
                     queue.borrowed = true;
-                    LOG_INFO("The game asked for all the queues, its last one is used along with it: family {}, index {}", queue.family, queue.index);
+                    LOG_INFO("The game asked for all the queues, one of its last is used along with it: family {}, index {}", queue.family, queue.index);
                     break;
                 }
 

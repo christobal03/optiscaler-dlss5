@@ -12137,7 +12137,7 @@ void MenuCommon::RenderMainMenuTabs(RenderMenuContext& ctx)
 
             ImGui::PushID(i);
             if (ImGui::Selectable("##Tab", selected, 0, ImVec2(0.0f, tabHeight)))
-                selectedMenuTab = i;
+                selectedMenuTab = i, PadMenu::TabChosen();
             ImGui::PopID();
 
             // Description comes from the plugin, so it isn't used as a format string

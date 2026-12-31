@@ -6983,6 +6983,9 @@ void RenderLighten(Config* config, float menuResScale)
     static std::vector<DlssNrChoose::Combo> ladder;
     static size_t start = 0;
     static std::optional<Lightened> kept;
+    static std::vector<double> fps; // of the game at each, 0: not known
+    static double stepSince = 0.0, seenAt = 0.0, sum = 0.0;
+    static int stepNow = -1, counted = 0;
     const auto& costs = Costs();
 
     if (!config->DlssNrEnabled.value_or_default() || !costs.valid || costs.measuring || LabLooking())
@@ -7007,9 +7010,32 @@ void RenderLighten(Config* config, float menuResScale)
         ladder = DlssNrChoose::Ladder(now, cost, own, start);
         kept.emplace(Lightened { config->DlssNrPasses, config->DlssNrWorkingScale, config->DlssNrFirstPassSmall, config->DlssNrFirstPassHalf, config->DlssNrFirstPassRatio });
         here = ladder.begin() + (ptrdiff_t) start;
+        fps.assign(ladder.size(), 0.0);
+        sum = 0.0, counted = 0;
     }
 
     const int at = (int) (here - ladder.begin()), last = (int) ladder.size() - 1;
+
+    // What the game draws at each step, for whether it helps at all: three seconds after it was set, for three seconds.
+    {
+        const double clock = ImGui::GetTime(), drawn = GetLiveStats().renderedFps;
+
+        if (at != stepNow || clock - seenAt > 1.0)
+            stepNow = at, stepSince = clock, sum = 0.0, counted = 0;
+
+        seenAt = clock;
+
+        if (const double on = clock - stepSince; on > 3.0 && drawn > 0.0)
+        {
+            sum += drawn, ++counted;
+
+            if (on > 6.0)
+                fps[(size_t) at] = sum / counted, stepSince = clock - 3.0, sum = 0.0, counted = 0;
+        }
+        else if (at == (int) start && fps[(size_t) at] <= 0.0 && drawn > 0.0)
+            fps[(size_t) at] = drawn;
+    }
+
     int go = -1;
     const ImVec4 orange(1.0f, 0.75f, 0.3f, 1.0f), green(0.45f, 0.95f, 0.5f, 1.0f);
     ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(1.0f, 0.6f, 0.1f, 0.10f));
@@ -7096,7 +7122,22 @@ void RenderLighten(Config* config, float menuResScale)
         // Lighter does not help where it is not the graphics card one waits for.
         const auto status = GetAutoStatus();
 
-        if (at > (int) start && status.load >= 0.0 && status.load < 75.0 && !status.memory.Short())
+        const double before = fps[start], since = fps[(size_t) at];
+
+        if (at > (int) start && before > 0.0 && since > 0.0)
+        {
+            ImGui::Text(Lang::T("The game drew %.0f images a second at the start, and %.0f here."), before, since);
+
+            if (since < before * 1.04)
+            {
+                ImGui::PushStyleColor(ImGuiCol_Text, orange);
+                ImGui::TextWrapped("%s", Lang::T("A lighter DLSS 5 does not help here: something else holds the game back. Go back to the start, you lose nothing by it."));
+                ImGui::PopStyleColor();
+            }
+        }
+        else if (at > (int) start && before > 0.0)
+            ImGui::TextDisabled("%s", Lang::T("Counting for a few seconds whether it helps..."));
+        else if (at > (int) start && status.load >= 0.0 && status.load < 75.0 && !status.memory.Short())
             ImGui::TextDisabled(Lang::T("Your graphics card is at %.0f%% only: something else than DLSS 5 may be slowing the game down."), status.load);
         else if (at == last)
             ImGui::TextDisabled("%s", Lang::T("DLSS 5 is as light as it gets. Lower the settings of the game itself."));
@@ -7124,6 +7165,7 @@ void RenderLighten(Config* config, float menuResScale)
         config->DlssNrFirstPassRatio = small_ ? (float) next.first / (float) next.size : 0.0f;
     }
 
+    LOG_INFO("DLSS-NR: the game at {:.1f} images a second at the start, {:.1f} at step {}, graphics card at {:.0f}%", fps[start], fps[(size_t) at], at, GetAutoStatus().load);
     LOG_INFO("DLSS-NR: from step {} to {} of {}: passes {}, {}%, first {}%", at, go, last, ladder[(size_t) go].passes, ladder[(size_t) go].size, ladder[(size_t) go].first);
     config->SaveIni();
     RequestSettleReset();

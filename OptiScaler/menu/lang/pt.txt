@@ -4464,3 +4464,9 @@ Esquerda|
 Direita|
 = FSR frame generation can't start in this game: the graphics card has nothing left for it to present from.|
 A geração de fotogramas FSR não pode arrancar neste jogo: já não há nada livre na placa para mostrar as suas imagens.|
+= The game drew %.0f images a second at the start, and %.0f here.|
+O jogo fazia %.0f imagens por segundo no início, e %.0f aqui.|
+= A lighter DLSS 5 does not help here: something else holds the game back. Go back to the start, you lose nothing by it.|
+Aliviar o DLSS 5 não ajuda aqui: outra coisa trava o jogo. Volta ao início, não perdes nada.|
+= Counting for a few seconds whether it helps...|
+A contar alguns segundos para ver se ajuda...|

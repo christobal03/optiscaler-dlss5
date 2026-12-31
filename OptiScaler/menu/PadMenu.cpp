@@ -21,6 +21,7 @@ static WORD g_was = 0;      // the buttons, a frame ago
 static bool g_last = false; // the gamepad was used later than the keyboard and the mouse
 static bool g_open = false;
 static bool g_wantsClosed = false, g_wantsFocus = false;
+static bool g_showFocus = false; // and it is seen where that is
 static int g_tab = 0;
 static bool g_aside = false;
 
@@ -49,6 +50,13 @@ static bool Down(WORD b) { return (g_pad.wButtons & b) != 0; }
 static bool Pressed(WORD b) { return Down(b) && (g_was & b) == 0; }
 
 static bool OnSlider() { return g_slider.id != 0 && ImGui::GetCurrentContext() != nullptr && ImGui::GetFrameCount() - g_slider.frame <= 1; }
+
+// Among the tabs on the left. What is right of them is not found from there by itself.
+static bool OnTabs()
+{
+    const ImGuiWindow* w = ImGui::GetCurrentContext()->NavWindow;
+    return w != nullptr && ImGui::GetIO().NavVisible && strstr(w->Name, "##MenuSidebar") != nullptr;
+}
 
 static bool Steered(ImGuiID id, ImGuiDataType type, void* data, const char* label, const char* format)
 {
@@ -140,7 +148,7 @@ bool Tick(bool menuOpen)
         g_slider.id = 0;
         g_undo = g_tuning = g_aside = g_capturing = false;
         g_wantsClosed = false, g_tab = 0;
-        g_wantsFocus = menuOpen && g_last;
+        g_wantsFocus = menuOpen, g_showFocus = g_last;
     }
 
     if (g_pad.wButtons != 0)
@@ -235,6 +243,9 @@ void Feed(ImGuiIO& io)
     else
         g_tuning = g_undo = false;
 
+    if (right && OnTabs() && !popup)
+        right = false, g_wantsFocus = g_showFocus = true;
+
     const bool calm = !g_aside; // while it is aside only the slider is moved: nobody sees where one would be going
     io.AddKeyEvent(ImGuiKey_GamepadDpadLeft, left && (calm || OnSlider()));
     io.AddKeyEvent(ImGuiKey_GamepadDpadRight, right && (calm || OnSlider()));
@@ -293,7 +304,12 @@ void After()
     ImGuiContext& g = *ImGui::GetCurrentContext();
     const int pressed = ImGui::IsKeyPressed(ImGuiKey_LeftArrow, false) ? -1 : ImGui::IsKeyPressed(ImGuiKey_RightArrow, false) ? 1 : 0;
 
-    if (stage == 0 && pressed != 0 && OnSlider() && g.ActiveId == 0 && !io.WantTextInput && g.OpenPopupStack.Size == 0)
+    if (pressed > 0 && OnTabs())
+    {
+        ImGui::NavMoveRequestCancel();
+        g_wantsFocus = g_showFocus = true;
+    }
+    else if (stage == 0 && pressed != 0 && OnSlider() && g.ActiveId == 0 && !io.WantTextInput && g.OpenPopupStack.Size == 0)
     {
         ImGui::NavMoveRequestCancel();
         g.NavInputSource = ImGuiInputSource_Keyboard;
@@ -342,7 +358,7 @@ int TabStep()
     g_tab = 0;
 
     if (step != 0)
-        g_wantsFocus = true;
+        g_wantsFocus = g_showFocus = true;
 
     return step;
 }
@@ -356,7 +372,13 @@ void FocusHere()
     ImGuiWindow* window = ImGui::GetCurrentWindow();
     ImGui::FocusWindow(window);
     ImGui::NavInitWindow(window, true);
-    ImGui::SetNavCursorVisible(true);
+    ImGui::SetNavCursorVisible(g_showFocus);
+}
+
+void TabChosen()
+{
+    if (ImGui::GetIO().NavVisible)
+        g_wantsFocus = g_showFocus = true;
 }
 
 bool Aside() { return g_open && g_aside; }
