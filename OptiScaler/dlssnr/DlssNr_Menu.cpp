@@ -151,17 +151,31 @@ static void SectionStatus(Config* config)
     {
         ImGui::TextDisabled("Off. The model stays loaded, so turning this back on is immediate.");
     }
+    else if (DlssNr::LeavesAlone())
+    {
+        // PictureNote says it, below.
+    }
     else if (!DlssNr::IsRunning() && !vulkan)
     {
         const char* reason = DlssNr::FailureReason();
 
+        if (reason[0] == 0)
+            reason = DlssNr::FailureReasonVk();
+
         if (reason[0] != 0)
         {
-            ImGui::TextColored(ImVec4(1.0f, 0.4f, 0.35f, 1.0f), "Off for this session: %s.", reason);
+            if (DlssNr::TriesAgain())
+                ImGui::TextColored(ImVec4(1.0f, 0.75f, 0.3f, 1.0f), "Off for a moment: %s. It will be tried again.", Lang::T(reason));
+            else
+                ImGui::TextColored(ImVec4(1.0f, 0.4f, 0.35f, 1.0f), "Off for this session: %s.", Lang::T(reason));
+
             ImGui::SameLine();
 
             if (ImGui::SmallButton("Retry"))
+            {
                 DlssNr::RetryAfterFailure();
+                DlssNr::RetryAfterFailureVk();
+            }
         }
         else if (enabled)
             ImGui::TextUnformatted("Waiting for the upscaler to run.");
@@ -1080,6 +1094,9 @@ static void SectionManual(Config* config);
 
 static void SectionSimple(Config* config)
 {
+    if (const char* note = DlssNr::PictureNote(); note[0] != 0 && config->DlssNrEnabled.value_or_default())
+        ImGui::TextColored(ImVec4(1.0f, 0.75f, 0.3f, 1.0f), "%s", Lang::T(note));
+
     if (DlssNr::HeldForLevel())
         ImGui::TextColored(ImVec4(1.0f, 0.75f, 0.3f, 1.0f),
                            "Silent Hill 2: DLSS 5 and frame generation start a few seconds after a game is loaded.");

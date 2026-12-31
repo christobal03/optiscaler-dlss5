@@ -941,6 +941,57 @@ extern "C"
 #endif // DETOURS_INTERNAL
 #endif // __cplusplus
 
+#ifdef __cplusplus
+#include <atomic>
+
+// Detours has one transaction for the whole process: while a thread is in the middle of one, another thread that begins its own
+// is refused, and its hooks are silently missing from then on. OptiScaler hooks from several threads while a game starts, so
+// here they wait for each other. Not for ever: a thread that is waited for may itself be waiting for the loader.
+namespace OptiDetours
+{
+inline std::atomic<DWORD> holder = 0;
+
+inline LONG Begin()
+{
+    const DWORD me = GetCurrentThreadId();
+
+    if (holder.load() == me)
+        return ::DetourTransactionBegin();
+
+    const ULONGLONG until = GetTickCount64() + 500;
+
+    for (DWORD none = 0; !holder.compare_exchange_strong(none, me); none = 0)
+    {
+        if (GetTickCount64() >= until)
+            return ::DetourTransactionBegin();
+
+        Sleep(1);
+    }
+
+    const LONG result = ::DetourTransactionBegin();
+
+    if (result != NO_ERROR)
+        holder = 0;
+
+    return result;
+}
+
+inline LONG Done(LONG result)
+{
+    DWORD me = GetCurrentThreadId();
+    holder.compare_exchange_strong(me, 0);
+    return result;
+}
+
+inline LONG Commit() { return Done(::DetourTransactionCommit()); }
+inline LONG Abort() { return Done(::DetourTransactionAbort()); }
+} // namespace OptiDetours
+
+#define DetourTransactionBegin OptiDetours::Begin
+#define DetourTransactionCommit OptiDetours::Commit
+#define DetourTransactionAbort OptiDetours::Abort
+#endif // __cplusplus
+
 #endif // _DETOURS_H_
 //
 ////////////////////////////////////////////////////////////////  End of File.

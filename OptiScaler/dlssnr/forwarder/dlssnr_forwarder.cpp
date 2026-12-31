@@ -66,6 +66,7 @@ struct Snippet {
     PFN_NrEvaluate evaluate = nullptr;
     PFN_NrRelease release = nullptr;
     bool initialised = false;
+    void *device = nullptr; // the one it was initialised on
 
 };
 
@@ -144,6 +145,7 @@ struct VkSnippet {
     PFN_NrVkEvaluate evaluate = nullptr;
     PFN_NrRelease release = nullptr;
     bool initialised = false;
+    void *device = nullptr; // the one it was initialised on
 };
 
 VkSnippet g_vk;
@@ -600,7 +602,7 @@ __declspec(dllexport) int dlssnr_vk_init(const wchar_t *snippetPath, const wchar
         return -1;
     }
 
-    if (g_vk.initialised) {
+    if (g_vk.initialised && g_vk.device == device) {
         return 1;
     }
 
@@ -611,6 +613,7 @@ __declspec(dllexport) int dlssnr_vk_init(const wchar_t *snippetPath, const wchar
 
     dlssnr_vk_last_init = (int) result;
     g_vk.initialised = result == 1;
+    g_vk.device = device;
 
     return (int) result;
 }
@@ -743,12 +746,14 @@ __declspec(dllexport) void *dlssnr_call_create(const wchar_t *snippetPath, const
     if (!loadSnippet(snippetPath) || !capabilityParams) {
         return nullptr;
     }
-    if (!g_snip.initialised && g_snip.init) {
+    // Again on another device: a game that lost the GPU, or moved to another one, brings a new one.
+    if ((!g_snip.initialised || g_snip.device != device) && g_snip.init) {
         // OptiScaler's own generic application id, the one it already hands DLSS when a game's id is
         // not wanted. What was here before was 0x4350324B -- "CP2K" -- so every game that ever loaded
         // this announced itself to the driver as Cyberpunk 2077.
         dlssnr_call_last_init = g_snip.init(0x24480451ull, dataPath, device, 0x0000015, capabilityParams);
         g_snip.initialised = (dlssnr_call_last_init == 1);
+        g_snip.device = device;
         if (!g_snip.initialised) {
             return nullptr;
         }

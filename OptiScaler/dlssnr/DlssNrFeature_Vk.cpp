@@ -1,6 +1,7 @@
 #include "pch.h"
 
 #include "DlssNrFeature_Vk.h"
+#include "DlssNrFeature_Dx12.h"
 
 #include <Config.h>
 #include <State.h>
@@ -486,6 +487,14 @@ bool IsRunningVk() { return g_vk.feature != nullptr && !g_vk.failed; }
 
 const char* FailureReasonVk() { return g_vk.failed ? g_vk.reason : ""; }
 
+void RetryAfterFailureVk()
+{
+    std::lock_guard<std::mutex> lock(g_vkMutex);
+    g_vk.failed = false;
+    g_vk.reason = "";
+    g_vk.reset = true;
+}
+
 unsigned long long FramesVk() { return g_vk.frames; }
 
 bool ExposureOfferedVk() { return g_vk.exposureOffered; }
@@ -493,7 +502,7 @@ bool ExposureOfferedVk() { return g_vk.exposureOffered; }
 std::optional<double> LastGpuTimeVk() { return g_vk.lastGpuTime; }
 
 void EvaluateAfterUpscaleVk(VkCommandBuffer cmdBuffer, NVSDK_NGX_Parameter* params, VkInstance instance,
-                            VkPhysicalDevice physicalDevice, VkDevice device)
+                            VkPhysicalDevice physicalDevice, VkDevice device, unsigned int handle)
 {
     auto& cfg = *Config::Instance();
 
@@ -606,6 +615,10 @@ void EvaluateAfterUpscaleVk(VkCommandBuffer cmdBuffer, NVSDK_NGX_Parameter* para
     const uint32_t guideHeight = depth->Resource.ImageViewInfo.Height;
 
     if (width == 0 || height == 0)
+        return;
+
+    // Of several pictures a frame, only the largest one (DlssNr_Views.h).
+    if (LookAtPicture(handle, width, height) != DlssNrViews::Verdict::Work)
         return;
 
     // The model's working size. The slider is a fraction of the frame; at 1 it is the frame, and the

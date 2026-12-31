@@ -524,10 +524,10 @@ void DlssNrListen_Dx12::Run(ID3D12GraphicsCommandList* list, Shader shader, cons
     list->SetDescriptorHeaps(1, &_heap);
     list->SetComputeRootSignature(_root);
     list->SetPipelineState(_pso[shader]);
+    DlssNrEffects::barriers.Flush(list); // before the table: what it names must be in its state by then
     list->SetComputeRootDescriptorTable(0, gpu);
     list->SetComputeRoot32BitConstants(1, sizeof(Constants) / 4, &c, 0);
     DlssNrEffects::SetTest(list, 2);
-    DlssNrEffects::barriers.Flush(list);
     const DlssNrEffects::Timed step_(list, DlssNrEffects::Step_Listen, shader);
     list->Dispatch((width + 7) / 8, (height + 7) / 8, 1);
 }

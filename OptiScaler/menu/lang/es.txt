@@ -4376,3 +4376,25 @@ Fino: alrededor de lo que te gusta los pasos son cada vez más pequeños. Para t
 Ponte delante de lo que quieras mirar, y no te muevas.|
 =  |  VRAM %.1f / %.1f GB|
  |  VRAM %.1f / %.1f GB|
+= Off for a moment: %s. It will be tried again.|
+Apagado un momento: %s. Se volverá a intentar.|
+= DLSS 5 is off for a moment|
+DLSS 5 está apagado un momento|
+= DLSS 5 is off|
+DLSS 5 está apagado|
+= The game draws several pictures at once, as on a split screen.|
+El juego dibuja varias imágenes a la vez, como en una pantalla dividida.|
+= The game also draws a smaller picture: DLSS 5 works on the largest one only.|
+El juego también dibuja una imagen más pequeña: DLSS 5 solo trabaja en la más grande.|
+= No upscaler could be started.\nIt will be tried again now and then.|
+No se pudo iniciar ningún escalador.\nSe volverá a intentar de vez en cuando.|
+= The settings could not be saved: the disk is full, or the folder cannot be written to.|
+No se pudieron guardar los ajustes: el disco está lleno o no se puede escribir en la carpeta.|
+= DLSS 5 works with fewer passes|
+DLSS 5 funciona con menos pasadas|
+= The next one could not be made, most often for want of video memory.|
+La siguiente no se pudo crear, casi siempre por falta de memoria de vídeo.|
+= DLSS 5 works with fewer passes: the next one could not be made, most often for want of video memory.|
+DLSS 5 funciona con menos pasadas: la siguiente no se pudo crear, casi siempre por falta de memoria de vídeo.|
+= Off for a moment: the game draws several pictures at once, as on a split screen.|
+Apagado un momento: el juego dibuja varias imágenes a la vez, como en una pantalla dividida.|

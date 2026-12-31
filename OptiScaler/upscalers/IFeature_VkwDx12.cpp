@@ -2518,7 +2518,8 @@ bool IFeature_VkwDx12::Evaluate(VkCommandBuffer InCmdBuffer, NVSDK_NGX_Parameter
                      dx12EvalResult, Config::Instance()->DlssNrEnabled.value_or_default());
         }
 
-        if (dx12EvalResult && Config::Instance()->DlssNrEnabled.value_or_default())
+        if (dx12EvalResult && Config::Instance()->DlssNrEnabled.value_or_default() &&
+            DlssNr::LookAtPicture(Handle()->Id, InParameters) == DlssNrViews::Verdict::Work)
             DlssNr::EvaluateAfterUpscale(cmdList, InParameters, Dx12CommandQueue);
 
     } while (false);

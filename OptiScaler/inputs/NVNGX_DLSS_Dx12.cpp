@@ -365,6 +365,7 @@ NVSDK_NGX_API NVSDK_NGX_Result NVSDK_NGX_D3D12_Shutdown(void)
         return NVSDK_NGX_Result_Success;
 
     shutdown = true;
+    DlssNr::GameStopsNgx();
     LetGoNow(true);
     State::Instance().nvngxDx12Inited = false;
 
@@ -424,6 +425,7 @@ NVSDK_NGX_API NVSDK_NGX_Result NVSDK_NGX_D3D12_Shutdown1(ID3D12Device* InDevice)
         return NVSDK_NGX_Result_Success;
 
     shutdown = true;
+    DlssNr::GameStopsNgx();
     LetGoNow(true);
     State::Instance().nvngxDx12Inited = false;
 
@@ -1274,7 +1276,8 @@ NVSDK_NGX_API NVSDK_NGX_Result NVSDK_NGX_D3D12_EvaluateFeature(ID3D12GraphicsCom
             // rendered frame. The feature check is the point: frame generation is handed depth and
             // motion vectors too, and its handle can reach here because the branch above does not
             // return, so filtering on the parameter block alone would run the model twice a frame.
-            if (result == NVSDK_NGX_Result_Success && feature != NVSDK_NGX_Feature_FrameGeneration)
+            if (result == NVSDK_NGX_Result_Success && feature != NVSDK_NGX_Feature_FrameGeneration &&
+                DlssNr::LookAtPicture(handleId, InParameters) == DlssNrViews::Verdict::Work)
                 DlssNr::EvaluateAfterUpscale(InCmdList, InParameters);
 
             return result;
@@ -1302,7 +1305,11 @@ NVSDK_NGX_API NVSDK_NGX_Result NVSDK_NGX_D3D12_EvaluateFeature(ID3D12GraphicsCom
     // Speckle cleanup (FGSpeckleCleanup, off by default) first, so DLSS 5's pre-SR pass and the upscaler
     // both read the cleaned colour; the game's colour is put back last.
     // A new rendered frame, for the frame generation meter and the auto multiplier (both off by default).
-    if (feature == NVSDK_NGX_Feature_SuperSampling)
+    // Not for a smaller picture that the game draws beside its own.
+    const auto picture = feature != NVSDK_NGX_Feature_FrameGeneration ? DlssNr::LookAtPicture(handleId, InParameters)
+                                                                      : DlssNrViews::Verdict::Small;
+
+    if (feature == NVSDK_NGX_Feature_SuperSampling && picture != DlssNrViews::Verdict::Small)
     {
         FGMeter::OnRealFrame();
         DlssNr::SmoothFrame();
@@ -1315,8 +1322,8 @@ NVSDK_NGX_API NVSDK_NGX_Result NVSDK_NGX_D3D12_EvaluateFeature(ID3D12GraphicsCom
     const bool checkerCleaned =
         feature == NVSDK_NGX_Feature_SuperSampling && CheckerGuard::BeginBeforeUpscale(InCmdList, InParameters);
 
-    const bool nrPreSr =
-        feature == NVSDK_NGX_Feature_SuperSampling && DlssNr::EvaluateBeforeUpscale(InCmdList, InParameters);
+    const bool nrPreSr = feature == NVSDK_NGX_Feature_SuperSampling && picture == DlssNrViews::Verdict::Work &&
+                         DlssNr::EvaluateBeforeUpscale(InCmdList, InParameters);
 
     // After a DLSS 5 preset has settled: the upscaler starts its history again too (RequestSettleReset).
     if (feature == NVSDK_NGX_Feature_SuperSampling && DlssNr::ConsumeUpscalerReset())
@@ -1332,7 +1339,7 @@ NVSDK_NGX_API NVSDK_NGX_Result NVSDK_NGX_D3D12_EvaluateFeature(ID3D12GraphicsCom
         CheckerGuard::EndBeforeUpscale(InParameters);
 
     // Same pass, for OptiScaler's own upscalers rather than native DLSS.
-    if (optiResult == NVSDK_NGX_Result_Success && feature != NVSDK_NGX_Feature_FrameGeneration)
+    if (optiResult == NVSDK_NGX_Result_Success && picture == DlssNrViews::Verdict::Work)
         DlssNr::EvaluateAfterUpscale(InCmdList, InParameters);
 
     return optiResult;

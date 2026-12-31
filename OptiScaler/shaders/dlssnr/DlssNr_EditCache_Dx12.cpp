@@ -1281,8 +1281,8 @@ bool DlssNrEditCache_Dx12::Pass(ID3D12GraphicsCommandList* cmd, const DlssNrCach
     cmd->SetComputeRootSignature(_rootSignature);
     ID3D12PipelineState* alone = !_shaderFromFile && constants.Mode < kSteps ? _steps[constants.Mode] : nullptr;
     cmd->SetPipelineState(_passPipeline != nullptr ? _passPipeline : alone != nullptr ? alone : _pipelineState);
+    DlssNrEffects::barriers.Flush(cmd); // before the table: what it names must be in its state by then
     cmd->SetComputeRootDescriptorTable(0, heap.GetTableGPUStart());
-    DlssNrEffects::barriers.Flush(cmd);
     const DlssNrEffects::Timed alone_(cmd, DlssNrEffects::Step_Cache, (int) std::min((unsigned int) constants.Mode, 31u));
     cmd->Dispatch(std::max(groupsX, 1u), std::max(groupsY, 1u), 1);
     return true;

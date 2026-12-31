@@ -1,4 +1,5 @@
 #include <pch.h>
+#include <menu/Language.h>
 #include "FeatureProvider_Vk.h"
 
 #include "Util.h"
@@ -172,6 +173,9 @@ bool FeatureProvider_Vk::ChangeFeature(Upscaler upscaler, VkInstance instance, V
     if (backend == Upscaler::Reset || dlssOnNonCapable)
         backend = cfg.VulkanUpscaler.value_or_default();
 
+    if (contextData->WaitsToRetry((int) backend))
+        return false;
+
     contextData->changeBackendCounter++;
 
     LOG_INFO("changeBackend is true, counter: {0}", contextData->changeBackendCounter);
@@ -283,7 +287,8 @@ bool FeatureProvider_Vk::ChangeFeature(Upscaler upscaler, VkInstance instance, V
                     return false;
                 }
             }
-            else if (cfg.VulkanUpscaler == Upscaler::DLSS || cfg.VulkanUpscaler == Upscaler::DLSS_on12)
+            // What has just failed is not what comes next
+            else if ((cfg.VulkanUpscaler == Upscaler::DLSS || cfg.VulkanUpscaler == Upscaler::DLSS_on12) && backend != Upscaler::XeSS && backend != Upscaler::FSR21)
             {
                 backend = Upscaler::XeSS;
                 ImGui::InsertNotification({ ImGuiToastType::Warning, 10000, "Falling back to XeSS" });
@@ -291,15 +296,21 @@ bool FeatureProvider_Vk::ChangeFeature(Upscaler upscaler, VkInstance instance, V
             else
             {
                 backend = Upscaler::FSR21;
-                ImGui::InsertNotification({ ImGuiToastType::Warning, 10000, "Falling back to FSR 2.1.2" });
+
+                if (contextData->failedInits < 2)
+                    ImGui::InsertNotification({ ImGuiToastType::Warning, 10000, "Falling back to FSR 2.1.2" });
             }
 
             state.changeBackend[handleId] = true;
+
+            if (contextData->InitFailed((int) backend))
+                ImGui::InsertNotification({ ImGuiToastType::Error, 20000, Lang::T("No upscaler could be started.\nIt will be tried again now and then.") });
 
             return false;
         }
         else
         {
+            contextData->InitWorked();
             LOG_INFO("init successful for {0}, upscaler changed", UpscalerDisplayName(backend));
 
             backend = Upscaler::Reset;

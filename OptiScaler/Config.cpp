@@ -1,6 +1,8 @@
 #include "pch.h"
 
 #include "Config.h"
+#include <menu/Language.h>
+#include <imgui/ImGuiNotify.hpp>
 
 #include "Util.h"
 
@@ -1623,6 +1625,44 @@ bool Config::ApplyOverlaySettings(std::string_view text)
     return true;
 }
 
+// Whole or not at all: it is written beside the file, and takes its place once all of it is on the disk. A full disk, or a game
+// that closes in the middle, used to leave a file cut short, and every setting was lost.
+static bool WriteIni(const CSimpleIniA& ini, const std::filesystem::path& path)
+{
+    auto failed = [](DWORD error)
+    {
+        LOG_ERROR("The settings could not be saved, error {}", error);
+        ImGui::InsertNotification({ ImGuiToastType::Error, 15000, "%s",
+                                    Lang::T("The settings could not be saved: the disk is full, or the folder cannot be written to.") });
+        return false;
+    };
+
+    std::string text;
+
+    if (ini.Save(text, true) < 0)
+        return failed(0);
+
+    const std::wstring beside = path.wstring() + L".new";
+    const HANDLE file = CreateFileW(beside.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+
+    if (file == INVALID_HANDLE_VALUE)
+        return failed(GetLastError());
+
+    DWORD written = 0;
+    const bool whole = WriteFile(file, text.data(), (DWORD) text.size(), &written, nullptr) && written == text.size() &&
+                       FlushFileBuffers(file);
+    CloseHandle(file);
+
+    if (whole && MoveFileExW(beside.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING))
+        return true;
+
+    const DWORD error = GetLastError();
+    DeleteFileW(beside.c_str());
+
+    // Written whole, but the file is held by somebody or is not to be replaced: as before, then.
+    return (whole && ini.SaveFile(path.c_str()) >= 0) || failed(error);
+}
+
 bool Config::SaveIni()
 {
     std::lock_guard<std::recursive_mutex> lock(iniMutex);
@@ -2694,7 +2734,7 @@ bool Config::SaveIni()
 
     LOG_INFO("Trying to save ini to: {0}", wstring_to_string(pathWStr));
 
-    return ini.SaveFile(absoluteFileName.wstring().c_str()) >= 0;
+    return WriteIni(ini, absoluteFileName);
 }
 
 bool Config::SaveXeFG()
@@ -2708,7 +2748,7 @@ bool Config::SaveXeFG()
     auto pathWStr = absoluteFileName.wstring();
     LOG_INFO("Trying to save ini to: {0}", wstring_to_string(pathWStr));
 
-    return ini.SaveFile(absoluteFileName.wstring().c_str()) >= 0;
+    return WriteIni(ini, absoluteFileName);
 }
 
 std::optional<std::string> Config::GetRawValue(const char* section, const char* key)
@@ -2740,7 +2780,7 @@ bool Config::SaveRawValues()
 
     LOG_INFO("Trying to save ini to: {0}", wstring_to_string(absoluteFileName.wstring()));
 
-    return ini.SaveFile(absoluteFileName.wstring().c_str()) >= 0;
+    return WriteIni(ini, absoluteFileName);
 }
 
 void Config::CheckUpscalerFiles()

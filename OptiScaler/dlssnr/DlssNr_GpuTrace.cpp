@@ -267,7 +267,10 @@ struct Watched
 {
     ID3D12Device* device = nullptr;
     HANDLE lost = nullptr;
+    ID3D12Fence* fence = nullptr;
 };
+
+static std::atomic<ID3D12Device*> g_watched = nullptr;
 
 static DWORD WINAPI Wait(void* argument)
 {
@@ -277,24 +280,22 @@ static DWORD WINAPI Wait(void* argument)
     if (WaitForSingleObject(w->lost, INFINITE) == WAIT_OBJECT_0 && w->device->GetDeviceRemovedReason() != S_OK)
         Write(w->device);
 
+    // The game can only start again once nobody holds the device that was lost.
+    g_watched = nullptr;
+    w->fence->Release();
     return 0;
 }
 
 void Watch(ID3D12Device* device)
 {
-    static ID3D12Device* seen = nullptr;
-
-    if (device == nullptr || device == seen)
+    if (device == nullptr || g_watched.exchange(device) == device)
         return;
 
-    seen = device;
-
-    // A fence no one ever signals: Windows completes every fence of a device that is lost. Kept until the end.
-    ID3D12Fence* fence = nullptr;
+    // A fence no one ever signals: Windows completes every fence of a device that is lost. Kept until then.
     auto* w = new Watched { device, CreateEventW(nullptr, TRUE, FALSE, nullptr) };
 
-    if (w->lost == nullptr || FAILED(device->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&fence))) ||
-        FAILED(fence->SetEventOnCompletion(~0ull, w->lost)))
+    if (w->lost == nullptr || FAILED(device->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&w->fence))) ||
+        FAILED(w->fence->SetEventOnCompletion(~0ull, w->lost)))
         return;
 
     if (HANDLE thread = CreateThread(nullptr, 0, Wait, w, 0, nullptr); thread != nullptr)

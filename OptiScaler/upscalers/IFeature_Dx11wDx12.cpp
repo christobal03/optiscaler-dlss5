@@ -546,7 +546,8 @@ bool IFeature_Dx11wDx12::Evaluate(ID3D11DeviceContext* InDeviceContext, NVSDK_NG
 
         }
 
-        if (dx12EvalResult && Config::Instance()->DlssNrEnabled.value_or_default())
+        if (dx12EvalResult && Config::Instance()->DlssNrEnabled.value_or_default() &&
+            DlssNr::LookAtPicture(Handle()->Id, InParameters) == DlssNrViews::Verdict::Work)
         {
             DlssNr::EvaluateAfterUpscale(cmdList, InParameters, Dx12CommandQueue);
 

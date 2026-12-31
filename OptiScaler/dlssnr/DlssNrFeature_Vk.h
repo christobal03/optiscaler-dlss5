@@ -43,7 +43,8 @@ namespace DlssNr
 // Safe to call every frame. It builds what it needs on first use and disables itself for the session
 // rather than retrying into a crash.
 void EvaluateAfterUpscaleVk(VkCommandBuffer cmdBuffer, NVSDK_NGX_Parameter* params, VkInstance instance,
-                            VkPhysicalDevice physicalDevice, VkDevice device);
+                            VkPhysicalDevice physicalDevice, VkDevice device, unsigned int handle = 0);
+void RetryAfterFailureVk();
 
 // Whether the native Vulkan path is up, and why not if it is not.
 bool IsRunningVk();

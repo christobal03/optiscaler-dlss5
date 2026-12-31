@@ -210,9 +210,11 @@ NvAPI_Status ReflexHooks::processGameMarker(IUnknown* pDev, NV_LATENCY_MARKER_PA
                 State::Instance().reflexFrameId = pSetLatencyMarkerParams->frameID;
             }
 
-            sl::FrameToken* frameToken;
+            sl::FrameToken* frameToken = nullptr;
             uint32_t frameCount = (uint32_t) pSetLatencyMarkerParams->frameID;
-            StreamlineProxy::GetNewFrameToken()(frameToken, &frameCount);
+
+            if (StreamlineProxy::GetNewFrameToken()(frameToken, &frameCount) != sl::Result::eOk || frameToken == nullptr)
+                return send(pDev, pSetLatencyMarkerParams, true);
 
             LOG_TRACE("{} for frame {}", magic_enum::enum_name(marker), frameCount);
 
@@ -273,8 +275,10 @@ bool ReflexHooks::streamlineSleep()
 
     uint32_t frameCount = (uint32_t) _lastFrameId[SIMULATION_START] + 1;
 
-    sl::FrameToken* frameToken;
-    StreamlineProxy::GetNewFrameToken()(frameToken, &frameCount);
+    sl::FrameToken* frameToken = nullptr;
+
+    if (StreamlineProxy::GetNewFrameToken()(frameToken, &frameCount) != sl::Result::eOk || frameToken == nullptr)
+        return false;
 
     LOG_TRACE("Sleep for frame {}", frameCount);
 

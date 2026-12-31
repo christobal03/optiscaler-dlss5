@@ -7,6 +7,7 @@
 #include <dlssnr/DlssNr_LabLook.h>
 #include <dlssnr/DlssNr_Choose.h>
 #include <dlssnr/DlssNr_StyleQuest.h>
+#include <dlssnr/DlssNr_Views.h>
 #include <dlssnr/DlssNr_GpuLoad.h>
 #include <string>
 
@@ -52,6 +53,19 @@ void EvaluateAfterUpscale(ID3D12GraphicsCommandList* cmdList, NVSDK_NGX_Paramete
 bool EvaluateBeforeUpscale(ID3D12GraphicsCommandList* cmdList, NVSDK_NGX_Parameter* params,
                            ID3D12CommandQueue* timingQueue = nullptr);
 void EndBeforeUpscale(NVSDK_NGX_Parameter* params);
+
+// Which of the pictures a game draws in a frame it works on (DlssNr_Views.h). Asked once for each picture that comes out of an
+// upscaler, before the calls above, which are only for the one that is Work. handle: the game's own number for it.
+DlssNrViews::Verdict LookAtPicture(unsigned int handle, NVSDK_NGX_Parameter* params);
+DlssNrViews::Verdict LookAtPicture(unsigned int handle, unsigned int width, unsigned int height);
+bool LeavesAlone();        // several pictures of the same size: it is off for all of them
+const char* PictureNote(); // for the menu; empty when there is nothing to say
+
+// The game shuts NVIDIA's NGX down: what was had from it is not to be used again.
+void GameStopsNgx();
+
+// It stopped, and will be tried again by itself.
+bool TriesAgain();
 
 // Hot-swap comparison: what Neural Rendering runs as, live, without touching any setting. Cycled by the
 // comparison key (DlssNrCompareKey) or chosen in the menu.

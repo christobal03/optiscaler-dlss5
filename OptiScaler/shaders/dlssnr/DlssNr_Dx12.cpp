@@ -45,6 +45,8 @@
 #include <dlssnr/DlssNr_StyleQuest.h>
 #include "DlssNr_Steps_Dx12.h"
 #include <dlssnr/DlssNr_Upright.h>
+#include <dlssnr/DlssNr_Views.h>
+#include <imgui/ImGuiNotify.hpp>
 #include "DlssNr_Turn_Dx12.h"
 #include "DlssNr_Fill_Dx12.h"
 #include <atomic>
@@ -446,12 +448,63 @@ struct NrState
 NrState g_nr;
 std::unique_ptr<DlssNr_Dx12> g_compose;
 
+// Why it stopped, said on the screen as well: nobody has the menu open when it happens. What was missing may be there again in
+// a moment -- video memory, most often -- so some of them are tried again, a few times, further and further apart.
+double RecordClock();
+
+// A later pass that could not be built: tried on every frame, it stopped the game each time. Now and then is enough.
+int g_passFails = 0;
+double g_passRetryAt = 0.0;
+
+int g_stops = 0;
+bool g_stopAgain = false;
+double g_stoppedAt = 0.0;
+
+void StopHere(const char* reason, bool again)
+{
+    g_nr.failed = true;
+    g_nr.reason = reason;
+    g_stopAgain = again && g_stops < 4;
+    g_stoppedAt = RecordClock();
+    LOG_ERROR("DLSS-NR unavailable: {}{}", reason, g_stopAgain ? " (it will be tried again)" : "");
+
+    if (++g_stops == 1 || !g_stopAgain)
+    {
+        ImGuiToast toast { ImGuiToastType::Warning, 15000 };
+        toast.setTitle("%s", Lang::T(g_stopAgain ? "DLSS 5 is off for a moment" : "DLSS 5 is off"));
+        toast.setContent("%s", Lang::T(reason));
+        ImGui::InsertNotification(toast);
+    }
+}
+
+// True: still stopped.
+bool Stopped()
+{
+    if (!g_nr.failed)
+    {
+        if (g_stops > 0 && RecordClock() > g_stoppedAt + 300.0)
+            g_stops = 0;
+
+        return false;
+    }
+
+    if (!g_stopAgain || RecordClock() < g_stoppedAt + 5.0 * g_stops)
+        return true;
+
+    LOG_INFO("DLSS-NR: tried again after \"{}\"", g_nr.reason);
+    g_nr.failed = false;
+    g_nr.reason = "";
+    g_nr.reset = true;
+    return false;
+}
+
 // The temporal edit cache, and the joint bilateral upsampler that shares its shader. Created on first
 // use only -- with both options off nothing of it exists.
 std::unique_ptr<DlssNrEditCache_Dx12> g_cache;
 std::unique_ptr<DlssNrOutline_Dx12> g_outline;
 std::unique_ptr<DlssNrFarDepth_Dx12> g_farDepth;
 std::unique_ptr<DlssNrSteady_Dx12> g_steady;
+std::unique_ptr<DlssNrPeriphery_Dx12> g_periphery;
 unsigned long long g_steadyAt = 0; // the frame it last ran on
 std::unique_ptr<DlssNrDepthSense_Dx12> g_depthSense; // which way the depth really runs
 DlssNrDepth::Judge g_depthJudge;
@@ -1466,6 +1519,15 @@ void ReloadEffects()
     g_spreadKeptPasses = 0;
     g_spreadChainAt = 0;
     LOG_INFO("DLSS-NR: effects read again");
+}
+
+// Models let go and not freed yet. Each takes hundreds of megabytes: no new one while there are this many, which is what two
+// changes of three passes leave.
+constexpr int kMostParked = 8;
+
+int ParkedModels()
+{
+    return (int) std::count_if(g_nrRetired.begin(), g_nrRetired.end(), [](const NrRetired& r) { return r.feature != nullptr; });
 }
 
 void ParkNrFeature(void*& feature)
@@ -5996,7 +6058,11 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
     std::lock_guard<std::mutex> nrLock(g_nrMutex);
     const Config& cfg = *Config::Instance();
 
-    if (g_nr.failed || cmdList == nullptr || colour == nullptr || depth == nullptr ||
+    // What was let go goes, whether or not the model runs on this frame: waiting for a run that never came, models piled up
+    // until the video memory was full.
+    TickNrRetired();
+
+    if (Stopped() || cmdList == nullptr || colour == nullptr || depth == nullptr ||
         motion == nullptr || output == nullptr)
     {
         ReportSkipOnce(g_nr.failed ? "it already failed this session" : "a resource was missing");
@@ -6178,8 +6244,7 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
 
     if (!EnsureForwarder() || !EnsureCapabilityParams(device))
     {
-        g_nr.failed = true;
-        LOG_ERROR("DLSS-NR unavailable: {}", g_nr.reason);
+        StopHere(g_nr.reason, g_nr.create != nullptr); // with its files there, NGX may answer later
         device->Release();
         return;
     }
@@ -6257,11 +6322,34 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
     // else -- a resolution change -- happened to force a rebuild by accident.
     const bool tuningChanged = !TuningMatchesFeature(cfg);
 
+    // While the edge of a window is dragged every frame has a size of its own: the model waits for one that stays.
+    static unsigned int lastWidth = 0, lastHeight = 0, stays = 0;
+    stays = width == lastWidth && height == lastHeight ? stays + 1 : 0;
+    lastWidth = width, lastHeight = height;
+
+    if (stays < 3 && (g_nr.feature == nullptr || g_nr.width != width || g_nr.height != height))
+    {
+        ReportSkipOnce("the size of the picture has just changed");
+        device->Release();
+        return;
+    }
+
+    // Too many of them let go just now: this one is kept while it still fits, or the frame is left as it is until they are gone.
+    if ((g_nr.feature == nullptr || resolutionChanged || tuningChanged) && ParkedModels() >= kMostParked)
+    {
+        if (g_nr.feature == nullptr || resolutionChanged)
+        {
+            ReportSkipOnce("the models of before are still being freed");
+            device->Release();
+            return;
+        }
+    }
+
     // CacheAsync: the feature lives on our queue while the model runs in the background, on the game's list
     // otherwise; never evaluated on the other one, it is rebuilt when that changes.
     const bool queueChanged = g_nr.feature != nullptr && g_nr.featureOnCompute != asyncWanted;
 
-    if (g_nr.feature != nullptr && (resolutionChanged || tuningChanged || queueChanged))
+    if (g_nr.feature != nullptr && (resolutionChanged || (tuningChanged && ParkedModels() < kMostParked) || queueChanged))
     {
         // Parked rather than released: with frame generation the GPU can still be several frames
         // deep in work that references all of it.
@@ -6347,9 +6435,7 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
 
         if (!snippet.has_value())
         {
-            g_nr.failed = true;
-            g_nr.reason = "nvngx_dlssnr.dll was not found beside OptiScaler or the game";
-            LOG_ERROR("DLSS-NR unavailable: {}", g_nr.reason);
+            StopHere("nvngx_dlssnr.dll was not found beside OptiScaler or the game", false);
             device->Release();
             return;
         }
@@ -6429,8 +6515,7 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
 
         if (g_nr.feature == nullptr)
         {
-            g_nr.failed = true;
-            g_nr.reason = "the model would not initialise";
+            StopHere("the model would not initialise", true);
             const auto initResult = (unsigned int) (g_nr.lastInit != nullptr ? *g_nr.lastInit : 0);
             const auto createResult = (unsigned int) (g_nr.lastCreate != nullptr ? *g_nr.lastCreate : 0);
 
@@ -6491,9 +6576,7 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
 
     if (!haveCodec)
     {
-        g_nr.failed = true;
-        g_nr.reason = "the colour codec would not compile";
-        LOG_ERROR("DLSS-NR unavailable: {}", g_nr.reason);
+        StopHere("the colour codec would not compile", false);
         device->Release();
         return;
     }
@@ -6503,7 +6586,6 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
     // of the game's exposure rather than a number worth asking anyone to guess: measured means of 0.065,
     // 1.8 and 185 have all been seen in this one game.
     ++g_frames;
-    TickNrRetired();
 
     // RequestSettleReset: the histories go now that the switch has landed.
     for (unsigned long long& at : g_settleResetAt)
@@ -7369,10 +7451,7 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
         Barrier(cmdList, g_nr.maskEdited, read, rest);
     };
 
-    static std::unique_ptr<DlssNrPeriphery_Dx12> peri;
-    // Replaced objects wait a few frames: the GPU may still be using them.
-    static std::unique_ptr<DlssNrPeriphery_Dx12> retired[8];
-    static unsigned int retireAt = 0;
+    auto& peri = g_periphery;
 
     // Spread passes: two or three passes, each on a frame of its own. Anything it does not cover -- the background
     // model, pre-SR (every frame is another sample of the scene), supersampling, a pass not built yet or of another
@@ -8398,9 +8477,7 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
 
     if (depthIn == nullptr || motionIn == nullptr)
     {
-        g_nr.failed = true;
-        g_nr.reason = "the game's depth or motion vectors could not be made readable";
-        LOG_ERROR("DLSS-NR unavailable: {}", g_nr.reason);
+        StopHere("the game's depth or motion vectors could not be made readable", true);
         Barrier(cmdList, target, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, outputArrival);
         device->Release();
         return;
@@ -8525,8 +8602,7 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
 
         if (proxyResult != 1)
         {
-            g_nr.failed = true;
-            g_nr.reason = "the proxy path could not run the model";
+            StopHere("the proxy path could not run the model", false);
             LOG_ERROR("DLSS-NR (proxy): evaluate returned 0x{:X} ({}), disabling for this session",
                       proxyResult, NgxResultName(proxyResult));
         }
@@ -8552,6 +8628,9 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
 
     // Safe start holds the later passes back too, without letting go of those already built.
     const bool passesHeld = g_cacheHeld;
+
+    if (passesWanted <= 1)
+        g_passFails = 0;
 
     for (unsigned int p = passesWanted; p < kMaxPasses; ++p)
     {
@@ -8587,6 +8666,9 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
             passesReady = p + 1;
             continue;
         }
+
+        if (g_passFails > 0 && RecordClock() < g_passRetryAt)
+            break;
 
         auto snip = Util::FindFilePath(g_dllDir, "nvngx_dlssnr.dll");
 
@@ -8628,6 +8710,21 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
             LOG_INFO("DLSS-NR: pass {} {} at {}x{} ({}), first evaluated next frame", p + 1,
                      g_nr.passFeature[p] != nullptr ? "built" : "FAILED to build", workWidth, workHeight,
                      names[std::min(style, 2u)]);
+        }
+
+        if (g_nr.passFeature[p] != nullptr)
+            g_passFails = 0;
+        else
+        {
+            g_passRetryAt = RecordClock() + (double) (10 << std::min(g_passFails, 5));
+
+            if (++g_passFails == 1)
+            {
+                ImGuiToast toast { ImGuiToastType::Warning, 15000 };
+                toast.setTitle("%s", Lang::T("DLSS 5 works with fewer passes"));
+                toast.setContent("%s", Lang::T("The next one could not be made, most often for want of video memory."));
+                ImGui::InsertNotification(toast);
+            }
         }
 
         // One build per frame, and never evaluated on the frame it was built.
@@ -8705,15 +8802,13 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
         if (peri == nullptr ||
             !peri->Matches(desc.Format, workWidth, workHeight, guideWidth, guideHeight, periSetup))
         {
-            retired[retireAt++ % 8] = std::move(peri);
+            ParkEffect(peri); // the GPU may still be using it
             peri = std::make_unique<DlssNrPeriphery_Dx12>();
 
             if (!peri->Init(device, desc.Format, workWidth, workHeight, guideWidth, guideHeight, periSetup))
             {
                 peri.reset();
-                g_nr.failed = true;
-                g_nr.reason = "the periphery compression could not be set up";
-                LOG_ERROR("DLSS-NR unavailable: {}", g_nr.reason);
+                StopHere("the periphery compression could not be set up", true);
                 Barrier(cmdList, target, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, outputArrival);
                 device->Release();
                 return;
@@ -9275,8 +9370,15 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
     }
     else
     {
-        g_nr.failed = true;
-        g_nr.reason = "the model refused to run";
+        StopHere("the model refused to run", true);
+
+        // Another one, then, when it is tried again.
+        ParkNrFeature(g_nr.feature);
+
+        for (void*& f : g_nr.passFeature)
+            ParkNrFeature(f);
+
+        ParkFirstSmall();
         LOG_ERROR("DLSS-NR evaluate returned 0x{:X} ({}), disabling for this session", (uint32_t) result,
                   NgxResultName((unsigned int) result));
     }
@@ -11339,6 +11441,7 @@ namespace DlssNr
 {
 void RetryAfterFailure()
 {
+    g_stops = 0;
     g_nr.failed = false;
     g_nr.reason = "";
     g_nr.reset = true;
@@ -11752,11 +11855,15 @@ static bool FilmPending()
     return g_filmAsked || (g_film != nullptr && g_film->Filming());
 }
 
+static void SameDevice(ID3D12DeviceChild* of);
+
 void EvaluateAfterUpscale(ID3D12GraphicsCommandList* cmdList, NVSDK_NGX_Parameter* params,
                           ID3D12CommandQueue* timingQueue)
 {
     ScopedHudfixSkip skipHudfix {};
     const OurTime ourTime;
+
+    SameDevice(cmdList);
 
     // Every rendered frame reaches here, Neural Rendering on or off, which is what lets the benchmark
     // time the off phase the same way as the others -- and what the line on screen counts.
@@ -12056,6 +12163,7 @@ bool EvaluateBeforeUpscale(ID3D12GraphicsCommandList* cmdList, NVSDK_NGX_Paramet
             colour = (ID3D12Resource*) untyped;
     }
 
+    SameDevice(cmdList);
     ID3D12Resource* depth = GetResource(params, NVSDK_NGX_Parameter_Depth, "DLSSD.Depth");
     ID3D12Resource* motion = GetResource(params, NVSDK_NGX_Parameter_MotionVectors, "DLSSD.MotionVectors");
 
@@ -12319,6 +12427,120 @@ CalibrationReading Calibration()
 bool IsRunning() { return g_nr.feature != nullptr && !g_nr.failed; }
 
 const char* FailureReason() { return g_nr.failed ? g_nr.reason : ""; }
+bool TriesAgain() { return g_nr.failed && g_stopAgain; }
+
+static std::mutex g_viewsMutex;
+static DlssNrViews::Views g_views;
+
+DlssNrViews::Verdict LookAtPicture(unsigned int handle, unsigned int width, unsigned int height)
+{
+    std::lock_guard<std::mutex> lock(g_viewsMutex);
+    const bool shared = g_views.Shared();
+    const auto verdict = g_views.Look(handle, width, height, RecordClock());
+
+    if (g_views.Shared() != shared)
+    {
+        LOG_INFO("DLSS-NR: {} pictures of {}x{} in turn: {}", shared ? "no longer" : "several", width, height,
+                 shared ? "it works again" : "it leaves them all alone");
+        g_journal.Event(shared ? "one picture a frame again" : "several pictures of %ux%u a frame: DLSS 5 leaves them alone", width, height);
+
+        if (!shared && Config::Instance()->DlssNrEnabled.value_or_default())
+        {
+            ImGuiToast toast { ImGuiToastType::Warning, 15000 };
+            toast.setTitle("%s", Lang::T("DLSS 5 is off for a moment"));
+            toast.setContent("%s", Lang::T("The game draws several pictures at once, as on a split screen."));
+            ImGui::InsertNotification(toast);
+        }
+    }
+
+    return verdict;
+}
+
+DlssNrViews::Verdict LookAtPicture(unsigned int handle, NVSDK_NGX_Parameter* params)
+{
+    ID3D12Resource* target = params != nullptr ? GetResource(params, NVSDK_NGX_Parameter_Output, "DLSSD.Output") : nullptr;
+
+    if (target == nullptr)
+        return DlssNrViews::Verdict::Work; // the pass says what is missing
+
+    const D3D12_RESOURCE_DESC desc = target->GetDesc();
+    return LookAtPicture(handle, (unsigned int) desc.Width, desc.Height);
+}
+
+bool LeavesAlone()
+{
+    std::lock_guard<std::mutex> lock(g_viewsMutex);
+    return g_views.Shared();
+}
+
+const char* PictureNote()
+{
+    std::lock_guard<std::mutex> lock(g_viewsMutex);
+    return g_passFails > 0                ? "DLSS 5 works with fewer passes: the next one could not be made, most often for want of video memory."
+           : g_views.Shared()             ? "Off for a moment: the game draws several pictures at once, as on a split screen."
+           : g_views.Small(RecordClock()) ? "The game also draws a smaller picture: DLSS 5 works on the largest one only."
+                                          : "";
+}
+
+// Whose everything here is. It lives for as long as something of ours is on it.
+static ID3D12Device* g_onDevice = nullptr;
+static std::atomic<bool> g_ngxStopped = false;
+
+void GameStopsNgx()
+{
+    g_ngxStopped = true;
+
+    // The GPU was lost, and the game may be about to start again: Windows gives it a new device only once nobody holds the old one.
+    if (g_onDevice != nullptr && !State::Instance().isShuttingDown && g_onDevice->GetDeviceRemovedReason() != S_OK)
+    {
+        LOG_INFO("DLSS-NR: the GPU was lost, everything on it is let go");
+        Shutdown();
+    }
+}
+
+// Before anything of a frame is touched: is it the device everything here was made on?
+static void SameDevice(ID3D12DeviceChild* of)
+{
+    if (g_ngxStopped.exchange(false))
+    {
+        // The block went with NGX. The models are not NGX's, they stay.
+        std::lock_guard<std::mutex> nrLock(g_nrMutex);
+        g_nr.capabilityParams = nullptr;
+        g_nr.floatSlotKnown = false;
+    }
+
+    ID3D12Device* device = nullptr;
+
+    if (of == nullptr || FAILED(of->GetDevice(IID_PPV_ARGS(&device))) || device == nullptr)
+        return;
+
+    device->Release();
+
+    if (device == g_onDevice || (g_onDevice == nullptr && !Config::Instance()->DlssNrEnabled.value_or_default()))
+        return;
+
+    if (g_onDevice != nullptr)
+    {
+        // Windows has one device for each card. Another pointer to the one that is there is another face of it (ReShade and
+        // Streamline put theirs before it), and nothing has changed.
+        const LUID here = device->GetAdapterLuid(), there = g_onDevice->GetAdapterLuid();
+
+        if (here.LowPart == there.LowPart && here.HighPart == there.HighPart && g_onDevice->GetDeviceRemovedReason() == S_OK)
+            return;
+
+        LOG_WARN("DLSS-NR: the game draws on another device now, everything is made again");
+        g_journal.Event("another device: everything is made again");
+
+        // It has left the old one for good, and its last frames with it.
+        if (g_onDevice->GetDeviceRemovedReason() == S_OK)
+            Sleep(200);
+
+        Shutdown();
+    }
+
+    g_onDevice = device;
+    g_onDevice->AddRef();
+}
 
 // What the game offers by way of exposure, and what has been read from it. For the menu, so a user
 // can see whether this game supplies one at all without having to read a log.
@@ -12681,6 +12903,47 @@ void Shutdown()
     g_lastGpuTime.reset();
 
     g_compose.reset();
+    g_periphery.reset();
+    g_replay.LetGo();
+
+    for (auto& lab : g_labs)
+        lab.LetGo();
+
+    ExposureScan::Shutdown();
+    auto& p = g_privCreate;
+
+    for (IUnknown* made : { (IUnknown*) p.list, (IUnknown*) p.alloc, (IUnknown*) p.fence, (IUnknown*) p.queue })
+        if (made != nullptr)
+            made->Release();
+
+    if (p.done != nullptr)
+        CloseHandle(p.done);
+
+    p = PrivateCreator {};
+
+    // Nothing is left of what was here: it starts as on the first frame.
+    for (auto& r : g_nrRetired)
+    {
+        if (r.feature != nullptr && g_nr.release != nullptr)
+            g_nr.release(r.feature);
+
+        if (r.resource != nullptr)
+            r.resource->Release();
+    }
+
+    g_nrRetired.clear();
+    g_nr.capabilityParams = nullptr;
+    g_nr.floatSlotKnown = false;
+    g_nr.width = g_nr.height = g_nr.workWidth = g_nr.workHeight = 0;
+    g_nr.reset = true;
+    g_nr.failed = false;
+    g_nr.reason = "";
+    g_stops = g_passFails = 0;
+
+    if (g_onDevice != nullptr)
+        g_onDevice->Release();
+
+    g_onDevice = nullptr;
 }
 } // namespace DlssNr
 

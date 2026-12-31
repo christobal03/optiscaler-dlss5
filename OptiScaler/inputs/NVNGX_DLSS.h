@@ -1,6 +1,7 @@
 #pragma once
 
 #include <Util.h>
+#include <algorithm>
 
 #include <intrin.h>
 #include <set>
@@ -75,4 +76,29 @@ template <typename FeatureType> struct ContextData
     bool createParamsFromGame = false; // The game's table, never destroyed by Opti
     int changeBackendCounter = 0;
     UINT64 lastEvalFrame = 0;
+
+    // Upscalers that would not start, one after the other. After a few, only one more try now and then, further and
+    // further apart: each of them takes memory, and trying again on every frame filled it until the game fell over.
+    int failedInits = 0;
+    ULONGLONG retryAt = 0;
+    int failedBackend = -1; // an Upscaler
+
+    bool WaitsToRetry(int wanted) const
+    {
+        return failedInits >= 3 && changeBackendCounter == 0 && wanted == failedBackend && GetTickCount64() < retryAt;
+    }
+
+    // next: what will be tried after this one. True when it is time to say so.
+    bool InitFailed(int next)
+    {
+        failedBackend = next;
+
+        if (++failedInits < 3)
+            return false;
+
+        retryAt = GetTickCount64() + (10000ull << std::min(failedInits - 3, 5));
+        return failedInits == 3;
+    }
+
+    void InitWorked() { failedInits = 0; }
 };

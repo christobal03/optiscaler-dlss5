@@ -1,4 +1,5 @@
 #include <pch.h>
+#include <menu/Language.h>
 #include "FeatureProvider_Dx11.h"
 
 #include "Util.h"
@@ -148,6 +149,9 @@ bool FeatureProvider_Dx11::ChangeFeature(Upscaler upscaler, ID3D11Device* device
     if (state.newBackend == Upscaler::Reset || dlssOnNonCapable)
         state.newBackend = cfg.Dx11Upscaler.value_or_default();
 
+    if (contextData->WaitsToRetry((int) state.newBackend))
+        return false;
+
     contextData->changeBackendCounter++;
 
     // first release everything
@@ -256,6 +260,9 @@ bool FeatureProvider_Dx11::ChangeFeature(Upscaler upscaler, ID3D11Device* device
                 state.newBackend = Upscaler::FSR22;
                 state.changeBackend[handleId] = true;
                 ImGui::InsertNotification({ ImGuiToastType::Warning, 10000, "Falling back to FSR 2.2" });
+
+                if (contextData->InitFailed((int) Upscaler::FSR22))
+                    ImGui::InsertNotification({ ImGuiToastType::Error, 20000, Lang::T("No upscaler could be started.\nIt will be tried again now and then.") });
             }
             else
             {
@@ -267,6 +274,7 @@ bool FeatureProvider_Dx11::ChangeFeature(Upscaler upscaler, ID3D11Device* device
         }
         else
         {
+            contextData->InitWorked();
             LOG_INFO("init successful for {0}, upscaler changed", UpscalerDisplayName(state.newBackend));
 
             state.newBackend = Upscaler::Reset;
