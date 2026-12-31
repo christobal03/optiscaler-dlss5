@@ -48,6 +48,7 @@ class DlssNr_Dx12 : public Shader_Dx12, public DlssNr_Common
 {
   private:
     FrameDescriptorHeap _frameHeaps[DLSSNR_NUM_OF_HEAPS];
+    FrameDescriptorHeap _nothing; // of the same form, with nothing in it: what LeaveAsUsual leaves
 
     // One constant buffer per heap, not one for the class.
     //

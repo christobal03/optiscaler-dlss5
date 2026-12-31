@@ -5998,7 +5998,28 @@ DlssNr_Dx12::DlssNr_Dx12(std::string InName, ID3D12Device* InDevice)
         return;
     }
 
-    _init = InitHeaps(InDevice, _frameHeaps, DLSSNR_NUM_OF_HEAPS);
+    _init = InitHeaps(InDevice, _frameHeaps, DLSSNR_NUM_OF_HEAPS) && InitHeaps(InDevice, &_nothing, 1);
+
+    if (!_init)
+        return;
+
+    D3D12_SHADER_RESOURCE_VIEW_DESC srv {};
+    srv.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+    srv.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
+    srv.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+    srv.Texture2D.MipLevels = 1;
+    D3D12_UNORDERED_ACCESS_VIEW_DESC uav {};
+    uav.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+    uav.ViewDimension = D3D12_UAV_DIMENSION_TEXTURE2D;
+    const D3D12_CONSTANT_BUFFER_VIEW_DESC cbv {};
+
+    for (UINT i = 0; i < kSrvCount; ++i)
+        InDevice->CreateShaderResourceView(nullptr, &srv, _nothing.GetSrvCPU(i));
+
+    for (UINT i = 0; i < kUavCount; ++i)
+        InDevice->CreateUnorderedAccessView(nullptr, nullptr, &uav, _nothing.GetUavCPU(i));
+
+    InDevice->CreateConstantBufferView(&cbv, _nothing.GetCbvCPU(0));
 }
 
 bool DlssNr_Dx12::DispatchPass(ID3D12GraphicsCommandList* InCmdList, const DlssNrConstants& InConstants,
@@ -6096,12 +6117,12 @@ void DlssNr_Dx12::LeaveAsUsual(ID3D12GraphicsCommandList* InCmdList)
     if (!_init || InCmdList == nullptr)
         return;
 
-    FrameDescriptorHeap& last = _frameHeaps[(_heapIndex + DLSSNR_NUM_OF_HEAPS - 1) % DLSSNR_NUM_OF_HEAPS];
-    ID3D12DescriptorHeap* heaps[] = { last.GetHeapCSU() };
+    // Not the table of the last pass itself: what it read has gone back to being written since, and may not be bound as read.
+    ID3D12DescriptorHeap* heaps[] = { _nothing.GetHeapCSU() };
     InCmdList->SetDescriptorHeaps(_countof(heaps), heaps);
     InCmdList->SetComputeRootSignature(_rootSignature);
     InCmdList->SetPipelineState(_pipelineState);
-    InCmdList->SetComputeRootDescriptorTable(0, last.GetTableGPUStart());
+    InCmdList->SetComputeRootDescriptorTable(0, _nothing.GetTableGPUStart());
 }
 
 DlssNr_Dx12::~DlssNr_Dx12()

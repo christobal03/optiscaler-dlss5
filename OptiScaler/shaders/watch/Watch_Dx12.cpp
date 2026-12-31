@@ -1,6 +1,14 @@
 #include "pch.h"
 #include "Watch_Dx12.h"
 #include "../Shader_Common.h"
+#include "../Shader_Dx12.h"
+#include <State.h>
+
+// What it is seen as where it has no type of its own.
+struct Typed : Shader_Dx12
+{
+    using Shader_Dx12::TranslateTypelessFormats;
+};
 
 static const char* kWatchHlsl = R"(
 Texture2D<float4> Before : register(t0);
@@ -78,6 +86,7 @@ Watch_Dx12::~Watch_Dx12()
 
 bool Watch_Dx12::Init(ID3D12Device* device)
 {
+    const ScopedSkipHeapCapture skipHeapCapture {};
     _device = device;
 
     D3D12_DESCRIPTOR_RANGE range { D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 2, 0, 0, 0 };
@@ -163,8 +172,8 @@ bool Watch_Dx12::Look(ID3D12Device* device, ID3D12GraphicsCommandList* list, ID3
     for (ID3D12Resource* r : { before, after })
     {
         D3D12_SHADER_RESOURCE_VIEW_DESC v {};
-        // The copy is typed, and of the same kind.
-        v.Format = bd.Format;
+        // Some games' picture has no type, and the copy of it then neither: a view must have one.
+        v.Format = Typed::TranslateTypelessFormats(r == before ? bd.Format : ad.Format);
         v.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
         v.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
         v.Texture2D.MipLevels = 1;
