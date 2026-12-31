@@ -14,6 +14,7 @@
 
 #include <Config.h>
 #include <menu/menu_common.h>
+#include <menu/Panel.h>
 #include <upscalers/UpscalerInstances.h>
 #include <misc/Vrr.h>
 #include <menu/input/input_system.h>
@@ -5529,17 +5530,42 @@ static double g_noteUntil = -1.0;
 
 static void Note(const char* text) { g_note = text, g_noteUntil = ImGui::GetTime() + 2.5; }
 
-// Which of the two is on the screen, and that. Not what it is.
-static void WhichText(bool second, float gap)
+// 1 and 2, and the one on the screen lit. Not what it is. What follows comes beside it.
+static void TwoText(bool second)
 {
-    ImGui::SameLine(0.0f, gap);
-    ImGui::Text(Lang::T("picture %d of 2"), second ? 2 : 1);
+    const float side = Panel::g.unit * 1.32f, wide = side * 1.5f, gap = side * 0.2f;
+    const ImVec2 from = ImGui::GetCursorScreenPos();
+    auto* d = ImGui::GetWindowDrawList();
+    ImGui::PushFont(Panel::Face(true), side * 0.72f);
 
-    if (g_note != nullptr && ImGui::GetTime() < g_noteUntil)
+    for (int i = 0; i < 2; ++i)
     {
-        ImGui::SameLine(0.0f, gap);
-        ImGui::TextColored(ImVec4(0.45f, 0.95f, 0.5f, 1.0f), "%s", Lang::T(g_note));
+        const bool on = second == (i == 1);
+        const ImVec2 at(from.x + (float) i * (wide + gap), from.y);
+        const char* const name = i == 0 ? "1" : "2";
+        const ImVec2 s = ImGui::CalcTextSize(name);
+        d->AddRectFilled(at, ImVec2(at.x + wide, at.y + side), Panel::Colour(on ? Panel::kGreen : Panel::kWhite, on ? 1.0f : 0.10f), side * 0.3f);
+        d->AddText(ImVec2(at.x + (wide - s.x) * 0.5f, at.y + side * 0.48f - s.y * 0.5f), on ? IM_COL32(12, 24, 12, 255) : Panel::Colour(Panel::kFaint), name);
     }
+
+    ImGui::PopFont();
+    ImGui::Dummy(ImVec2(wide * 2.0f + gap, side));
+    ImGui::SameLine(0.0f, Panel::g.unit * 0.8f);
+}
+
+static void WhichText(int question, bool second)
+{
+    char text[96];
+    snprintf(text, sizeof(text), Lang::T("Question %d"), question);
+    const float top = ImGui::GetCursorPosY();
+    ImGui::SetCursorPosY(top + Panel::g.unit * 0.1f);
+    Panel::Words(text, 1.0f, Panel::kSoft);
+    ImGui::SameLine(0.0f, Panel::g.unit * 0.8f);
+    ImGui::SetCursorPosY(top);
+    TwoText(second);
+    ImGui::SetCursorPosY(top + Panel::g.unit * 0.1f);
+    // Its line is as long with a note as without.
+    Panel::Words(g_note != nullptr && ImGui::GetTime() < g_noteUntil ? Lang::T(g_note) : " ", 1.0f, Panel::kGreen, true);
 }
 
 static void ChooseRound(bool live = false)
@@ -6043,60 +6069,33 @@ static void LabLook(const LabStatus& lab)
 
 static void TooMuchTick();
 
-// How the picture is made larger and moved. The letters are those that are where W, A, S and D are.
-static std::string ZoomKeys(bool pad)
+// The letters are those that are where W, A, S and D are.
+static std::string MoveKeys(bool pad)
 {
     if (pad)
-        return Lang::T("RT: closer    Right stick: move it to the face");
+        return Lang::T("Right stick");
 
-    auto letter = [](UINT scan) { return (int) (MapVirtualKeyW(MapVirtualKeyW(scan, MAPVK_VSC_TO_VK), MAPVK_VK_TO_CHAR) & 0x7F); };
-    char text[160];
-    snprintf(text, sizeof(text), Lang::T("Enter: closer    %c %c %c %c: move it to the face"), letter(0x11), letter(0x1E), letter(0x1F), letter(0x20));
-    return text;
+    auto letter = [](UINT scan) { return (char) (MapVirtualKeyW(MapVirtualKeyW(scan, MAPVK_VSC_TO_VK), MAPVK_VK_TO_CHAR) & 0x7F); };
+    return std::string { letter(0x11), '|', letter(0x1E), '|', letter(0x1F), '|', letter(0x20) };
 }
 
 static int g_labZoomed = 1; // how much larger the picture is
 
 // On one line while two pictures are compared, all the time and the picture larger too: which button does what.
-static void RoundKeys(float high, bool pad, const char* back)
+static void RoundKeys(bool pad, const char* back)
 {
-    auto letter = [](UINT scan) { return (char) (MapVirtualKeyW(MapVirtualKeyW(scan, MAPVK_VSC_TO_VK), MAPVK_VK_TO_CHAR) & 0x7F); };
-    const std::string move = pad ? Lang::T("Right stick") : std::string { letter(0x11), ' ', letter(0x1E), ' ', letter(0x1F), ' ', letter(0x20) };
-    const std::string closer = std::string(pad ? "RT" : Lang::T("Enter")) + (g_labZoomed > 1 ? " (x" + std::to_string(g_labZoomed) + ")" : "");
-    std::vector<std::pair<std::string, const char*>> keys = { { pad ? "LB / RB" : Lang::T("Left / Right"), "the other picture" },
-                                                              { pad ? "A" : Lang::T("Up"), "I like this one" },
-                                                              { pad ? "Y" : Lang::T("Down"), "no difference" },
-                                                              { closer, "closer" } };
+    const std::string closer = std::string(pad ? "RT" : Lang::T("Enter"));
+    const std::string larger = std::string(Lang::T("closer")) + (g_labZoomed > 1 ? " (x" + std::to_string(g_labZoomed) + ")" : "");
+    std::vector<Panel::Press> keys = { { pad ? "LB|RB" : "<|>", Lang::T("the other picture") },
+                                       { pad ? "A" : "^", Lang::T("I like this one"), true },
+                                       { pad ? "Y" : "v", Lang::T("no difference") },
+                                       { closer, larger.c_str() } };
 
     if (g_labZoomed > 1)
-        keys.push_back({ move, "move it" });
+        keys.push_back({ MoveKeys(pad), Lang::T("move it") });
 
-    keys.push_back({ pad ? "B" : Lang::T("Backspace"), back });
-    float size = high * 0.6f;
-    ImGui::PushTextWrapPos(-1.0f); // made to fit below
-    ImGui::PushFontSize(size);
-    float wide = 0.0f;
-
-    for (const auto& [key, does] : keys)
-        wide += ImGui::CalcTextSize(key.c_str()).x + ImGui::CalcTextSize(Lang::T(does)).x + size * 1.3f;
-
-    ImGui::PopFontSize();
-    ImGui::PushFontSize(size * std::min(1.0f, ImGui::GetMainViewport()->WorkSize.x * 0.94f / wide));
-    bool first = true;
-
-    for (const auto& [key, does] : keys)
-    {
-        if (!first)
-            ImGui::SameLine(0.0f, size);
-
-        first = false;
-        ImGui::TextColored(ImVec4(1.0f, 0.82f, 0.35f, 1.0f), "%s", key.c_str());
-        ImGui::SameLine(0.0f, size * 0.3f);
-        ImGui::TextUnformatted(Lang::T(does));
-    }
-
-    ImGui::PopFontSize();
-    ImGui::PopTextWrapPos();
+    keys.push_back({ pad ? "B" : Lang::T("Backspace"), Lang::T(back) });
+    Panel::Row(keys, 0.9f);
 }
 
 // The picture larger, to look at a face from a sofa. It stays so from one picture to the other, and where it was moved to: the face is there.
@@ -6448,13 +6447,39 @@ static void StyleTick(const LabStatus& lab, const bool (&hit)[5])
     ShowLabStyle(s.second != s.turned ? s.quest.Other() : s.quest.Kept());
 }
 
+// Of the size of the screen, to be read from a sofa.
+static float PanelText() { return std::max(ImGui::GetMainViewport()->WorkSize.y * 0.0255f, 17.0f); }
+
+// By itself, once nothing is touched: seen coming, and any movement puts it off.
+static void BeginsText(double left)
+{
+    if (left <= 3.0)
+    {
+        char text[16];
+        snprintf(text, sizeof(text), "%d", std::max((int) std::ceil(left), 1));
+        Panel::Words(text, 2.6f, Panel::kGreen, true);
+        return;
+    }
+
+    Panel::Plain(Lang::T("Let go of the controls: it begins by itself."));
+    Panel::Small(Lang::T("Opening the menu stops it."));
+}
+
+static void PreparedText(float part, bool pad)
+{
+    Panel::Title(Lang::T("The pictures of your game are being prepared"));
+    Panel::Gap(0.1f);
+    Panel::Bar(part, 26.0f);
+    Panel::Gap(0.1f);
+    Panel::Small(Lang::T("The game does not get your controls meanwhile."), Panel::kSoft);
+    Panel::Key(pad ? "B" : Lang::T("Backspace"), Lang::T("stop"), false, false, 0.85f);
+}
+
 static void DrawStyling()
 {
     using At = Styling::At;
     using Ask = DlssNrStyle::Ask;
     const auto& s = g_styling;
-    const ImGuiViewport* vp = ImGui::GetMainViewport();
-    const float high = std::max(vp->WorkSize.y * 0.032f, 20.0f);
     const bool pad = g_labPad;
 
     if (s.at == At::Off)
@@ -6462,110 +6487,72 @@ static void DrawStyling()
 
     const bool above = s.at == At::Walk || s.at == At::First;
     const bool below = s.at == At::Round || s.at == At::Result;
-    ImGui::SetNextWindowPos(ImVec2(vp->WorkPos.x + vp->WorkSize.x * 0.5f, vp->WorkPos.y + vp->WorkSize.y * (above ? 0.08f : below ? 0.98f : 0.5f)), ImGuiCond_Always,
-                            ImVec2(0.5f, above ? 0.0f : below ? 1.0f : 0.5f));
-    ImGui::SetNextWindowBgAlpha(s.at == At::Round ? 0.6f : 0.85f);
+    Panel::g.pad = pad;
 
-    if (ImGui::Begin("DlssNrStyling", nullptr,
-                     ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoFocusOnAppearing |
-                         ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoMove))
+    if (Panel::Begin("DlssNrStyling", above ? 0.07f : below ? 0.975f : 0.5f, below ? 0.9f : 0.5f, PanelText(), s.at == At::Round, s.at == At::Round ? 0.72f : 0.93f))
     {
-        ImGui::PushTextWrapPos(ImGui::GetMainViewport()->WorkSize.x * 0.88f); // no line is wider than the screen
-        const ImVec4 green(0.45f, 0.95f, 0.5f, 1.0f);
-        auto line = [](const char* text) { ImGui::TextUnformatted(Lang::T(text)); };
-        auto smaller = [&](float by) { ImGui::PopFontSize(), ImGui::PushFontSize(high * by); };
-        ImGui::PushFontSize(high);
+        auto say = [](const char* text) { return Lang::T(text); };
+        auto key = [pad](const char* button, const char* arrow) { return std::string(pad ? button : arrow); };
 
         if (s.at == At::Round && !s.shown)
-            line("One moment...");
+            Panel::Plain(say("One moment..."));
         else if (s.at == At::Round)
         {
             // Where to look, and nothing of what they are.
             static const char* const kWhere[] = { "the character of the picture", "how much DLSS 5 changes", "light and shade", "the colours",      "the relief: folds, pores, stone, bark",
                                                   "the skin: come closer to the face", "the edges of the characters", "the whole picture" };
-            ImGui::Text("Question %d", s.choice);
-            ImGui::SameLine(0.0f, high);
-            ImGui::TextColored(green, "%s", Lang::T(kWhere[std::min((int) s.quest.Asking(), (int) Ask::Whole)]));
-            WhichText(s.second, high);
-            RoundKeys(high, pad, "enough");
+            Panel::Words(say(kWhere[std::min((int) s.quest.Asking(), (int) Ask::Whole)]), 1.1f, Panel::kWhite, true);
+            ImGui::SameLine(0.0f, Panel::g.unit * 1.2f);
+            WhichText(s.choice, s.second);
+            RoundKeys(pad, "enough");
         }
         else if (s.at == At::Walk)
         {
             const auto only = kStyleAsks[std::clamp(g_styleOnly, 0, (int) std::size(kStyleAsks) - 1)];
-            line(s.place == 0 && only != Ask::Done && only != Ask::Skin ? "Go in front of what you want to look at, and stand still."
-                 : s.place == 0 ? "Go in front of a face, in daylight, and stand still." : "Now a landscape: go where you can see far, and stand still.");
-            const double left = LeftToBegin(s.place > 0);
-            smaller(0.75f);
+            Panel::Title(say(s.place == 0 && only != Ask::Done && only != Ask::Skin ? "Go in front of what you want to look at, and stand still."
+                             : s.place == 0 ? "Go in front of a face, in daylight, and stand still." : "Now a landscape: go where you can see far, and stand still."));
 
-            if (left <= 3.0)
-            {
-                smaller(2.0f);
-                ImGui::TextColored(green, "%d", std::max((int) std::ceil(left), 1));
-            }
-            else
-            {
-                if (s.place > 0)
-                    line("Only one question there: the look you have just found, or the one you had before.");
+            if (s.place > 0)
+                Panel::Plain(say("Only one question there: the look you have just found, or the one you had before."));
 
-                line("Let go of the controls: it begins by itself.");
-                ImGui::TextDisabled("%s", Lang::T("Opening the menu stops it."));
-            }
+            BeginsText(LeftToBegin(s.place > 0));
         }
         else if (s.at == At::First)
         {
-            line("The pictures of your game are being prepared");
             // Some eight seconds: the moment, then two of them.
             const float t = (float) (ImGui::GetTime() - s.since);
-            ImGui::ProgressBar(1.0f - std::exp(-t / 5.0f), ImVec2(high * 18.0f, high * 0.5f), "");
-            smaller(0.75f);
-            line(pad ? "The game does not get your controls meanwhile. B: stop" : "The game does not get your controls meanwhile. Backspace: stop");
+            PreparedText(1.0f - std::exp(-t / 5.0f), pad);
         }
         else if (s.at == At::Ready)
         {
-            line("You will see the same picture in two versions. Which one do you like better?");
-            smaller(0.8f);
-            line("One of the two is your game as it is now. You are told what changes, the colours for example, but not which one is yours.");
-            ImGui::Spacing();
-            line(pad ? "LB, RB: from one to the other" : "Left arrow, right arrow: from one to the other");
-            line(pad ? "A: the one on the screen" : "Up arrow: the one on the screen");
-            line(pad ? "Y: no difference" : "Down arrow: no difference");
-            ImGui::TextUnformatted(ZoomKeys(pad).c_str());
-            line(pad ? "B: enough, on to the last question" : "Backspace: enough, on to the last question");
-            ImGui::Spacing();
-            ImGui::TextColored(green, "%s", Lang::T(pad ? "A to begin" : "Up arrow to begin"));
+            Panel::Title(say("You will see the same picture in two versions. Which one do you like better?"));
+            Panel::Plain(say("One of the two is your game as it is now. You are told what changes, the colours for example, but not which one is yours."));
+            Panel::Gap();
+            Panel::List({ { key("LB|RB", "<|>"), say("from one to the other") }, { key("A", "^"), say("the one on the screen") }, { key("Y", "v"), say("no difference") },
+                          { key("RT", say("Enter")), say("closer") }, { MoveKeys(pad), say("move it") }, { key("B", Lang::T("Backspace")), say("enough, on to the last question") } });
+            Panel::Rule();
+            Panel::Key(key("A", "^"), say("begin"), false, true, 1.15f);
         }
         else if (s.found == s.yours)
         {
-            ImGui::TextColored(green, "%s", Lang::T("Nothing was better than what you have: it stays."));
-            smaller(0.75f);
-            ImGui::TextUnformatted(LookSaid(s.yours).c_str());
-            line(pad ? "A: back to the menu" : "Up arrow: back to the menu");
+            Panel::Words(say("Nothing was better than what you have: it stays."), 1.25f, Panel::kGreen, true);
+            Panel::Plain(LookSaid(s.yours).c_str());
+            Panel::Key(key("A", "^"), say("back to the menu"), false, true);
         }
         else
         {
-            if (s.old)
-                line("What you had before:");
-            else
-                ImGui::TextColored(green, "%s", Lang::T("What you found:"));
-
-            smaller(0.75f);
-            ImGui::TextUnformatted(LookSaid(s.old ? s.yours : s.found).c_str());
+            Panel::Words(say(s.old ? "What you had before:" : "What you found:"), 1.25f, s.old ? Panel::kWhite : Panel::kGreen, true);
+            Panel::Plain(LookSaid(s.old ? s.yours : s.found).c_str());
 
             // Without knowing which it was.
             if (s.liked[1] == 0)
-                ImGui::TextColored(ImVec4(1.0f, 0.75f, 0.3f, 1.0f), "%s", Lang::T("In front of the landscape you liked the one from before better."));
+                Panel::Words(say("In front of the landscape you liked the one from before better."), 1.0f, Panel::kOrange);
 
-            ImGui::Spacing();
-            line(pad ? "LB, RB: before, after" : "Left arrow, right arrow: before, after");
-            line(pad ? "A: keep the one on the screen" : "Up arrow: keep the one on the screen");
-            line(pad ? "B: change nothing" : "Backspace: change nothing");
+            Panel::Row({ { key("LB|RB", "<|>"), say("before, after") }, { key("A", "^"), say("keep the one on the screen"), true }, { key("B", Lang::T("Backspace")), say("change nothing") } });
         }
-
-        ImGui::PopFontSize();
-        ImGui::PopTextWrapPos();
     }
 
-    ImGui::End();
+    Panel::End();
 }
 
 // In the tab DLSS 5 Style, on top of it.
@@ -7194,172 +7181,90 @@ static void DrawTutor()
 {
     using At = Tutor::At;
     const auto& t = g_tutor;
-    const ImGuiViewport* vp = ImGui::GetMainViewport();
-    const float high = std::max(vp->WorkSize.y * 0.032f, 20.0f);
     const bool pad = g_labPad;
-    const ImVec4 green(0.45f, 0.95f, 0.5f, 1.0f);
-    ImGui::SetNextWindowPos(ImVec2(vp->WorkPos.x + vp->WorkSize.x * 0.5f, vp->WorkPos.y + vp->WorkSize.y * 0.5f), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
-    ImGui::SetNextWindowBgAlpha(0.88f);
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(high, high * 0.8f));
+    auto say = [](const char* text) { return Lang::T(text); };
+    auto key = [pad](const char* button, const char* arrow) { return pad ? button : arrow; };
 
-    if (ImGui::Begin("DlssNrTutorial", nullptr,
-                     ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoFocusOnAppearing |
-                         ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoMove))
+    Panel::g.pad = pad;
+
+    if (Panel::Begin("DlssNrTutorial", 0.5f, 0.42f, PanelText()))
     {
-        ImGui::PushTextWrapPos(vp->WorkSize.x * 0.55f);
-        ImGui::PushFontSize(high * 1.1f);
-        const char* const colon = Lang::Get() == Lang::French ? " : " : ": ";
-        const ImVec4 white(1.0f, 1.0f, 1.0f, 1.0f), orange(1.0f, 0.75f, 0.3f, 1.0f);
-
-        // Shown as they are to be used: grey while the game still has the buttons.
-        const float right = ImGui::GetCursorScreenPos().x + vp->WorkSize.x * 0.55f - ImGui::GetStyle().WindowPadding.x;
-        auto choice = [&](const char* key, const char* what, const ImVec4& colour, bool beside = false)
-        {
-            const std::string text = std::string(key) + colon + Lang::T(what);
-
-            // On a line of its own where there is no room left beside the last one: another language, a small window.
-            if (beside && ImGui::GetItemRectMax().x + high * 1.5f + ImGui::CalcTextSize(text.c_str()).x < right)
-                ImGui::SameLine(0.0f, high * 1.5f);
-
-            ImGui::TextColored(t.armed ? colour : ImVec4(0.5f, 0.5f, 0.5f, 1.0f), "%s", text.c_str());
-        };
+        Panel::g.ready = t.armed;
 
         if (t.at == At::Wait)
-            ImGui::TextUnformatted(Lang::T("DLSS 5 is starting..."));
+            Panel::Title(say("DLSS 5 is starting..."));
         else if (t.at == At::AskFps || t.at == At::AskLoad)
         {
             const bool load = t.at == At::AskLoad;
-            const bool lower = load ? t.load > 60 : t.rate > 0, higher = load ? t.load < 99 : t.rate + 1 < (int) t.rates.size();
-            ImGui::TextColored(green, "%s", Lang::T(load ? "How hard may your graphics card work?" : "How smooth do you want the game?"));
-            ImGui::Spacing();
-            ImGui::PopFontSize();
-            ImGui::PushFontSize(high * 1.8f);
-            ImGui::TextColored(lower ? white : ImVec4(0.35f, 0.35f, 0.35f, 1.0f), "<");
-            ImGui::SameLine(0.0f, high);
-            ImGui::Text(load ? "%d%%" : "%d", load ? t.load : t.rates[(size_t) t.rate]);
-            ImGui::SameLine(0.0f, high);
-            ImGui::TextColored(higher ? white : ImVec4(0.35f, 0.35f, 0.35f, 1.0f), ">");
-            ImGui::PopFontSize();
-            ImGui::PushFontSize(high * 0.75f);
-            ImGui::TextUnformatted(Lang::T(load ? "at most" : "frames per second, as you see them"));
-            ImGui::Spacing();
-            ImGui::Spacing();
-            ImGui::PopFontSize();
-            ImGui::PushFontSize(high);
-            choice(pad ? "LB, RB" : Lang::T("Left, Right"), "change", white);
-            choice(pad ? "A" : Lang::T("Up arrow"), "that is fine", green, true);
-            choice(pad ? "B" : Lang::T("Backspace"), load ? "back" : "later", white, true);
-
-            if (!t.armed)
-            {
-                ImGui::PopFontSize();
-                ImGui::PushFontSize(high * 0.68f);
-                ImGui::TextColored(orange, "%s", Lang::T("Let go of everything for a second, then answer."));
-            }
+            Panel::Steps(load ? 1 : 0, 3);
+            Panel::Gap(0.2f);
+            Panel::Title(say(load ? "How hard may your graphics card work?" : "How smooth do you want the game?"));
+            const std::string value = load ? std::to_string(t.load) + "%" : std::to_string(t.rates[(size_t) t.rate]);
+            Panel::Choose(value.c_str(), say(load ? "at most" : "frames per second, as you see them"), load ? t.load > 60 : t.rate > 0, load ? t.load < 99 : t.rate + 1 < (int) t.rates.size());
+            Panel::Gap();
+            Panel::Key(key("LB|RB", "<|>"), say("change"), false);
+            Panel::Key(key("A", "^"), say("that is fine"), true, true);
+            Panel::Key(key("B", Lang::T("Backspace")), say(load ? "back" : "later"), true);
         }
         else if (t.at == At::AskMade)
         {
-            ImGui::TextColored(green, "%s", Lang::T("Do you play with frame generation?"));
-            ImGui::PopFontSize();
-            ImGui::PushFontSize(high * 0.75f);
-            ImGui::Spacing();
-            ImGui::TextUnformatted(Lang::T("The option of the game that makes up one frame in two. It is off right now."));
-            ImGui::Spacing();
-            ImGui::Spacing();
-            ImGui::PopFontSize();
-            ImGui::PushFontSize(high);
-            choice(pad ? "A" : Lang::T("Up arrow"), "Yes", green);
-            choice(pad ? "B" : Lang::T("Backspace"), "No", white, true);
+            Panel::Steps(2, 3);
+            Panel::Gap(0.2f);
+            Panel::Title(say("Do you play with frame generation?"));
+            Panel::Plain(say("The option of the game that makes up one frame in two. It is off right now."));
+            Panel::Gap();
+            Panel::Key(key("A", "^"), say("Yes"), false, true);
+            Panel::Key(key("B", Lang::T("Backspace")), say("No"), true, true);
         }
         else if (t.at == At::SwitchOn)
         {
-            ImGui::TextColored(green, "%s", Lang::T("Switch it on in the options of the game"));
-            ImGui::PopFontSize();
-            ImGui::PushFontSize(high * 0.75f);
-            ImGui::Spacing();
-            ImGui::TextUnformatted(Lang::T("Then come back and walk a little: it goes on by itself from here. If the game has none: menu of OptiScaler, tab Frame Gen."));
-            ImGui::Spacing();
-            ImGui::Spacing();
-            ImGui::PopFontSize();
-            ImGui::PushFontSize(high);
-            choice(pad ? "A" : Lang::T("Up arrow"), "all right", green);
-            choice(pad ? "Y" : Lang::T("Down arrow"), "it is on already", white, true);
-            choice(pad ? "B" : Lang::T("Backspace"), "back", white, true);
+            Panel::Title(say("Switch it on in the options of the game"));
+            Panel::Plain(say("Then come back and walk a little: it goes on by itself from here. If the game has none: menu of OptiScaler, tab Frame Gen."));
+            Panel::Gap();
+            Panel::Key(key("A", "^"), say("all right"), false, true);
+            Panel::Key(key("Y", "v"), say("it is on already"), true);
+            Panel::Key(key("B", Lang::T("Backspace")), say("back"), true);
         }
         else if (t.at == At::TooMany)
         {
             const int rate = t.rates[(size_t) t.rate];
-            ImGui::TextColored(green, Lang::T("%d with DLSS 5: too much for your graphics card here"), rate);
-            ImGui::PopFontSize();
-            ImGui::PushFontSize(high * 0.75f);
-            ImGui::Spacing();
+            char text[256];
+            snprintf(text, sizeof(text), say("%d with DLSS 5: too much for your graphics card here"), rate);
+            Panel::Title(text);
 
             if (TutorTimes() == 1 && TutorLevel(rate, 2) > 0)
-                ImGui::TextUnformatted(Lang::T("With frame generation it would go."));
+                Panel::Plain(say("With frame generation it would go."));
 
-            if (t.other > 0)
-                ImGui::Text(Lang::T("%d would do."), t.other);
-            else
-                ImGui::TextUnformatted(Lang::T("Lower the resolution of the game, or its settings, and it will fit."));
-
-            ImGui::Spacing();
-            ImGui::Spacing();
-            ImGui::PopFontSize();
-            ImGui::PushFontSize(high);
-            char take[64];
-            snprintf(take, sizeof(take), Lang::T("take %d"), t.other);
-            choice(pad ? "A" : Lang::T("Up arrow"), t.other > 0 ? take : "all right", green);
-            choice(pad ? "B" : Lang::T("Backspace"), "another number", white, true);
+            snprintf(text, sizeof(text), say("%d would do."), t.other);
+            Panel::Plain(t.other > 0 ? text : say("Lower the resolution of the game, or its settings, and it will fit."));
+            Panel::Gap();
+            snprintf(text, sizeof(text), say("take %d"), t.other);
+            Panel::Key(key("A", "^"), t.other > 0 ? text : say("all right"), false, true);
+            Panel::Key(key("B", Lang::T("Backspace")), say("another number"), true);
         }
         else
         {
             const bool style = t.at == At::AskStyle;
-            ImGui::TextColored(green, "%s", Lang::T(style ? "The game is smooth! Shall we choose the look too?" : "Shall we set up DLSS 5 for this game?"));
-            ImGui::PopFontSize();
-            ImGui::PushFontSize(high * 0.75f);
-            ImGui::Spacing();
-            ImGui::TextUnformatted(Lang::T(style ? "Colours, light, contrast, skin: two versions of your game again, and you say which is more beautiful. It does not slow the game down. A few minutes."
-                                                 : "DLSS 5 makes the light, the skin and the materials of your game look more real. You are shown pictures of your own game and say which ones you like best: the settings "
-                                                   "are then made for you. Five to ten minutes."));
+            Panel::Title(say(style ? "The game is smooth! Shall we choose the look too?" : "Shall we set up DLSS 5 for this game?"));
+            Panel::Plain(say(style ? "Colours, light, contrast, skin: two versions of your game again, and you say which is more beautiful. It does not slow the game down. A few minutes."
+                                   : "DLSS 5 makes the light, the skin and the materials of your game look more real. You are shown pictures of your own game and say which ones you like best: the settings "
+                                     "are then made for you. Five to ten minutes."));
 
             if (!Config::Instance()->DlssNrEnabled.value_or_default())
-                ImGui::TextUnformatted(Lang::T("DLSS 5 is off for now: \"Yes\" switches it on."));
+                Panel::Plain(say("DLSS 5 is off for now: \"Yes\" switches it on."));
 
-            ImGui::Spacing();
-            ImGui::Spacing();
-            ImGui::PopFontSize();
-            ImGui::PushFontSize(high);
-
-            choice(pad ? "A" : Lang::T("Up arrow"), "Yes", green);
-            choice(pad ? "B" : Lang::T("Backspace"), "No, not now", white, true);
-            ImGui::PopFontSize();
-            ImGui::PushFontSize(high * 0.68f);
-            ImGui::Spacing();
-            ImGui::Spacing();
-
-            // A box as in the menu.
-            const float side = ImGui::GetTextLineHeight();
-            const ImVec2 at = ImGui::GetCursorScreenPos();
-            auto* draw = ImGui::GetWindowDrawList();
-            draw->AddRect(at, ImVec2(at.x + side, at.y + side), ImGui::GetColorU32(ImGuiCol_TextDisabled), 2.0f, 0, 1.5f);
-
-            if (t.never)
-                ImGui::RenderCheckMark(draw, ImVec2(at.x + side * 0.2f, at.y + side * 0.2f), ImGui::GetColorU32(green), side * 0.6f);
-
-            ImGui::Dummy(ImVec2(side, side));
-            ImGui::SameLine(0.0f, side * 0.5f);
-            ImGui::TextDisabled("%s%s%s", pad ? "Y" : Lang::T("Down arrow"), colon, Lang::T("switch the tutorial off for this game"));
-
-            if (!t.armed)
-                ImGui::TextColored(orange, "%s", Lang::T("Let go of everything for a second, then answer."));
+            Panel::Gap();
+            Panel::Key(key("A", "^"), say("Yes"), false, true);
+            Panel::Key(key("B", Lang::T("Backspace")), say("No, not now"), true);
+            Panel::Gap(0.1f);
+            Panel::Box(t.never, key("Y", "v"), say("switch the tutorial off for this game"));
         }
 
-        ImGui::PopFontSize();
-        ImGui::PopTextWrapPos();
+        if (!t.armed && t.at != At::Wait)
+            Panel::Small(say("Let go of everything for a second, then answer."), Panel::kOrange);
     }
 
-    ImGui::End();
-    ImGui::PopStyleVar();
+    Panel::End();
 }
 
 void LabKeys(bool menuOpen)
@@ -7518,98 +7423,77 @@ static void DrawLabLabel()
     if (lab.shown < 0 || lab.shown >= (int) lab.pictures.size())
         return;
 
-    // To be read from a sofa.
-    const ImGuiViewport* vp = ImGui::GetMainViewport();
-    const float high = std::max(vp->WorkSize.y * 0.032f, 20.0f);
-    const bool whole = LabWhole(lab) >= 0;
-    const char* const keys = own ? Lang::T("Left, Right: another picture    Up, held: your choice    Down: back and forth    Backspace: back to the menu")
-                             : !whole ? Lang::T("Left, Right: another picture    Backspace: back to the menu") : Lang::T("Left, Right: another size    Up: hold for 100%    Down: back and forth    Backspace: back to the menu");
-    const char* const pad = own ? Lang::T("Gamepad    Left, Right: another picture    A, held: your choice    X: back and forth    B: back to the menu")
-                            : !whole ? Lang::T("Gamepad    Left, Right: another picture    B: back to the menu") : Lang::T("Gamepad    Left, Right: another size    A: hold for 100%    X: back and forth    B: back to the menu");
-    ImGui::PushFontSize(high * 0.68f);
-    const float wide = std::max(ImGui::CalcTextSize(keys).x, g_labPad ? ImGui::CalcTextSize(pad).x : 0.0f);
-    ImGui::PopFontSize();
-    const float fit = std::min(1.0f, vp->WorkSize.x * 0.94f / std::max(wide, 1.0f));
+    const bool whole = LabWhole(lab) >= 0, pad = g_labPad;
+    Panel::g.pad = pad;
 
-    ImGui::SetNextWindowPos(ImVec2(vp->WorkPos.x + vp->WorkSize.x * 0.5f, vp->WorkPos.y + vp->WorkSize.y - 14.0f), ImGuiCond_Always, ImVec2(0.5f, 1.0f));
-    ImGui::SetNextWindowBgAlpha(0.75f);
-
-    if (ImGui::Begin("DlssNrLabLabel", nullptr,
-                     ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoFocusOnAppearing |
-                         ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoMove))
+    if (Panel::Begin("DlssNrLabLabel", 0.98f, 0.92f, PanelText(), true, 0.8f))
     {
-        ImGui::PushTextWrapPos(ImGui::GetMainViewport()->WorkSize.x * 0.88f); // no line is wider than the screen
-        ImGui::PushFontSize(high);
-        // Its place in the list. While the choice is held against it, that one's.
-        if (const auto here = std::find(g_labList.begin(), g_labList.end(), lab.shown); here != g_labList.end())
-            ImGui::Text("%d / %d", (int) (here - g_labList.begin()) + 1, (int) g_labList.size());
-        else
-            ImGui::Text("%d / %d", lab.shown + 1, (int) lab.pictures.size());
+        auto say = [](const char* text) { return Lang::T(text); };
+        const float gap = Panel::g.unit * 0.9f;
+        char text[256];
 
-        ImGui::SameLine(0.0f, high);
-        ImGui::Text("DLSS 5: %s", LabName(lab.pictures[(size_t) lab.shown]).c_str());
+        // Its place in the list. While the choice is held against it, that one's.
+        const auto here = std::find(g_labList.begin(), g_labList.end(), lab.shown);
+        snprintf(text, sizeof(text), "%d / %d", here != g_labList.end() ? (int) (here - g_labList.begin()) + 1 : lab.shown + 1,
+                 here != g_labList.end() ? (int) g_labList.size() : (int) lab.pictures.size());
+        Panel::Words(text, 1.1f, Panel::kFaint);
+        ImGui::SameLine(0.0f, gap);
+        snprintf(text, sizeof(text), "DLSS 5: %s", LabName(lab.pictures[(size_t) lab.shown]).c_str());
+        Panel::Words(text, 1.1f, Panel::kWhite, true);
 
         if (g_labFlip)
         {
-            ImGui::SameLine(0.0f, high);
-            ImGui::TextColored(ImVec4(0.45f, 0.95f, 0.5f, 1.0f), "back and forth");
+            ImGui::SameLine(0.0f, gap);
+            Panel::Words(say("back and forth"), 1.1f, Panel::kGreen);
         }
 
-        ImGui::PopFontSize();
-
         // From "Help me choose": what it brings against the one that was chosen.
-        if (const auto& own = g_choosing.own; own.ms > 0.0 && ChooseFrame(lab, own) > 0.0)
+        if (const auto& mine = g_choosing.own; mine.ms > 0.0 && ChooseFrame(lab, mine) > 0.0)
         {
             const auto& step = lab.pictures[(size_t) lab.shown];
             DlssNrChoose::Combo now { (int) step.passes, (int) step.first, (int) step.size };
             now.ms = lab.cost.Of(now);
-            const double gain = ChooseGain(lab, now, own);
-            ImGui::PushFontSize(high * 0.85f);
 
-            if (now == own)
+            if (now == mine)
             {
-                ImGui::TextColored(ImVec4(0.45f, 0.95f, 0.5f, 1.0f), "%s", Lang::T("Your choice"));
-                ImGui::SameLine(0.0f, high);
-                FrameOfText(lab, ChooseFrame(lab, own));
+                Panel::Words(say("Your choice"), 1.0f, Panel::kGreen, true);
+                ImGui::SameLine(0.0f, gap);
+                FrameOfText(lab, ChooseFrame(lab, mine));
             }
             else
             {
-                GainText(gain, "%+.0f%% performance against your choice", "As fast as your choice");
-                ImGui::SameLine(0.0f, high);
-                FramesText(lab, ChooseFrame(lab, now), ChooseFrame(lab, own));
+                GainText(ChooseGain(lab, now, mine), "%+.0f%% performance against your choice", "As fast as your choice");
+                ImGui::SameLine(0.0f, gap);
+                FramesText(lab, ChooseFrame(lab, now), ChooseFrame(lab, mine));
             }
 
-            ImGui::PopFontSize();
-            ImGui::PushFontSize(high * 0.68f * fit);
+            ImGui::PushFontSize(Panel::g.unit * 0.8f);
             WholeText(lab);
             ImGui::PopFontSize();
         }
 
-        if (g_choosing.own.ms > 0.0 && lab.shown != LabOwn(lab))
-        {
-            ImGui::PushFontSize(high * 0.85f);
-            ImGui::TextUnformatted(Lang::T(g_labPad ? "Y: I take this one" : "Space: I take this one"));
-            ImGui::PopFontSize();
-        }
-
-        ImGui::PushFontSize(high * 0.68f * fit);
-
         // One between two others was made later, and is of another moment.
         if (g_choosing.own.ms > 0.0 && !own)
-            ImGui::TextDisabled("%s", Lang::T("Your choice was added later: there is no picture of it among these."));
+            Panel::Small(say("Your choice was added later: there is no picture of it among these."));
 
-        ImGui::TextUnformatted(g_labPad ? pad : keys);
+        std::vector<Panel::Press> keys = { { pad ? "LB|RB" : "<|>", say(own || !whole ? "another picture" : "another size") } };
 
-        if (g_labPad)
-            ImGui::TextDisabled("%s", keys);
+        if (g_choosing.own.ms > 0.0 && lab.shown != LabOwn(lab))
+            keys.push_back({ pad ? "Y" : say("Space"), say("I take this one"), true });
 
-        ImGui::TextUnformatted(ZoomKeys(g_labPad).c_str());
+        if (own || whole)
+        {
+            keys.push_back({ pad ? "A" : "^", say(own ? "held: your choice" : "held: 100%") });
+            keys.push_back({ pad ? "X" : "v", say("back and forth") });
+        }
 
-        ImGui::PopFontSize();
-        ImGui::PopTextWrapPos();
+        keys.push_back({ pad ? "RT" : say("Enter"), say("closer") });
+        keys.push_back({ MoveKeys(pad), say("move it") });
+        keys.push_back({ pad ? "B" : Lang::T("Backspace"), say("back to the menu") });
+        Panel::Row(keys, 0.85f);
     }
 
-    ImGui::End();
+    Panel::End();
 }
 
 // Before the first two pictures and after the last. In between only which button does what: a name would be chosen, and not a picture.
@@ -7617,8 +7501,6 @@ static void DrawChoosing()
 {
     using At = Choosing::At;
     const auto& c = g_choosing;
-    const ImGuiViewport* vp = ImGui::GetMainViewport();
-    const float high = std::max(vp->WorkSize.y * 0.032f, 20.0f);
 
     if (c.at == At::Off)
         return;
@@ -7628,210 +7510,155 @@ static void DrawChoosing()
     // In the middle where it is read before anything is done; out of the way where the game or a picture is to be seen.
     const bool above = c.at == At::Walk || c.at == At::Town || c.at == At::Pictures;
     const bool below = c.at == At::Round || c.at == At::Live || c.at == At::Result || c.at == At::Price;
-    ImGui::SetNextWindowPos(ImVec2(vp->WorkPos.x + vp->WorkSize.x * 0.5f, vp->WorkPos.y + vp->WorkSize.y * (above ? 0.08f : below ? 0.98f : 0.5f)), ImGuiCond_Always,
-                            ImVec2(0.5f, above ? 0.0f : below ? 1.0f : 0.5f));
-    ImGui::SetNextWindowBgAlpha(c.at == At::Round || c.at == At::Live ? 0.6f : 0.85f);
+    const bool light = c.at == At::Round || c.at == At::Live;
+    Panel::g.pad = pad;
 
-    if (ImGui::Begin("DlssNrChoosing", nullptr,
-                     ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoFocusOnAppearing |
-                         ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoMove))
+    if (Panel::Begin("DlssNrChoosing", above ? 0.07f : below ? 0.975f : 0.5f, below ? 0.9f : 0.5f, PanelText(), light, light ? 0.72f : 0.93f))
     {
-        ImGui::PushTextWrapPos(ImGui::GetMainViewport()->WorkSize.x * 0.88f); // no line is wider than the screen
-        const ImVec4 green(0.45f, 0.95f, 0.5f, 1.0f), grey(0.6f, 0.6f, 0.6f, 1.0f);
-        auto line = [](const char* text) { ImGui::TextUnformatted(Lang::T(text)); };
-        auto smaller = [&](float by) { ImGui::PopFontSize(), ImGui::PushFontSize(high * by); };
-
-        // By itself, once nothing is touched: seen coming, and any movement puts it off.
-        auto count = [&]()
-        {
-            const double left = ChooseLeft();
-            smaller(0.75f);
-
-            if (left <= 3.0)
-            {
-                smaller(2.0f);
-                ImGui::TextColored(green, "%d", std::max((int) std::ceil(left), 1));
-            }
-            else
-            {
-                line("Let go of the controls: it begins by itself.");
-                ImGui::TextDisabled("%s", Lang::T("Opening the menu stops it."));
-            }
-        };
-
-        ImGui::PushFontSize(high);
+        auto say = [](const char* text) { return Lang::T(text); };
+        auto key = [pad](const char* button, const char* arrow) { return std::string(pad ? button : arrow); };
+        char text[256];
 
         if (c.at == At::Round)
         {
-            ImGui::Text("Question %d", c.duels.Round() + 1);
-            WhichText(c.second, high);
-            RoundKeys(high, pad, "stop");
+            WhichText(c.duels.Round() + 1, c.second);
+            RoundKeys(pad, "stop");
         }
         else if (c.at == At::Walk)
         {
-            line(c.chosen.empty()       ? "Go in front of a face, in daylight, and stand still."
-                 : c.chosen.size() == 1 ? "Now a landscape: go where you can see far, and stand still."
-                                        : "Go somewhere dark, and stand still.");
-            count();
+            Panel::Title(say(c.chosen.empty()       ? "Go in front of a face, in daylight, and stand still."
+                             : c.chosen.size() == 1 ? "Now a landscape: go where you can see far, and stand still."
+                                                    : "Go somewhere dark, and stand still."));
+            BeginsText(ChooseLeft());
         }
         else if (c.at == At::Town)
         {
-            line("Last step: keeping the game smooth. Go to a heavy place, a town or a crowd: what is smooth there is smooth everywhere.");
+            Panel::Title(say("Last step: keep the game smooth"));
+            Panel::Plain(say("Go to a heavy place, a town or a crowd: what is smooth there is smooth everywhere."));
 
             if (c.armed)
             {
-                smaller(1.3f);
-                ImGui::TextColored(green, "%s", Lang::T(pad ? "A: start the test (2 to 3 minutes, without moving)" : "Up arrow: start the test (2 to 3 minutes, without moving)"));
-                smaller(0.75f);
-                line("Not there yet? Just walk on.");
+                Panel::Gap(0.2f);
+                Panel::Key(key("A", "^"), say("start the test (2 to 3 minutes, without moving)"), false, true, 1.15f);
+                Panel::Small(say("Not there yet? Just walk on."), Panel::kSoft);
             }
             else
             {
-                smaller(0.75f);
-                line("Once you are there, let go of the controls.");
-                ImGui::TextDisabled("%s", Lang::T("Opening the menu stops it."));
+                Panel::Plain(say("Once you are there, let go of the controls."));
+                Panel::Small(say("Opening the menu stops it."));
             }
         }
         else if (c.at == At::Pictures)
         {
             const auto costs = GetCosts();
-            line("The pictures of your game are being prepared");
-            ImGui::ProgressBar(costs.steps > 0 ? std::clamp((float) (costs.step - 1) / (float) costs.steps, 0.0f, 1.0f) : 0.0f, ImVec2(high * 18.0f, high * 0.5f), "");
-            smaller(0.75f);
-            line(pad ? "The game does not get your controls meanwhile. B: stop" : "The game does not get your controls meanwhile. Backspace: stop");
+            PreparedText(costs.steps > 0 ? std::clamp((float) (costs.step - 1) / (float) costs.steps, 0.0f, 1.0f) : 0.0f, pad);
         }
         else if (c.at == At::Ready)
         {
-            line("You will see the same picture in two versions. Which one do you like better?");
-            smaller(0.8f);
-            ImGui::Spacing();
-            line(pad ? "LB, RB: from one to the other" : "Left arrow, right arrow: from one to the other");
-            line(pad ? "A: the one on the screen" : "Up arrow: the one on the screen");
-            line(pad ? "Y: no difference" : "Down arrow: no difference");
-            ImGui::TextUnformatted(ZoomKeys(pad).c_str());
-            line(pad ? "B: stop" : "Backspace: stop");
-            ImGui::Spacing();
-            ImGui::TextColored(green, "%s", Lang::T(pad ? "A to begin" : "Up arrow to begin"));
+            Panel::Title(say("You will see the same picture in two versions. Which one do you like better?"));
+            Panel::Gap();
+            Panel::List({ { key("LB|RB", "<|>"), say("from one to the other") }, { key("A", "^"), say("the one on the screen") }, { key("Y", "v"), say("no difference") },
+                          { key("RT", say("Enter")), say("closer") }, { MoveKeys(pad), say("move it") }, { key("B", Lang::T("Backspace")), say("stop") } });
+            Panel::Rule();
+            Panel::Key(key("A", "^"), say("begin"), false, true, 1.15f);
         }
         else if (c.at == At::LiveReady)
         {
             if (c.even)
             {
-                line("One last question, this time while playing: which of the two versions do you like better?");
-                line("Walk, stop, look around. The game is just as fast with both: only your eyes decide.");
+                Panel::Title(say("One last question, this time while playing: which of the two versions do you like better?"));
+                Panel::Plain(say("Walk, stop, look around. The game is just as fast with both: only your eyes decide."));
             }
             else
             {
-                line("Now in motion: play normally, walk, and turn the view. You go between a finer version and a lighter one.");
-                line("Does either of them bother you while playing, with trails or flicker for example?");
+                Panel::Title(say("Now in motion: play normally, walk, and turn the view. You go between a finer version and a lighter one."));
+                Panel::Plain(say("Does either of them bother you while playing, with trails or flicker for example?"));
             }
 
-            smaller(0.8f);
-            ImGui::Spacing();
-            line(pad ? "LB, RB: from one to the other" : "Left arrow, right arrow: from one to the other");
+            Panel::Gap();
+
             if (c.even)
-            {
-                line(pad ? "A: the one on the screen" : "Up arrow: the one on the screen");
-                line(pad ? "Y: no difference" : "Down arrow: no difference");
-            }
+                Panel::List({ { key("LB|RB", "<|>"), say("from one to the other") }, { key("A", "^"), say("the one on the screen") }, { key("Y", "v"), say("no difference") },
+                              { key("B", Lang::T("Backspace")), say("stop") } });
             else
-            {
-                line(pad ? "Y: neither, both are fine" : "Down arrow: neither, both are fine");
-                line(pad ? "A: the other one bothers me, keep the one on the screen" : "Up arrow: the other one bothers me, keep the one on the screen");
-            }
+                Panel::List({ { key("LB|RB", "<|>"), say("from one to the other") }, { key("Y", "v"), say("neither, both are fine") },
+                              { key("A", "^"), say("the other one bothers me, keep the one on the screen") }, { key("B", Lang::T("Backspace")), say("stop") } });
 
-            line(pad ? "B: stop" : "Backspace: stop");
-            ImGui::TextColored(green, "%s", Lang::T(c.even ? "The game stutters for a moment at every change: DLSS 5 is loaded anew. That does not count."
-                                                           : "The lighter one makes the game smoother, and keeps some reserve for heavy scenes."));
-            ImGui::TextDisabled("%s", Lang::T(pad ? "The sticks and triggers stay with the game, its buttons do not." : "The mouse and all other keys stay with the game."));
-            ImGui::Spacing();
+            Panel::Gap(0.1f);
+            Panel::Plain(say(c.even ? "The game stutters for a moment at every change: DLSS 5 is loaded anew. That does not count."
+                                    : "The lighter one makes the game smoother, and keeps some reserve for heavy scenes."));
+            Panel::Small(say(pad ? "The sticks and triggers stay with the game, its buttons do not." : "The mouse and all other keys stay with the game."));
+            Panel::Rule();
 
             if (GetLab().liveReady)
-                ImGui::TextColored(green, "%s", Lang::T(pad ? "A to begin" : "Up arrow to begin"));
+                Panel::Key(key("A", "^"), say("begin"), false, true, 1.15f);
             else
-                ImGui::TextDisabled("%s", Lang::T("One moment..."));
+                Panel::Plain(say("One moment..."));
         }
         else if (c.at == At::Live)
         {
-            // Of one width, whichever is on.
-            const float from = ImGui::GetCursorPosX(), wide = ImGui::CalcTextSize("[ 0 ]").x;
-
-            for (int i = 0; i < 2; ++i)
-            {
-                const bool on = c.second == (i == 1);
-                const char* const name = i == 0 ? on ? "[ 1 ]" : "1" : on ? "[ 2 ]" : "2";
-                ImGui::SetCursorPosX(from + wide * (1.2f * (float) i + 0.5f) - ImGui::CalcTextSize(name).x * 0.5f);
-                ImGui::TextColored(on ? green : grey, "%s", name);
-                ImGui::SameLine();
-            }
-
-            ImGui::SetCursorPosX(from + wide * 2.6f);
-            smaller(0.78f);
-            ImGui::AlignTextToFramePadding();
             const bool enough = c.looked[0] >= kChooseLook && c.looked[1] >= kChooseLook;
+            TwoText(c.second);
 
             if (!GetLab().liveReady)
-                line("One moment...");
+                Panel::Plain(say("One moment..."));
             else if (!enough && c.looked[c.second] < kChooseLook)
-                ImGui::Text(Lang::T("Move, and look... %.0f"), std::ceil(kChooseLook - c.looked[c.second]));
+            {
+                snprintf(text, sizeof(text), say("Move, and look... %.0f"), std::ceil(kChooseLook - c.looked[c.second]));
+                Panel::Plain(text);
+            }
             else if (!enough)
-                line(pad ? "LB, RB: now the other one" : "Left, right arrow: now the other one");
+                Panel::Key(key("LB|RB", "<|>"), say("now the other one"), false, true);
             else if (c.even)
-                line(pad ? "LB, RB: the other one    A: this one    Y: no difference    B: stop"
-                         : "Left, right arrow: the other one    Up: this one    Down: no difference    Backspace: stop");
+                Panel::Row({ { key("LB|RB", "<|>"), say("the other one") }, { key("A", "^"), say("this one"), true }, { key("Y", "v"), say("no difference") }, { key("B", Lang::T("Backspace")), say("stop") } });
             else
-                line(pad ? "LB, RB: the other one    Y: both are fine    A: only this one    B: stop"
-                         : "Left, right arrow: the other one    Down: both are fine    Up: only this one    Backspace: stop");
+                Panel::Row({ { key("LB|RB", "<|>"), say("the other one") }, { key("Y", "v"), say("both are fine"), true }, { key("A", "^"), say("only this one") }, { key("B", Lang::T("Backspace")), say("stop") } });
         }
         else if (c.at == At::Price)
         {
             const auto lab = GetLab();
             const double gain = ChooseGain(lab, c.cheap, c.best);
+            snprintf(text, sizeof(text), say(c.second ? "This one makes the game faster: %+.0f%%. Do you like it as well?" : "This is the one you chose. The other one makes the game faster: %+.0f%%."), gain);
+            Panel::Words(text, 1.2f, c.second ? Panel::kGreen : Panel::kWhite, true);
 
             if (c.second)
-            {
-                ImGui::TextColored(green, Lang::T("This one makes the game faster: %+.0f%%. Do you like it as well?"), gain);
                 FramesText(lab, ChooseFrame(lab, c.cheap), ChooseFrame(lab, c.best));
-            }
             else
-            {
-                ImGui::Text(Lang::T("This is the one you chose. The other one makes the game faster: %+.0f%%."), gain);
                 FrameOfText(lab, ChooseFrame(lab, c.best));
-            }
 
-            smaller(0.75f);
+            ImGui::PushFontSize(Panel::g.unit * 0.8f);
             WholeText(lab);
-            smaller(1.0f);
+            ImGui::PopFontSize();
 
             if (c.offers > 1)
-                line("A new version, closer to your choice.");
+                Panel::Plain(say("A new version, closer to your choice."));
 
-            smaller(0.75f);
-            line(pad ? "LB, RB: from one to the other" : "Left arrow, right arrow: from one to the other");
-            line(pad ? "A: keep the one on the screen" : "Up arrow: keep the one on the screen");
-            ImGui::TextUnformatted(ZoomKeys(pad).c_str());
+            Panel::Row({ { key("LB|RB", "<|>"), say("from one to the other") }, { key("A", "^"), say("keep the one on the screen"), true }, { key("RT", say("Enter")), say("closer") },
+                         { MoveKeys(pad), say("move it") } });
         }
         else
         {
-            ImGui::TextColored(green, Lang::T("Your choice: %s"), LabName(ChooseStep(c.best)).c_str());
+            snprintf(text, sizeof(text), say("Your choice: %s"), LabName(ChooseStep(c.best)).c_str());
+            Panel::Words(text, 1.25f, Panel::kGreen, true);
 
             if (c.speedOf == c.best && c.speedOf.ms > 0.0)
-                ImGui::TextColored(green, Lang::T("Speed: x%d at most"), Config::Instance()->DlssNrMaxPace.value_or_default());
+            {
+                snprintf(text, sizeof(text), say("Speed: x%d at most"), Config::Instance()->DlssNrMaxPace.value_or_default());
+                Panel::Words(text, 1.0f, Panel::kGreen);
+            }
 
-            smaller(0.75f);
-            line(pad ? "A: last step, keep the game smooth" : "Up arrow: last step, keep the game smooth");
+            Panel::Gap(0.1f);
+            std::vector<Panel::Press> keys = { { key("A", "^"), say("last step: keep the game smooth"), true } };
 
             if (c.two && c.chosen.size() < 3)
-                line(pad ? "Y: compare again in another place first" : "Down arrow: compare again in another place first");
+                keys.push_back({ key("Y", "v"), say("compare again in another place first") });
 
-            line(pad ? "B: back to the menu" : "Backspace: back to the menu");
+            keys.push_back({ key("B", Lang::T("Backspace")), say("back to the menu") });
+            Panel::Row(keys);
         }
-
-        ImGui::PopFontSize();
-        ImGui::PopTextWrapPos();
     }
 
-    ImGui::End();
+    Panel::End();
 }
 
 // What Speed Calibrate aims for.
@@ -9246,16 +9073,9 @@ static void DrawAutoLine(float alpha, bool belowStats)
 {
     const DlssNr::AutoStatus now = DlssNr::GetAutoStatus();
     const ImGuiViewport* vp = ImGui::GetMainViewport();
-    ImGui::SetNextWindowPos(ImVec2(vp->WorkPos.x + vp->WorkSize.x * 0.5f, vp->WorkPos.y + vp->WorkSize.y * (belowStats ? 0.045f : 0.008f)),
-                            ImGuiCond_Always, ImVec2(0.5f, 0.0f));
-    ImGui::SetNextWindowBgAlpha(std::max(alpha, 0.6f));
 
-    if (ImGui::Begin("DlssNrAutoLine", nullptr,
-                     ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoDecoration |
-                         ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoFocusOnAppearing |
-                         ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoMove))
+    if (Panel::Begin("DlssNrAutoLine", belowStats ? 0.05f : 0.008f, 0.96f, OverlayText(vp), true, std::max(alpha, 0.6f)))
     {
-        ImGui::PushFontSize(OverlayText(vp));
         // Counted over the last frames, to the nearest twentieth.
         ImGui::Text("%s x%g  |  %.0f fps", now.active ? "Auto:" : "DLSS 5:", round(now.frames.pace * 20.0) / 20.0,
                     now.frames.fps);
@@ -9299,10 +9119,9 @@ static void DrawAutoLine(float alpha, bool belowStats)
             ImGui::TextColored(colours[2], " |  VRAM too short");
         }
 
-        ImGui::PopFontSize();
     }
 
-    ImGui::End();
+    Panel::End();
 }
 
 // The countdown of a recording, once the menu is closed, and how it went. Drawn after the recording took the frame.
@@ -9337,19 +9156,8 @@ void RecordReferenceNow(Config* config) { StartRecording(0.0, ReportText(config)
 
 static void DrawCountdown()
 {
-    const ImGuiViewport* vp = ImGui::GetMainViewport();
-    ImGui::SetNextWindowPos(ImVec2(vp->WorkPos.x + vp->WorkSize.x * 0.5f, vp->WorkPos.y + vp->WorkSize.y * 0.12f),
-                            ImGuiCond_Always, ImVec2(0.5f, 0.0f));
-    ImGui::SetNextWindowBgAlpha(0.7f);
-
-    if (ImGui::Begin("DlssNrCountdown", nullptr,
-                     ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoDecoration |
-                         ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoFocusOnAppearing |
-                         ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoMove))
+    if (Panel::Begin("DlssNrCountdown", 0.1f, 0.7f, PanelText(), false, 0.88f))
     {
-        // To be read from a sofa too.
-        const float high = std::max(vp->WorkSize.y * 0.025f, 17.0f);
-        ImGui::PushFontSize(high);
         const auto now = DlssNr::GetRecordingStatus();
 
         const auto smooth = DlssNr::GetSmoothStatus();
@@ -9359,36 +9167,29 @@ static void DrawCountdown()
 
         if (ImGui::GetTime() < g_backUntil && !costs.measuring)
         {
-            ImGui::PushTextWrapPos(vp->WorkSize.x * 0.7f);
-            ImGui::TextColored(ImVec4(0.45f, 0.95f, 0.5f, 1.0f), "%s", Lang::T("All is set: enjoy your game!"));
-            ImGui::Text("DLSS 5: %s", costs.chosen.c_str());
-            ImGui::PushFontSize(high * 0.75f);
-            ImGui::TextUnformatted(costs.verdict.c_str());
+            Panel::Words(Lang::T("All is set: enjoy your game!"), 1.25f, Panel::kGreen, true);
+            Panel::Words(("DLSS 5: " + costs.chosen).c_str(), 1.0f, Panel::kWhite);
+            Panel::Small(costs.verdict.c_str(), Panel::kSoft);
 
             if (g_tutor.styleAt < 0.0)
-                ImGui::TextDisabled("%s", Lang::T("Colours and light can be chosen too, if you like: in the menu, tab DLSS 5 Style."));
-
-            ImGui::PopFontSize();
-            ImGui::PopTextWrapPos();
+                Panel::Small(Lang::T("Colours and light can be chosen too, if you like: in the menu, tab DLSS 5 Style."));
         }
         else if (ImGui::GetTime() < g_tutor.doneUntil && !costs.measuring)
         {
-            ImGui::TextColored(ImVec4(0.45f, 0.95f, 0.5f, 1.0f), "%s", Lang::T("All is done: enjoy your game!"));
-            ImGui::PushFontSize(high * 0.75f);
-            ImGui::TextUnformatted(Lang::T("Whatever you want to change later is in the menu."));
-            ImGui::PopFontSize();
+            Panel::Words(Lang::T("All is done: enjoy your game!"), 1.25f, Panel::kGreen, true);
+            Panel::Plain(Lang::T("Whatever you want to change later is in the menu."));
         }
         else if (const int bench = FGBench::Countdown(); bench >= 0)
             ImGui::Text("Frame generation is measured in %d: then turn the view, left and right", bench);
         else if (costs.measuring)
         {
-            ImGui::TextColored(ImVec4(0.45f, 0.95f, 0.5f, 1.0f), "Stand still");
-            ImGui::SameLine(0.0f, high);
-            ImGui::Text("Step %d of %d", costs.step, costs.steps);
-            ImGui::ProgressBar(costs.steps > 0 ? std::clamp((float) costs.step / (float) costs.steps, 0.0f, 1.0f) : 0.0f, ImVec2(high * 20.0f, high * 0.4f), "");
-            ImGui::PushFontSize(high * 0.75f);
-            ImGui::TextUnformatted(costs.doing.c_str());
-            ImGui::PopFontSize();
+            char text[96];
+            Panel::Words(Lang::T("Stand still"), 1.25f, Panel::kGreen, true);
+            ImGui::SameLine(0.0f, Panel::g.unit);
+            snprintf(text, sizeof(text), Lang::T("Step %d of %d"), costs.step, costs.steps);
+            Panel::Words(text, 1.25f, Panel::kSoft);
+            Panel::Bar(costs.steps > 0 ? std::clamp((float) costs.step / (float) costs.steps, 0.0f, 1.0f) : 0.0f, 24.0f);
+            Panel::Small(costs.doing.c_str(), Panel::kSoft);
         }
         else if (film.filming)
             ImGui::Text("Filming %.1f s", film.seconds);
@@ -9417,10 +9218,9 @@ static void DrawCountdown()
         else
             ImGui::TextUnformatted(costs.change.c_str());
 
-        ImGui::PopFontSize();
     }
 
-    ImGui::End();
+    Panel::End();
 }
 
 // ---- What will never run -------------------------------------------------------------------------------------------------
@@ -9534,27 +9334,15 @@ static void TooMuchTick()
 static void DrawTooMuch()
 {
     const auto& t = g_tooMuch;
-    const ImGuiViewport* vp = ImGui::GetMainViewport();
-    const float high = std::max(vp->WorkSize.y * 0.034f, 20.0f);
-    ImGui::SetNextWindowPos(ImVec2(vp->WorkPos.x + vp->WorkSize.x * 0.5f, vp->WorkPos.y + vp->WorkSize.y * 0.14f), ImGuiCond_Always, ImVec2(0.5f, 0.0f));
-    ImGui::SetNextWindowBgAlpha(0.85f);
 
-    if (ImGui::Begin("DlssNrTooMuch", nullptr,
-                     ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoFocusOnAppearing |
-                         ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoMove))
+    if (Panel::Begin("DlssNrTooMuch", 0.12f, 0.6f, PanelText()))
     {
-        ImGui::PushTextWrapPos(ImGui::GetMainViewport()->WorkSize.x * 0.88f); // no line is wider than the screen
-        ImGui::PushFontSize(high);
-        ImGui::TextColored(ImVec4(1.0f, 0.3f, 0.25f, 1.0f), "%s", t.title.c_str());
-        ImGui::PopFontSize();
-        ImGui::PushFontSize(high * 0.62f);
-        ImGui::TextUnformatted(t.why.c_str());
-        ImGui::TextUnformatted(t.what.c_str());
-        ImGui::PopFontSize();
-        ImGui::PopTextWrapPos();
+        Panel::Words(t.title.c_str(), 1.45f, ImVec4(1.0f, 0.42f, 0.36f, 1.0f), true);
+        Panel::Plain(t.why.c_str());
+        Panel::Words(t.what.c_str(), 1.0f, Panel::kWhite);
     }
 
-    ImGui::End();
+    Panel::End();
 }
 
 static bool TooMuchWanted() { return ImGui::GetTime() < g_tooMuch.until && !LabLooking() && !g_menuOpen; }
@@ -9624,17 +9412,9 @@ void RenderOverlay(float alpha)
                                                                               : ImVec4(0.4f, 0.9f, 0.5f, 1.0f);
 
     const ImGuiViewport* vp = ImGui::GetMainViewport();
-    ImGui::SetNextWindowPos(ImVec2(vp->WorkPos.x + vp->WorkSize.x * 0.5f, vp->WorkPos.y + 14.0f), ImGuiCond_Always,
-                            ImVec2(0.5f, 0.0f));
-    ImGui::SetNextWindowBgAlpha(std::max(alpha, 0.6f));
 
-    if (ImGui::Begin("DlssNrLive", nullptr,
-                     ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoDecoration |
-                         ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoFocusOnAppearing |
-                         ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoMove))
+    if (Panel::Begin("DlssNrLive", 0.008f, 0.96f, OverlayText(vp), true, std::max(alpha, 0.6f)))
     {
-        ImGui::PushFontSize(OverlayText(vp));
-
         if (live.benchmark)
             ImGui::TextColored(tint, "DLSS 5 benchmark - %s - stand still", Lang::T(live.mode));
         else
@@ -9719,10 +9499,9 @@ void RenderOverlay(float alpha)
             }
         }
 
-        ImGui::PopFontSize();
     }
 
-    ImGui::End();
+    Panel::End();
 }
 
 } // namespace DlssNr

@@ -1064,7 +1064,7 @@ class Config
     CustomOptional<float> FpsOverlayShadowStrength { 0.4f };
     CustomOptional<uint32_t> FpsOverlayShadowColor { 0x000000 };
     CustomOptional<float> FpsOverlayRounding { 2.0f };
-    CustomOptional<float> MenuRounding { 2.0f };
+    CustomOptional<float> MenuRounding { 8.0f };
     CustomOptional<bool> UseHQFont { true };
     CustomOptional<int> MenuLanguage { -1 }; // menu/Language.h; -1: the one of Windows, where there is a table for it
     CustomOptional<bool> MenuTutorial { true };  // who opens this for the first time is taken by the hand (DlssNr_Menu.cpp)

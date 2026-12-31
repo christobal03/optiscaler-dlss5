@@ -528,7 +528,8 @@ static std::vector<int> OverlayValuePadding(const char* id, std::string_view tex
 
 // FPS overlay font, loaded between frames when FpsOverlayFont or its rasterizer settings change
 static ImFont* gOverlayFont = nullptr;
-static std::string gOverlayFontName;
+static std::string gOverlayFontName = "?"; // not looked at yet
+static bool gWindowsFont = false;           // the menu is in the typeface of Windows
 static float gOverlayLetterSpacing = 0.0f;
 
 static std::filesystem::path OverlayFontPath(const std::string& name)
@@ -618,7 +619,8 @@ static void UpdateOverlayFont()
         gOverlayFont = nullptr;
     }
 
-    if (wanted.empty() && std::abs(letterSpacing) < 0.01f)
+    // The columns of the overlay are of one width: not in the typeface of Windows, where the menu has that.
+    if (wanted.empty() && std::abs(letterSpacing) < 0.01f && !gWindowsFont)
         return;
 
     EnsureDefaultFont();
@@ -2348,12 +2350,12 @@ void MenuCommon::ApplyThemeStyle()
     bool lightTheme = conf->Theme.value_or_default() == MenuTheme::Light;
 
     style.WindowRounding = conf->MenuRounding.value_or_default();
-    style.ChildRounding = 2.0f;
-    style.FrameRounding = 2.0f;
-    style.PopupRounding = 2.0f;
-    style.ScrollbarRounding = 2.0f;
-    style.GrabRounding = 2.0f;
-    style.TabRounding = 2.0f;
+    style.ChildRounding = 6.0f;
+    style.FrameRounding = 5.0f;
+    style.PopupRounding = 6.0f;
+    style.ScrollbarRounding = 5.0f;
+    style.GrabRounding = 4.0f;
+    style.TabRounding = 5.0f;
 
     style.WindowBorderSize = 1.0f;
     style.PopupBorderSize = 1.0f;
@@ -13339,6 +13341,7 @@ void MenuCommon::Init(HWND InHwnd, bool isUWP)
 
         // This automatically becomes the next default font
         ImFontConfig fontConfig;
+        std::error_code fontError;
 
         if (Config::Instance()->FontSize.has_value())
             fontSize = Config::Instance()->FontSize.value();
@@ -13349,7 +13352,17 @@ void MenuCommon::Init(HWND InHwnd, bool isUWP)
                 atlas->AddFontFromFileTTF(wstring_to_string(Config::Instance()->TTFFontPath.value()).c_str(), fontSize,
                                           &fontConfig, io.Fonts->GetGlyphRangesDefault());
         }
-        else
+        else if (const auto windows = OverlayFontPath("segoeui.ttf"); std::filesystem::exists(windows, fontError))
+        {
+            // Read where Windows has it. Its lines are higher than those of Hack at the same width.
+            if (!Config::Instance()->FontSize.has_value())
+                fontSize = 16.0f;
+
+            io.FontDefault = atlas->AddFontFromFileTTF(wstring_to_string(windows.wstring()).c_str(), fontSize, &fontConfig);
+            gWindowsFont = io.FontDefault != nullptr;
+        }
+
+        if (io.FontDefault == nullptr)
         {
             io.FontDefault = atlas->AddFontFromMemoryCompressedBase85TTF(hack_compressed_compressed_data_base85,
                                                                          fontSize, &fontConfig);
@@ -13392,7 +13405,8 @@ void MenuCommon::Shutdown()
 
     // The font was in the destroyed context's atlas
     gOverlayFont = nullptr;
-    gOverlayFontName.clear();
+    gOverlayFontName = "?";
+    gWindowsFont = false;
     gOverlayLetterSpacing = 0.0f;
 
     _handle = nullptr;

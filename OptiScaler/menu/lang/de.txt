@@ -3926,38 +3926,18 @@ Größe des ersten Durchgangs|
 , erster Durchgang bei |
 = Stopped: the first pass could not be made at another size|
 Beendet: der erste Durchgang ließ sich nicht in anderer Größe anlegen|
-= Left, Right: another size    Up: hold for 100%    Down: back and forth    Backspace: back to the menu|
-Links, Rechts: andere Größe    Hoch: halten für 100 %    Runter: hin und her    Rücktaste: zurück zum Menü|
-= Gamepad    Left, Right: another size    A: hold for 100%    X: back and forth    B: back to the menu|
-Gamepad    Links, Rechts: andere Größe    A: halten für 100 %    X: hin und her    B: zurück zum Menü|
 = back and forth|
 hin und her|
 = Look at them on the whole screen|
 Auf dem ganzen Bildschirm ansehen|
 = Every one is of the very same frame. The menu closes, and comes back when you are done.\nKeyboard: Left and Right for another size, Up held for the whole size, Down for back and forth between the two every second, Backspace to come back.\nGamepad: Left and Right, A held, X, and B to come back. The game is not given the gamepad meanwhile.\nThe game goes on behind them: stand still.|
 Alle zeigen genau dasselbe Bild. Das Menü schließt sich und kommt zurück, wenn du fertig bist.\nTastatur: Links und Rechts für eine andere Größe, Hoch gehalten für die volle, Runter für hin und her jede Sekunde, Rücktaste zum Zurückkehren.\nGamepad: Links und Rechts, A gehalten, X, und B zum Zurückkehren. Das Spiel bekommt das Gamepad so lange nicht.\nDas Spiel läuft dahinter weiter: nicht bewegen.|
-= Left, Right: another picture    Backspace: back to the menu|
-Links, Rechts: anderes Bild    Rücktaste: zurück zum Menü|
-= Gamepad    Left, Right: another picture    B: back to the menu|
-Gamepad    Links, Rechts: anderes Bild    B: zurück zum Menü|
 = Choice %d|
 Wahl %d|
 = You will see the same picture in two versions. Which one do you like better?|
 Du siehst dasselbe Bild in zwei Fassungen. Welche gefällt dir besser?|
-= A: the one on the screen|
-A: das gezeigte gefällt mir besser|
-= Y: no difference|
-Y: kein Unterschied|
-= B: stop|
-B: aufhören|
-= Backspace: stop|
-Rücktaste: aufhören|
-= A to begin|
-A zum Anfangen|
 = Your choice: %s|
 Deine Wahl: %s|
-= A: back to the menu|
-A: zurück zum Menü|
 = Up: back to the menu|
 Hoch: zurück zum Menü|
 = Help me choose|
@@ -4036,12 +4016,6 @@ Die Auflösung des Spiels senken.|
 DLSS-5-Geschwindigkeit: höchstens x%d|
 = Go somewhere dark, and stand still.|
 Geh an einen dunklen Ort und steh still.|
-= Y: compare again in another place first|
-Y: erst an einem anderen Ort vergleichen|
-= B: back to the menu|
-B: zurück zum Menü|
-= Backspace: back to the menu|
-Rücktaste: zurück zum Menü|
 = The menu closes, and a picture of your game is shown on the whole screen, in two versions. You go from one to the other and say which one is more beautiful. After a few questions, the DLSS 5 settings you like best are known. Your graphics card can run every version you are shown.|
 Das Menü schließt sich, und ein Bild deines Spiels erscheint im Vollbild, in zwei Fassungen. Du wechselst zwischen ihnen und sagst, welche schöner ist. Nach ein paar Fragen steht fest, welche DLSS-5-Einstellungen dir am besten gefallen. Deine Grafikkarte schafft jede gezeigte Fassung.|
 = How long|
@@ -4064,22 +4038,14 @@ x4 heißt: DLSS 5 arbeitet an einem von vier Bildern, und das Ergebnis wird auf 
 Dieses kostet %.0f%% weniger. Reicht es dir?|
 = The one you chose. The other costs %.0f%% less.|
 Das, was du gewählt hast. Das andere kostet %.0f%% weniger.|
-= A: keep the one on the screen|
-A: das gezeigte behalten|
 = Opening the menu stops it.|
 Das Menü zu öffnen beendet es.|
 = Go in front of a face, in daylight, and stand still.|
 Stell dich vor ein Gesicht, bei Tageslicht, und bleib stehen.|
-= Last step: keeping the game smooth. Go to a heavy place, a town or a crowd: what is smooth there is smooth everywhere.|
-Letzter Schritt: Das Spiel soll flüssig bleiben. Geh an einen fordernden Ort, eine Stadt oder eine Menge: Was dort flüssig ist, ist es überall.|
 = The pictures of your game are being prepared|
 Die Bilder deines Spiels werden vorbereitet|
 = Now in motion: play normally, walk, and turn the view. You go between a finer version and a lighter one.|
 Jetzt in Bewegung: Spiel normal, geh, dreh die Kamera. Du wechselst zwischen einer feineren und einer leichteren Fassung.|
-= LB, RB: from one to the other|
-LB, RB: von einer zur anderen|
-= Left arrow, right arrow: from one to the other|
-Pfeil links, Pfeil rechts: von einer zur anderen|
 = The sticks and triggers stay with the game, its buttons do not.|
 Sticks und Trigger bleiben beim Spiel, die Tasten nicht.|
 = The mouse and all other keys stay with the game.|
@@ -4088,32 +4054,10 @@ Die Maus und alle anderen Tasten bleiben beim Spiel.|
 Einen Moment...|
 = Move, and look... %.0f|
 Beweg dich und schau hin... %.0f|
-= LB, RB: now the other one|
-LB, RB: jetzt die andere|
-= Left, right arrow: now the other one|
-Pfeil links, rechts: jetzt die andere|
-= A: last step, keep the game smooth|
-A: letzter Schritt, das Spiel flüssig halten|
 = Then compare in motion too, while playing|
 Danach auch in Bewegung vergleichen, beim Spielen|
 = DLSS 5 can work on every frame of the game, or only on one in two, three, four... That is its Speed. The higher it is, the lighter for your\ngraphics card, but the more small faults can be seen where things move.\nTicked: after the pictures you walk around in your game, a button goes from one Speed to another, and you say whether you mind.|
 DLSS 5 kann an jedem Bild des Spiels arbeiten oder nur an jedem zweiten, dritten, vierten... Das ist seine Geschwindigkeit. Je höher, desto leichter\nfür deine Grafikkarte, aber desto eher sieht man kleine Fehler bei Bewegung.\nAngehakt: Nach den Bildern läufst du im Spiel herum, eine Taste wechselt zwischen zwei Geschwindigkeiten, und du sagst, ob es dich stört.|
-= Y: neither, both are fine|
-Y: keine, beide sind gut|
-= Down arrow: neither, both are fine|
-Pfeil runter: keine, beide sind gut|
-= A: the other one bothers me, keep the one on the screen|
-A: die andere stört mich, die angezeigte behalten|
-= Up arrow: the other one bothers me, keep the one on the screen|
-Pfeil hoch: die andere stört mich, die angezeigte behalten|
-= LB, RB: the other one    Y: both are fine    A: only this one    B: stop|
-LB, RB: die andere    Y: beide in Ordnung    A: nur diese    B: beenden|
-= Left, right arrow: the other one    Down: both are fine    Up: only this one    Backspace: stop|
-Pfeil links, rechts: die andere    Runter: beide in Ordnung    Hoch: nur diese    Rücktaste: beenden|
-= A: start the test (2 to 3 minutes, without moving)|
-A: Test starten (2 bis 3 Minuten, ohne Bewegung)|
-= Up arrow: start the test (2 to 3 minutes, without moving)|
-Pfeil hoch: Test starten (2 bis 3 Minuten, ohne Bewegung)|
 = Not there yet? Just walk on.|
 Noch nicht da? Geh einfach weiter.|
 = Stand still|
@@ -4150,34 +4094,10 @@ Eine letzte Frage, diesmal beim Spielen: Welche der beiden Fassungen gefällt di
 Geh, bleib stehen, schau dich um. Das Spiel ist mit beiden gleich schnell: Nur deine Augen entscheiden.|
 = The game stutters for a moment at every change: DLSS 5 is loaded anew. That does not count.|
 Bei jedem Wechsel hakt das Spiel kurz: DLSS 5 wird neu geladen. Das zählt nicht.|
-= LB, RB: the other one    A: this one    Y: no difference    B: stop|
-LB, RB: das andere    A: dieses    Y: kein Unterschied    B: beenden|
-= Left, right arrow: the other one    Up: this one    Down: no difference    Backspace: stop|
-Pfeil links, rechts: das andere    Hoch: dieses    Runter: kein Unterschied    Rücktaste: beenden|
 = Let go of the controls: it begins by itself.|
 Lass die Steuerung los: Es beginnt von selbst.|
 = Once you are there, let go of the controls.|
 Wenn du da bist, lass die Steuerung los.|
-= The game does not get your controls meanwhile. B: stop|
-Das Spiel bekommt deine Eingaben so lange nicht. B: beenden|
-= The game does not get your controls meanwhile. Backspace: stop|
-Das Spiel bekommt deine Eingaben so lange nicht. Rücktaste: beenden|
-= Up arrow: the one on the screen|
-Pfeil hoch: die gezeigte gefällt mir besser|
-= Up arrow to begin|
-Pfeil hoch, um zu beginnen|
-= Up arrow: keep the one on the screen|
-Pfeil hoch: die gezeigte behalten|
-= Up arrow: last step, keep the game smooth|
-Pfeil hoch: letzter Schritt, das Spiel flüssig halten|
-= Down arrow: compare again in another place first|
-Pfeil runter: erst an einem anderen Ort vergleichen|
-= RT: closer    Right stick: move it to the face|
-RT: näher    Rechter Stick: zum Gesicht bewegen|
-= Enter: closer    %c %c %c %c: move it to the face|
-Eingabe: näher    %c %c %c %c: zum Gesicht bewegen|
-= Down arrow: no difference|
-Pfeil runter: kein Unterschied|
 = Picture: it differs from what you chose by eye on about %.0f%% of it.|
 Bild: Es weicht auf etwa %.0f %% von dem ab, was du nach Augenmaß gewählt hast.|
 = \"Same look\" means that colours and light are nearly those of your choice. It is measured, but trust your eyes: press \"See it\".|
@@ -4294,28 +4214,14 @@ das ganze Bild|
 Dort nur eine Frage: der eben gefundene Stil oder der von vorher.|
 = One of the two is your game as it is now. You are told what changes, the colours for example, but not which one is yours.|
 Eine davon ist dein Spiel, wie es jetzt ist. Du erfährst, was sich ändert, etwa die Farben, aber nicht, welche deine ist.|
-= B: enough, on to the last question|
-B: genug, zur letzten Frage|
-= Backspace: enough, on to the last question|
-Rücktaste: genug, zur letzten Frage|
 = Nothing was better than what you have: it stays.|
 Nichts war besser als das, was du hast: Es bleibt so.|
-= Up arrow: back to the menu|
-Pfeil hoch: zurück zum Menü|
 = What you had before:|
 Was du vorher hattest:|
 = What you found:|
 Was du gefunden hast:|
 = In front of the landscape you liked the one from before better.|
 Vor der Landschaft gefiel dir der frühere besser.|
-= LB, RB: before, after|
-LB, RB: vorher, nachher|
-= Left arrow, right arrow: before, after|
-Pfeil links, Pfeil rechts: vorher, nachher|
-= B: change nothing|
-B: nichts ändern|
-= Backspace: change nothing|
-Rücktaste: nichts ändern|
 = Stopped: DLSS 5 did not take the settings that were to be compared|
 Angehalten: DLSS 5 hat die zu vergleichenden Einstellungen nicht übernommen|
 = Keys|
@@ -4482,20 +4388,12 @@ An einem anderen Ort noch einmal vergleichen|
 Deine zwei liebsten Fassungen noch einmal, diesmal vor einer Landschaft. Eine halbe Minute, um sicherzugehen.|
 = The two versions you liked best, once more, this time somewhere dark. Half a minute, to be sure.|
 Deine zwei liebsten Fassungen noch einmal, diesmal an einem dunklen Ort. Eine halbe Minute, um sicherzugehen.|
-= Left, Right: another picture    Up, held: your choice    Down: back and forth    Backspace: back to the menu|
-Links, Rechts: anderes Bild    Hoch halten: deine Wahl    Runter: hin und her    Rücktaste: zurück zum Menü|
-= Gamepad    Left, Right: another picture    A, held: your choice    X: back and forth    B: back to the menu|
-Gamepad    Links, Rechts: anderes Bild    A halten: deine Wahl    X: hin und her    B: zurück zum Menü|
 = %.1f / %.1f ms a frame|
 %.1f / %.1f ms pro Bild|
 = %.1f ms: the most a frame may take for a smooth %.0f fps, with frame generation x%d|
 %.1f ms: höchstens pro Bild für flüssige %.0f FPS, mit Frame Generation x%d|
 = %.1f ms: the most a frame may take for a smooth %.0f fps|
 %.1f ms: höchstens pro Bild für flüssige %.0f FPS|
-= Y: I take this one|
-Y: diese nehme ich|
-= Space: I take this one|
-Leertaste: diese nehme ich|
 = See all %d versions|
 Alle %d Fassungen ansehen|
 = Only if you want to|
@@ -4550,8 +4448,6 @@ Links, Rechts|
 passt so|
 = Question %d|
 Frage %d|
-= picture %d of 2|
-Bild %d von 2|
 = Look at this one too, then answer|
 Sieh dir auch dieses an, dann antworte|
 = No difference: noted. Here are two others|
@@ -4630,6 +4526,58 @@ Mit Frame Generation würde es gehen.|
 Wie stark darf deine Grafikkarte arbeiten?|
 = at most|
 höchstens|
+= The game does not get your controls meanwhile.|
+Das Spiel bekommt deine Eingaben so lange nicht.|
+= from one to the other|
+von einem zum anderen|
+= the one on the screen|
+das gezeigte gefällt mir besser|
+= enough, on to the last question|
+genug, zur letzten Frage|
+= begin|
+anfangen|
+= back to the menu|
+zurück zum Menü|
+= before, after|
+vorher, nachher|
+= keep the one on the screen|
+das gezeigte behalten|
+= change nothing|
+nichts ändern|
+= another picture|
+anderes Bild|
+= another size|
+andere Größe|
+= I take this one|
+diese nehme ich|
+= held: your choice|
+halten: deine Wahl|
+= held: 100%|
+halten: 100 %|
+= Last step: keep the game smooth|
+Letzter Schritt: Das Spiel flüssig halten|
+= Go to a heavy place, a town or a crowd: what is smooth there is smooth everywhere.|
+Geh an einen fordernden Ort, eine Stadt oder eine Menge: Was dort flüssig ist, ist es überall.|
+= start the test (2 to 3 minutes, without moving)|
+Test starten (2 bis 3 Minuten, ohne Bewegung)|
+= neither, both are fine|
+keine, beide sind gut|
+= the other one bothers me, keep the one on the screen|
+die andere stört mich, die angezeigte behalten|
+= now the other one|
+jetzt die andere|
+= the other one|
+die andere|
+= this one|
+diese|
+= both are fine|
+beide sind gut|
+= only this one|
+nur diese|
+= last step: keep the game smooth|
+letzter Schritt: das Spiel flüssig halten|
+= compare again in another place first|
+erst an einem anderen Ort vergleichen|
 = Arrows|
 Pfeile|
 = done|
