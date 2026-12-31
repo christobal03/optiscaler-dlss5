@@ -380,6 +380,9 @@
     <ClInclude Include="misc\FrameLimit.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="misc\Vrr.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="misc\DeferredRelease.h">
       <Filter>Header Files</Filter>
     </ClInclude>

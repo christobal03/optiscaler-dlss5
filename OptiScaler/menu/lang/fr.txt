@@ -4590,6 +4590,44 @@ Regarde aussi celle-ci, puis réponds|
 Aucune différence : c'est noté. En voici deux autres|
 = Noted. Here are two others|
 C'est noté. En voici deux autres|
+= Sync and limit|
+Synchro et limite|
+= For a regular picture|
+Pour une image régulière|
+= Your screen: %d Hz. G-Sync is on: it waits for each picture of the game.|
+Ton écran : %d Hz. G-Sync est actif : il attend chaque image du jeu.|
+= Your screen: %d Hz. It could use G-Sync, and does not in this game now.|
+Ton écran : %d Hz. Il pourrait utiliser G-Sync, mais ne le fait pas dans ce jeu en ce moment.|
+= Your screen: %d Hz, always at the same pace.|
+Ton écran : %d Hz, toujours au même rythme.|
+= Your screen: %d Hz. Whether it adapts to the game (G-Sync, FreeSync) cannot be read here.|
+Ton écran : %d Hz. Impossible de lire ici s'il s'adapte au jeu (G-Sync, FreeSync).|
+= %d per second|
+%d par seconde|
+= Pictures at most|
+Images au maximum|
+= As you see them on the screen, the ones of frame generation included.\nWithout a limit the graphics card always works as hard as it can: hotter, louder, and less regular.|
+Comme tu les vois à l'écran, celles de la génération d'images comprises.\nSans limite, la carte graphique travaille toujours à fond : plus chaude, plus bruyante, et moins régulière.|
+= With frame generation x%d the game itself draws %d of them.|
+Avec la génération d'images x%d, le jeu en calcule lui-même %d.|
+= As the game does|
+Comme le jeu|
+= On: each picture waits for the screen, and none is cut in two. The controls answer a little later.\nOff: nothing waits, and the picture can be cut in two when you turn.|
+Activée : chaque image attend l'écran, et aucune n'est coupée en deux. Les commandes répondent un peu plus tard.\nDésactivée : rien n'attend, et l'image peut être coupée en deux quand tu tournes.|
+= That is right for your screen.|
+C'est ce qu'il faut pour ton écran.|
+= With G-Sync a limit just below the screen's is what is smoothest, and V-Sync has nothing to do.|
+Avec G-Sync, le plus fluide est une limite juste en dessous de celle de l'écran, et la synchro n'a rien à faire.|
+= On a screen like yours the smoothest is V-Sync, with a limit that divides its rate: every picture stays as long as the others.|
+Sur un écran comme le tien, le plus fluide est la synchro avec une limite qui tombe juste (60 ou 30 pour 60 Hz) : chaque image reste affichée aussi longtemps que les autres.|
+= Set it for my screen|
+Régler pour mon écran|
+= Every option, in detail, is below. \"Save Settings\" keeps them.|
+Toutes les options, en détail, sont plus bas. « Enregistrer les réglages » les garde.|
+= The limit and V-Sync are set to go with it: menu, tab Sync and limit.|
+La limite et la synchro se règlent en même temps : menu, onglet Synchro et limite.|
+= The limit is set to go with it: menu, tab Sync and limit.|
+La limite se règle en même temps : menu, onglet Synchro et limite.|
 = Arrows|
 Flèches|
 = done|

@@ -15,6 +15,7 @@
 #include <Config.h>
 #include <menu/menu_common.h>
 #include <upscalers/UpscalerInstances.h>
+#include <misc/Vrr.h>
 #include <menu/input/input_system.h>
 #include <hooks/Streamline_Hooks.h>
 #include <hudfix/Stages_Vk.h>
@@ -5382,7 +5383,7 @@ struct Tutor
         Style
     };
     At at = At::Off;
-    double since = 0.0, last = 0.0;
+    double since = 0.0, last = 0.0, span = 0.0; // span: of this frame
     double walked = 0.0, holding = 0.0; // seconds one has walked: in the game, then, and not in its menus
     double styleAt = -1.0;              // when the style is to be asked for
     double doneUntil = -1.0;            // that all of it is done is said until then
@@ -5392,6 +5393,8 @@ struct Tutor
     bool styled = false;                // the style was gone through to its end
     bool stay = false;                  // it was a no: the menu stays closed
     double answered = -10.0;            // the last press that was one
+    double away = 0.0;                  // seconds one has walked with a question on the screen
+    int passed = 0;                     // how many times one was left like that
     std::vector<int> rates;             // to choose from
     int rate = 0, advised = -1;         // of these
     int calibrated = -1;
@@ -6672,6 +6675,17 @@ static bool ModelThere()
     return there;
 }
 
+static bool TutorWalks(bool there, bool ours, const XINPUT_GAMEPAD& pad)
+{
+    constexpr int kStick = 14000;
+    bool walks = there && (std::abs((int) pad.sThumbLX) > kStick || std::abs((int) pad.sThumbLY) > kStick);
+
+    for (const UINT scan : { 0x11u, 0x1Eu, 0x1Fu, 0x20u })
+        walks = walks || (ours && OptiInput::KeyDown((int) MapVirtualKeyW(scan, MAPVK_VSC_TO_VK)));
+
+    return walks;
+}
+
 static int TutorTimes()
 {
     const int chosen = std::clamp(Config::Instance()->DlssNrCalibrateFrameGen.value_or_default(), 0, 4);
@@ -6714,6 +6728,41 @@ static void TutorRates()
              t.advised < 0 ? 0 : t.rates[(size_t) t.advised]);
 }
 
+// The limit that goes with it, and V-Sync where the screen has a pace of its own that the rate fits. Not where frames are made that are not
+// OptiScaler's: what the limit counts is not known there.
+static bool TutorSyncs(int rate, bool& sync)
+{
+    const auto config = Config::Instance();
+    const auto& state = State::Instance();
+    const bool ours = state.currentFG != nullptr && state.currentFG->IsActive() && !state.currentFG->IsPaused();
+    const int screen = Util::GetActiveRefreshRate(MenuCommon::Handle());
+    sync = state.swapchainApi != Vulkan && !state.dxgiOnVulkan && !config->ForceVsync.has_value() && Vrr::Now(MenuCommon::Handle()) == Vrr::State::Off && rate > 0 &&
+           std::abs(std::lround((double) screen / rate) * rate - screen) <= 1;
+    return ours || TutorTimes() == 1;
+}
+
+static void TutorPace(Config* config, int rate)
+{
+    bool sync = false;
+
+    if (!TutorSyncs(rate, sync))
+        return;
+
+    config->FramerateLimit = (float) rate;
+
+    if (sync)
+    {
+        config->ForceVsync = true;
+
+        // As the menu does it, for XeLL.
+        if (auto& state = State::Instance(); state.activeFgOutput == FGOutput::XeFG && state.currentFG != nullptr)
+            state.WAR_xefgRequestFGToggle = true;
+    }
+
+    config->SaveIni();
+    LOG_INFO("DLSS 5 tutorial: limited to {}{}", rate, sync ? ", V-Sync on" : "");
+}
+
 static void TutorFps()
 {
     TutorRates();
@@ -6728,7 +6777,7 @@ static void TutorTick(bool menuOpen, bool idle)
     Config* config = Config::Instance();
     const double now = ImGui::GetTime(), span = std::clamp(now - t.last, 0.0, 0.25);
     const auto& costs = Costs();
-    t.last = now;
+    t.last = now, t.span = span;
 
     if (t.calibrated < 0)
         t.calibrated = costs.calibrated;
@@ -6789,13 +6838,7 @@ static void TutorTick(bool menuOpen, bool idle)
     g_hands.Tick(ours, there, pad);
 
     // In the menus of a game a direction is not held for long.
-    constexpr int kStick = 14000;
-    bool walks = there && (std::abs((int) pad.sThumbLX) > kStick || std::abs((int) pad.sThumbLY) > kStick);
-
-    for (const UINT scan : { 0x11u, 0x1Eu, 0x1Fu, 0x20u })
-        walks = walks || (ours && OptiInput::KeyDown((int) MapVirtualKeyW(scan, MAPVK_VSC_TO_VK)));
-
-    t.holding = walks ? t.holding + span : 0.0;
+    t.holding = TutorWalks(there, ours, pad) ? t.holding + span : 0.0;
 
     if (t.holding > 0.7)
         t.walked += span;
@@ -6837,6 +6880,26 @@ static void TutorAnswer()
         return;
     }
 
+    // One walks on: not now, then. It comes back at another stop, twice at most.
+    if (t.at == At::AskLab || t.at == At::AskStyle)
+    {
+        t.away = TutorWalks(there, ours, pad) ? t.away + t.span : 0.0;
+
+        if (t.away > 1.2)
+        {
+            LOG_INFO("DLSS 5 tutorial: walked on");
+            const bool again = ++t.passed < 3;
+
+            if (t.at == At::AskStyle)
+                t.askedStyle = !again, t.styleAt = again ? now + 5.0 : -1.0;
+            else
+                t.asked = !again;
+
+            t.at = At::Off, t.stay = true, t.walked = t.away = 0.0;
+            return;
+        }
+    }
+
     auto on = [&](int vk, int mask) { return ours && (OptiInput::KeyDown(vk) || (there && (pad.wButtons & mask) != 0)); };
     const bool down[5] = { on(VK_UP, XINPUT_GAMEPAD_A), on(VK_BACK, XINPUT_GAMEPAD_B), on(VK_DOWN, XINPUT_GAMEPAD_Y),
                            on(VK_LEFT, XINPUT_GAMEPAD_LEFT_SHOULDER | XINPUT_GAMEPAD_DPAD_LEFT), on(VK_RIGHT, XINPUT_GAMEPAD_RIGHT_SHOULDER | XINPUT_GAMEPAD_DPAD_RIGHT) };
@@ -6863,6 +6926,7 @@ static void TutorAnswer()
         if (hit[0])
         {
             config->DlssNrCalibrateScreenFps = t.rates[(size_t) t.rate];
+            TutorPace(config, t.rates[(size_t) t.rate]);
             LOG_INFO("DLSS 5 tutorial: {} frames a second", t.rates[(size_t) t.rate]);
             g_choosing = {};
             g_labAt = -1;
@@ -7032,6 +7096,9 @@ static void DrawTutor()
 
             if (times > 1)
                 ImGui::TextDisabled(Lang::T("Frame generation x%d is on: the game itself draws %.0f of them."), times, (double) rate / times);
+
+            if (bool sync = false; TutorSyncs(rate, sync))
+                ImGui::TextDisabled("%s", Lang::T(sync ? "The limit and V-Sync are set to go with it: menu, tab Sync and limit." : "The limit is set to go with it: menu, tab Sync and limit."));
 
             ImGui::Spacing();
             ImGui::Spacing();

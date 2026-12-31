@@ -523,6 +523,7 @@ copy NUL "$(SolutionDir)x64\Release\a\!! EXTRACT ALL FILES TO GAME FOLDER !!" /Y
     <ClInclude Include="inputs\XeSS_Vulkan.h" />
     <ClInclude Include="menu\font\Hack_Compressed.h" />
     <ClInclude Include="misc\FrameLimit.h" />
+    <ClInclude Include="misc\Vrr.h" />
     <ClInclude Include="misc\DeferredRelease.h" />
     <ClInclude Include="misc\VkQueueLock.h" />
     <ClInclude Include="misc\Quirks.h" />

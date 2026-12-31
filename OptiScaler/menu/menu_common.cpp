@@ -21,6 +21,7 @@
 #include <proxies/XeFG_Proxy.h>
 #include <proxies/FfxApi_Proxy.h>
 #include <upscalers/UpscalerInstances.h>
+#include <misc/Vrr.h>
 #include <upscalers/ffx/FFXFeature.h>
 #include <upscalers/dlssd/DLSSDFeature.h>
 #include <fsr4/FSR4Models.h>
@@ -11171,6 +11172,126 @@ void MenuCommon::RenderLanguageSettings(RenderMenuContext& ctx)
         DlssNr::TutorialBox(ctx.config);
 }
 
+// The two that decide whether the picture is regular, in plain words, and what suits this screen. All there is to them is below.
+void MenuCommon::RenderSmoothnessSettings(RenderMenuContext& ctx)
+{
+    auto config = ctx.config;
+    auto& state = ctx.state;
+
+    SectionTitle("For a regular picture");
+    ScopedID sectionId { "Smoothness" };
+
+    const int screen = Util::GetActiveRefreshRate(_handle);
+    const Vrr::State vrr = Vrr::Now(_handle);
+    ImGui::TextWrapped(Lang::T(vrr == Vrr::State::On         ? "Your screen: %d Hz. G-Sync is on: it waits for each picture of the game."
+                               : vrr == Vrr::State::Possible ? "Your screen: %d Hz. It could use G-Sync, and does not in this game now."
+                               : vrr == Vrr::State::Off      ? "Your screen: %d Hz, always at the same pace."
+                                                             : "Your screen: %d Hz. Whether it adapts to the game (G-Sync, FreeSync) cannot be read here."),
+                       screen);
+
+    // Limit
+    const int limit = (int) std::lround(config->FramerateLimit.value_or_default());
+    std::vector<int> rates = { 0 };
+
+    for (const int rate : { 30, 40, 50, 60, 72, 75, 90, 100, 120, 144, 165, 180, 240, 360 })
+        if (rate <= screen + 1)
+            rates.push_back(rate);
+
+    for (const int own : { limit, screen })
+        if (own > 0 && std::find(rates.begin(), rates.end(), own) == rates.end())
+            rates.push_back(own);
+
+    std::sort(rates.begin(), rates.end());
+    auto named = [](int rate) { return rate <= 0 ? std::string(Lang::T("No limit")) : StrFmt(Lang::T("%d per second"), rate); };
+    ImGui::SetNextItemWidth(220.0f * ctx.menuResScale);
+
+    if (ImGui::BeginCombo("Pictures at most", named(limit).c_str()))
+    {
+        for (const int rate : rates)
+            if (ImGui::Selectable(named(rate).c_str(), rate == limit))
+                config->FramerateLimit = _limitFps = (float) rate;
+
+        ImGui::EndCombo();
+    }
+
+    ShowTooltip("As you see them on the screen, the ones of frame generation included.\n"
+                "Without a limit the graphics card always works as hard as it can: hotter, louder, and less regular.");
+
+    if (auto* fg = state.currentFG; limit > 0 && fg != nullptr && fg->IsActive() && !fg->IsPaused())
+        ImGui::TextDisabled(Lang::T("With frame generation x%d the game itself draws %d of them."), fg->GetInterpolatedFrameCount() + 1,
+                            (int) std::lround((double) limit / (fg->GetInterpolatedFrameCount() + 1)));
+
+    // V-Sync
+    const bool vulkan = state.swapchainApi == Vulkan || (state.dxgiOnVulkan && config->VsyncThroughVulkan.value_or_default());
+    const auto& mode = config->VulkanPresentMode;
+    int sync = vulkan ? (!mode.has_value() ? 0 : mode.value() == (int) VK_PRESENT_MODE_FIFO_KHR || mode.value() == (int) VK_PRESENT_MODE_FIFO_RELAXED_KHR ? 1 : 2)
+                      : (!config->ForceVsync.has_value() ? 0 : config->ForceVsync.value() ? 1 : 2);
+
+    auto put = [&](int to)
+    {
+        if (vulkan)
+        {
+            // Without it, a screen that tears: where there is no such mode, the one that drops pictures instead.
+            if (to == 0)
+                config->VulkanPresentMode.reset();
+            else
+                config->VulkanPresentMode = (int) (to == 1 ? VK_PRESENT_MODE_FIFO_KHR : (state.vkPresentModeMask & 1u) != 0 ? VK_PRESENT_MODE_IMMEDIATE_KHR : VK_PRESENT_MODE_MAILBOX_KHR);
+
+            state.vkPresentModeChanged = true;
+            return;
+        }
+
+        if (to == 0)
+            config->ForceVsync.reset();
+        else
+            config->ForceVsync = to == 1;
+
+        // To prevent XeLL issues
+        if (state.activeFgOutput == FGOutput::XeFG && state.currentFG != nullptr)
+            state.WAR_xefgRequestFGToggle = true;
+    };
+
+    const char* const kSync[] = { "As the game does", "On", "Off" };
+    ImGui::SetNextItemWidth(220.0f * ctx.menuResScale);
+
+    if (ImGui::Combo("V-Sync##simple", &sync, kSync, IM_ARRAYSIZE(kSync)))
+        put(sync);
+
+    ShowTooltip("On: each picture waits for the screen, and none is cut in two. The controls answer a little later.\n"
+                "Off: nothing waits, and the picture can be cut in two when you turn.");
+
+    // What suits this screen
+    const bool adapts = vrr == Vrr::State::On;
+    // Just below it: at the very rate of the screen it would wait again.
+    const int suits = adapts ? (int) std::floor(1000.0 / (1000.0 / std::max(screen, 30) + 0.3)) : screen;
+    const bool even = limit > 0 && (adapts ? limit <= suits : limit <= screen + 1 && std::abs(std::lround((double) screen / limit) * limit - screen) <= 1);
+
+    if (screen >= 30 && vrr != Vrr::State::Unknown)
+    {
+        ImGui::Spacing();
+
+        if (even && (adapts || sync == 1))
+            ImGui::TextColored(StatusOk(), "%s", Lang::T("That is right for your screen."));
+        else
+        {
+            ImGui::TextWrapped("%s", Lang::T(adapts ? "With G-Sync a limit just below the screen's is what is smoothest, and V-Sync has nothing to do."
+                                                    : "On a screen like yours the smoothest is V-Sync, with a limit that divides its rate: every picture stays as long as the others."));
+
+            if (ImGui::Button("Set it for my screen"))
+            {
+                // One that was chosen and goes well with it stays.
+                if (!even)
+                    config->FramerateLimit = _limitFps = (float) suits;
+
+                if (!adapts)
+                    put(1);
+            }
+        }
+    }
+
+    ImGui::TextDisabled("%s", Lang::T("Every option, in detail, is below. \"Save Settings\" keeps them."));
+}
+
 void MenuCommon::RenderFindFrameGeneration(RenderMenuContext& ctx)
 {
     SectionTitle("Find one that works");
@@ -11664,9 +11785,10 @@ const MenuCommon::MenuBox* MenuCommon::GetMenuBoxes(size_t& count)
         { "fg_reprojection", "Frame Gen", "Reprojection Settings", nullptr, RenderFrameGenerationRuntimeSettings },
         { "fg_optifg", "Frame Gen", "OptiFG Settings", nullptr, RenderFrameGenerationRuntimeSettings },
 
-        { "framerate", "Latency", "Framerate", [](RenderMenuContext& c) { RenderCard(c, RenderFramerateSettings); } },
+        { "smoothness", "Sync and limit", "For a regular picture", [](RenderMenuContext& c) { RenderCard(c, RenderSmoothnessSettings); } },
+        { "framerate", "Sync and limit", "Framerate", [](RenderMenuContext& c) { RenderCard(c, RenderFramerateSettings); } },
         { "low_latency", "Latency", "Low Latency", [](RenderMenuContext& c) { RenderCard(c, RenderLowLatencySettings); } },
-        { "vsync", "Latency", "V-Sync", [](RenderMenuContext& c) { RenderCard(c, RenderVsyncSettings); } },
+        { "vsync", "Sync and limit", "V-Sync", [](RenderMenuContext& c) { RenderCard(c, RenderVsyncSettings); } },
 
         { "mipmap", "Textures", "Mipmap Bias", nullptr, RenderApiAndTextureSettings },
         { "anisotropy", "Textures", "Anisotropic Filtering", nullptr, RenderApiAndTextureSettings },
@@ -11972,6 +12094,7 @@ void MenuCommon::RenderMainMenuTabs(RenderMenuContext& ctx)
         { "dlss5", "Periphery" },
         { "main", "Upscaling", RenderUpscalerStateMessage },
         { "main", "Frame Gen" },
+        { "main", "Sync and limit" },
         { "main", "Latency" },
         { "main", "Custom", RenderCustomTab },
         { "system", "Textures", nullptr, [](RenderMenuContext& c) { return c.state.swapchainApi != Vulkan; } },

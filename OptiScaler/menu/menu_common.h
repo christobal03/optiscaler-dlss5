@@ -243,6 +243,7 @@ class MenuCommon
     static void RenderMenuScaleSettings(RenderMenuContext& ctx);
     static void RenderLanguageSettings(RenderMenuContext& ctx);
     static void RenderFindFrameGeneration(RenderMenuContext& ctx);
+    static void RenderSmoothnessSettings(RenderMenuContext& ctx);
     static void RenderCompareFrameGeneration(RenderMenuContext& ctx);
     static void RenderActiveUpscalerSettings(RenderMenuContext& ctx);
     static void RenderFrameGenerationSelection(RenderMenuContext& ctx);
