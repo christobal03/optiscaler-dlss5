@@ -84,6 +84,10 @@
 //  2017-10-23: Inputs: Using Win32 ::SetCapture/::GetCapture() to retrieve mouse positions outside the client area when dragging.
 //  2016-11-12: Inputs: Only call Win32 ::SetCursor(nullptr) when io.MouseDrawCursor is set.
 
+// [OptiScaler] The gamepad is read and given its meaning in menu/PadMenu.cpp.
+#ifndef IMGUI_IMPL_WIN32_DISABLE_GAMEPAD
+#define IMGUI_IMPL_WIN32_DISABLE_GAMEPAD
+#endif
 #include "imgui.h"
 #include "pch.h"
 #ifndef IMGUI_DISABLE

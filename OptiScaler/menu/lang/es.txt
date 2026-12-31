@@ -4410,3 +4410,55 @@ Lo que DLSS 5 oscurece, también justo al lado de los objetos. 0 %: las sombras 
 Toda la imagen un poco más azul hacia la izquierda, un poco más dorada hacia la derecha. Su brillo no cambia. En el centro no cambia nada.|
 = Added light|
 Luz añadida|
+= OptiScaler - %s for menu, or %s on the gamepad|
+OptiScaler - %s para el menú, o %s con el mando|
+= Menu, on the gamepad|
+Menú, con el mando|
+= Press two or more buttons together, then let go of them...|
+Pulsa dos o más botones a la vez y suéltalos...|
+= Nothing changed: it takes two buttons at least.|
+No ha cambiado nada: hacen falta al menos dos botones.|
+= Up / Down|
+Arriba / Abajo|
+= Left / Right|
+Izquierda / Derecha|
+= X held|
+X mantenido|
+= H held|
+H mantenida|
+= move|
+moverse|
+= choose|
+elegir|
+= change it|
+ajustar|
+= see the game while changing it|
+ver el juego mientras ajustas|
+= see the game while changing it, with the left and right keys|
+ver el juego mientras ajustas con las flechas izquierda y derecha|
+= see the game|
+ver el juego|
+= as it was|
+como antes|
+= finer|
+más fino|
+= tabs|
+pestañas|
+= back, close|
+volver, cerrar|
+= let go: the menu is back|
+suelta: el menú vuelve|
+= this menu with the gamepad|
+este menú con el mando|
+= Select|
+Select|
+= Start|
+Start|
+= Up|
+Arriba|
+= Down|
+Abajo|
+= Left|
+Izquierda|
+= Right|
+Derecha|

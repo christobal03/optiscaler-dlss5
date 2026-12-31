@@ -1017,6 +1017,7 @@ class Config
     CustomOptional<float, NoDefault> MenuHeight; // Unscaled, no value means default height
     CustomOptional<bool, SoftDefault> OverlayMenu { true };
     CustomOptional<int> ShortcutKey { VK_INSERT };
+    CustomOptional<int> MenuPadButtons { 0x0320 }; // of the gamepad, pressed together (XINPUT_GAMEPAD_*): LB, RB and Select; -1 none
     CustomOptional<bool> ExtendedLimits { false };
     CustomOptional<bool> ShowFps { false };
     /// 0 Top Left, 1 Top Right, 2 Bottom Left, 3 Bottom Right

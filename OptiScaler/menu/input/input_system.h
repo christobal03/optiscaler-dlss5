@@ -236,6 +236,11 @@ enum class Hold
 };
 void HoldGamepad(Hold hold);
 
+// These buttons, once all of them are down together, until all are up again: they are for the menu. 0: none.
+void KeepFromGame(WORD buttons);
+// Everything of the gamepad's buttons, until it is let go of.
+void KeepFromGameUntilUp();
+
 // Kept from the game with the menu closed: of the keyboard the arrow keys and Backspace, or all of it. The mouse stays its own.
 enum class HoldKeys
 {

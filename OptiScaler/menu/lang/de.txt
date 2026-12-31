@@ -4410,3 +4410,55 @@ Was DLSS 5 dunkler macht, auch direkt neben Gegenständen. 0 %: Die Schatten ble
 Das ganze Bild nach links etwas bläulicher, nach rechts etwas goldener. Die Helligkeit bleibt. In der Mitte ändert sich nichts.|
 = Added light|
 Zugefügtes Licht|
+= OptiScaler - %s for menu, or %s on the gamepad|
+OptiScaler - %s für das Menü, oder %s am Gamepad|
+= Menu, on the gamepad|
+Menü, am Gamepad|
+= Press two or more buttons together, then let go of them...|
+Zwei oder mehr Tasten zusammen drücken, dann loslassen...|
+= Nothing changed: it takes two buttons at least.|
+Nichts geändert: Es braucht mindestens zwei Tasten.|
+= Up / Down|
+Hoch / Runter|
+= Left / Right|
+Links / Rechts|
+= X held|
+X gehalten|
+= H held|
+H gehalten|
+= move|
+bewegen|
+= choose|
+wählen|
+= change it|
+ändern|
+= see the game while changing it|
+beim Ändern das Spiel sehen|
+= see the game while changing it, with the left and right keys|
+beim Ändern mit den Pfeiltasten links und rechts das Spiel sehen|
+= see the game|
+das Spiel sehen|
+= as it was|
+wie vorher|
+= finer|
+feiner|
+= tabs|
+Reiter|
+= back, close|
+zurück, schließen|
+= let go: the menu is back|
+loslassen: das Menü kommt zurück|
+= this menu with the gamepad|
+dieses Menü mit dem Gamepad|
+= Select|
+Select|
+= Start|
+Start|
+= Up|
+Hoch|
+= Down|
+Runter|
+= Left|
+Links|
+= Right|
+Rechts|

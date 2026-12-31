@@ -1,0 +1,439 @@
+#include "pch.h"
+#include "PadMenu.h"
+#include "Language.h"
+
+#include <Config.h>
+#include <menu/input/input_system.h>
+#include <imgui/imgui_internal.h>
+
+#include <Xinput.h>
+#include <bit>
+#include <unordered_map>
+
+// [OptiScaler] in imgui_widgets.cpp: the slider that is steered to, each frame it is drawn. True: it was changed here.
+extern bool (*GImGuiSliderSteered)(ImGuiID id, ImGuiDataType type, void* data, const char* label, const char* format);
+
+namespace PadMenu
+{
+static XINPUT_GAMEPAD g_pad {};
+static bool g_there = false;
+static WORD g_was = 0;      // the buttons, a frame ago
+static bool g_last = false; // the gamepad was used later than the keyboard and the mouse
+static bool g_open = false;
+static bool g_wantsClosed = false, g_wantsFocus = false;
+static int g_tab = 0;
+static bool g_aside = false;
+
+static bool g_capturing = false;
+static WORD g_captured = 0;
+static double g_captureEnds = 0.0;
+static int g_captureSays = 0;
+
+// Of the slider that is steered to.
+static struct
+{
+    ImGuiID id = 0;
+    int frame = -10;
+    std::string label, value;
+} g_slider;
+
+struct Before
+{
+    unsigned char bytes[8] {};
+};
+static std::unordered_map<ImGuiID, Before> g_before; // what each slider was at when it was steered to first, since the menu is open
+static bool g_undo = false;
+static bool g_tuning = false; // it was taken hold of by left or right alone, and is let go of with them
+
+static bool Down(WORD b) { return (g_pad.wButtons & b) != 0; }
+static bool Pressed(WORD b) { return Down(b) && (g_was & b) == 0; }
+
+static bool OnSlider() { return g_slider.id != 0 && ImGui::GetCurrentContext() != nullptr && ImGui::GetFrameCount() - g_slider.frame <= 1; }
+
+static bool Steered(ImGuiID id, ImGuiDataType type, void* data, const char* label, const char* format)
+{
+    const size_t size = ImGui::DataTypeGetInfo(type)->Size;
+
+    if (size > sizeof(Before::bytes))
+        return false;
+
+    auto [at, isNew] = g_before.try_emplace(id);
+
+    if (isNew)
+        memcpy(at->second.bytes, data, size);
+
+    bool changed = false;
+
+    if (g_undo)
+    {
+        g_undo = false;
+
+        if (memcmp(data, at->second.bytes, size) != 0)
+        {
+            memcpy(data, at->second.bytes, size);
+            changed = true;
+
+            // Those that wait for the end of a change are to hear of this one too.
+            ImGuiContext& g = *ImGui::GetCurrentContext();
+            g.DeactivatedItemData.ID = id;
+            g.DeactivatedItemData.ElapseFrame = g.FrameCount;
+            g.DeactivatedItemData.HasBeenEditedBefore = true;
+        }
+    }
+
+    char value[64] {};
+    ImGui::DataTypeFormatString(value, sizeof(value), type, data, format);
+    const char* end = strstr(label, "##");
+    g_slider.id = id, g_slider.frame = ImGui::GetFrameCount();
+    g_slider.label = end != nullptr ? std::string(label, end) : std::string(label);
+    g_slider.value = value;
+    return changed;
+}
+
+bool Here() { return g_there; }
+
+std::string Name(int buttons)
+{
+    static constexpr struct { WORD b; const char* name; } kNames[] = {
+        { XINPUT_GAMEPAD_LEFT_SHOULDER, "LB" }, { XINPUT_GAMEPAD_RIGHT_SHOULDER, "RB" }, { XINPUT_GAMEPAD_LEFT_THUMB, "L3" },
+        { XINPUT_GAMEPAD_RIGHT_THUMB, "R3" }, { XINPUT_GAMEPAD_BACK, "Select" }, { XINPUT_GAMEPAD_START, "Start" },
+        { XINPUT_GAMEPAD_A, "A" }, { XINPUT_GAMEPAD_B, "B" }, { XINPUT_GAMEPAD_X, "X" }, { XINPUT_GAMEPAD_Y, "Y" },
+        { XINPUT_GAMEPAD_DPAD_UP, "Up" }, { XINPUT_GAMEPAD_DPAD_DOWN, "Down" }, { XINPUT_GAMEPAD_DPAD_LEFT, "Left" }, { XINPUT_GAMEPAD_DPAD_RIGHT, "Right" } };
+    std::string s;
+
+    for (const auto& n : kNames)
+        if ((buttons & n.b) != 0)
+            s += (s.empty() ? "" : " + ") + std::string(Lang::T(n.name));
+
+    return s;
+}
+
+void StartCapture() { g_capturing = true, g_captured = 0, g_captureEnds = ImGui::GetTime() + 10.0, g_captureSays = 0; }
+
+int Captured()
+{
+    const int says = g_captureSays;
+    g_captureSays = 0;
+    return says;
+}
+
+bool Tick(bool menuOpen)
+{
+    if (GImGuiSliderSteered == nullptr)
+        GImGuiSliderSteered = Steered;
+
+    DWORD foreground = 0;
+    GetWindowThreadProcessId(GetForegroundWindow(), &foreground);
+    XINPUT_GAMEPAD pad {};
+    g_there = OptiInput::ReadGamepad(pad);
+
+    if (!g_there || foreground != GetCurrentProcessId())
+        pad = {};
+
+    g_was = g_pad.wButtons;
+    g_pad = pad;
+
+    if (menuOpen != g_open)
+    {
+        g_open = menuOpen;
+        g_before.clear();
+        g_slider.id = 0;
+        g_undo = g_tuning = g_aside = g_capturing = false;
+        g_wantsClosed = false, g_tab = 0;
+        g_wantsFocus = menuOpen && g_last;
+    }
+
+    if (g_pad.wButtons != 0)
+        g_last = true;
+    else if (!g_there)
+        g_last = false;
+
+    const int asked = Config::Instance()->MenuPadButtons.value_or_default();
+    const WORD chord = asked > 0 ? (WORD) asked : 0;
+    OptiInput::KeepFromGame(chord);
+
+    if (g_capturing || chord == 0 || std::popcount(chord) < 2)
+        return false;
+
+    if ((g_pad.wButtons & chord) != chord || (g_was & chord) == chord)
+        return false;
+
+    // Neither the one that opens it nor the one that closes it is for the game.
+    OptiInput::KeepFromGameUntilUp();
+    return true;
+}
+
+void Feed(ImGuiIO& io)
+{
+    if (!g_there)
+        return;
+
+    io.BackendFlags |= ImGuiBackendFlags_HasGamepad;
+    io.ConfigNavMoveSetMousePos = false;
+
+    if (g_capturing)
+    {
+        // The buttons are what is asked for, not orders.
+        g_captured |= g_pad.wButtons;
+
+        if (g_captured != 0 && g_pad.wButtons == 0)
+        {
+            g_capturing = false;
+            g_captureSays = std::popcount(g_captured) >= 2 ? g_captured : -1;
+        }
+        else if (ImGui::GetTime() > g_captureEnds)
+            g_capturing = false, g_captureSays = -1;
+
+        return;
+    }
+
+    ImGuiContext& g = *ImGui::GetCurrentContext();
+    const auto stick = [](SHORT v) { return v > 12000 ? 1 : v < -12000 ? -1 : 0; };
+    const int sx = stick(g_pad.sThumbLX), sy = stick(g_pad.sThumbLY);
+    // One way at a time: a stick is never straight.
+    const bool across = std::abs((int) g_pad.sThumbLX) > std::abs((int) g_pad.sThumbLY);
+    bool left = Down(XINPUT_GAMEPAD_DPAD_LEFT) || (across && sx < 0), right = Down(XINPUT_GAMEPAD_DPAD_RIGHT) || (across && sx > 0);
+    const bool up = Down(XINPUT_GAMEPAD_DPAD_UP) || (!across && sy > 0), down = Down(XINPUT_GAMEPAD_DPAD_DOWN) || (!across && sy < 0);
+
+    const bool popup = g.OpenPopupStack.Size > 0;
+    g_aside = Down(XINPUT_GAMEPAD_X) && !popup && !io.WantTextInput;
+
+    // On a slider left and right move it at once: it is taken hold of first, and gets them once it is.
+    if (OnSlider() && !popup)
+    {
+        const bool held = g.ActiveId == g_slider.id;
+
+        if (left || right)
+        {
+            if (!held && g.ActiveId == 0)
+            {
+                g.NavInputSource = ImGuiInputSource_Gamepad;
+                g.NavNextActivateId = g_slider.id;
+                g.NavNextActivateFlags = ImGuiActivateFlags_PreferTweak;
+                g_tuning = true;
+            }
+
+            if (!held)
+                left = right = false;
+        }
+        else if (g_tuning)
+        {
+            if (held)
+                ImGui::ClearActiveID();
+
+            g_tuning = false;
+        }
+
+        if (Pressed(XINPUT_GAMEPAD_Y))
+        {
+            if (held)
+                ImGui::ClearActiveID();
+
+            g_undo = true;
+        }
+    }
+    else
+        g_tuning = g_undo = false;
+
+    const bool calm = !g_aside; // while it is aside only the slider is moved: nobody sees where one would be going
+    io.AddKeyEvent(ImGuiKey_GamepadDpadLeft, left && (calm || OnSlider()));
+    io.AddKeyEvent(ImGuiKey_GamepadDpadRight, right && (calm || OnSlider()));
+    io.AddKeyEvent(ImGuiKey_GamepadDpadUp, up && calm);
+    io.AddKeyEvent(ImGuiKey_GamepadDpadDown, down && calm);
+    io.AddKeyEvent(ImGuiKey_GamepadFaceDown, Down(XINPUT_GAMEPAD_A) && calm);
+    // Slower and faster, of a slider.
+    io.AddKeyEvent(ImGuiKey_GamepadL1, g_pad.bLeftTrigger > 100);
+    io.AddKeyEvent(ImGuiKey_GamepadR1, g_pad.bRightTrigger > 100);
+
+    // Its right stick is what ImGui calls the left one: to scroll.
+    const auto part = [&](SHORT v, int way) { const float f = way * v / 32767.0f; return calm && f > 0.25f ? std::min(f, 1.0f) : 0.0f; };
+    io.AddKeyAnalogEvent(ImGuiKey_GamepadLStickUp, part(g_pad.sThumbRY, 1) > 0.0f, part(g_pad.sThumbRY, 1));
+    io.AddKeyAnalogEvent(ImGuiKey_GamepadLStickDown, part(g_pad.sThumbRY, -1) > 0.0f, part(g_pad.sThumbRY, -1));
+
+    // Back: out of a list, a text or a slider first, then out of the menu.
+    static bool backOut = false;
+
+    if (Pressed(XINPUT_GAMEPAD_B) && calm)
+    {
+        backOut = popup || g.ActiveId != 0 || io.WantTextInput;
+
+        if (!backOut)
+            g_wantsClosed = true;
+    }
+
+    io.AddKeyEvent(ImGuiKey_GamepadFaceRight, Down(XINPUT_GAMEPAD_B) && backOut);
+
+    // When let go of, and only one of them: both together are the beginning of the buttons that close it.
+    static WORD shoulders = 0;
+    constexpr WORD kBoth = XINPUT_GAMEPAD_LEFT_SHOULDER | XINPUT_GAMEPAD_RIGHT_SHOULDER;
+    shoulders |= g_pad.wButtons & kBoth;
+
+    if ((g_pad.wButtons & kBoth) == 0 && shoulders != 0)
+    {
+        if (calm && !popup && shoulders != kBoth)
+            g_tab = shoulders == XINPUT_GAMEPAD_LEFT_SHOULDER ? -1 : 1;
+
+        shoulders = 0;
+    }
+}
+
+void After()
+{
+    const ImGuiIO& io = ImGui::GetIO();
+
+    if (io.MouseDelta.x != 0.0f || io.MouseDelta.y != 0.0f || ImGui::IsMouseDown(0) || io.InputQueueCharacters.Size > 0)
+        g_last = false;
+
+    for (ImGuiKey key = ImGuiKey_Tab; key < ImGuiKey_GamepadStart && g_last; key = (ImGuiKey) (key + 1))
+        if (ImGui::IsKeyPressed(key, false))
+            g_last = false;
+
+    // The same with the arrow keys. The press that asked for it was made before the slider was taken hold of: it is made again.
+    static int stage = 0, way = 0;
+    ImGuiContext& g = *ImGui::GetCurrentContext();
+    const int pressed = ImGui::IsKeyPressed(ImGuiKey_LeftArrow, false) ? -1 : ImGui::IsKeyPressed(ImGuiKey_RightArrow, false) ? 1 : 0;
+
+    if (stage == 0 && pressed != 0 && OnSlider() && g.ActiveId == 0 && !io.WantTextInput && g.OpenPopupStack.Size == 0)
+    {
+        ImGui::NavMoveRequestCancel();
+        g.NavInputSource = ImGuiInputSource_Keyboard;
+        g.NavNextActivateId = g_slider.id;
+        g.NavNextActivateFlags = ImGuiActivateFlags_PreferTweak;
+        way = pressed, stage = 1;
+        ImGui::GetIO().AddKeyEvent(way < 0 ? ImGuiKey_LeftArrow : ImGuiKey_RightArrow, false);
+    }
+    else if (stage == 1)
+    {
+        ImGui::GetIO().AddKeyEvent(way < 0 ? ImGuiKey_LeftArrow : ImGuiKey_RightArrow, true);
+        stage = 2;
+    }
+    else if (stage >= 2)
+    {
+        // Two frames at least, for the press to be seen.
+        if (++stage > 4 && !OptiInput::KeyDown(way < 0 ? VK_LEFT : VK_RIGHT))
+        {
+            ImGui::GetIO().AddKeyEvent(way < 0 ? ImGuiKey_LeftArrow : ImGuiKey_RightArrow, false);
+
+            if (g.ActiveId != 0 && g.ActiveId == g_slider.id)
+                ImGui::ClearActiveID();
+
+            stage = 0;
+        }
+    }
+
+    if (!g_last && !g_capturing)
+        g_aside = !io.WantTextInput && ImGui::GetCurrentContext()->OpenPopupStack.Size == 0 && ImGui::IsKeyDown(ImGuiKey_H);
+}
+
+bool WantsClosed()
+{
+    const bool wants = g_wantsClosed;
+    g_wantsClosed = false;
+
+    if (wants)
+        OptiInput::KeepFromGameUntilUp();
+
+    return wants;
+}
+
+int TabStep()
+{
+    const int step = g_tab;
+    g_tab = 0;
+
+    if (step != 0)
+        g_wantsFocus = true;
+
+    return step;
+}
+
+void FocusHere()
+{
+    if (!g_wantsFocus)
+        return;
+
+    g_wantsFocus = false;
+    ImGuiWindow* window = ImGui::GetCurrentWindow();
+    ImGui::FocusWindow(window);
+    ImGui::NavInitWindow(window, true);
+    ImGui::SetNavCursorVisible(true);
+}
+
+bool Aside() { return g_open && g_aside; }
+
+void Closed() { g_aside = false; }
+
+void Draw(float scale, float textSize)
+{
+    if (Aside())
+        for (ImGuiWindow* w : ImGui::GetCurrentContext()->Windows)
+            if (w->Active && w->ParentWindow == nullptr && (strstr(w->Name, "###OptiScalerMenu") != nullptr || (w->Flags & (ImGuiWindowFlags_Tooltip | ImGuiWindowFlags_Popup)) != 0))
+                w->Hidden = true;
+
+    const ImGuiViewport* vp = ImGui::GetMainViewport();
+    ImGui::SetNextWindowPos(ImVec2(vp->WorkPos.x + vp->WorkSize.x * 0.5f, vp->WorkPos.y + vp->WorkSize.y - 6.0f * scale), ImGuiCond_Always, ImVec2(0.5f, 1.0f));
+    ImGui::SetNextWindowBgAlpha(Aside() ? 0.55f : 0.85f);
+
+    if (ImGui::Begin("OptiPadHints", nullptr,
+                     ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoFocusOnAppearing |
+                         ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoMove))
+    {
+        ImGui::BringWindowToDisplayFront(ImGui::GetCurrentWindow());
+        ImGui::PushFontSize(textSize);
+        const ImVec4 key(1.0f, 0.82f, 0.35f, 1.0f);
+        bool first = true;
+        auto say = [&](const std::string& what, const char* does)
+        {
+            if (!first)
+                ImGui::SameLine(0.0f, 18.0f * scale);
+
+            first = false;
+            ImGui::TextColored(key, "%s", what.c_str());
+            ImGui::SameLine(0.0f, 5.0f * scale);
+            ImGui::TextUnformatted(Lang::T(does));
+        };
+
+        if (Aside())
+        {
+            if (OnSlider())
+            {
+                ImGui::TextUnformatted((std::string(Lang::T(g_slider.label.c_str())) + " : " + g_slider.value).c_str());
+                ImGui::SameLine(0.0f, 18.0f * scale);
+                first = true;
+                say(Lang::T("Left / Right"), "change it");
+            }
+
+            say(g_last ? "X" : "H", "let go: the menu is back");
+        }
+        else if (g_last)
+        {
+            const bool slider = OnSlider();
+            say(Lang::T("Up / Down"), "move");
+            say(slider ? Lang::T("Left / Right") : "A", slider ? "change it" : "choose");
+
+            if (slider)
+            {
+                say(Lang::T("X held"), "see the game while changing it");
+                say("Y", "as it was");
+                say("LT", "finer");
+            }
+            else
+                say(Lang::T("X held"), "see the game");
+
+            say("LB / RB", "tabs");
+            say("B", "back, close");
+        }
+        else
+        {
+            say(Lang::T("H held"), OnSlider() ? "see the game while changing it, with the left and right keys" : "see the game");
+
+            if (g_there)
+                say(Name(Config::Instance()->MenuPadButtons.value_or_default()), "this menu with the gamepad");
+        }
+
+        ImGui::PopFontSize();
+    }
+
+    ImGui::End();
+}
+} // namespace PadMenu

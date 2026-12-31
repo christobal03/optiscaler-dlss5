@@ -1,6 +1,7 @@
 #include "pch.h"
 #include "menu_common.h"
 #include "Language.h"
+#include "PadMenu.h"
 #include <framegen/FGChoice.h>
 #include <framegen/FGBench.h>
 #include <dlssnr/DlssNr_ExposureScan.h>
@@ -2692,6 +2693,9 @@ void MenuCommon::HandleMenuShortcuts(RenderMenuContext& ctx)
 
     // Handle Inputs
     {
+        if (PadMenu::Tick(_isVisible))
+            inputMenu = true;
+
         // At the pictures of DLSS 5 Lab the keyboard steers those: nothing else is to be switched by it. The menu's key ends it.
         if (DlssNr::LabLooking())
             inputFG = inputFps = inputFpsCycle = inputDlssNr = inputDlssNrCompare = inputPeriphery = inputPace = inputTrail = inputFlip = inputRecord =
@@ -3088,10 +3092,17 @@ void MenuCommon::BeginMenuFrameIfNeeded(RenderMenuContext& ctx)
 
         OptiInput::FeedImGui(_isVisible);
 
+        if (_isVisible)
+            PadMenu::Feed(io);
+
+
         MenuHdrCheck(io);
         UpdateOverlayFont();
         UpdateModernTheme();
         ImGui::NewFrame();
+
+        if (_isVisible)
+            PadMenu::After();
 
         newFrame = true;
     }
@@ -3148,8 +3159,14 @@ void MenuCommon::RenderSplashWindow(RenderMenuContext& ctx)
                 else
                     ImGui::SetWindowFontScale(splashScale);
 
-                ImGui::Text("OptiScaler - %s for menu",
-                            Keybind::KeyNameFromVirtualKeyCode(config->ShortcutKey.value_or_default()).c_str());
+                const std::string menuKey = Keybind::KeyNameFromVirtualKeyCode(config->ShortcutKey.value_or_default());
+                const std::string menuPad = PadMenu::Here() ? PadMenu::Name(std::max(config->MenuPadButtons.value_or_default(), 0)) : std::string();
+
+                if (menuPad.empty())
+                    ImGui::Text("OptiScaler - %s for menu", menuKey.c_str());
+                else
+                    ImGui::Text("OptiScaler - %s for menu, or %s on the gamepad", menuKey.c_str(), menuPad.c_str());
+
                 ImGui::TextColored(toneMapColor(ImVec4(1.0f, 1.0f, 1.0f, 0.7f)), splashMessage.c_str());
 
                 splashSize = ImGui::GetWindowSize();
@@ -11082,6 +11099,42 @@ void MenuCommon::RenderKeybindSettings(RenderMenuContext& ctx)
         fgEnable.Render(config->FGShortcutKey);
         dlssNrToggle.Render(config->DlssNrToggleKey);
         dlssNrCompare.Render(config->DlssNrCompareKey);
+
+        // The gamepad's own, several at once.
+        static int asking = 0; // 1: they are pressed, 2: that was not enough of them
+
+        if (ImGui::Button("Menu, on the gamepad"))
+            PadMenu::StartCapture(), asking = 1;
+
+        if (const int got = PadMenu::Captured(); got != 0)
+        {
+            asking = got > 0 ? 0 : 2;
+
+            if (got > 0)
+                config->MenuPadButtons = got;
+        }
+
+        ImGui::SameLine();
+
+        if (asking == 1)
+            ImGui::TextWrapped("Press two or more buttons together, then let go of them...");
+        else
+        {
+            const std::string name = PadMenu::Name(std::max(config->MenuPadButtons.value_or_default(), 0));
+            ImGui::TextUnformatted(name.empty() ? Lang::T("Unbound") : name.c_str());
+            ImGui::SameLine();
+
+            if (ImGui::Button("R##pad"))
+                config->MenuPadButtons.reset();
+
+            ImGui::SameLine();
+
+            if (ImGui::Button("None##pad"))
+                config->MenuPadButtons = -1;
+
+            if (asking == 2)
+                ImGui::TextDisabled("Nothing changed: it takes two buttons at least.");
+        }
     }
 }
 
@@ -11943,6 +11996,11 @@ void MenuCommon::RenderMainMenuTabs(RenderMenuContext& ctx)
 
     selectedMenuTab = std::clamp(selectedMenuTab, 0, tabCount - 1);
 
+    if (const int step = PadMenu::TabStep(); step != 0)
+        do
+            selectedMenuTab = (selectedMenuTab + step + tabCount) % tabCount;
+        while (!isTabVisible(selectedMenuTab));
+
     // Selected tab can disappear, pick the first one that's visible
     if (!isTabVisible(selectedMenuTab))
     {
@@ -12029,6 +12087,7 @@ void MenuCommon::RenderMainMenuTabs(RenderMenuContext& ctx)
 
         ImGui::PushID(selectedMenuTab);
         ModernTheme::BeginPage("##MenuTabBody", true);
+        PadMenu::FocusHere();
 
         drawTabContent();
 
@@ -12135,7 +12194,8 @@ void MenuCommon::RenderMainMenuTabs(RenderMenuContext& ctx)
                       ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
     // Own ID per tab, so every tab remembers its scroll position
     ImGui::PushID(selectedMenuTab);
-    ImGui::BeginChild("##MenuTabBody", ImVec2(0.0f, 0.0f));
+    ImGui::BeginChild("##MenuTabBody", ImVec2(0.0f, 0.0f), ImGuiChildFlags_NavFlattened);
+    PadMenu::FocusHere();
 
     drawTabContent();
 
@@ -12813,7 +12873,7 @@ void MenuCommon::RenderMainMenuWindow(RenderMenuContext& ctx)
         }
 
         // Blurred game image behind the window, the semi transparent window background tints it
-        if (_bgBlurTexture != ImTextureID_Invalid && config->MenuBlur.value_or_default() &&
+        if (_bgBlurTexture != ImTextureID_Invalid && config->MenuBlur.value_or_default() && !PadMenu::Aside() &&
             ImGui::GetStyleColorVec4(ImGuiCol_WindowBg).w < 1.0f)
         {
             const ImVec2 blurMin = ImGui::GetWindowPos();
@@ -12834,8 +12894,13 @@ void MenuCommon::RenderMainMenuWindow(RenderMenuContext& ctx)
     RenderMipmapBiasWindow(ctx, flags);
     RenderHudlessResourcesWindow(ctx, flags);
 
-    if (!menuOpen)
+    if (!menuOpen || PadMenu::WantsClosed())
         CloseMenu(io);
+    else
+    {
+        PadMenu::Draw(menuResScale, MenuFontSize(menuResScale));
+        io.MouseDrawCursor = !PadMenu::Aside();
+    }
 
     if (UsesHQFont())
         ImGui::PopFontSize();

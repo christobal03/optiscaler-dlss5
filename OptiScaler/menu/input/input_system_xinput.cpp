@@ -196,6 +196,37 @@ void InstallXInputModuleHooks(std::size_t index, HMODULE module)
              installed.GetKeystroke != nullptr ? 1 : 0, installed.SetState != nullptr ? 1 : 0);
 }
 
+std::atomic<WORD> _menuButtons = 0;
+std::atomic<bool> _menuButtonsHeld = false, _untilUp = false;
+
+// Of what the game is about to be told.
+void TakeOutMenuButtons(XINPUT_STATE* state)
+{
+    WORD& down = state->Gamepad.wButtons;
+
+    if (_untilUp)
+    {
+        if (down == 0)
+            _untilUp = false;
+
+        down = 0;
+        return;
+    }
+
+    const WORD menu = _menuButtons;
+
+    if (menu == 0)
+        return;
+
+    if ((down & menu) == menu)
+        _menuButtonsHeld = true;
+    else if ((down & menu) == 0)
+        _menuButtonsHeld = false;
+
+    if (_menuButtonsHeld)
+        down &= ~menu;
+}
+
 DWORD CallXInputGetState(XInputGetState_t original, DWORD userIndex, XINPUT_STATE* state, void* caller)
 {
     if (original == nullptr)
@@ -220,13 +251,23 @@ DWORD CallXInputGetState(XInputGetState_t original, DWORD userIndex, XINPUT_STAT
     }
 
     // The menu's own gamepad navigation (ImGui) reads it through the hook too
-    if (shouldBlock && Util::GetCallerModule(caller) == dllModule)
+    const bool own = Util::GetCallerModule(caller) == dllModule;
+
+    if (shouldBlock && own)
         shouldBlock = false;
 
     if (!shouldBlock)
     {
-        ScopedHookBypass bypass;
-        return original(userIndex, state);
+        DWORD result;
+        {
+            ScopedHookBypass bypass;
+            result = original(userIndex, state);
+        }
+
+        if (result == ERROR_SUCCESS && !own)
+            TakeOutMenuButtons(state);
+
+        return result;
     }
 
     XINPUT_STATE realState {};
@@ -262,6 +303,9 @@ DWORD CallXInputGetState(XInputGetState_t original, DWORD userIndex, XINPUT_STAT
 }
 
 } // namespace
+
+void KeepFromGame(WORD buttons) { _menuButtons = buttons; }
+void KeepFromGameUntilUp() { _untilUp = true; }
 
 bool ReadGamepad(XINPUT_GAMEPAD& pad)
 {

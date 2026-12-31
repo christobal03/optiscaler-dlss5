@@ -3473,6 +3473,10 @@ bool ImGui::SliderBehavior(const ImRect& bb, ImGuiID id, ImGuiDataType data_type
 
 // Note: p_data, p_min and p_max are _pointers_ to a memory address holding the data. For a slider, they are all required.
 // Read code of e.g. SliderFloat(), SliderInt() etc. or examples in 'Demo->Widgets->Data Types' to understand how to use this function directly.
+// [OptiScaler] The slider that is steered to, before anything is made of it (menu/PadMenu.cpp). True: it was changed there.
+extern bool (*GImGuiSliderSteered)(ImGuiID id, ImGuiDataType type, void* data, const char* label, const char* format);
+bool (*GImGuiSliderSteered)(ImGuiID id, ImGuiDataType type, void* data, const char* label, const char* format) = NULL;
+
 bool ImGui::SliderScalar(const char* label, ImGuiDataType data_type, void* p_data, const void* p_min, const void* p_max, const char* format, ImGuiSliderFlags flags)
 {
     ImGuiWindow* window = GetCurrentWindow();
@@ -3496,6 +3500,8 @@ bool ImGui::SliderScalar(const char* label, ImGuiDataType data_type, void* p_dat
     // Default format string when passing NULL
     if (format == NULL)
         format = DataTypeGetInfo(data_type)->PrintFmt;
+
+    const bool steered_change = GImGuiSliderSteered != NULL && g.NavId == id && GImGuiSliderSteered(id, data_type, p_data, label, format);
 
     // [ModernTheme] The value is shown next to the track instead of over it
     const bool modern_theme = ModernTheme::IsActive();
@@ -3554,7 +3560,7 @@ bool ImGui::SliderScalar(const char* label, ImGuiDataType data_type, void* p_dat
 
     // Slider behavior
     ImRect grab_bb;
-    const bool value_changed = SliderBehavior(track_bb, id, data_type, p_data, p_min, p_max, format, flags, &grab_bb);
+    const bool value_changed = SliderBehavior(track_bb, id, data_type, p_data, p_min, p_max, format, flags, &grab_bb) || steered_change;
     if (value_changed)
         MarkItemEdited(id);
 
