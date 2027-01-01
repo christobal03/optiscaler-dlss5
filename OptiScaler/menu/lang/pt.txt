@@ -2426,8 +2426,8 @@ Primeira passagem|
 Com 2 ou 3 passagens: uma primeira mais pequena custa cerca de metade, menos ainda a metade do tamanho, e a última, que desenha o detalhe\nfino, continua inteira. Veja os rostos distantes: a metade são os que mais perdem.\nCompare com e sem: pode ficar um pouco mais suave. Usa um pouco mais de memória de vídeo. Desde x2 com 2 passagens, x3 com 3, e com o modelo a\n100% ou menos. Junta-se a Periphery. Ao mudar, o modelo é reconstruído.|
 = Cut passes in two|
 Partir as passagens em duas|
-= With 2 passes from x4, or 3 from x6: each pass does one half on a frame and the other half on the next, so that\nno frame is much longer than the others. The average stays about the same: it is for smoothness, not for more\nframes. Where to cut is found by itself, in the first seconds.\nThe answer comes one frame later: a little more ghosting, on shadows that move above all. Compare with F4.\nNot together with Share between passes.|
-Com 2 passagens desde x4, ou 3 desde x6: cada uma faz metade num quadro e a outra no seguinte, para nenhum ser muito mais longo.\nA média fica quase igual: é para a fluidez, não para mais quadros. Onde partir descobre-se sozinho nos primeiros segundos.\nA resposta chega um quadro depois: um pouco mais de rasto, sobretudo em sombras que se mexem. Compare com F4.\nNão em conjunto com Partilhar entre passagens.|
+= With 2 passes from x4, or 3 from x6: each pass does one half on a frame and the other half on the next, so that\nno frame is much longer than the others. The average stays about the same: it is for smoothness, not for more\nframes. Where to cut is found by itself, in the first seconds.\nThe answer comes one frame later: a little more ghosting, on shadows that move above all. Compare with F4.\nNot together with Share between passes.\n\"Adjust Speed by itself\" also does it, when frames come late for the passes.|
+Com 2 passagens desde x4, ou 3 desde x6: cada uma faz metade num quadro e a outra no seguinte, para nenhum ser muito mais longo.\nA média fica quase igual: é para a fluidez, não para mais quadros. Onde partir descobre-se sozinho nos primeiros segundos.\nA resposta chega um quadro depois: um pouco mais de rasto, sobretudo em sombras que se mexem. Compare com F4.\nNão em conjunto com Partilhar entre passagens.\n«Ajustar a velocidade sozinho» também o faz, quando as imagens chegam tarde por causa das passagens.|
 = longest frame %.1f -> %.1f ms|
 quadro mais longo %.1f -> %.1f ms|
 = Not possible with this nvngx_dlssnr.dll: the passes run whole.|
@@ -4760,5 +4760,5 @@ só a pele dos rostos: aproxima-te|
 Julga a imagem inteira: a pele dos rostos tem as suas próprias perguntas no fim.|
 = The whole picture is done. Only the relief of the skin changes now: pores, wrinkles, folds.|
 A imagem inteira está feita. Agora só muda o relevo da pele: poros, rugas, dobras.|
-= First the whole picture. The relief of the skin has questions of its own at the end; light and colours are the same for the faces and for the rest.|
-Primeiro a imagem inteira. O relevo da pele tem as suas próprias perguntas no fim; a luz e as cores são as mesmas para os rostos e para o resto.|
+= First the whole picture. The skin of the faces has questions of its own at the end.|
+Primeiro a imagem inteira. A pele dos rostos tem as suas próprias perguntas no fim.|

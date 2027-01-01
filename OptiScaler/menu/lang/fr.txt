@@ -304,8 +304,8 @@ Première passe|
 Avec 2 ou 3 passes : une première plus petite coûte environ moitié moins, encore moins à la moitié, et la dernière, qui dessine\nle détail fin, reste entière. Regarde les visages au loin : à la moitié de la taille, ce sont eux qui perdent le plus.\nCompare l'image avec et sans : elle peut être un peu plus douce. Prend un peu plus de mémoire vidéo. À partir de x2 avec\n2 passes, x3 avec 3, et avec une résolution du modèle de 100 % ou moins. S'ajoute à celle-ci et à Periphery : les côtés de l'écran\nsont alors réduits deux fois dans la première passe. Le modèle est reconstruit à chaque changement.|
 = Cut passes in two|
 Couper les passes en deux|
-= With 2 passes from x4, or 3 from x6: each pass does one half on a frame and the other half on the next, so that\nno frame is much longer than the others. The average stays about the same: it is for smoothness, not for more\nframes. Where to cut is found by itself, in the first seconds.\nThe answer comes one frame later: a little more ghosting, on shadows that move above all. Compare with F4.\nNot together with Share between passes.|
-Avec 2 passes à partir de x4, ou 3 à partir de x6 : chaque passe fait une moitié sur une image et l'autre sur la suivante, pour\nqu'aucune image ne soit bien plus longue que les autres. La moyenne ne change presque pas : c'est pour la fluidité, pas pour plus\nd'images. L'endroit de la coupe est trouvé tout seul, dans les premières secondes.\nLa réponse arrive une image plus tard : un peu plus de traînées, surtout sur les ombres qui bougent. Compare avec F4.\nPas en même temps que le partage entre passes.|
+= With 2 passes from x4, or 3 from x6: each pass does one half on a frame and the other half on the next, so that\nno frame is much longer than the others. The average stays about the same: it is for smoothness, not for more\nframes. Where to cut is found by itself, in the first seconds.\nThe answer comes one frame later: a little more ghosting, on shadows that move above all. Compare with F4.\nNot together with Share between passes.\n\"Adjust Speed by itself\" also does it, when frames come late for the passes.|
+Avec 2 passes à partir de x4, ou 3 à partir de x6 : chaque passe fait une moitié sur une image et l'autre sur la suivante, pour\nqu'aucune image ne soit bien plus longue que les autres. La moyenne ne change presque pas : c'est pour la fluidité, pas pour plus\nd'images. L'endroit de la coupe est trouvé tout seul, dans les premières secondes.\nLa réponse arrive une image plus tard : un peu plus de traînées, surtout sur les ombres qui bougent. Compare avec F4.\nPas en même temps que le partage entre passes.\n« Ajuster la vitesse tout seul » le fait aussi, quand des images arrivent en retard à cause des passes.|
 = longest frame %.1f -> %.1f ms|
 image la plus longue %.1f -> %.1f ms|
 = Not possible with this nvngx_dlssnr.dll: the passes run whole.|
@@ -4780,5 +4780,5 @@ seulement la peau des visages : approche-toi|
 Juge l'ensemble de l'image : la peau des visages a ses propres questions à la fin.|
 = The whole picture is done. Only the relief of the skin changes now: pores, wrinkles, folds.|
 L'ensemble est fini. Maintenant, seul le relief de la peau change : pores, rides, plis.|
-= First the whole picture. The relief of the skin has questions of its own at the end; light and colours are the same for the faces and for the rest.|
-D'abord l'ensemble de l'image. Le relief de la peau a ses propres questions à la fin ; la lumière et les couleurs sont les mêmes pour les visages et pour le reste.|
+= First the whole picture. The skin of the faces has questions of its own at the end.|
+D'abord l'ensemble de l'image. La peau des visages a ses propres questions à la fin.|

@@ -1498,7 +1498,8 @@ static void SectionManual(Config* config)
                "\nno frame is much longer than the others. The average stays about the same: it is for smoothness, not for more"
                "\nframes. Where to cut is found by itself, in the first seconds."
                "\nThe answer comes one frame later: a little more ghosting, on shadows that move above all. Compare with F4."
-               "\nNot together with Share between passes.");
+               "\nNot together with Share between passes."
+               "\n\"Adjust Speed by itself\" also does it, when frames come late for the passes.");
 
     for (const auto& r : Costs().rows)
         if (r.what == DlssNrCosts::What::Cut)
@@ -6818,7 +6819,7 @@ static void DrawStyling()
             if (s.place > 0)
                 Panel::Plain(say("Only one question there: the look you have just found, or the one you had before."));
             else if (only == Ask::Done)
-                Panel::Plain(say("First the whole picture. The relief of the skin has questions of its own at the end; light and colours are the same for the faces and for the rest."));
+                Panel::Plain(say("First the whole picture. The skin of the faces has questions of its own at the end."));
 
             BeginsText(LeftToBegin(s.place > 0));
         }
