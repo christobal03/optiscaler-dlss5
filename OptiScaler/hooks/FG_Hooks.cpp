@@ -1712,6 +1712,9 @@ HRESULT FGHooks::FGPresent(IDXGISwapChain* This, UINT SyncInterval, UINT Flags,
             fg->Disable();
             fg->ResetCounters();
         }
+        // For one frame only: a cut. The Last of Us does so at every one of them, and none is to be made between the two views.
+        else if (off == 1 && fg != nullptr && fg->IsActive())
+            fg->SetReset(1, fg->GetIndexWillBeDispatched());
     }
 
     if (fg != nullptr && willPresent && fg->IsActive() && !fg->IsPaused())

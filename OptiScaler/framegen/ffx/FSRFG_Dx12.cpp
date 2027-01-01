@@ -374,8 +374,8 @@ bool FSRFG_Dx12::Dispatch()
 
     // Prepare command list
     auto cmdList = _fgCommandList[fIndex];
+    FreeAllocator(_fgCommandAllocator[fIndex], _fgAllocatorFenceValues[fIndex], _scFence, _scFenceEvent, _scSpares);
     auto allocator = _fgCommandAllocator[fIndex];
-    WaitForFenceValue(_scFence, _scFenceEvent, _fgAllocatorFenceValues[fIndex]);
 
     auto result = allocator->Reset();
     if (result != S_OK)

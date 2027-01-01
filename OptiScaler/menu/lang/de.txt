@@ -4654,8 +4654,6 @@ Rechts|
 Die FSR-Bildgenerierung kann in diesem Spiel nicht starten: Auf der Grafikkarte ist nichts mehr frei, um ihre Bilder anzuzeigen.|
 = The game drew %.0f images a second at the start, and %.0f here.|
 Das Spiel zeichnete am Anfang %.0f Bilder pro Sekunde, hier %.0f.|
-= A lighter DLSS 5 does not help here: something else holds the game back. Go back to the start, you lose nothing by it.|
-Ein leichteres DLSS 5 hilft hier nicht: Etwas anderes bremst das Spiel. Geh zurück zum Anfang, du verlierst dadurch nichts.|
 = Counting for a few seconds whether it helps...|
 Ein paar Sekunden zählen, ob es hilft...|
 = The game stopped soon after the frame generation began, so it is off now. To try it again: the tab Frame Gen.|

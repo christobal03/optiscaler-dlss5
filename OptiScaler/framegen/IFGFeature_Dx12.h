@@ -83,6 +83,13 @@ class IFGFeature_Dx12 : public virtual IFGFeature
     ID3D12Fence* _uiFence = nullptr;
     HANDLE _uiFenceEvent = nullptr;
     SpareAllocators<ID3D12CommandAllocator> _uiSpares;
+    SpareAllocators<ID3D12CommandAllocator> _scSpares; // of _scFence, whichever list they are for
+    std::mutex _sparesMutex;
+    bool _scMayBeSpared = true;                        // not where something else records with the allocator as well
+
+    // The allocator can be recorded into once this is true: it is free, or another one has taken its place
+    bool FreeAllocator(ID3D12CommandAllocator*& allocator, UINT64& value, ID3D12Fence* fence, HANDLE event,
+                       SpareAllocators<ID3D12CommandAllocator>& spares);
 
     std::unordered_map<FG_ResourceType, Dx12Resource> _frameResources[BUFFER_COUNT] {};
     std::unordered_map<FG_ResourceType, ID3D12Resource*> _resourceCopy[BUFFER_COUNT] {};

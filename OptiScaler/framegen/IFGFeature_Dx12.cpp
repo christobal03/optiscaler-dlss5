@@ -20,31 +20,39 @@ bool IFGFeature_Dx12::HasResource(FG_ResourceType type, int index)
 
 bool IFGFeature_Dx12::WaitForUIAllocator(UINT index)
 {
-    auto& allocator = _uiCommandAllocator[index];
-    auto& value = _uiAllocatorFenceValues[index];
+    return FreeAllocator(_uiCommandAllocator[index], _uiAllocatorFenceValues[index], _uiFence, _uiFenceEvent, _uiSpares);
+}
 
-    if (_uiFence == nullptr)
+// Not by waiting, if it can be helped: this is the game's own thread, and the queue may wait for what it sends next.
+bool IFGFeature_Dx12::FreeAllocator(ID3D12CommandAllocator*& allocator, UINT64& value, ID3D12Fence* fence, HANDLE event,
+                                    SpareAllocators<ID3D12CommandAllocator>& spares)
+{
+    if (fence == nullptr)
         return true;
 
-    // Not by waiting, if it can be helped: this is the game's own thread, and the queue may wait for what it sends next.
-    const auto made = [&]() -> ID3D12CommandAllocator*
+    const auto make = [&]() -> ID3D12CommandAllocator*
     {
         ID3D12CommandAllocator* another = nullptr;
 
-        if (_device == nullptr || FAILED(_device->CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT, IID_PPV_ARGS(&another))))
+        if (_device == nullptr ||
+            FAILED(_device->CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT, IID_PPV_ARGS(&another))))
             return nullptr;
 
-        another->SetName(L"_uiCommandAllocator, spare");
+        another->SetName(L"Command allocator of frame generation, spare");
         ReplaceWithRealObject(__FUNCTION__, another);
-        LOG_INFO("The GPU still has the UI command allocator of slot {} (fence {}, completed {}): another one is taken, {} in all", index, value, _uiFence->GetCompletedValue(),
-                 _uiSpares.Count() + 1);
+        LOG_INFO("The GPU still has a command allocator (fence {}, completed {}): another one is taken, {} spare", value,
+                 fence->GetCompletedValue(), spares.Count() + 1);
         return another;
     };
 
-    if (_uiSpares.Free(allocator, value, _uiFence->GetCompletedValue(), made))
-        return true;
+    {
+        std::scoped_lock lock(_sparesMutex);
 
-    return WaitForFenceValue(_uiFence, _uiFenceEvent, _uiAllocatorFenceValues[index]);
+        if (spares.Free(allocator, value, fence->GetCompletedValue(), make))
+            return true;
+    }
+
+    return WaitForFenceValue(fence, event, value);
 }
 
 bool IFGFeature_Dx12::WaitForFenceValue(ID3D12Fence* fence, HANDLE event, UINT64 value)
@@ -217,6 +225,7 @@ void IFGFeature_Dx12::ReleaseFences()
     std::scoped_lock lock(_scFenceMutex);
 
     _uiSpares.Release([](ID3D12CommandAllocator* a) { DeferredRelease::Release(a); });
+    _scSpares.Release([](ID3D12CommandAllocator* a) { DeferredRelease::Release(a); });
 
     // Recreated with the objects, so they are never signaled from another device's queue
     DeferredRelease::Release(_uiFence);
@@ -273,7 +282,10 @@ ID3D12GraphicsCommandList* IFGFeature_Dx12::GetSCCommandList(int index)
     if (!_scCommandListResetted[index])
     {
         // Keeps the old behavior when the wait fails, callers can't handle a null list
-        WaitForFenceValue(_scFence, _scFenceEvent, _scAllocatorFenceValues[index]);
+        if (_scMayBeSpared)
+            FreeAllocator(_scCommandAllocator[index], _scAllocatorFenceValues[index], _scFence, _scFenceEvent, _scSpares);
+        else
+            WaitForFenceValue(_scFence, _scFenceEvent, _scAllocatorFenceValues[index]);
 
         auto result = _scCommandAllocator[index]->Reset();
 

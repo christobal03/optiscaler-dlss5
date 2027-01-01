@@ -24,6 +24,7 @@ void SyncedFG_Dx12::ReleaseObjects()
     }
 
     _uiSpares.Release([](ID3D12CommandAllocator* a) { a->Release(); });
+    _scSpares.Release([](ID3D12CommandAllocator* a) { a->Release(); });
 
     _generator.reset();
     ReleaseTextures();

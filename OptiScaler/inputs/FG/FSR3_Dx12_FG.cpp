@@ -351,6 +351,18 @@ static void ReleaseBuffers()
         DeferredRelease::Release(_hudless[i]);
         DeferredRelease::Release(_interpolation[i]);
     }
+
+    // The game's own, and gone with its context: the next present called into what it had freed.
+    _presentCallback = nullptr;
+    _presentCallbackUserContext = nullptr;
+    _fgCallback = nullptr;
+    _fgCallbackUserContext = nullptr;
+
+    for (auto& ui : _uiRes)
+        ui = {};
+
+    for (auto& known : _uiIndex)
+        known = false;
 }
 
 static void ResourceBarrier(ID3D12GraphicsCommandList* InCommandList, ID3D12Resource* InResource,

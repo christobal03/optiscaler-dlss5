@@ -29,6 +29,9 @@ constexpr auto InputState = D3D12_RESOURCE_STATE_COPY_DEST;
 FlipMeterFG_Dx12::FlipMeterFG_Dx12() : IFGFeature_Dx12(), IFGFeature()
 {
     _identity[0][0] = _identity[1][1] = _identity[2][2] = _identity[3][3] = 1.0f;
+
+    // DLSS-G records with it too, on a fence of its own
+    _scMayBeSpared = false;
 }
 
 feature_version FlipMeterFG_Dx12::Version() { return Nvngx_FG::version(); }

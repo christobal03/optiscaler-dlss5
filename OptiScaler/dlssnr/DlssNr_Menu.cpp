@@ -8375,7 +8375,7 @@ void RenderLighten(Config* config, float menuResScale)
         if (at < last && ImGui::IsItemHovered())
             ImGui::SetTooltip("%s", Lang::T("Forward: lighter"));
 
-        // Lighter does not help where it is not the graphics card one waits for.
+        // No word on what does not go faster: held at its frame limit, a game never does.
         const auto status = GetAutoStatus();
 
         const double before = fps[start], since = fps[(size_t) at];
@@ -8383,13 +8383,6 @@ void RenderLighten(Config* config, float menuResScale)
         if (at > (int) start && before > 0.0 && since > 0.0)
         {
             ImGui::Text(Lang::T("The game drew %.0f images a second at the start, and %.0f here."), before, since);
-
-            if (since < before * 1.04)
-            {
-                ImGui::PushStyleColor(ImGuiCol_Text, orange);
-                ImGui::TextWrapped("%s", Lang::T("A lighter DLSS 5 does not help here: something else holds the game back. Go back to the start, you lose nothing by it."));
-                ImGui::PopStyleColor();
-            }
         }
         else if (at > (int) start && before > 0.0)
             ImGui::TextDisabled("%s", Lang::T("Counting for a few seconds whether it helps..."));

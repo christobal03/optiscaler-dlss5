@@ -1,6 +1,7 @@
 #include "pch.h"
 #include "input_system_internal.h"
 
+#include <chrono>
 #include <algorithm>
 #include <intrin.h>
 #include <bitset>
@@ -431,6 +432,11 @@ void DrainXInputKeystrokesLocked()
     // Menu-time keystrokes are dropped, owed releases wait for the game's next read
     constexpr DWORD MaxDrainPerUser = 256;
 
+    // Some controller drivers answer without end for controllers that are not there: 77 ms of the game's frame for three of them, each time
+    // the menu opened or closed.
+    const auto start = std::chrono::steady_clock::now();
+    const auto tooLong = [&] { return std::chrono::steady_clock::now() - start > std::chrono::milliseconds(3); };
+
     for (std::size_t i = 0; i < XInputModuleCount; ++i)
     {
         const auto& hooks = XInputModules[i];
@@ -453,7 +459,8 @@ void DrainXInputKeystrokesLocked()
                     result = hooks.GetKeystroke(userIndex, 0, &keystroke);
                 }
 
-                if (result != ERROR_SUCCESS)
+                // Nothing was pressed or let go: it is no keystroke, and there will be another like it.
+                if (result != ERROR_SUCCESS || (keystroke.VirtualKey == 0 && keystroke.Flags == 0) || tooLong())
                     break;
 
                 if (IsOwedXInputReleaseLocked(keystroke))

@@ -4674,8 +4674,6 @@
       "La frame gen FSR ne peut pas d\303\251marrer dans ce jeu : il ne reste rien de libre sur la carte pour afficher ses images." },
     { "The game drew %.0f images a second at the start, and %.0f here.",
       "Le jeu faisait %.0f images par seconde au d\303\251part, et %.0f ici." },
-    { "A lighter DLSS 5 does not help here: something else holds the game back. Go back to the start, you lose nothing by it.",
-      "All\303\251ger DLSS 5 n'aide pas ici : autre chose freine le jeu. Reviens au d\303\251part, tu n'y perds rien." },
     { "Counting for a few seconds whether it helps...",
       "Je compte quelques secondes pour voir si \303\247a aide..." },
     { "The game stopped soon after the frame generation began, so it is off now. To try it again: the tab Frame Gen.",
