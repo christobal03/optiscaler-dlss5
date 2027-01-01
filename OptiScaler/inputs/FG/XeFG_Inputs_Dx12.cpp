@@ -252,6 +252,12 @@ bool XeFGInputs::FillVelocity(IFGFeature_Dx12* fg, ID3D12GraphicsCommandList* cm
     if (cmdList == nullptr)
         cmdList = fg->GetUICommandList(index);
 
+    if (cmdList == nullptr)
+    {
+        LOG_ERROR("XeFG input: no command list for frame {}", index);
+        return false;
+    }
+
     static bool warned = false;
 
     if (!_reprojectionKnown[index] && !std::exchange(warned, true))

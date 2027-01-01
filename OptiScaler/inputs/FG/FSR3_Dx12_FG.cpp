@@ -1159,6 +1159,12 @@ void FSR3FG::ffxPresentCallback()
         if (cmdList == nullptr)
             cmdList = fg->GetUICommandList(fIndex);
 
+        if (cmdList == nullptr)
+        {
+            LOG_ERROR("No command list for the callback of frame {}", fIndex);
+            return;
+        }
+
         ddfg.commandList = cmdList;
 
         ResourceBarrier(cmdList, currentBuffer, D3D12_RESOURCE_STATE_PRESENT, D3D12_RESOURCE_STATE_COPY_SOURCE);
@@ -1255,6 +1261,12 @@ void FSR3FG::ffxPresentCallback()
 
         if (cmdList == nullptr)
             cmdList = fg->GetUICommandList(fIndex);
+
+        if (cmdList == nullptr)
+        {
+            LOG_ERROR("No command list for the callback of frame {}", fIndex);
+            return;
+        }
 
         cdfgp.commandList = cmdList;
 

@@ -23,6 +23,8 @@ void SyncedFG_Dx12::ReleaseObjects()
         _uiAllocatorFenceValues[i] = 0;
     }
 
+    _uiSpares.Release([](ID3D12CommandAllocator* a) { a->Release(); });
+
     _generator.reset();
     ReleaseTextures();
 }

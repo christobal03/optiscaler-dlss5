@@ -1,4 +1,5 @@
 #pragma once
+#include "SpareAllocators.h"
 #include "SysUtils.h"
 #include "IFGFeature.h"
 
@@ -81,6 +82,7 @@ class IFGFeature_Dx12 : public virtual IFGFeature
     UINT64 _uiFenceValue = 0;
     ID3D12Fence* _uiFence = nullptr;
     HANDLE _uiFenceEvent = nullptr;
+    SpareAllocators<ID3D12CommandAllocator> _uiSpares;
 
     std::unordered_map<FG_ResourceType, Dx12Resource> _frameResources[BUFFER_COUNT] {};
     std::unordered_map<FG_ResourceType, ID3D12Resource*> _resourceCopy[BUFFER_COUNT] {};
