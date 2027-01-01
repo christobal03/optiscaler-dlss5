@@ -4714,3 +4714,7 @@
       "O DLSS 5 trabalha numa imagem mais pequena, para o jogo ficar fluido." },
     { "to \"Save Settings\"",
       "para \"Guardar op\303\247\303\265es\"" },
+    { "Lighter corrections",
+      "Corre\303\247\303\265es mais leves" },
+    { "What is done beside DLSS 5 on every frame (trails, outlines, light, smoothing) is done at 70% of the picture too: about half\nas much work for the graphics card. The game's own picture stays whole.\n\nOnly where the size of DLSS 5 is set to 70% or less: above that there is finer detail to keep.\nTicking it loads DLSS 5 again once: a short stutter.",
+      "O que \303\251 feito ao lado do DLSS 5 em cada imagem (rastos, contornos, luz, suaviza\303\247\303\243o) \303\251 feito tamb\303\251m a 70 % da imagem: cerca de metade\ndo trabalho para a placa gr\303\241fica. A imagem do jogo continua inteira.\n\nS\303\263 quando o tamanho do DLSS 5 est\303\241 a 70 % ou menos: acima disso h\303\241 detalhes mais finos a guardar.\nMarcar a caixa carrega o DLSS 5 de novo uma vez: um pequeno solu\303\247o." },

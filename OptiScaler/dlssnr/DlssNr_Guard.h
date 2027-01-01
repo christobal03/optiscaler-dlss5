@@ -67,8 +67,9 @@ class Choke
     static constexpr double kUnknown = 5.0; // and so many where it was over from the start, and nothing is known of the game without that
     static constexpr double kSettle = 6.0; // after something was given back: Windows brings the rest in again
 
-    // taken, given: GB of this game; 0: not known. game: ms a frame, without DLSS 5. True: something is to be given back, now.
-    bool Sample(double seconds, double taken, double given, double left, double game, bool behind)
+    // taken, given: GB of this game; 0: not known. game: ms a frame, without DLSS 5. spent: Speed and the size have
+    // nothing more to give. True: something is to be given back, now.
+    bool Sample(double seconds, double taken, double given, double left, double game, bool behind, bool spent = false)
     {
         const bool over = given > 0.0 ? taken > given - 0.02 : left >= 0.0 && left < 0.1;
         _over = over ? 0.0 : _over + seconds;
@@ -86,6 +87,17 @@ class Choke
 
         _settle = std::max(_settle - seconds, 0.0);
 
+        // Half as long again is the memory. A fifth longer may be the scene, and where there is nothing else left to make lighter it goes
+        // the same way, a little later: 24 ms instead of 15 went on for a quarter of a minute (A Plague Tale, 01/01).
+        const bool held = near_ && behind && spent && usual > 0.0 && game > usual * 1.15 + 1.0 && _settle <= 0.0;
+        _spentFor = held ? _spentFor + seconds : 0.0;
+
+        if (_spentFor >= kUnknown)
+        {
+            _for = _spentFor = 0.0, _settle = kSettle;
+            return true;
+        }
+
         if (!near_ || !_slow || !behind || _settle > 0.0)
         {
             _for = 0.0;
@@ -95,7 +107,7 @@ class Choke
         if ((_for += seconds) < (usual > 0.0 ? kAfter : kUnknown))
             return false;
 
-        _for = 0.0, _settle = kSettle;
+        _for = _spentFor = 0.0, _settle = kSettle;
         return true;
     }
 
@@ -118,7 +130,7 @@ class Choke
     static constexpr int kMost = 90;
     double _ms[kMost] = {};
     int _n = 0, _at = 0;
-    double _over = 1e9, _for = 0.0, _settle = 0.0;
+    double _over = 1e9, _for = 0.0, _settle = 0.0, _spentFor = 0.0;
     bool _slow = false;
 };
 

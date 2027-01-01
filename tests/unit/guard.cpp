@@ -58,6 +58,28 @@ int main()
             first = i;
     CHECK(first >= 3 && first <= 6);
 
+    // A little over, 24 ms for 15: nothing is taken while Speed can still go up, and it is where it cannot.
+    Choke w;
+    for (int i = 0; i < 60; ++i)
+        CHECK(!w.Sample(1, 6.9, 7.0, 0.1, 15, false));
+    for (int i = 0; i < 20; ++i)
+        CHECK(!w.Sample(1, 7.08, 6.9, 0.0, 24, true, false));
+    Choke v;
+    for (int i = 0; i < 60; ++i)
+        CHECK(!v.Sample(1, 6.9, 7.0, 0.1, 15, false));
+    int gone = -1;
+    for (int i = 0; i < 20 && gone < 0; ++i)
+        if (v.Sample(1, 7.08, 6.9, 0.0, 24, true, true))
+            gone = i;
+    CHECK(gone == 4);
+    // With memory to spare a heavy scene is left alone, and one that is fast enough as well.
+    Choke x;
+    for (int i = 0; i < 80; ++i)
+        CHECK(!x.Sample(1, 5.0, 7.0, 2.0, i < 40 ? 15 : 24, i >= 40, true));
+    Choke q;
+    for (int i = 0; i < 80; ++i)
+        CHECK(!q.Sample(1, 7.08, 6.9, 0.0, i < 40 ? 15 : 24, false, true));
+
     // What goes, in order.
     Shed s;
     CHECK(s.Next(3, true) && s.passes == 1 && !s.small_);

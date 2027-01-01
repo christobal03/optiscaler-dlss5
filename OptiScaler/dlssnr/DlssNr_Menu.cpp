@@ -789,6 +789,28 @@ static int UsualPace(Config* config)
 }
 
 // The size between what is set and seven tenths of it, as the scenes ask for it (DlssNr_AutoSize.h).
+// Our corrections on a smaller copy of the frame (DlssNr_Small_Dx12.h).
+static void LighterCorrections(Config* config)
+{
+    bool lighter = config->DlssNrLighter.value_or_default();
+    const bool can = !config->DlssNrPreSr.value_or_default() && config->DlssNrWorkingScale.value_or_default() < 0.705f && !DlssNr::IsRunningVk() &&
+                     config->DlssNrCacheEnabled.value_or_default();
+
+    if (!can)
+        ImGui::BeginDisabled();
+
+    if (ImGui::Checkbox("Lighter corrections", &lighter))
+        config->DlssNrLighter = lighter;
+
+    if (!can)
+        ImGui::EndDisabled();
+
+    HelpMarker("What is done beside DLSS 5 on every frame (trails, outlines, light, smoothing) is done at 70% of the picture too: about half"
+               "\nas much work for the graphics card. The game's own picture stays whole."
+               "\n\nOnly where the size of DLSS 5 is set to 70% or less: above that there is finer detail to keep."
+               "\nTicking it loads DLSS 5 again once: a short stutter.");
+}
+
 static void SizeByItself(Config* config)
 {
     bool itself = config->DlssNrAutoSize.value_or_default();
@@ -1134,6 +1156,7 @@ static void SectionCalibrate(Config* config)
 
     SpeedByItself(config);
     SizeByItself(config);
+    LighterCorrections(config);
     ImGui::EndDisabled();
     FramesAndMemory(config);
 }
@@ -1387,6 +1410,7 @@ template <typename Visit> static void VisitProfile(Config& c, Visit&& visit)
     visit("Pace", c.DlssNrPace);
     visit("Auto", c.DlssNrAuto);
     visit("AutoSize", c.DlssNrAutoSize);
+    visit("LighterCorrections", c.DlssNrLighter);
     visit("AutoMinPace", c.DlssNrAutoMinPace);
     visit("AutoMaxLoad", c.DlssNrAutoMaxLoad);
     visit("CleanOutlines", c.DlssNrCleanOutlines);
@@ -1544,7 +1568,7 @@ static FlipState FlipRead(Config& config)
 static std::string FlipSaid(Config* config, const std::string& key, const std::string& value)
 {
     static constexpr struct { const char *key, *name, *off; } kNames[] = {
-        { "Pace", "Speed", nullptr }, { "Auto", "Adjust Speed by itself", nullptr }, { "AutoSize", "Adjust the size by itself", nullptr }, { "SharePasses", "Share between passes", nullptr }, { "Passes", "Passes", nullptr },
+        { "Pace", "Speed", nullptr }, { "Auto", "Adjust Speed by itself", nullptr }, { "AutoSize", "Adjust the size by itself", nullptr }, { "LighterCorrections", "Lighter corrections", nullptr }, { "SharePasses", "Share between passes", nullptr }, { "Passes", "Passes", nullptr },
         { "Periphery", "Periphery", nullptr }, { "FirstPassSmall", "Smaller first pass", nullptr }, { "FirstPassHalf", "First pass at half", nullptr }, { "FirstPassRatio", "Size of the first pass", nullptr },
         { "CutPasses", "Cut passes in two", nullptr },
         { "CleanOutlines", "Clean outlines", nullptr }, { "WorkingScale", "Model resolution", nullptr },
@@ -3297,6 +3321,7 @@ static void GroupPerformance(Config* config)
                    "\n\nNot used before the upscaler (pre-SR), which already works on fewer pixels.");
 
     SizeByItself(config);
+    LighterCorrections(config);
 
     if (scalePercent > 100 && !preSrOn)
     {

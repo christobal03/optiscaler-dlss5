@@ -36,6 +36,7 @@
 #include "DlssNr_Effects.h"
 #include "DlssNr_Spread_Dx12.h"
 #include "DlssNr_FarDepth_Dx12.h"
+#include "DlssNr_Small_Dx12.h"
 #include "DlssNr_Steady_Dx12.h"
 #include "DlssNr_Hold_Dx12.h"
 #include "DlssNr_DepthSense_Dx12.h"
@@ -569,6 +570,20 @@ std::unique_ptr<DlssNrEditCache_Dx12> g_cache;
 std::unique_ptr<DlssNrOutline_Dx12> g_outline;
 std::unique_ptr<DlssNrFarDepth_Dx12> g_farDepth;
 std::unique_ptr<DlssNrSteady_Dx12> g_steady;
+
+// All of it on a smaller copy of the frame (DlssNr_Small_Dx12.h).
+struct SmallState
+{
+    std::unique_ptr<DlssNrSmall_Dx12> shader;
+    ID3D12Resource* tex = nullptr;    // the copy the pass works on
+    ID3D12Resource* before = nullptr; // the same, as it was
+    ID3D12Resource* whole = nullptr;  // the frame as it was
+    ID3D12Resource* target = nullptr; // what this frame's goes on, in its usual state; null: not on this one
+    float part = 1.0f;                // of the picture, 1: all of it
+    float dark = 0.002f;
+    DlssNrSizes::Size full;
+};
+SmallState g_small;
 std::shared_ptr<DlssNrPeriphery_Dx12> g_periphery;
 unsigned long long g_steadyAt = 0; // the frame it last ran on
 std::unique_ptr<DlssNrHold_Dx12> g_hold;
@@ -726,6 +741,12 @@ std::atomic<int> g_shedPasses = 0;
 std::atomic<bool> g_shedSmall = false;
 bool g_shedTakes = false; // this very frame all of it is made again, as it is set
 std::atomic<bool> g_choking = false; // what is read of the game just now is not what it takes
+
+// What the game's picture measures: the pass may work on a smaller copy of it.
+DlssNrSizes::Size FullPicture()
+{
+    return g_small.part < 1.0f ? g_small.full : DlssNrSizes::Size { g_nr.width, g_nr.height };
+}
 
 float EffWorkScale(const Config& cfg)
 {
@@ -1250,6 +1271,7 @@ void CheckCaptureTrigger()
             else if (k == "Pace") c->DlssNrPace = v;
             else if (k == "Auto") c->DlssNrAuto = b;
             else if (k == "AutoSize") c->DlssNrAutoSize = b;
+            else if (k == "LighterCorrections") c->DlssNrLighter = b;
             else if (k == "CacheInterval") c->DlssNrCacheInterval = (uint32_t) v;
             else if (k == "CacheAdaptive") c->DlssNrCacheAdaptive = b;
             else if (k == "CacheAdaptiveThreshold") c->DlssNrCacheAdaptiveThreshold = v;
@@ -4470,6 +4492,11 @@ bool StandAside(const Config& cfg)
     const double away = last.QuadPart != 0 ? (double) (now.QuadPart - last.QuadPart) / (double) frequency.QuadPart : 0.0;
     last = now;
 
+    // What its frames take of late. Where all of them take that long none is the first after a loading: every second one was left alone.
+    static double usual = 0.0;
+    const double before = usual;
+    usual += (std::min(away, 0.3) - usual) * 0.3;
+
     if (g_gameMade.exchange(false) && cfg.DlssNrSafeStart.value_or_default())
     {
         g_journal.Event("standing aside: the game has just made its DLSS feature");
@@ -4487,7 +4514,7 @@ bool StandAside(const Config& cfg)
     // A fifth of a second without a frame: the game is leaving a scene or loading one, and the frame that comes after is
     // the one the GPU was lost on (15.55 s in Silent Hill 2's journal). It goes through as the game made it, and what
     // follows starts afresh.
-    if (!aside && away > 0.2 && cfg.DlssNrSafeStart.value_or_default())
+    if (!aside && away > 0.2 && away > before * 2.5 && cfg.DlssNrSafeStart.value_or_default())
     {
         g_journal.Event("one frame left alone, %.2f s after the last", away);
         g_nr.reset = true;
@@ -4530,7 +4557,7 @@ bool AutoSizeTick(const Config& cfg, double span, const DlssNrAuto::Longest& fra
     const double passes = pace > 1 ? std::max(model - g_costCached, model * 0.3) : model;
     const float set = cfg.DlssNrWorkingScale.value_or_default();
     g_autoSize.SetFloor(DlssNrAuto::SizeController::FloorFor(set));
-    const DlssNrSizes::Size picture { g_nr.width, g_nr.height };
+    const DlssNrSizes::Size picture = FullPicture();
     auto cost = [&](int level) { return DlssNrSizes::Cost(DlssNrSizes::Of(picture, set * DlssNrAuto::SizeController::kPart[level])); };
     const int was = g_autoSize.Level();
     const double maxLoad = std::clamp(cfg.DlssNrAutoMaxLoad.value_or_default(), 50.0f, 99.0f);
@@ -4582,7 +4609,7 @@ bool ShedTick(Config& cfg, double span, bool behind)
             return false;
     }
 
-    const DlssNrSizes::Size picture { g_nr.width, g_nr.height };
+    const DlssNrSizes::Size picture = FullPicture();
     const float smallest = scale * DlssNrAuto::SizeController::kPart[DlssNrAuto::SizeController::FloorFor(scale)];
 
     // Behind a loading nobody sees it come back.
@@ -4625,7 +4652,10 @@ bool ShedTick(Config& cfg, double span, bool behind)
         g_memoryLeft = std::max(given - taken, 0.0);
     }
 
-    const bool now = g_meterRead.valid && g_choke.Sample(span, taken, given, g_memoryLeft, game, behind);
+    // Speed as high as it may go and the size as small: there is nothing else to make lighter.
+    const int highest = g_auto.beyond ? DlssNrAuto::Controller::kMost : DlssNrAuto::Controller::Known(std::clamp(cfg.DlssNrMaxPace.value_or_default(), 1, DlssNrAuto::Controller::kMost));
+    const bool spent = (!g_auto.active || g_auto.controller.Pace() >= highest) && (!AutoSizeCan(cfg) || g_autoSize.Level() >= DlssNrAuto::SizeController::FloorFor(scale));
+    const bool now = g_meterRead.valid && g_choke.Sample(span, taken, given, g_memoryLeft, game, behind, spent);
     g_choking = g_choke.Now();
 
     if (!now)
@@ -5881,7 +5911,7 @@ void LabEnd(Config& cfg, bool complete, const std::string& said)
 bool LabCombos(double whole, double half)
 {
     Lab& l = g_labNow;
-    const auto cost = DlssNrChoose::Cost::From(whole, half, { g_nr.width, g_nr.height });
+    const auto cost = DlssNrChoose::Cost::From(whole, half, FullPicture());
     l.room.Measured(l.ran, cost, l.ranPace, l.ranMean);
     l.combos = DlssNrChoose::Combos(cost, l.room, l.thorough);
     g_labCost = cost, g_labRoom = l.room;
@@ -6429,7 +6459,7 @@ void CostTick()
             // Another resolution is another game.
             static unsigned long long size = 0;
 
-            if (const auto is = (unsigned long long) g_nr.width << 32 | g_nr.height; std::exchange(size, is) != is)
+            if (const auto is = (unsigned long long) FullPicture().w << 32 | FullPicture().h; std::exchange(size, is) != is)
                 g_costHeavy.Clear();
 
             if (!g_choking)
@@ -6805,7 +6835,7 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
     //
     // Pre-SR hands the pass its own copy of the colour instead, which arrives as a UAV.
     const D3D12_RESOURCE_STATES outputArrival =
-        g_preSrDispatch ? D3D12_RESOURCE_STATE_UNORDERED_ACCESS : OutputRestState();
+        g_preSrDispatch || g_small.target != nullptr ? D3D12_RESOURCE_STATE_UNORDERED_ACCESS : OutputRestState();
 
     Barrier(cmdList, target, outputArrival, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
 
@@ -6964,6 +6994,11 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
     // (long intervals: faster, and steadier frame times). The comparison key's vanilla mode is the model at
     // full size.
     float workScale = g_preSrDispatch && !cfg.DlssNrPreSrReduced.value_or_default() ? 1.0f : EffWorkScale(cfg);
+
+    // Of the picture as the game has it, and this may be a smaller copy of it.
+    if (g_small.target != nullptr && workScale <= 1.0f)
+        workScale = workScale / g_small.part > 0.99f ? 1.0f : workScale / g_small.part;
+
     workScale = workScale < 0.25f ? 0.25f : (workScale > 2.0f ? 2.0f : workScale);
     auto workSize = DlssNrSizes::Of({ width, height }, workScale);
 
@@ -7527,6 +7562,7 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
     g_nr.gamePreExposure = frame.PreExposure;
 
     float whitePoint = ResolveWhitePoint(cfg, isHdrBuffer);
+    g_small.dark = whitePoint / 512.0f;
 
     // Zero-latency exposure (D3D12, source 1): when the game hands us a live exposure texture, the
     // white point is recomputed in-shader every frame from it (ExposurePreMul / exposure) instead of
@@ -10427,10 +10463,35 @@ void NoteFrame(const Config& cfg)
     g_journal.Frame(text);
 }
 
+// What the pass did to the small copy, on the frame itself. The copy is in UNORDERED_ACCESS and left so.
+void LayOnWhole(ID3D12GraphicsCommandList* cmdList)
+{
+    if (g_small.target == nullptr)
+        return;
+
+    const DlssNrEffects::Timed timed(cmdList, DlssNrEffects::Cost_Apply);
+    constexpr auto read = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
+    constexpr auto rest = D3D12_RESOURCE_STATE_UNORDERED_ACCESS;
+    const auto usual = OutputRestState();
+    Barrier(cmdList, g_small.target, usual, D3D12_RESOURCE_STATE_COPY_SOURCE);
+    Barrier(cmdList, g_small.whole, rest, D3D12_RESOURCE_STATE_COPY_DEST);
+    cmdList->CopyResource(g_small.whole, g_small.target);
+    Barrier(cmdList, g_small.whole, D3D12_RESOURCE_STATE_COPY_DEST, read);
+    Barrier(cmdList, g_small.target, D3D12_RESOURCE_STATE_COPY_SOURCE, rest);
+    Barrier(cmdList, g_small.tex, rest, read);
+    Barrier(cmdList, g_small.before, rest, read);
+    g_small.shader->Lay(cmdList, g_small.whole, g_small.tex, g_small.before, g_small.target, g_small.dark);
+    Barrier(cmdList, g_small.before, read, rest);
+    Barrier(cmdList, g_small.tex, read, rest);
+    Barrier(cmdList, g_small.whole, read, rest);
+    Barrier(cmdList, g_small.target, rest, usual);
+}
+
 // The end of the pass's GPU timing, shared by the model path and the edit cache's cached frames.
 void FinishPassTiming(ID3D12GraphicsCommandList* cmdList, ID3D12CommandQueue* timingQueue)
 {
     g_watchApplied = true;
+    LayOnWhole(cmdList);
     NoteFrame(*Config::Instance());
 
     if (g_turn != nullptr)
@@ -11585,7 +11646,7 @@ CostStatus GetCosts()
     s.calibrated = g_calDone, s.good = g_calGood;
     s.undo = g_calUndo.has_value();
     s.problem = g_calProblem;
-    s.width = g_nr.width, s.height = g_nr.height;
+    s.width = FullPicture().w, s.height = FullPicture().h;
     s.pictureChosen = g_pictureChosen;
     s.picture = g_picture, s.pictureReckoned = g_pictureReckoned, s.pictureNoise = g_pictureNoise;
 
@@ -12914,7 +12975,81 @@ static bool FilmPending()
 }
 
 static void SameDevice(ID3D12DeviceChild* of);
-static void WatchColours(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* target);
+
+static void LetSmallGo()
+{
+    for (ID3D12Resource** r : { &g_small.tex, &g_small.before, &g_small.whole })
+        ParkNrResource(*r);
+
+    g_small.part = 1.0f;
+}
+
+// The frame made small for the pass to work on, where that is asked for and loses nothing: what it is to be given then, or null. depth and
+// motion go on as they are: the pass goes by parts of the picture.
+static ID3D12Resource* MakeSmall(ID3D12GraphicsCommandList* cmdList, ID3D12Device* device, ID3D12Resource* target)
+{
+    const Config& cfg = *Config::Instance();
+    const D3D12_RESOURCE_DESC td = target->GetDesc();
+    static bool broken = false;
+    const bool on = !broken && cfg.DlssNrLighter.value_or_default() && EffEnabled(cfg) && ActiveCompare() != 1 && cfg.DlssNrCacheEnabled.value_or_default() &&
+                    cfg.DlssNrWorkingScale.value_or_default() < DlssNrSmall_Dx12::kPart + 0.005f && !cfg.DlssNrCacheAsync.value_or_default() &&
+                    !cfg.DlssNrUseProxy.value_or_default() && td.Dimension == D3D12_RESOURCE_DIMENSION_TEXTURE2D && td.SampleDesc.Count == 1 && td.Height >= 300;
+    g_small.target = nullptr;
+    std::lock_guard<std::mutex> nrLock(g_nrMutex);
+
+    if (!on)
+    {
+        if (g_small.tex != nullptr)
+            LetSmallGo();
+
+        return nullptr;
+    }
+
+    if (g_small.shader == nullptr)
+    {
+        g_small.shader = std::make_unique<DlssNrSmall_Dx12>();
+        g_small.shader->Init(device);
+    }
+
+    const DlssNrSizes::Size full { (unsigned int) td.Width, td.Height }, less = DlssNrSizes::Of(full, DlssNrSmall_Dx12::kPart);
+    const DXGI_FORMAT format = TypedGuideFormat(td.Format);
+
+    if (g_small.tex != nullptr)
+    {
+        const D3D12_RESOURCE_DESC have = g_small.tex->GetDesc();
+
+        if (g_small.full != full || have.Width != less.w || have.Height != less.h || have.Format != format)
+            LetSmallGo();
+    }
+
+    if (g_small.tex == nullptr && g_small.shader->Ready())
+    {
+        g_small.tex = CreateScratch(device, format, less.w, less.h);
+        g_small.before = CreateScratch(device, format, less.w, less.h);
+        g_small.whole = CreateScratch(device, format, full.w, full.h);
+        LOG_INFO("DLSS-NR: our corrections at {}x{} of {}x{}", less.w, less.h, full.w, full.h);
+    }
+
+    if (g_small.tex == nullptr || g_small.before == nullptr || g_small.whole == nullptr)
+    {
+        broken = true;
+        LetSmallGo();
+        LOG_WARN("DLSS-NR: our corrections stay at the size of the picture, a smaller copy could not be made");
+        return nullptr;
+    }
+
+    g_small.full = full;
+    g_small.part = DlssNrSmall_Dx12::kPart;
+
+    constexpr auto read = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
+    const DlssNrEffects::Timed timed(cmdList, DlssNrEffects::Cost_Apply);
+    Barrier(cmdList, target, OutputRestState(), read);
+    g_small.shader->Shrink(cmdList, target, g_small.tex, g_small.before);
+    Barrier(cmdList, target, read, OutputRestState());
+    g_small.target = target;
+    return g_small.tex;
+}
+static void WatchColours(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* target, D3D12_RESOURCE_STATES usual);
 
 void EvaluateAfterUpscale(ID3D12GraphicsCommandList* cmdList, NVSDK_NGX_Parameter* params,
                           ID3D12CommandQueue* timingQueue)
@@ -13076,6 +13211,13 @@ void EvaluateAfterUpscale(ID3D12GraphicsCommandList* cmdList, NVSDK_NGX_Paramete
     if (preSrRan)
     {
         ++g_passBefore;
+
+        if (g_small.tex != nullptr)
+        {
+            std::lock_guard<std::mutex> nrLock(g_nrMutex);
+            LetSmallGo();
+        }
+
         lookAtResult();
         return;
     }
@@ -13166,28 +13308,43 @@ void EvaluateAfterUpscale(ID3D12GraphicsCommandList* cmdList, NVSDK_NGX_Paramete
     if (g_compose == nullptr)
         g_compose = std::make_unique<DlssNr_Dx12>("Neural Rendering", device);
 
-    device->Release();
-
     if (g_compose == nullptr)
     {
+        device->Release();
         ReportSkipOnce("the pass could not be created");
         return;
     }
 
+    ID3D12Resource* worked = nullptr;
+    const bool smallBefore = g_small.part < 1.0f;
+
+    if (filmSafe)
+    {
+        ScopedNrStateEnvelope envelope(cmdList);
+        worked = MakeSmall(cmdList, device, target);
+    }
+
+    device->Release();
+
+    // Nothing of what was carried is as large as the picture any more.
+    if (smallBefore != (worked != nullptr))
+        frame.Reset = true;
+
     ++g_passAfter;
     g_watchApplied = false;
     frame.Reset = frame.Reset || g_watchForget;
-    g_compose->Dispatch(cmdList, target, depth, motion, target, frame, timingQueue);
+    g_compose->Dispatch(cmdList, worked != nullptr ? worked : target, depth, motion, worked != nullptr ? worked : target, frame, timingQueue);
     g_watchForget = g_watchForget && !g_watchApplied;
+    g_small.target = nullptr;
 
     if (filmSafe)
-        WatchColours(cmdList, target);
+        WatchColours(cmdList, worked != nullptr ? worked : target, worked != nullptr ? D3D12_RESOURCE_STATE_UNORDERED_ACCESS : OutputRestState());
 
     lookAtResult();
 }
 
 // Whether what DLSS 5 has made of this frame is of a colour it can be, and what is done where it is not.
-static void WatchColours(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* target)
+static void WatchColours(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* target, D3D12_RESOURCE_STATES usual)
 {
     const Config& cfg = *Config::Instance();
     DlssNrWatch::Reading read;
@@ -13243,7 +13400,7 @@ static void WatchColours(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* tar
 
     {
         ScopedNrStateEnvelope envelope(cmdList);
-        g_watch->Look(device, cmdList, g_nr.hdrCopy, target, OutputRestState());
+        g_watch->Look(device, cmdList, g_nr.hdrCopy, target, usual);
     }
 
     if (g_compose != nullptr)
@@ -14017,6 +14174,14 @@ void Shutdown()
     g_steps.Release();
     g_farDepth.reset();
     g_steady.reset();
+
+    for (ID3D12Resource** r : { &g_small.tex, &g_small.before, &g_small.whole })
+        if (*r != nullptr)
+            (*r)->Release(), *r = nullptr;
+
+    g_small.shader.reset();
+    g_small.target = nullptr;
+    g_small.part = 1.0f;
     g_hold.reset();
     g_depthSense.reset();
     g_film.reset();

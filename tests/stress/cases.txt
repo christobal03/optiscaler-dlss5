@@ -54,3 +54,4 @@ green-forgets|300||SafeStart=false|MODEL_SICK=1,60,1,9
 green-anew|400||SafeStart=false|MODEL_SICK=1,60,0,1
 green-carried|400||SafeStart=false;;CacheEnabled=true;;Pace=4;;Passes=2|MODEL_SICK=1,30,0,2
 green-for-good|1100||SafeStart=false|MODEL_SICK=1,20,0,99
+lighter|720|65:set:WorkingScale=0.5,130:set:WorkingScale=0.7,195:set:LighterCorrections=false,260:set:LighterCorrections=true,325:set:WorkingScale=1,390:set:WorkingScale=0.6,455:set:Periphery=true,520:size:800x450,585:set:Passes=3,650:set:Periphery=false;WorkingScale=0.5|SafeStart=false;;CacheEnabled=true;;Pace=4;;Passes=2;;FirstPassSmall=true;;WorkingScale=0.7;;LighterCorrections=true|STRESS_WIDTH=640
