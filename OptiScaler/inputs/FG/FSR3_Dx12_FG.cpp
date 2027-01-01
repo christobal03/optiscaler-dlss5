@@ -354,9 +354,7 @@ static void ReleaseBuffers()
 
     // The game's own, and gone with its context: the next present called into what it had freed.
     _presentCallback = nullptr;
-    _presentCallbackUserContext = nullptr;
     _fgCallback = nullptr;
-    _fgCallbackUserContext = nullptr;
 
     for (auto& ui : _uiRes)
         ui = {};
