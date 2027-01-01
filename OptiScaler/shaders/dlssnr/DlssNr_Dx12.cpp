@@ -13112,7 +13112,7 @@ static ID3D12Resource* MakeSmall(ID3D12GraphicsCommandList* cmdList, ID3D12Devic
     const float wanted = g_smallStays ? DlssNrSmall_Dx12::kPart : DlssNrSmall_Dx12::PartFor(cfg.DlssNrWorkingScale.value_or_default());
     const bool on = !broken && cfg.DlssNrLighter.value_or_default() && EffEnabled(cfg) && ActiveCompare() != 1 && cfg.DlssNrCacheEnabled.value_or_default() &&
                     wanted < 1.0f && !cfg.DlssNrCacheAsync.value_or_default() &&
-                    !cfg.DlssNrUseProxy.value_or_default() && td.Dimension == D3D12_RESOURCE_DIMENSION_TEXTURE2D && td.SampleDesc.Count == 1 && td.Height >= 300;
+                    !cfg.DlssNrUseProxy.value_or_default() && td.Dimension == D3D12_RESOURCE_DIMENSION_TEXTURE2D && td.SampleDesc.Count == 1 && td.Height >= 160;
     g_small.target = nullptr;
     std::lock_guard<std::mutex> nrLock(g_nrMutex);
 
