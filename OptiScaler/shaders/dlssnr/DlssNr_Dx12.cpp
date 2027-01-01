@@ -8718,8 +8718,7 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
                 g_spread->Restart(pass);
                 g_frameKind = pass > 0 ? 6 : 4;
 
-                if (pass > 0)
-                    g_nr.passReset[pass] = false;
+                g_nr.passReset[pass] = false;
             }
             else
             {
@@ -8808,8 +8807,7 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
             g_spreadKeptPasses = (unsigned int) pass + 1;
             g_frameKind = pass > 0 ? 6 : 4;
 
-            if (pass > 0)
-                g_nr.passReset[pass] = false;
+            g_nr.passReset[pass] = false;
         }
         else
         {

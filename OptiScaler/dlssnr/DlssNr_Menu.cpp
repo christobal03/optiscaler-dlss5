@@ -3228,8 +3228,23 @@ static void GroupPerformance(Config* config)
     if (preSrOn)
         ImGui::BeginDisabled();
 
+    const int scaleBefore = scalePercent;
+
     if (ImGui::SliderInt("Model resolution", &scalePercent, 25, 200, "%d%%"))
+    {
+        // With the gamepad or the keys a step is a hundredth of the slider, 1.75: it went from 99 to 101. By fives, and one by one when it is
+        // asked to go finer. The mouse, and a number that is typed, go where they like.
+        const bool typed = ImGui::TempInputIsActive(ImGui::GetItemID());
+
+        if (!typed && ImGui::GetCurrentContext()->ActiveIdSource != ImGuiInputSource_Mouse && scalePercent != scaleBefore)
+        {
+            const bool up = scalePercent > scaleBefore, fine = ImGui::IsKeyDown(ImGuiKey_NavGamepadTweakSlow) || ImGui::GetIO().KeyCtrl;
+            scalePercent = fine ? scaleBefore + (up ? 1 : -1) : up ? scaleBefore / 5 * 5 + 5 : (scaleBefore + 4) / 5 * 5 - 5;
+            scalePercent = std::clamp(scalePercent, 25, 200);
+        }
+
         pendingScale = scalePercent;
+    }
 
     if (ImGui::IsItemDeactivatedAfterEdit() && pendingScale >= 0)
     {

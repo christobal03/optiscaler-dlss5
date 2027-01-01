@@ -15,6 +15,7 @@ struct Feature
     ID3D12Device* device = nullptr;
     unsigned int width = 0, height = 0;
     unsigned int atW = 0, atH = 0; // what it last worked at
+    int forgot = 0; // runs in a row that were told to forget
     ID3D12Resource* weights = nullptr; // the video memory a pass takes
     unsigned long long usedAt = 0; // the game's frame it last ran on
     int number = 0, runs = 0;
@@ -159,6 +160,12 @@ static int Evaluate(ID3D12GraphicsCommandList* list, void* feature, Block* block
     }
 
     f->atW = width, f->atH = height;
+
+    // Told on every run to forget what came before: it never settles, and the picture shimmers.
+    f->forgot = reset ? f->forgot + 1 : 0;
+
+    if (f->forgot == 12)
+        Fault("evaluate: told to forget 12 times in a row, at %ux%u", width, height);
 
     if (cd.Width < width || cd.Height < height || od.Width < width || od.Height < height)
         Fault("evaluate: %ux%u read of a picture of %llux%u, written to one of %llux%u", width, height, cd.Width, cd.Height, od.Width, od.Height);
