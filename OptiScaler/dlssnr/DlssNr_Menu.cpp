@@ -9029,6 +9029,10 @@ static void HeavyAsk(Config* config)
     if (ImGui::Button("Put it on all the same", wide))
         did = 1;
 
+    // Back, as everywhere else in the menu.
+    if (did == 0 && !ImGui::IsWindowAppearing() && (ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, false) || ImGui::IsKeyPressed(ImGuiKey_Escape, false)))
+        did = 3;
+
     if (did == 1 || did == 2)
         FlipPut(config, h.before, h.asked);
 
