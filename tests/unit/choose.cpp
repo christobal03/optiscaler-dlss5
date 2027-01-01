@@ -41,6 +41,18 @@ static void Betweens(const Cost& cost)
 
 int main()
 {
+    // By steps: the two that were measured are kept, more never costs less, and the Lab of Kingdom Come comes out (the sizes of then were not the ones beside that cost less).
+    {
+        const Cost c = Cost::From(16.145, 5.692, { 2560, 1440 });
+        CHECK(std::abs(c.One(100) - 16.145) < 0.01 && std::abs(c.One(50) - 5.692) < 0.01);
+        const double seen[] = { 15.289, 13.877, 12.393, 10.551, 10.080, 8.452, 7.788, 6.699, 6.352 };
+
+        for (int i = 0; i < 9; ++i)
+            CHECK(c.One(95 - 5 * i) < seen[i] + 0.6 && c.One(95 - 5 * i) > seen[i] - 1.1 && c.One(95 - 5 * i) <= c.One(100 - 5 * i) + 1e-9);
+
+        CHECK(Cost::From(1.0, 0.39).One(70) == Cost::From(1.0, 0.39, { 0, 0 }).One(70));
+    }
+
     const Cost cost = Cost::From(16.14, 5.72);
     Betweens(cost);
     std::mt19937 r(3);

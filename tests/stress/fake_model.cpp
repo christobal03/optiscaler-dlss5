@@ -5,6 +5,7 @@
 #include <d3d12.h>
 #include <atomic>
 #include <set>
+#include "../../OptiScaler/dlssnr/DlssNr_Sizes.h"
 
 namespace
 {
@@ -13,6 +14,7 @@ struct Feature
     unsigned int magic = 0x4D4F444C;
     ID3D12Device* device = nullptr;
     unsigned int width = 0, height = 0;
+    unsigned int atW = 0, atH = 0; // what it last worked at
     ID3D12Resource* weights = nullptr; // the video memory a pass takes
     unsigned long long usedAt = 0; // the game's frame it last ran on
     int number = 0, runs = 0;
@@ -22,7 +24,7 @@ struct Feature
 
 std::set<Feature*> g_alive;
 std::mutex g_mutex;
-std::atomic<int> g_created = 0, g_released = 0, g_ran = 0;
+std::atomic<int> g_created = 0, g_released = 0, g_ran = 0, g_resized = 0;
 size_t g_most = 0;
 unsigned long long g_frame = 0, g_done = 0; // the game's, given by stress_frame: the one being recorded, the last the GPU has finished
 
@@ -140,8 +142,23 @@ static int Evaluate(ID3D12GraphicsCommandList* list, void* feature, Block* block
     if (wrong != 0)
         Fault("evaluate: %d of 5 are of another device than the model", wrong);
 
-    if (f->width != width || f->height != height)
+    // A smaller picture is one it can work at, as the real one does, if it is told to forget what it remembers of the other.
+    if ((f->width != width || f->height != height) && !DlssNrSizes::Holds({ f->width, f->height }, { width, height }))
         Fault("evaluate: asked for %ux%u of a model made for %ux%u", width, height, f->width, f->height);
+
+    if (f->atW != 0 && (f->atW != width || f->atH != height))
+    {
+        ++g_resized;
+
+        // MODEL_REFUSES_SIZE: as one that cannot.
+        if (getenv("MODEL_REFUSES_SIZE") != nullptr)
+            return (int) 0xBAD00005;
+
+        if (!reset)
+            Fault("evaluate: from %ux%u to %ux%u without being told to forget", f->atW, f->atH, width, height);
+    }
+
+    f->atW = width, f->atH = height;
 
     if (cd.Width < width || cd.Height < height || od.Width < width || od.Height < height)
         Fault("evaluate: %ux%u read of a picture of %llux%u, written to one of %llux%u", width, height, cd.Width, cd.Height, od.Width, od.Height);

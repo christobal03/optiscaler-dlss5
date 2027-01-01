@@ -4,6 +4,8 @@
 // is shown. The first place takes four to six rounds; at the others the two that were left there meet again.
 // Knows nothing of the GPU nor of the game.
 
+#include "DlssNr_Sizes.h"
+
 #include <algorithm>
 #include <cmath>
 #include <vector>
@@ -18,21 +20,33 @@ struct Combo
     bool operator==(const Combo& o) const { return passes == o.passes && size == o.size && (passes < 2 || first == o.first); }
 };
 
-// What one pass costs: some of it whatever the size, the rest goes with its pixels.
+// What one pass costs: some of it whatever the size, the rest goes with its pixels. By steps, where the size of the picture is known.
 struct Cost
 {
     double still = 0.0, pixels = 0.0;
+    DlssNrSizes::Size picture;
 
     // Of one pass, at the whole size and at half of it.
-    static Cost From(double whole, double half)
+    static Cost From(double whole, double half, DlssNrSizes::Size picture = {})
     {
         Cost c;
+        c.picture = picture;
         c.pixels = std::max((whole - half) / 0.75, 0.0);
         c.still = std::max(whole - c.pixels, 0.0);
         return c;
     }
 
-    double One(int size) const { return still + pixels * size * size * 1e-4; }
+    double One(int size) const
+    {
+        if (picture.w == 0 || picture.h == 0 || size < 25 || size > 100)
+            return still + pixels * size * size * 1e-4;
+
+        // Between the two that were measured, as the model itself goes from one to the other (DlssNr_Sizes.h).
+        auto at = [&](int s) { return DlssNrSizes::Cost(DlssNrSizes::Of(picture, (float) s * 0.01f)); };
+        const double low = at(50), part = (at(size) - low) / std::max(at(100) - low, 0.01);
+        return std::max(still + pixels * (0.25 + 0.75 * part), 0.05);
+    }
+
     double Of(const Combo& c) const { return c.passes < 2 ? One(c.size) : One(c.first) + (c.passes - 1) * One(c.size); }
 };
 

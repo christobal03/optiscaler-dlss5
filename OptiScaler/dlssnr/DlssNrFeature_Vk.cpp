@@ -8,6 +8,7 @@
 #include <Util.h>
 #include <NVNGX_Parameter.h>
 
+#include <dlssnr/DlssNr_Sizes.h>
 #include <shaders/dlssnr/DlssNr_Vk.h>
 #include <shaders/output_scaling/OS_Vk.h>
 
@@ -626,8 +627,8 @@ void EvaluateAfterUpscaleVk(VkCommandBuffer cmdBuffer, NVSDK_NGX_Parameter* para
     // Above 1 the model supersamples (up to 2x): the proxy is enlarged, the model runs above native,
     // and superDown averages the answer back. Vulkan matches the D3D12 cap.
     const float workScale = std::clamp(cfg.DlssNrWorkingScale.value_or_default(), 0.25f, 2.0f);
-    const uint32_t workWidth = (uint32_t) (width * workScale + 0.5f);
-    const uint32_t workHeight = (uint32_t) (height * workScale + 0.5f);
+    const auto workSize = DlssNrSizes::Of({ width, height }, workScale);
+    const uint32_t workWidth = workSize.w, workHeight = workSize.h;
     const bool reduced = workWidth != width || workHeight != height;
 
     g_vk.instance = instance;

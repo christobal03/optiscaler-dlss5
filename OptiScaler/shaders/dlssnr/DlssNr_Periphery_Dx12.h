@@ -2,6 +2,7 @@
 // Screen-periphery compression for DLSS 5 (D3D12).
 // Mapping curve taken from Optimizer FPS for DLSS5, Copyright (c) 2026 Yuri Grib (BeliyG3), MIT License.
 #include <d3d12.h>
+#include <dlssnr/DlssNr_Sizes.h>
 
 class DlssNrPeriphery_Dx12
 {
@@ -50,6 +51,12 @@ class DlssNrPeriphery_Dx12
     {
         const auto v = (unsigned int) (native * work + 0.5f) & ~1u;
         return v < 2u ? 2u : (v > native ? native : v);
+    }
+
+    // What the model is given of a picture of w x h: packed, and then the size right beside it that costs the least.
+    static DlssNrSizes::Size PackedSize(unsigned int w, unsigned int h, const Setup& setup)
+    {
+        return DlssNrSizes::Fit({ Packed(w, setup.zoneX * setup.workX), Packed(h, setup.zoneY * setup.workY) }, { w, h });
     }
 
     // Creates the pipeline and the packed surfaces. The caller must have released the previous object

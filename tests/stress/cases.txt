@@ -17,6 +17,10 @@ other-device|300|150:device||
 gpu-lost-off|300|150:lost,0:set:Enabled=0|SafeStart=false|
 gpu-lost|300|150:lost|SafeStart=false;;CacheEnabled=true;;Pace=4;;Passes=2|
 memory-full|400|80:size:640x360,160:set:WorkingScale=0.7,220:set:WorkingScale=1,280:set:Passes=2|SafeStart=false;;CacheEnabled=true;;Pace=4;;Passes=3|DLSSNR_TEST_MEMORY_LEFT=0.5
+resize|560|60:set:WorkingScale=0.7,120:set:WorkingScale=0.5,180:set:WorkingScale=1,230:set:Periphery=true,280:set:Periphery=false;WorkingScale=0.8,330:set:FirstPassHalf=true,380:set:Passes=3,430:set:WorkingScale=0.6,480:size:640x360,520:set:WorkingScale=0.5|SafeStart=false;;CacheEnabled=true;;Pace=4;;Passes=2;;FirstPassSmall=true|
+resize-plain|300|40:set:WorkingScale=0.7,80:set:WorkingScale=0.9,120:set:WorkingScale=0.5,160:set:WorkingScale=1,200:set:Style=1,240:set:WorkingScale=0.6|SafeStart=false;;Passes=2|
+resize-cut|400|60:set:WorkingScale=0.7,61:set:WorkingScale=0.5,62:set:WorkingScale=0.9,140:set:Periphery=true,200:set:WorkingScale=0.6,260:set:FirstPassSmall=true,330:set:WorkingScale=1|SafeStart=false;;CacheEnabled=true;;Pace=8;;Passes=3;;CutPasses=true|
+resize-refused|400|60:set:WorkingScale=0.7,160:set:WorkingScale=1,240:set:WorkingScale=0.5|SafeStart=false;;CacheEnabled=true;;Pace=4;;Passes=2|MODEL_REFUSES_SIZE=1
 ngx-again|300|100:ngx,200:ngx|SafeStart=false|
 second-window|200|60:chains,90:chains||
 full-screen|300|100:full:1,200:full:0||

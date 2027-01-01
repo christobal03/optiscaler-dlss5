@@ -206,7 +206,8 @@ bool DlssNrPeriphery_Dx12::Init(ID3D12Device* device, DXGI_FORMAT f, unsigned in
     _format = f;
     _w = w, _h = h, _gw = gw, _gh = gh;
     _setup = setup;
-    _pw = Packed(w, setup.zoneX * setup.workX), _ph = Packed(h, setup.zoneY * setup.workY);
+    const auto packed = PackedSize(w, h, setup);
+    _pw = packed.w, _ph = packed.h;
     _pgw = Packed(gw, setup.zoneX * setup.workX), _pgh = Packed(gh, setup.zoneY * setup.workY);
 
     D3D12_DESCRIPTOR_RANGE ranges[2] {};
