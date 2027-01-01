@@ -11966,6 +11966,7 @@ bool StartLabChoose(int pace, double fps, bool thorough, const std::vector<DlssN
     g_labNow.room.game = g_costHeavy.Get(SmoothClock(), g_costGame);
     g_labNow.room.frame = 1000.0 / std::clamp(fps, 10.0, 500.0) * std::clamp(cfg.DlssNrAutoMaxLoad.value_or_default() * 0.01, 0.5, 0.99);
     g_labNow.room.pace = std::clamp(pace, 1, DlssNrAuto::Controller::kMost);
+    g_labNow.room.lighter = cfg.DlssNrLighter.value_or_default();
 
     if (only.empty())
         g_labNow.sizes = { { 100, 100, false, 1 }, { 50, 50, false, 1 } };
@@ -13146,9 +13147,9 @@ static ID3D12Resource* MakeSmall(ID3D12GraphicsCommandList* cmdList, ID3D12Devic
     const Config& cfg = *Config::Instance();
     const D3D12_RESOURCE_DESC td = target->GetDesc();
     static bool broken = false;
-    const float wanted = g_smallStays ? DlssNrSmall_Dx12::kPart : DlssNrSmall_Dx12::PartFor(cfg.DlssNrWorkingScale.value_or_default());
-    const bool on = !broken && cfg.DlssNrLighter.value_or_default() && EffEnabled(cfg) && ActiveCompare() != 1 && cfg.DlssNrCacheEnabled.value_or_default() &&
-                    wanted < 1.0f && !cfg.DlssNrCacheAsync.value_or_default() &&
+    // Where pictures are compared it is DLSS 5 itself that is looked at, from one size to the next, and nothing is to be loaded for that.
+    const float wanted = g_labNow.stage != LabStage::Off ? 1.0f : g_smallStays ? DlssNrSmall_Dx12::kPart : DlssNrSmall_Dx12::PartFor(cfg.DlssNrWorkingScale.value_or_default());
+    const bool on = !broken && cfg.DlssNrLighter.value_or_default() && EffEnabled(cfg) && ActiveCompare() != 1 && wanted < 1.0f && !cfg.DlssNrCacheAsync.value_or_default() &&
                     !cfg.DlssNrUseProxy.value_or_default() && td.Dimension == D3D12_RESOURCE_DIMENSION_TEXTURE2D && td.SampleDesc.Count == 1 && td.Height >= 160;
     g_small.target = nullptr;
     std::lock_guard<std::mutex> nrLock(g_nrMutex);

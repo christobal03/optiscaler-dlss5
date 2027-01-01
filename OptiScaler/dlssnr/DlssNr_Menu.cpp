@@ -6997,8 +6997,9 @@ static int TutorLevel(int rate, int times)
 
     const float pace = config->DlssNrPace.value_or_default();
     const int turn = !config->DlssNrCacheEnabled.value_or_default() ? 1 : std::clamp((int) lroundf(pace > 1.0f ? pace : (float) config->DlssNrCacheInterval.value_or_default()), 1, 16);
-    const auto cost = lab.cost.pixels > 0.0 ? lab.cost : DlssNrChoose::CostOf(StyleSizes(config), turn, std::max(costs.mean, 0.1));
+    const auto cost = lab.cost.pixels > 0.0 ? lab.cost : DlssNrChoose::CostOf(StyleSizes(config), turn, std::max(costs.mean, 0.1), config->DlssNrLighter.value_or_default());
     DlssNrChoose::Room room;
+    room.lighter = config->DlssNrLighter.value_or_default();
     // Frames that are made up cost something too, and what the game takes was read without them.
     room.game = std::max(costs.heavy, 0.0) + (times > 1 && TutorTimes() == 1 ? 1.5 : 0.0);
     room.frame = 1000.0 * times / rate * std::clamp(config->DlssNrAutoMaxLoad.value_or_default() * 0.01, 0.5, 0.99);
@@ -9038,10 +9039,11 @@ static void HeavyLearn()
 
     // Measured here, and with this picture; else from what runs.
     if (k.cost.pixels <= 0.0 || (unsigned int) k.cost.picture.w != c.width || (unsigned int) k.cost.picture.h != c.height)
-        k.cost = DlssNrChoose::CostOf(combo, ran.pace, c.mean);
+        k.cost = DlssNrChoose::CostOf(combo, ran.pace, c.mean, config->DlssNrLighter.value_or_default());
 
     k.cost.picture = { (decltype(k.cost.picture.w)) c.width, (decltype(k.cost.picture.h)) c.height };
     DlssNrChoose::Room room;
+    room.lighter = config->DlssNrLighter.value_or_default();
     room.Measured(combo, k.cost, ran.pace, c.mean);
     k.around = room.around, k.game = c.game, k.width = c.width, k.height = c.height, k.at = now;
 }
@@ -9064,7 +9066,7 @@ static bool HeavyLook(Config* config, const FlipState& before, const DlssNrTooHe
     auto& h = g_tooHeavy;
     const auto status = GetAutoStatus();
     DlssNrTooHeavy::Here here;
-    here.cost = k.cost, here.around = k.around, here.game = k.game;
+    here.cost = k.cost, here.around = k.around, here.lighter = Config::Instance()->DlssNrLighter.value_or_default(), here.game = k.game;
     here.wanted = config->DlssNrCalibrateScreenFps.value_or_default() > 0 ? DrawnWanted(config) : c.budget > 0.0 ? 1000.0 / c.budget : 30.0;
     here.now = was;
 

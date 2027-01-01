@@ -216,5 +216,14 @@ int main()
         for (int frame = game; frame < 40; ++frame)
             CHECK(Level(seen, { (double) game, (double) frame, 4 }) <= Level(seen, { (double) game, frame + 1.0, 4 }) + 1);
 
+    {
+        // Where our corrections go by the size there is more room for the smaller ones, and none less for the whole.
+        const auto cost = DlssNrChoose::Cost::From(16.0, 5.7, { 2560, 1440 });
+        DlssNrChoose::Room a, b;
+        a.game = b.game = 15.0, a.frame = b.frame = 31.0, a.pace = b.pace = 4, b.lighter = true;
+        const DlssNrChoose::Combo whole { 2, 50, 100 }, less { 2, 50, 65 };
+        CHECK(a.At(whole, cost, 4) == b.At(whole, cost, 4) && a.At(less, cost, 4) - b.At(less, cost, 4) > 1.0);
+        CHECK(DlssNrChoose::Combos(cost, b, true).size() >= DlssNrChoose::Combos(cost, a, true).size());
+    }
     return Over("choose");
 }

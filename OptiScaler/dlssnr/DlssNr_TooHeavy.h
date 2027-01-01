@@ -20,6 +20,7 @@ struct Here
     DlssNrChoose::Cost cost; // of one pass
     double game = 0.0;       // ms a frame, the game alone
     double wanted = 30.0;    // frames a second it has to draw itself
+    bool lighter = false;    // our corrections go by the size (DlssNr_Small_Dx12.h)
     double around = 1.0;     // what is carried between two passes, as it is measured here (DlssNrChoose::Room)
     double memory = -1.0;    // GB of video memory still to be had with what is on now; below 0: not known
     Set now;
@@ -54,6 +55,7 @@ inline double Model(const Here& h, const Set& s)
     DlssNrChoose::Combo c { s.passes, s.first, s.size };
     DlssNrChoose::Room room;
     room.around = h.around;
+    room.lighter = h.lighter;
     return room.At(c, h.cost, s.pace);
 }
 

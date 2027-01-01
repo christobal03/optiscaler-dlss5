@@ -4,6 +4,7 @@
 // is shown. The first place takes four to six rounds; at the others the two that were left there meet again.
 // Knows nothing of the GPU nor of the game.
 
+#include "DlssNr_Gains.h"
 #include "DlssNr_Sizes.h"
 
 #include <algorithm>
@@ -57,21 +58,29 @@ struct Room
     int pace = 3;        // the highest Speed that is wanted
     double around = 1.0; // what is measured here of Around(), for what is said of the time; what fits stays on the safe side
     double whole = 0.0;  // ms a frame there are for the frames that are wanted, all of them
+    bool lighter = false; // our corrections go by the size (DlssNr_Small_Dx12.h)
 
     // What is carried to the frames without a pass, and corrected there, costs too, and on every frame. Measured: with one, two and three
     // passes some 4, 5.5 and 6.5 ms where a whole pass is 16.
     static double Around(int passes, const Cost& cost) { return (0.17 + 0.08 * passes) * cost.One(100); }
 
+    // And where DLSS 5 works at less, less of it: measured at 70%, 6.8 ms of 9.5.
+    double Around(const Combo& c, const Cost& cost) const
+    {
+        const double part = !lighter || c.size > 85 ? 1.0 : c.size > 70 ? 0.85 : 0.7;
+        return Around(c.passes, cost) / DlssNrGains::Heavier(part);
+    }
+
     // The highest Speed is not counted on: it is for the heavier scenes.
     bool Fits(const Combo& c, const Cost& cost) const { return FitsAt(c, cost, std::min(pace, 6)); }
 
     // All of it, ms a frame on average.
-    double At(const Combo& c, const Cost& cost, int pace) const { return cost.Of(c) / std::max(pace, 1) + (pace > 1 ? Around(c.passes, cost) * around : 0.0); }
+    double At(const Combo& c, const Cost& cost, int pace) const { return cost.Of(c) / std::max(pace, 1) + (pace > 1 ? Around(c, cost) * around : 0.0); }
 
     // What runs takes mean ms a frame at that Speed: the rest of it is what is carried and corrected.
     void Measured(const Combo& c, const Cost& cost, int pace, double mean)
     {
-        const double reckoned = Around(c.passes, cost);
+        const double reckoned = Around(c, cost);
 
         if (pace > 1 && mean > 0.0 && reckoned > 0.0)
             around = std::clamp((mean - cost.Of(c) / pace) / reckoned, 0.4, 1.3);
@@ -84,7 +93,7 @@ struct Room
         if (c.passes > 1 && c.first != c.size && pace < c.passes)
             return false;
 
-        const double spare = frame - game - (pace > 1 ? Around(c.passes, cost) : 0.0);
+        const double spare = frame - game - (pace > 1 ? Around(c, cost) : 0.0);
 
         if (spare <= 0.0)
             return false;
@@ -97,10 +106,12 @@ struct Room
 };
 
 // What one pass costs, from what runs: mean ms a frame, at that Speed. The smaller size as on every card that was measured.
-inline Cost CostOf(const Combo& c, int pace, double mean)
+inline Cost CostOf(const Combo& c, int pace, double mean, bool lighter = false)
 {
     const Cost one = Cost::From(1.0, 0.39);
-    const double whole = mean / (one.Of(c) / std::max(pace, 1) + (pace > 1 ? Room::Around(c.passes, one) : 0.0));
+    Room room;
+    room.lighter = lighter;
+    const double whole = mean / (one.Of(c) / std::max(pace, 1) + (pace > 1 ? room.Around(c, one) : 0.0));
     return Cost::From(whole, whole * 0.39);
 }
 
