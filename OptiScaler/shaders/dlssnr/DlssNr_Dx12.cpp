@@ -6653,6 +6653,7 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
     const bool tuningChanged = !TuningMatchesFeature(cfg);
     const NrState::Shape wanted { workScale, workSize, modelSize, periphery, periSetup };
     static double askedAt = -1.0;
+    static int waited = 0; // frames
     bool resize = false, midway = false;
 
     // Only the size of the model's own picture, and no larger than those it was made for: it stays as it is and works at the other one.
@@ -6664,11 +6665,13 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
         const double now = RecordClock();
 
         if (askedAt < 0.0)
-            askedAt = now;
+            askedAt = now, waited = 0;
+
+        ++waited;
 
         midway = g_spreadKeptPasses != 0 || g_cut.at != 0;
         // A size that changes on every frame: those of before are let go first.
-        resize = SizeReady(device, cfg, desc.Format, { width, height }, { guideWidth, guideHeight }, wanted) && (!midway || now - askedAt > 1.0) &&
+        resize = SizeReady(device, cfg, desc.Format, { width, height }, { guideWidth, guideHeight }, wanted) && (!midway || (now - askedAt > 1.0 && waited > 30)) &&
                  g_nrRetired.size() <= 60;
 
         if (!resize)
@@ -6735,8 +6738,8 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
         {
             g_journal.Event("model at %ux%u instead of %ux%u, as it is (made for %ux%u)", modelWidth, modelHeight, builtModelWidth, builtModelHeight,
                             g_nr.madeFor.w, g_nr.madeFor.h);
-            LOG_INFO("DLSS-NR: the model at {}x{} instead of {}x{}, without being made again; it was made ready in {:.0f} ms{}", modelWidth, modelHeight,
-                     builtModelWidth, builtModelHeight, (RecordClock() - askedAt) * 1000.0, midway ? ", between two passes" : "");
+            LOG_INFO("DLSS-NR: the model at {}x{} instead of {}x{}, without being made again; it was made ready in {:.0f} ms, {} frames{}", modelWidth, modelHeight,
+                     builtModelWidth, builtModelHeight, (RecordClock() - askedAt) * 1000.0, waited, midway ? ", between two passes" : "");
             g_nr.workWidth = workWidth, g_nr.workHeight = workHeight;
             g_nr.shape = wanted;
             builtModelWidth = modelWidth, builtModelHeight = modelHeight;
@@ -11061,24 +11064,28 @@ void SmoothFrame()
                  g_memoryRead.given);
     }
 
-    g_ourParts.Forget();
-
     // What another size did to the frames around it: said in the log, as nobody can tell two hundredths of a second from none by eye.
     static double usual = 0.0, longest = 0.0, oursMost = 0.0;
+    static std::string oursIn;
 
     if (const int left = g_resizeWatch.load(); left > 0)
     {
-        longest = std::max(longest, since * 1000.0), oursMost = std::max(oursMost, ours);
+        longest = std::max(longest, since * 1000.0);
+
+        if (ours > oursMost)
+            oursMost = ours, oursIn = std::format("{:.1f} of them in \"{}\"", g_ourParts.ms, g_ourParts.longest != nullptr ? g_ourParts.longest : "?");
 
         if (g_resizeWatch.fetch_sub(1) == 1)
         {
-            LOG_INFO("DLSS-NR: another size of the model: the longest of the 12 frames since took {:.1f} ms, {:.1f} before; our own code {:.1f} ms at most", longest, usual,
-                     oursMost);
+            LOG_INFO("DLSS-NR: another size of the model: the longest of the 12 frames since took {:.1f} ms, {:.1f} before; our own code {:.1f} ms at most, {}", longest, usual,
+                     oursMost, oursIn);
             longest = oursMost = 0.0;
         }
     }
     else
         usual += (std::min(since * 1000.0, 200.0) - usual) * 0.05;
+
+    g_ourParts.Forget();
 
     const auto state = g_smoothState.load();
 
@@ -12764,6 +12771,12 @@ static void WatchColours(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* tar
     const Config& cfg = *Config::Instance();
     DlssNrWatch::Reading read;
     int frames = 0;
+
+    // Where the real model runs on a card that computes nothing: what it makes is anything.
+    static const bool blind = getenv("DLSSNR_TEST_BLIND") != nullptr;
+
+    if (blind)
+        return;
 
     if (g_watch == nullptr)
         g_watch = std::make_unique<Watch_Dx12>();
