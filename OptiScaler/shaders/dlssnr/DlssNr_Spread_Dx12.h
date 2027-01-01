@@ -12,6 +12,7 @@
 // At a higher Speed the frames with a pass are kept apart, with light ones between them (two passes at Speed 4: light,
 // pass, light, pass), so that the GPU catches up after each. What is kept is then followed over several frames.
 #include <d3d12.h>
+#include <dlssnr/DlssNr_Made.h>
 
 class DlssNrSpread_Dx12
 {
@@ -44,9 +45,21 @@ class DlssNrSpread_Dx12
             motionHeight == _mh && tracks == _count)
             return true;
 
+        // Another size of the picture alone: where things went since does not change with it.
+        if (_kept != nullptr && motionWidth == _mw && motionHeight == _mh && tracks == _count)
+        {
+            for (ID3D12Resource** r : { &_kept, &_shown, &_seen[0], &_seen[1], &_soft[0], &_soft[1], &_lit })
+                park(*r);
+
+            return CreatePictures(format, width, height);
+        }
+
         Free(park);
         return Create(format, width, height, motionWidth, motionHeight, tracks);
     }
+
+    // What it makes of a size, for whoever makes it ahead (DlssNr_Made.h).
+    static std::vector<DlssNr::Ahead::Want> Pictures(DXGI_FORMAT format, unsigned int width, unsigned int height);
 
     template <typename Park> void Free(Park park)
     {
@@ -104,6 +117,7 @@ class DlssNrSpread_Dx12
 
     bool Create(DXGI_FORMAT format, unsigned int width, unsigned int height, unsigned int motionWidth,
                 unsigned int motionHeight, unsigned int tracks);
+    bool CreatePictures(DXGI_FORMAT format, unsigned int width, unsigned int height);
     void Run(ID3D12GraphicsCommandList* list, int shader, const Guides& guides, ID3D12Resource* a,
              ID3D12Resource* b, ID3D12Resource* out, unsigned int width, unsigned int height, bool restart,
              float lastWidth = 1.0f, float lastHeight = 1.0f, ID3D12Resource* const* tiles = nullptr,

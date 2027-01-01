@@ -62,6 +62,7 @@
 #include <menu/Language.h>
 #include <dlssnr/DlssNr_Journal.h>
 #include <dlssnr/DlssNr_GpuTrace.h>
+#include <dlssnr/DlssNr_Made.h>
 #include <dlssnr/DlssNr_Sizes.h>
 #include <dlssnr/NrPassBorrow.h>
 
@@ -301,6 +302,23 @@ struct NrState
     // What each of them was made for. It works at anything smaller as well (DlssNr_Sizes.h).
     DlssNrSizes::Size madeFor, passMadeFor[kMaxPasses], firstMadeFor;
     double resizedAt = -1.0; // when it was last given another size as it is; below 0: it works at its own
+    bool resizedPass = false; // the last pass has yet to run at the new size, and has nothing else against it
+
+    // What it works at: as it is set, or as it was while another size is being made ready.
+    struct Shape
+    {
+        float scale = 1.0f;
+        DlssNrSizes::Size work, model;
+        bool periphery = false;
+        DlssNrPeriphery_Dx12::Setup setup {};
+
+        bool Alike(const Shape& o) const
+        {
+            return work == o.work && model == o.model && periphery == o.periphery &&
+                   (!periphery || (setup.zoneX == o.setup.zoneX && setup.zoneY == o.setup.zoneY && setup.centerX == o.setup.centerX &&
+                                   setup.centerY == o.setup.centerY && setup.workX == o.setup.workX && setup.workY == o.setup.workY));
+        }
+    } shape;
     bool firstWasSmall = false;
 
     // Multi-pass: each extra pass's first evaluate resets its history, and the copy of the previous
@@ -547,7 +565,7 @@ std::unique_ptr<DlssNrEditCache_Dx12> g_cache;
 std::unique_ptr<DlssNrOutline_Dx12> g_outline;
 std::unique_ptr<DlssNrFarDepth_Dx12> g_farDepth;
 std::unique_ptr<DlssNrSteady_Dx12> g_steady;
-std::unique_ptr<DlssNrPeriphery_Dx12> g_periphery;
+std::shared_ptr<DlssNrPeriphery_Dx12> g_periphery;
 unsigned long long g_steadyAt = 0; // the frame it last ran on
 std::unique_ptr<DlssNrHold_Dx12> g_hold;
 unsigned long long g_holdAt = 0;
@@ -1546,6 +1564,14 @@ template <typename T> void ParkEffect(std::unique_ptr<T>& effect)
         g_effectsRetired.emplace_back(std::shared_ptr<T>(std::move(effect)), 32);
 }
 
+template <typename T> void ParkEffect(std::shared_ptr<T>& effect)
+{
+    if (effect != nullptr)
+        g_effectsRetired.emplace_back(std::move(effect), 32);
+
+    effect = nullptr;
+}
+
 // Reload effects: they are made again where they are next needed, from the files if there are any.
 void ReloadEffects()
 {
@@ -1660,7 +1686,16 @@ void ShareAfter(bool worked)
 
 void TickNrRetired()
 {
-    std::erase_if(g_effectsRetired, [](auto& e) { return --e.second <= 0; });
+    DlssNr::Ahead::The().Tick();
+    std::erase_if(g_effectsRetired,
+                  [](auto& e)
+                  {
+                      if (--e.second > 0)
+                          return false;
+
+                      DlssNr::Beside::The().Do([gone = std::move(e.first)] {});
+                      return true;
+                  });
     ReloadEffects();
 
     for (size_t i = 0; i < g_nrRetired.size();)
@@ -1674,9 +1709,7 @@ void TickNrRetired()
         if (g_nrRetired[i].feature != nullptr && g_nr.release != nullptr)
             g_nr.release(g_nrRetired[i].feature);
 
-        if (g_nrRetired[i].resource != nullptr)
-            g_nrRetired[i].resource->Release();
-
+        DlssNr::LetGoBeside(g_nrRetired[i].resource);
         g_nrRetired.erase(g_nrRetired.begin() + i);
     }
 }
@@ -2237,9 +2270,11 @@ ID3D12Resource* CreateScratch(ID3D12Device* device, DXGI_FORMAT format, unsigned
     // The model writes its result, so the destination has to be a UAV.
     desc.Flags = D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS;
 
-    ID3D12Resource* res = nullptr;
-    device->CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &desc,
-                                    D3D12_RESOURCE_STATE_UNORDERED_ACCESS, nullptr, IID_PPV_ARGS(&res));
+    ID3D12Resource* res = DlssNr::Ahead::The().Take(device, desc, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+
+    if (res == nullptr)
+        device->CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &desc,
+                                        D3D12_RESOURCE_STATE_UNORDERED_ACCESS, nullptr, IID_PPV_ARGS(&res));
 
     if (res != nullptr)
         res->SetName(L"DLSS 5 surface");
@@ -3240,7 +3275,7 @@ void CutDrop(ID3D12GraphicsCommandList* cmdList, DlssNrPeriphery_Dx12* periphery
         periphery->Abandon(cmdList);
 
     if (g_cut.pass > 0)
-        g_nr.passReset[g_cut.pass] = true;
+        g_nr.passReset[g_cut.pass] = true, g_nr.resizedPass = false;
 
     if (!g_cut.last && g_spread != nullptr)
         g_spread->Break(g_cut.pass);
@@ -4025,6 +4060,7 @@ unsigned long long g_modelRunsSeen = 0;
 std::atomic<bool> g_measuring = false; // MeasureTick has the settings
 
 bool g_resizeRefused = false; // the model would not work at a size it was not made for
+std::atomic<int> g_resizeWatch = 0; // frames yet to be looked at since another size
 
 // Whether the models that are there can work at another size as they are. Builds older than the one this was seen on are made again.
 bool CanResize(DlssNrSizes::Size asked)
@@ -4048,8 +4084,7 @@ bool CanResize(DlssNrSizes::Size asked)
         if (g_nr.passFeature[p] != nullptr && !DlssNrSizes::Holds(g_nr.passMadeFor[p], asked))
             return false;
 
-    // With next to nothing left what the larger one held is better had back at once.
-    return g_memoryLeft.load() < 0.0 || g_memoryLeft.load() >= 0.25;
+    return true;
 }
 
 void ResizeAnswered(int result)
@@ -4061,9 +4096,81 @@ void ResizeAnswered(int result)
     LOG_WARN("DLSS-NR: the model refuses a size it was not made for (0x{:X}): it is made again, now and from now on", (uint32_t) result);
 }
 
+// The packed periphery of another size: its surfaces and all it works with, made beside the game.
+struct PeripheryAhead
+{
+    DlssNrPeriphery_Dx12 made;
+    DXGI_FORMAT format = DXGI_FORMAT_UNKNOWN;
+    DlssNrSizes::Size work, guide;
+    DlssNrPeriphery_Dx12::Setup setup {};
+    bool good = false;
+    std::atomic<bool> done = false;
+};
+
+std::shared_ptr<PeripheryAhead> g_peripheryAhead;
+
+bool PeripheryReady(ID3D12Device* device, DXGI_FORMAT format, const NrState::Shape& s, DlssNrSizes::Size guide)
+{
+    if (!s.periphery || (g_periphery != nullptr && g_periphery->Matches(format, s.work.w, s.work.h, guide.w, guide.h, s.setup)))
+        return true;
+
+    if (const auto& a = g_peripheryAhead;
+        a != nullptr && a->format == format && a->work == s.work && a->guide == guide && memcmp(&a->setup, &s.setup, sizeof(a->setup)) == 0)
+        return a->done;
+
+    auto ahead = std::make_shared<PeripheryAhead>();
+    ahead->format = format, ahead->work = s.work, ahead->guide = guide, ahead->setup = s.setup;
+    g_peripheryAhead = ahead;
+    device->AddRef();
+    DlssNr::Beside::The().Do(
+        [ahead, device]
+        {
+            ahead->good = ahead->made.Init(device, ahead->format, ahead->work.w, ahead->work.h, ahead->guide.w, ahead->guide.h, ahead->setup);
+            ahead->done = true;
+            device->Release();
+        });
+    return ahead->done;
+}
+
+DlssNrSizes::Size FirstSize(const Config& cfg, DlssNrSizes::Size model, float own)
+{
+    return DlssNrSizes::Of(model, own > 0.0f ? own : cfg.DlssNrFirstPassHalf.value_or_default() ? 0.5f : 2.0f / 3.0f);
+}
+
+// All that another size takes, made while the model still works at the one it has. True once it is there.
+bool SizeReady(ID3D12Device* device, const Config& cfg, DXGI_FORMAT format, DlssNrSizes::Size frame, DlssNrSizes::Size guide, const NrState::Shape& s)
+{
+    using Want = DlssNr::Ahead::Want;
+    std::vector<Want> wants { { format, s.work.w, s.work.h } };
+
+    if (s.work != frame)
+        wants.push_back({ format, s.work.w, s.work.h });
+
+    for (ID3D12Resource* r : { g_nr.passIn, g_nr.passMix })
+        if (r != nullptr)
+            wants.push_back({ format, s.model.w, s.model.h });
+
+    if (g_nr.firstSmall != nullptr)
+    {
+        const float own = cfg.DlssNrFirstPassRatio.value_or_default();
+        const auto first = FirstSize(cfg, s.model, own > 0.0f ? std::clamp(own, 0.3f, 1.0f) : 0.0f);
+        wants.push_back({ format, first.w, first.h });
+        wants.push_back({ format, first.w, first.h });
+        wants.push_back({ format, s.model.w, s.model.h }); // its answer, as large as the others
+    }
+
+    if (g_spread != nullptr && g_spread->Ready())
+        for (const Want& w : DlssNrSpread_Dx12::Pictures(format, s.work.w, s.work.h))
+            wants.push_back(w);
+
+    const bool pictures = DlssNr::Ahead::The().Ready(device, wants);
+    return PeripheryReady(device, format, s, guide) && pictures;
+}
+
 // Some ninety bytes for every pixel the model fills up: what those that work at less than they were made for hold for nothing. Or it has
 // refused to, and they are made again.
-bool GiveRoomBack(DlssNrSizes::Size at)
+// unseen: nothing was drawn for some seconds, as behind a loading screen. Made again in the middle of a game it is gone for most of a second.
+bool GiveRoomBack(DlssNrSizes::Size at, bool unseen)
 {
     if (g_nr.resizedAt < 0.0)
         return false;
@@ -4071,7 +4178,7 @@ bool GiveRoomBack(DlssNrSizes::Size at)
     if (g_resizeRefused)
         return true;
 
-    if (RecordClock() - g_nr.resizedAt < 4.0 || g_measuring || ParkedMost() != 0)
+    if (!unseen || g_measuring || ParkedMost() != 0)
         return false;
 
     auto pixels = [](DlssNrSizes::Size s) { const auto p = DlssNrSizes::Padded(s); return (double) p.w * p.h; };
@@ -6291,6 +6398,14 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
     TickNrRetired();
     OurPart("the set-up");
 
+    // Nothing drawn for some seconds: a loading screen, or the game was left.
+    static double drawnAt = RecordClock();
+    const double away = RecordClock() - drawnAt;
+    drawnAt = RecordClock();
+    static int unseenFor = 0;
+    unseenFor = away > 4.0 || (away > 1.0 && frame.Reset) ? 3 : std::max(unseenFor - 1, 0);
+    const bool unseen = unseenFor > 0;
+
     if (Stopped() || cmdList == nullptr || colour == nullptr || depth == nullptr ||
         motion == nullptr || output == nullptr)
     {
@@ -6491,9 +6606,7 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
     // full size.
     float workScale = g_preSrDispatch && !cfg.DlssNrPreSrReduced.value_or_default() ? 1.0f : EffWorkScale(cfg);
     workScale = workScale < 0.25f ? 0.25f : (workScale > 2.0f ? 2.0f : workScale);
-    const auto workSize = DlssNrSizes::Of({ width, height }, workScale);
-    const unsigned int workWidth = workSize.w, workHeight = workSize.h;
-    const bool reduced = workWidth != width || workHeight != height;
+    auto workSize = DlssNrSizes::Of({ width, height }, workScale);
 
     // Before anything asks whether the edit cache is on.
     SafeStartTick(cfg, width, height);
@@ -6506,7 +6619,7 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
 
     if (g_async.phase != 0 &&
         (!asyncWanted || frame.Reset || desc.Format != g_async.format || width != g_async.width ||
-         height != g_async.height || workWidth != g_async.workW || workHeight != g_async.workH ||
+         height != g_async.height || workSize.w != g_async.workW || workSize.h != g_async.workH ||
          !TuningMatchesFeature(cfg)))
         AsyncAbandon(cmdList);
 
@@ -6520,7 +6633,7 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
 
     // Periphery compression: the model and its surfaces take the packed size. Not with the background
     // model or the proxy path, which keep the full working size.
-    const bool periphery = cfg.DlssNrPeriphery.value_or_default() && !asyncWanted &&
+    bool periphery = cfg.DlssNrPeriphery.value_or_default() && !asyncWanted &&
                            !cfg.DlssNrUseProxy.value_or_default();
     const auto periX = DlssNrPeriphery_Dx12::Resolve(cfg.DlssNrPeripheryCenter.value_or_default(),
                                                      cfg.DlssNrCoverage.value_or_default(),
@@ -6528,7 +6641,7 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
     const auto periY = DlssNrPeriphery_Dx12::Resolve(cfg.DlssNrPeripheryCenterY.value_or_default(),
                                                      cfg.DlssNrCoverageY.value_or_default(),
                                                      cfg.DlssNrEdgeQualityY.value_or_default());
-    const DlssNrPeriphery_Dx12::Setup periSetup {
+    DlssNrPeriphery_Dx12::Setup periSetup {
         periX.zone,   periY.zone,
         periX.center, periY.center,
         periX.work,   periY.work,
@@ -6536,8 +6649,38 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
         std::clamp(cfg.DlssNrEdgeMatch.value_or_default(), 0.0f, 1.0f)
     };
 
-    const auto modelSize = periphery ? DlssNrPeriphery_Dx12::PackedSize(workWidth, workHeight, periSetup) : workSize;
+    auto modelSize = periphery ? DlssNrPeriphery_Dx12::PackedSize(workSize.w, workSize.h, periSetup) : workSize;
+    const bool tuningChanged = !TuningMatchesFeature(cfg);
+    const NrState::Shape wanted { workScale, workSize, modelSize, periphery, periSetup };
+    static double askedAt = -1.0;
+    bool resize = false, midway = false;
+
+    // Only the size of the model's own picture, and no larger than those it was made for: it stays as it is and works at the other one.
+    // Nothing is loaded and no frame goes without it. What that size takes is made beside the game first, and it is changed between two
+    // rounds of the passes; until then all goes on as it was.
+    if (g_nr.feature != nullptr && g_nr.output != nullptr && !tuningChanged && !asyncWanted && !g_nr.featureOnCompute && g_nr.width == width &&
+        g_nr.height == height && workScale <= 1.0f && g_nr.shape.scale <= 1.0f && !wanted.Alike(g_nr.shape) && CanResize(modelSize))
+    {
+        const double now = RecordClock();
+
+        if (askedAt < 0.0)
+            askedAt = now;
+
+        midway = g_spreadKeptPasses != 0 || g_cut.at != 0;
+        // A size that changes on every frame: those of before are let go first.
+        resize = SizeReady(device, cfg, desc.Format, { width, height }, { guideWidth, guideHeight }, wanted) && (!midway || now - askedAt > 1.0) &&
+                 g_nrRetired.size() <= 60;
+
+        if (!resize)
+            workScale = g_nr.shape.scale, workSize = g_nr.shape.work, modelSize = g_nr.shape.model, periphery = g_nr.shape.periphery,
+            periSetup = g_nr.shape.setup;
+    }
+    else
+        askedAt = -1.0;
+
+    const unsigned int workWidth = workSize.w, workHeight = workSize.h;
     const unsigned int modelWidth = modelSize.w, modelHeight = modelSize.h;
+    const bool reduced = workWidth != width || workHeight != height;
 
     static unsigned int builtModelWidth = 0, builtModelHeight = 0;
     bool resolutionChanged = g_nr.width != width || g_nr.height != height ||
@@ -6548,7 +6691,6 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
     // effect when the feature is rebuilt. TuningMatchesFeature was written to notice that and then
     // never called, which is why every one of these controls appeared to do nothing until something
     // else -- a resolution change -- happened to force a rebuild by accident.
-    const bool tuningChanged = !TuningMatchesFeature(cfg);
 
     // While the edge of a window is dragged every frame has a size of its own: the model waits for one that stays.
     static unsigned int lastWidth = 0, lastHeight = 0, stays = 0;
@@ -6577,44 +6719,51 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
     // otherwise; never evaluated on the other one, it is rebuilt when that changes.
     const bool queueChanged = g_nr.feature != nullptr && g_nr.featureOnCompute != asyncWanted;
 
-    // Only the size of the model's own picture, and a smaller one than those it was made for: it stays as it is and works at the other one,
-    // from this frame on. Nothing is loaded, and no frame goes without it.
-    if (resolutionChanged && g_nr.feature != nullptr && !tuningChanged && !queueChanged && !asyncWanted && g_nr.output != nullptr &&
-        g_nr.width == width && g_nr.height == height && CanResize(modelSize))
+    if (resize)
     {
-        // Another size on every frame: those of before are let go first.
-        if (g_nrRetired.size() > 60)
-        {
-            ReportSkipOnce("the pictures of before are still being freed");
-            device->Release();
-            return;
-        }
-
+        const bool several = g_nr.passIn != nullptr;
         ParkNrResource(g_nr.output);
         ParkNrResource(g_nr.passIn);
         ParkNrResource(g_nr.passMix);
         ParkNrResource(g_nr.colorSmall);
-        ParkNrResource(g_nr.outputNative);
         g_nr.output = CreateScratch(device, desc.Format, workWidth, workHeight);
+
+        if (several)
+            g_nr.passIn = CreateScratch(device, desc.Format, modelWidth, modelHeight);
 
         if (g_nr.output != nullptr)
         {
             g_journal.Event("model at %ux%u instead of %ux%u, as it is (made for %ux%u)", modelWidth, modelHeight, builtModelWidth, builtModelHeight,
                             g_nr.madeFor.w, g_nr.madeFor.h);
-            LOG_INFO("DLSS-NR: the model at {}x{} instead of {}x{}, without being made again", modelWidth, modelHeight, builtModelWidth, builtModelHeight);
+            LOG_INFO("DLSS-NR: the model at {}x{} instead of {}x{}, without being made again; it was made ready in {:.0f} ms{}", modelWidth, modelHeight,
+                     builtModelWidth, builtModelHeight, (RecordClock() - askedAt) * 1000.0, midway ? ", between two passes" : "");
             g_nr.workWidth = workWidth, g_nr.workHeight = workHeight;
+            g_nr.shape = wanted;
             builtModelWidth = modelWidth, builtModelHeight = modelHeight;
             g_nr.resizedAt = RecordClock();
-            g_nr.reset = true;
+            askedAt = -1.0;
+            g_resizeWatch = 12;
 
+            // Each pass forgets what it remembers of the other size when it next runs. What is on the screen is carried on meanwhile.
             for (bool& again : g_nr.passReset)
                 again = true;
 
+            g_nr.resizedPass = true;
+            g_nr.reset = g_nr.reset || midway;
+
+            if (periphery && g_peripheryAhead != nullptr && g_peripheryAhead->done && g_peripheryAhead->good &&
+                g_peripheryAhead->made.Matches(desc.Format, workWidth, workHeight, guideWidth, guideHeight, periSetup))
+            {
+                ParkEffect(g_periphery);
+                g_periphery = std::shared_ptr<DlssNrPeriphery_Dx12>(g_peripheryAhead, &g_peripheryAhead->made);
+            }
+
+            g_peripheryAhead.reset();
             resolutionChanged = false;
         }
     }
-    // Made for more than it works at, for some seconds now, and the video memory is short: that much is given back.
-    else if (!resolutionChanged && g_nr.feature != nullptr && GiveRoomBack(modelSize))
+    // Made for more than it works at, and the video memory is short: that much is given back where nobody sees it.
+    else if (!resolutionChanged && g_nr.feature != nullptr && GiveRoomBack(modelSize, unseen))
         resolutionChanged = true;
 
     if (g_nr.feature != nullptr && (resolutionChanged || (tuningChanged && ParkedModels() < kMostParked) || queueChanged))
@@ -6657,6 +6806,7 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
         g_nr.hdrCopy = CreateScratch(device, desc.Format, width, height);
         g_nr.workWidth = workWidth;
         g_nr.workHeight = workHeight;
+        g_nr.shape = wanted;
         builtModelWidth = modelWidth;
         builtModelHeight = modelHeight;
     }
@@ -7542,7 +7692,7 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
         for (const double v : { (double) EffStyle(cfg), (double) EffPasses(cfg), (double) cfg.DlssNrTransferStrength.value_or_default(), (double) cfg.DlssNrColourStrength.value_or_default(),
                                 (double) cfg.DlssNrLocalTone.value_or_default(), (double) cfg.DlssNrLocalStructure.value_or_default(), (double) cfg.DlssNrSkinStructure.value_or_default(),
                                 (double) cfg.DlssNrIntensity.value_or_default(), (double) cfg.DlssNrWarmth.value_or_default(), (double) cfg.DlssNrLight.value_or_default(),
-                                (double) cfg.DlssNrShadows.value_or_default(), (double) cfg.DlssNrWorkingScale.value_or_default() })
+                                (double) cfg.DlssNrShadows.value_or_default(), g_measuring ? (double) cfg.DlssNrWorkingScale.value_or_default() : 0.0 })
             set = set * 1000003u ^ std::hash<double> {}(v);
 
         const DlssNrEffects::Timed timed(cmdList, DlssNrEffects::Cost_Smooth);
@@ -7870,15 +8020,16 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
         labFirst <= 0.0f && (!cfg.DlssNrFirstPassSmall.value_or_default() || !EffSpread(cfg) || workScale > 1.0f))
         ParkFirstSmall();
 
-    const float firstPart = ownFirst > 0.0f ? ownFirst : cfg.DlssNrFirstPassHalf.value_or_default() ? 0.5f : 2.0f / 3.0f;
-    const auto firstSize = DlssNrSizes::Of(modelSize, firstPart);
+    const auto firstSize = FirstSize(cfg, modelSize, ownFirst);
 
-    // Another size than it has: as it is where it can, made again below otherwise.
+    // Another size than it has: as it is where it can, made again below otherwise. Between two rounds of the passes, and once its pictures are
+    // there; until then it goes on at the one it has.
     if (g_nr.firstSmall != nullptr && (g_nr.firstSmallSize[0] != firstSize.w || g_nr.firstSmallSize[1] != firstSize.h))
     {
         if (!DlssNrSizes::Holds(g_nr.firstMadeFor, firstSize) || !CanResize(modelSize))
             ParkFirstSmall();
-        else
+        else if (resize || (g_spreadKeptPasses == 0 && g_cut.at == 0 && askedAt < 0.0 &&
+                            DlssNr::Ahead::The().Ready(device, { { desc.Format, firstSize.w, firstSize.h }, { desc.Format, firstSize.w, firstSize.h } })))
         {
             ParkNrResource(g_nr.firstSmallIn);
             ParkNrResource(g_nr.firstSmallOut);
@@ -7973,7 +8124,7 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
     const bool lastOnly = spreadOn && cacheRefresh && g_spread != nullptr && g_spreadKeptAt != 0 &&
                           g_spreadKeptPasses + 1 == spreadPasses && g_spreadChainAt + 1 == g_spreadClock &&
                           g_spread->Holds((int) spreadPasses - 2) &&
-                          !frame.Reset && !g_nr.reset && !g_nr.passReset[spreadPasses - 1] && g_nr.passIn != nullptr;
+                          !frame.Reset && !g_nr.reset && (!g_nr.passReset[spreadPasses - 1] || g_nr.resizedPass) && g_nr.passIn != nullptr;
 
     if (g_spread != nullptr && (!EffSpread(cfg) || !spreadable))
         g_spread->Free([](ID3D12Resource*& r) { ParkNrResource(r); });
@@ -8341,7 +8492,7 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
 
         if (!good)
         {
-            g_nr.passReset[h.pass] = true;
+            g_nr.passReset[h.pass] = true, g_nr.resizedPass = false;
             cutFailed("last pass, second half", result, steps);
             return;
         }
@@ -8466,7 +8617,7 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
         const bool followed = g_spread->Chained(pass);
         const bool smallFirst = pass == 0 && firstSmallWanted && g_nr.firstSmall != nullptr && g_nr.firstSmallIn != nullptr &&
                            g_nr.firstSmallOut != nullptr;
-        const bool resetPass = historyMode == 2 || !followed || (pass > 0 && g_nr.passReset[pass]) ||
+        const bool resetPass = historyMode == 2 || !followed || g_nr.passReset[pass] ||
                                (pass == 0 && smallFirst != g_nr.firstWasSmall);
         ID3D12Resource* since = historyMode == 1 && followed ? g_spread->BeginMotion(cmdList, pass) : nullptr;
         ID3D12Resource* moved = since != nullptr ? since : motionReadable;
@@ -9058,7 +9209,7 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
     {
         if (passesHeld)
         {
-            g_nr.passReset[p] = true; // what it remembers is from before
+            g_nr.passReset[p] = true, g_nr.resizedPass = false; // what it remembers is from before
             continue;
         }
 
@@ -9104,7 +9255,7 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
             if (privateCreate && !PrivateCreateEnd())
                 LOG_WARN("DLSS-NR: pass {}'s creation on our queue could not be confirmed", p + 1);
 
-            g_nr.passReset[p] = true;
+            g_nr.passReset[p] = true, g_nr.resizedPass = false;
             g_nr.passMadeFor[p] = modelSize;
             g_nr.passStyle[p] = style;
             g_smoothBuilt = true;
@@ -9206,7 +9357,7 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
             !peri->Matches(desc.Format, workWidth, workHeight, guideWidth, guideHeight, periSetup))
         {
             ParkEffect(peri); // the GPU may still be using it
-            peri = std::make_unique<DlssNrPeriphery_Dx12>();
+            peri = std::make_shared<DlssNrPeriphery_Dx12>();
 
             if (!peri->Init(device, desc.Format, workWidth, workHeight, guideWidth, guideHeight, periSetup))
             {
@@ -9290,7 +9441,7 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
             g_cut.to = cutAt, g_cut.steps = steps;
             g_cut.guide[0] = evalGuideW, g_cut.guide[1] = evalGuideH;
             g_cut.mv[0] = evalMvX, g_cut.mv[1] = evalMvY;
-            g_nr.passReset[p] = false;
+            g_nr.passReset[p] = false, g_nr.resizedPass = false;
             g_nr.reset = false;
             g_frameKind = 8;
         }
@@ -9380,7 +9531,7 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
         Barrier(cmdList, g_nr.firstSmallIn, rest, read);
         int answer = g_nr.evaluate(
             cmdList, g_nr.firstSmall, g_nr.capabilityParams, g_nr.firstSmallIn, evalDepth, evalMotion, g_nr.firstSmallOut, g_nr.firstSmallSize[0],
-            g_nr.firstSmallSize[1], evalGuideW, evalGuideH, g_nr.guideDepthInverted ? 1 : 0, g_nr.reset || !g_nr.firstWasSmall ? 1 : 0,
+            g_nr.firstSmallSize[1], evalGuideW, evalGuideH, g_nr.guideDepthInverted ? 1 : 0, g_nr.reset || g_nr.passReset[0] || !g_nr.firstWasSmall ? 1 : 0,
             cfg.DlssNrIntensity.value_or_default(), (int) EffStyle(cfg), cfg.DlssNrLocalStructure.value_or_default(), cfg.DlssNrLocalTone.value_or_default(),
             cfg.DlssNrSkinStructure.value_or_default(), cfg.DlssNrAutoMask.value_or_default() ? 1 : 0,
             evalMvX * (float) g_nr.firstSmallSize[0] / (float) modelWidth, evalMvY * (float) g_nr.firstSmallSize[1] / (float) modelHeight);
@@ -9411,7 +9562,7 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
     int result = firstLaid != nullptr ? (int) NVSDK_NGX_Result_Success : labSmall ? evaluateLab() : g_nr.evaluate(
         cmdList, g_nr.feature, g_nr.capabilityParams, evalColour, evalDepth, evalMotion, evalOutput,
         modelWidth, modelHeight, evalGuideW, evalGuideH, g_nr.guideDepthInverted ? 1 : 0,
-        g_nr.reset || g_nr.firstWasSmall ? 1 : 0, cfg.DlssNrIntensity.value_or_default(),
+        g_nr.reset || g_nr.passReset[0] || g_nr.firstWasSmall ? 1 : 0, cfg.DlssNrIntensity.value_or_default(),
         (int) EffStyle(cfg), cfg.DlssNrLocalStructure.value_or_default(),
         cfg.DlssNrLocalTone.value_or_default(), cfg.DlssNrSkinStructure.value_or_default(),
         cfg.DlssNrAutoMask.value_or_default() ? 1 : 0, evalMvX,
@@ -9427,7 +9578,12 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
     ResizeAnswered(result);
 
     if (firstLaid == nullptr)
+    {
         g_nr.firstWasSmall = labSmall;
+
+        if (result == NVSDK_NGX_Result_Success)
+            g_nr.passReset[0] = false;
+    }
 
     if (firstLaid == nullptr && result == NVSDK_NGX_Result_Success)
         keepOutlines(evalOutput, evalColour, nullptr, evalDepth, periphery ? nullptr : frameMotion, evalGuideW, evalGuideH, 0,
@@ -9435,7 +9591,7 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
 
     // A reference recording keeps what every pass made of the frame. With the periphery packed they are in another shape,
     // which it is told.
-    const float packed[6] = { periX.center, periY.center, periX.work, periY.work, periX.zone, periY.zone };
+    const float packed[6] = { periSetup.centerX, periSetup.centerY, periSetup.workX, periSetup.workY, periSetup.zoneX, periSetup.zoneY };
 
     auto recordPass = [&](unsigned int p)
     {
@@ -9492,6 +9648,9 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
 
         g_steps.End();
         g_nr.passReset[p] = false;
+
+        if (p + 1 >= passesReady)
+            g_nr.resizedPass = false;
 
         if (sharing)
         {
@@ -9563,7 +9722,7 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
     // A pass that broke off half way remembers half of it.
     if (shareDropped)
         for (unsigned int p = 1; p < kMaxPasses; ++p)
-            g_nr.passReset[p] = true;
+            g_nr.passReset[p] = true, g_nr.resizedPass = false;
 
     if (g_asyncProbeWanted)
         RunAsyncProbe(device, cfg, desc.Format, workWidth, workHeight, guideWidth, guideHeight);
@@ -10903,6 +11062,24 @@ void SmoothFrame()
     }
 
     g_ourParts.Forget();
+
+    // What another size did to the frames around it: said in the log, as nobody can tell two hundredths of a second from none by eye.
+    static double usual = 0.0, longest = 0.0, oursMost = 0.0;
+
+    if (const int left = g_resizeWatch.load(); left > 0)
+    {
+        longest = std::max(longest, since * 1000.0), oursMost = std::max(oursMost, ours);
+
+        if (g_resizeWatch.fetch_sub(1) == 1)
+        {
+            LOG_INFO("DLSS-NR: another size of the model: the longest of the 12 frames since took {:.1f} ms, {:.1f} before; our own code {:.1f} ms at most", longest, usual,
+                     oursMost);
+            longest = oursMost = 0.0;
+        }
+    }
+    else
+        usual += (std::min(since * 1000.0, 200.0) - usual) * 0.05;
+
     const auto state = g_smoothState.load();
 
     if (state == SmoothState::Waiting && now >= g_smoothAt)
@@ -13218,6 +13395,8 @@ void Shutdown()
 
     AsyncDestroy();
     g_async = AsyncState {};
+    DlssNr::Ahead::The().End();
+    g_peripheryAhead.reset();
 
     for (auto& r : g_nrRetired)
     {

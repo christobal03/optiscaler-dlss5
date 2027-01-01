@@ -556,46 +556,65 @@ bool DlssNrSpread_Dx12::Init(ID3D12Device* device)
     return SUCCEEDED(device->CreateDescriptorHeap(&hd, IID_PPV_ARGS(&_heap)));
 }
 
+static bool SpreadPicture(ID3D12Device* device, const DlssNr::Ahead::Want& w, ID3D12Resource** out)
+{
+    D3D12_HEAP_PROPERTIES heap {};
+    heap.Type = D3D12_HEAP_TYPE_DEFAULT;
+    D3D12_RESOURCE_DESC d {};
+    d.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
+    d.Width = w.w;
+    d.Height = w.h;
+    d.DepthOrArraySize = 1;
+    d.MipLevels = 1;
+    d.Format = w.format;
+    d.SampleDesc.Count = 1;
+    d.Flags = D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS;
+    *out = DlssNr::Ahead::The().Take(device, d, w.state);
+    return *out != nullptr || SUCCEEDED(device->CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &d, w.state, nullptr, IID_PPV_ARGS(out)));
+}
+
 bool DlssNrSpread_Dx12::Create(DXGI_FORMAT format, unsigned int width, unsigned int height,
                                unsigned int motionWidth, unsigned int motionHeight, unsigned int tracks)
 {
-    _format = format;
-    _w = width, _h = height, _mw = motionWidth, _mh = motionHeight;
+    _mw = motionWidth, _mh = motionHeight;
     _count = std::min(tracks, 2u);
-    // 8 pixels at 1080p, and as large a part of the picture above.
-    _tile = std::max(8u, (height + 67) / 135);
-    _gridW = (width + _tile - 1) / _tile;
-    _gridH = (height + _tile - 1) / _tile;
-
-    auto create = [this](DXGI_FORMAT f, unsigned int w, unsigned int h, ID3D12Resource** out)
-    {
-        D3D12_HEAP_PROPERTIES heap {};
-        heap.Type = D3D12_HEAP_TYPE_DEFAULT;
-        D3D12_RESOURCE_DESC d {};
-        d.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
-        d.Width = w;
-        d.Height = h;
-        d.DepthOrArraySize = 1;
-        d.MipLevels = 1;
-        d.Format = f;
-        d.SampleDesc.Count = 1;
-        d.Flags = D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS;
-        return SUCCEEDED(_device->CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &d, kSpreadRest, nullptr,
-                                                          IID_PPV_ARGS(out)));
-    };
 
     for (unsigned int i = 0; i < _count; ++i)
         for (ID3D12Resource*& r : _track[i].sum)
-            if (!create(DXGI_FORMAT_R32G32_FLOAT, motionWidth, motionHeight, &r))
+            if (!SpreadPicture(_device, { DXGI_FORMAT_R32G32_FLOAT, motionWidth, motionHeight, kSpreadRest }, &r))
                 return false;
 
-    for (ID3D12Resource** r : { &_seen[0], &_seen[1], &_soft[0], &_soft[1] })
-        if (!create(DXGI_FORMAT_R16G16B16A16_FLOAT, _gridW, _gridH, r))
-            return false;
+    return CreatePictures(format, width, height);
+}
+
+// 8 pixels at 1080p, and as large a part of the picture above.
+static unsigned int SpreadTile(unsigned int height) { return std::max(8u, (height + 67) / 135); }
+
+std::vector<DlssNr::Ahead::Want> DlssNrSpread_Dx12::Pictures(DXGI_FORMAT format, unsigned int width, unsigned int height)
+{
+    const unsigned int tile = SpreadTile(height);
+    const DlssNr::Ahead::Want grid { DXGI_FORMAT_R16G16B16A16_FLOAT, (width + tile - 1) / tile, (height + tile - 1) / tile, kSpreadRest };
+    return { grid, grid, grid, grid, { format, width, height, kSpreadRest }, { DXGI_FORMAT_R16G16_FLOAT, width, height, kSpreadRest },
+             { DXGI_FORMAT_R16G16B16A16_FLOAT, width, height, kSpreadRest } };
+}
+
+bool DlssNrSpread_Dx12::CreatePictures(DXGI_FORMAT format, unsigned int width, unsigned int height)
+{
+    _format = format;
+    _w = width, _h = height;
+    _tile = SpreadTile(height);
+    _gridW = (width + _tile - 1) / _tile;
+    _gridH = (height + _tile - 1) / _tile;
 
     // _kept last: it is what Ensure looks at.
-    return create(format, width, height, &_shown) && create(DXGI_FORMAT_R16G16_FLOAT, width, height, &_lit) &&
-           create(DXGI_FORMAT_R16G16B16A16_FLOAT, width, height, &_kept);
+    ID3D12Resource** const out[] = { &_seen[0], &_seen[1], &_soft[0], &_soft[1], &_shown, &_lit, &_kept };
+    const auto wants = Pictures(format, width, height);
+
+    for (size_t i = 0; i < wants.size(); ++i)
+        if (!SpreadPicture(_device, wants[i], out[i]))
+            return false;
+
+    return true;
 }
 
 void DlssNrSpread_Dx12::Run(ID3D12GraphicsCommandList* list, int shader, const Guides& g, ID3D12Resource* a,

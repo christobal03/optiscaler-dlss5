@@ -7,6 +7,7 @@
 #include "DlssNr_Turn_Dx12.h"
 #include "DlssNr_Fill_Dx12.h"
 #include <dlssnr/DlssNr_Clip.h>
+#include <dlssnr/DlssNr_Made.h>
 #include <atomic>
 #include <memory>
 #include <thread>
@@ -177,10 +178,10 @@ ID3D12Resource* CreateTexture(ID3D12Device* device, DXGI_FORMAT format, unsigned
     desc.Layout = D3D12_TEXTURE_LAYOUT_UNKNOWN;
     desc.Flags = uav ? D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS : D3D12_RESOURCE_FLAG_NONE;
 
-    ID3D12Resource* res = nullptr;
+    ID3D12Resource* res = DlssNr::Ahead::The().Take(device, desc, state);
 
-    if (FAILED(device->CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &desc, state, nullptr,
-                                               IID_PPV_ARGS(&res))))
+    if (res == nullptr && FAILED(device->CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &desc, state, nullptr,
+                                                                 IID_PPV_ARGS(&res))))
         return nullptr;
 
     res->SetName(L"DLSS 5 edit cache");
