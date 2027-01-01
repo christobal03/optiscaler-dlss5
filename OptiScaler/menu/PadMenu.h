@@ -25,6 +25,8 @@ int TabStep();
 void FocusHere();
 // Right after the tab that is shown, in the list of them: where left leads to when nothing else is left of where one was.
 void ThisTab();
+// Right after the button that saves: Select goes there.
+void ThisSaves();
 // A tab was taken from the list of them: on to what is in it, if that was not done with the mouse.
 void TabChosen();
 

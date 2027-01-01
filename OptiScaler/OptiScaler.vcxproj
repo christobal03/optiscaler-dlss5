@@ -426,6 +426,7 @@ copy NUL "$(SolutionDir)x64\Release\a\!! EXTRACT ALL FILES TO GAME FOLDER !!" /Y
     <ClInclude Include="dlssnr\DlssNr_Auto.h" />
     <ClInclude Include="dlssnr\DlssNr_AutoSize.h" />
     <ClInclude Include="dlssnr\DlssNr_Even.h" />
+    <ClInclude Include="dlssnr\DlssNr_Guard.h" />
     <ClInclude Include="dlssnr\DlssNr_TooHeavy.h" />
     <ClInclude Include="dlssnr\DlssNr_Costs.h" />
     <ClInclude Include="dlssnr\DlssNr_GpuLoad.h" />

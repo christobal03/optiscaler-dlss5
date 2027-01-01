@@ -200,8 +200,8 @@ Vitesse réelle (images par calcul du modèle, comptées), images dessinées par
 Calibrer|
 = Passes of DLSS 5|
 Passes de DLSS 5|
-= A pass is DLSS 5 working on the picture once. With 2 or 3, it works again on its own result: a stronger effect, but more work for the\ngraphics card. 1 or 2 suit most cards, 3 is for fast ones.\nCalibrate never takes one away: when they are too heavy, it says so.|
-Une passe, c'est DLSS 5 qui travaille une fois sur l'image. Avec 2 ou 3, il retravaille son propre résultat : l'effet est plus fort, mais la\ncarte graphique a plus à faire. 1 ou 2 conviennent à la plupart des cartes, 3 aux plus rapides.\nLe calibrage n'en retire jamais : si c'est trop lourd, il te le dit.|
+= A pass is DLSS 5 working on the picture once. With 2 or 3, it works again on its own result: a stronger effect, but more work for the\ngraphics card. 1 or 2 suit most cards, 3 is for fast ones.\nCalibrate never takes one away. While you play one may go for a moment, when the video memory is full.|
+Une passe, c'est DLSS 5 qui travaille une fois sur l'image. Avec 2 ou 3, il retravaille son propre résultat : l'effet est plus fort, mais la\ncarte graphique a plus à faire. 1 ou 2 conviennent à la plupart des cartes, 3 aux plus rapides.\nLe calibrage n'en retire jamais. En jeu, une passe peut partir un moment quand la mémoire vidéo est pleine.|
 = Frames per second you want on screen|
 Images par seconde voulues à l'écran|
 = What you see on the screen, the frames of frame generation included.\nThe game, V-Sync or the driver has to hold that rate: Calibrate makes room for it, it does not limit anything.|
@@ -4048,8 +4048,8 @@ Lancer Calibrate avec|
 Calibrate a appliqué : %s|
 = Highest Speed of DLSS 5|
 Vitesse maximale de DLSS 5|
-= x4 means that DLSS 5 works on one frame in four, and its work is carried over to the three others. The higher, the lighter for your graphics\ncard, but the more small faults are seen where things move.\nThe test does not go above this unless nothing else is smooth. In a heavy scene DLSS 5 may go higher for a moment, then it comes back.\nx4 is a good middle: it keeps some reserve. x8 keeps none.|
-x4 veut dire que DLSS 5 travaille sur une image sur quatre, et que son travail est reporté sur les trois autres. Plus c'est haut, plus c'est léger\npour ta carte graphique, mais plus on voit de petits défauts quand ça bouge.\nLe calibrage ne dépasse cette valeur que si rien d'autre n'est fluide. Dans une scène lourde, DLSS 5 peut monter plus haut un moment, puis il redescend.\nx4 est un bon milieu : il reste de la réserve. Avec x8, il n'en reste pas.|
+= x4 means that DLSS 5 works on one frame in four, and its work is carried over to the three others. The higher, the lighter for your graphics\ncard, but the more small faults are seen where things move.\nNeither Calibrate nor \"Adjust Speed by itself\" goes above this, unless the game is not smooth with all the rest done. Then it comes back.\nx4 is a good middle: it keeps some reserve. x8 keeps none.|
+x4 veut dire que DLSS 5 travaille sur une image sur quatre, et que son travail est reporté sur les trois autres. Plus c'est haut, plus c'est léger\npour ta carte graphique, mais plus on voit de petits défauts quand ça bouge.\nNi Calibrer ni « Ajuster la vitesse tout seul » ne dépassent cette valeur, sauf si le jeu n'est pas fluide une fois tout le reste fait. Puis ça redescend.\nx4 est un bon milieu : il reste de la réserve. Avec x8, il n'en reste pas.|
 =  Speed is at its highest already, with nothing in reserve for a heavier scene: something lighter is safer, a pass less or a smaller size.|
  La vitesse est déjà au maximum, sans réserve pour une scène plus lourde : quelque chose de plus léger est plus sûr, une passe de moins ou une taille plus petite.|
 =  Nothing was smooth up to the x%d you aim for.|
@@ -4182,10 +4182,10 @@ Le relief que DLSS 5 dessine : plis, pores, écorce, pierre.\nL'image se fige un
 À quel point DLSS 5 redessine l'image, de l'intérieur : il décide lui-même quoi en faire.\nLa force générale, plus bas, prend son image finie et en donne plus ou moins.|
 = DLSS 5 finds the skin in the picture by itself, and \"Relief of the skin\" acts on it. Leave it on: without it that slider does nothing.|
 DLSS 5 trouve la peau dans l'image tout seul, et « Relief de la peau » agit dessus. Laisse coché : sans ça, ce curseur ne fait rien.|
-= What you chose by eye: %d pass(es), at %d%% of the size, the first one at %d%%. Calibrate starts from that, and goes smaller only where the game would not be smooth otherwise.|
-Ce que tu as choisi en regardant : %d passe(s), à %d%% de la taille, la première à %d%%. Calibrer part de là, et ne prend plus petit que si le jeu n'est pas fluide autrement.|
-= What you chose by eye: %d pass(es), at %d%% of the size. Calibrate starts from that, and goes smaller only where the game would not be smooth otherwise.|
-Ce que tu as choisi en regardant : %d passe(s), à %d%% de la taille. Calibrer part de là, et ne prend plus petit que si le jeu n'est pas fluide autrement.|
+= Your choice: %d pass(es), at %d%% of the size, the first one at %d%%. Calibrate starts from that, and goes smaller only where the game would not be smooth otherwise.|
+Ton choix : %d passe(s), à %d%% de la taille, la première à %d%%. Calibrer part de là, et ne prend plus petit que si le jeu n'est pas fluide autrement.|
+= Your choice: %d pass(es), at %d%% of the size. Calibrate starts from that, and goes smaller only where the game would not be smooth otherwise.|
+Ton choix : %d passe(s), à %d%% de la taille. Calibrer part de là, et ne prend plus petit que si le jeu n'est pas fluide autrement.|
 = Forget my choice|
 Oublier mon choix|
 = Calibrate will then decide everything by itself. Nothing changes until you start it.\nTo choose by eye again: tab DLSS 5 Lab, \"Help me choose\".|
@@ -4726,3 +4726,11 @@ Ajuster la taille tout seul|
 Quand la carte graphique a trop de travail, DLSS 5 travaille sur une image plus petite : 85 % de la taille que tu as réglée, puis 70 %.\nDès qu'il y a de la place, il remonte à ta taille, jamais au-dessus. Rien n'est rechargé, donc pas de saccade.\nAvec « Ajuster la vitesse tout seul » aussi, la taille passe en premier et la vitesse en dernier.\nDécoché : la taille reste là où tu l'as réglée.\n\nPas dans les jeux Vulkan.|
 =  |  size %d%%|
  |  taille %d%%|
+= The video memory is full|
+La mémoire vidéo est pleine|
+= DLSS 5 goes on with %d pass(es) instead of %d, so that the game stays smooth.|
+DLSS 5 continue avec %d passe(s) au lieu de %d, pour que le jeu reste fluide.|
+= DLSS 5 works on a smaller picture, so that the game stays smooth.|
+DLSS 5 travaille sur une image plus petite, pour que le jeu reste fluide.|
+= to \"Save Settings\"|
+vers « Enregistrer les réglages »|

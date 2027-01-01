@@ -4,6 +4,7 @@
 #include <dlssnr/DlssNr_Auto.h>
 #include <dlssnr/DlssNr_AutoSize.h>
 #include <dlssnr/DlssNr_Even.h>
+#include <dlssnr/DlssNr_Guard.h>
 #include <dlssnr/DlssNr_Costs.h>
 #include <dlssnr/DlssNr_Calibrate.h>
 #include <dlssnr/DlssNr_LabLook.h>
@@ -141,6 +142,8 @@ struct AutoStatus
     bool inMenu = false;   // and for it to load a level first
     int pace = 1;          // the Speed it chose
     int size = 0;          // percent, what DLSS 5 works at just now when it chooses that by itself; 0: it does not
+    int fewer = 0;         // passes fewer than are set, for want of video memory
+    bool smaller = false;  // and made for the smallest size, for the same
     double load = -1.0;    // GPU load, percent; negative when unknown
     double expected = 0.0; // the load expected with Speed one step lower; 0 at Speed 1
     int slower = 1;        // that step
@@ -203,6 +206,8 @@ struct CostStatus
     bool saidNew = false;
 };
 
+// Frames a second the game is to draw itself, as it was asked for; 0: it was not.
+void SetWanted(double drawn);
 CostStatus GetCosts();
 // A full GPU, and fewer frames drawn than frame generation needs for the rate that was asked for: what moves trembles.
 bool FrameGenStarved(double& draws, double& wanted);

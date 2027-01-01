@@ -720,6 +720,12 @@ std::atomic<bool> g_measuring = false; // MeasureTick has the settings
 std::atomic<double> g_costMean = 0.0;  // ms a frame, what DLSS 5 takes; 0: not known
 std::atomic<double> g_costLong = 0.0;  // the same on the frames that take longest
 std::atomic<double> g_costMay = 0.0;   // ms a frame may take; 0: nothing holds the frame rate
+std::atomic<double> g_wantedFps = 0.0; // drawn by the game itself, as it was asked for; 0: it was not
+// Given back for want of video memory (ShedTick).
+std::atomic<int> g_shedPasses = 0;
+std::atomic<bool> g_shedSmall = false;
+bool g_shedTakes = false; // this very frame all of it is made again, as it is set
+std::atomic<bool> g_choking = false; // what is read of the game just now is not what it takes
 
 float EffWorkScale(const Config& cfg)
 {
@@ -727,8 +733,15 @@ float EffWorkScale(const Config& cfg)
         return 1.0f;
 
     const float set = cfg.DlssNrWorkingScale.value_or_default();
+
+    if (set > 1.0f || g_measuring || g_shedTakes)
+        return set;
+
+    if (g_shedSmall)
+        return set * std::min(g_sizePart.load(), DlssNrAuto::SizeController::kPart[DlssNrAuto::SizeController::FloorFor(set)]);
+
     // Made for the whole of what is set: it can work at less as it is, and not at more.
-    return set <= 1.0f && g_nr.feature != nullptr && !g_measuring ? set * g_sizePart.load() : set;
+    return g_nr.feature != nullptr ? set * g_sizePart.load() : set;
 }
 
 bool EffJbu(const Config& cfg) { return ActiveCompare() != 1 && cfg.DlssNrJbuUpsample.value_or_default(); }
@@ -749,8 +762,9 @@ unsigned int EffPasses(const Config& cfg)
     if (ActiveCompare() == 1)
         return 1;
 
-    const unsigned int p = g_benchPasses > 0 ? (unsigned int) g_benchPasses : cfg.DlssNrPasses.value_or_default();
-    return std::clamp(p, 1u, (unsigned int) kMaxPasses);
+    const unsigned int p = std::clamp(g_benchPasses > 0 ? (unsigned int) g_benchPasses : cfg.DlssNrPasses.value_or_default(), 1u, (unsigned int) kMaxPasses);
+    const unsigned int fewer = g_benchPasses > 0 || g_measuring ? 0u : (unsigned int) g_shedPasses.load();
+    return p > fewer ? p - fewer : 1u;
 }
 
 // Passes that share their work: how much of it, 0 to 3. 0 as well when it turned out not to be possible: they are then
@@ -4017,6 +4031,8 @@ struct AutoRun
 
     // Passes in two because frames came late (EvenTick); and not again where that was taken off by hand.
     bool cutting = false, cutRefused = false;
+    bool beyond = false; // above the highest Speed that was asked for
+    double beyondFor = 0.0;
     double lateFor = 0.0;
 
     // What Auto last wrote. A setting that no longer matches was changed by hand, and stays.
@@ -4087,6 +4103,10 @@ DlssNrChoose::Heavy g_costHeavy;
 double g_loadRead = -1.0;
 DlssNr::GpuLoad::Memory g_memoryRead;
 double g_sinceRead = 0.0;
+DlssNrAuto::Target g_target;
+DlssNrAuto::Choke g_choke;
+DlssNrAuto::Shed g_shed;
+bool g_unseen = false; // nothing was drawn for some seconds, as behind a loading screen
 
 // Read with it, without the lock: gigabytes that are left on the card for this game. Negative: not known.
 std::atomic<double> g_memoryLeft = -1.0;
@@ -4234,8 +4254,8 @@ bool GiveRoomBack(DlssNrSizes::Size at, bool unseen)
     if (g_resizeRefused)
         return true;
 
-    // By itself it goes up again as soon as it can.
-    if (!unseen || g_measuring || ParkedMost() != 0 || Config::Instance()->DlssNrAutoSize.value_or_default())
+    // By itself it goes up again as soon as it can. Where the video memory is over it is given back at once.
+    if (!g_shedSmall && (!unseen || g_measuring || ParkedMost() != 0 || Config::Instance()->DlssNrAutoSize.value_or_default()))
         return false;
 
     auto pixels = [](DlssNrSizes::Size s) { const auto p = DlssNrSizes::Padded(s); return (double) p.w * p.h; };
@@ -4248,7 +4268,9 @@ bool GiveRoomBack(DlssNrSizes::Size at, bool unseen)
     if (g_nr.firstSmall != nullptr)
         spare += pixels(g_nr.firstMadeFor) - pixels({ g_nr.firstSmallSize[0], g_nr.firstSmallSize[1] });
 
-    return spare * 90.0 > 60.0 * 1024.0 * 1024.0;
+    // The tests work on small pictures.
+    static const bool any = getenv("DLSSNR_TEST_CHOKE") != nullptr;
+    return spare * 90.0 > (any ? 0.0 : 60.0 * 1024.0 * 1024.0);
 }
 
 void AutoApply(Config& cfg)
@@ -4512,7 +4534,7 @@ bool AutoSizeTick(const Config& cfg, double span, const DlssNrAuto::Longest& fra
     auto cost = [&](int level) { return DlssNrSizes::Cost(DlssNrSizes::Of(picture, set * DlssNrAuto::SizeController::kPart[level])); };
     const int was = g_autoSize.Level();
     const double maxLoad = std::clamp(cfg.DlssNrAutoMaxLoad.value_or_default(), 50.0f, 99.0f);
-    const bool mayGrow = !g_auto.active || g_auto.controller.Pace() <= g_auto.controller.Slower();
+    const bool mayGrow = !g_shedSmall && (g_memoryRead.given <= 0.0 || g_memoryRead.taken < g_memoryRead.given - 0.02) && (!g_auto.active || g_auto.controller.Pace() <= g_auto.controller.Slower());
 
     auto part = [&](int level) { return cost(level) / std::max(cost(was), 0.1); };
 
@@ -4524,6 +4546,109 @@ bool AutoSizeTick(const Config& cfg, double span, const DlssNrAuto::Longest& fra
     LOG_INFO("DLSS-NR: the size by itself: GPU {:.0f}% (limit {:.0f}%), {:.1f} fps, {:.0f} / {:.0f} ms{}, DLSS 5 {:.1f} ms, {:.1f} at most, game {:.1f} ms -> {:.0f}%", g_loadRead, maxLoad,
              g_meterRead.fps, g_meterRead.slowMs, g_meterRead.fastMs, late ? ", late" : "", model, frame.longest, g_costGame,
              set * g_autoSize.Part() * 100.0);
+    return true;
+}
+
+// What DLSS 5 holds of the video memory for one pass at that size, GB.
+double ModelHolds(DlssNrSizes::Size at)
+{
+    const auto p = DlssNrSizes::Padded(at);
+    return (0.114e9 + 90.0 * p.w * p.h) / 1073741824.0;
+}
+
+// The video memory is over, and the game draws its frames from the computer's: three times as long for 0.2 GB (A Plague Tale, 01/01). True:
+// something was just given back, or what is there has yet to settle.
+bool ShedTick(Config& cfg, double span, bool behind)
+{
+    static uint32_t passesSet = 0;
+    static float scaleSet = 0.0f;
+    const uint32_t passes = std::clamp(cfg.DlssNrPasses.value_or_default(), 1u, (unsigned int) kMaxPasses);
+    const float scale = cfg.DlssNrWorkingScale.value_or_default();
+    const bool itself = cfg.DlssNrAuto.value_or_default() || cfg.DlssNrAutoSize.value_or_default();
+    g_shedTakes = false;
+
+    auto put = [&]
+    {
+        g_shedPasses = g_shed.passes, g_shedSmall = g_shed.small_;
+    };
+
+    // Something else was asked for: it is tried as it is.
+    if (!itself || std::exchange(passesSet, passes) != passes || std::exchange(scaleSet, scale) != scale)
+    {
+        g_shed = {};
+        put();
+
+        if (!itself)
+            return false;
+    }
+
+    const DlssNrSizes::Size picture { g_nr.width, g_nr.height };
+    const float smallest = scale * DlssNrAuto::SizeController::kPart[DlssNrAuto::SizeController::FloorFor(scale)];
+
+    // Behind a loading nobody sees it come back.
+    if (g_unseen && g_shed.Any() && picture.w != 0)
+    {
+        const double whole = ModelHolds(DlssNrSizes::Of(picture, scale)), less = ModelHolds(DlssNrSizes::Of(picture, smallest));
+        const int running = (int) EffPasses(cfg);
+        const double needs = g_shed.small_ ? passes * whole - running * less : g_shed.passes * whole;
+
+        if (g_shed.Back(g_memoryLeft, needs))
+        {
+            const bool made = g_shedSmall;
+            put();
+            g_shedTakes = made;
+            g_journal.Event("video memory: all of it again, %.2f GB are left", g_memoryLeft.load());
+            LOG_INFO("DLSS-NR: {} passes at {:.0f}% again: {:.2f} GB of video memory are left, {:.2f} wanted", passes, scale * 100.0f, g_memoryLeft.load(), needs);
+            return true;
+        }
+    }
+
+    if (span <= 0.0)
+        return false;
+
+    double taken = g_memoryRead.taken, given = g_memoryRead.given, game = g_costGame;
+
+    // Of the tests: how much the game takes without DLSS 5, of seven, and three times as long a frame above that.
+    static const char* const said = getenv("DLSSNR_TEST_CHOKE");
+
+    if (said != nullptr)
+    {
+        // "6.5/4": and less than that after a minute.
+        static const double from = SmoothClock();
+        const char* const later = strchr(said, '/');
+        taken = atof(later != nullptr && SmoothClock() - from > 60.0 ? later + 1 : said), given = 7.0;
+
+        for (int p = 0; p < (int) EffPasses(cfg); ++p)
+            taken += 0.3 - (g_shed.small_ ? 0.15 : 0.0);
+
+        behind = taken > given, game = behind ? 45.0 : 15.0;
+        g_memoryLeft = std::max(given - taken, 0.0);
+    }
+
+    const bool now = g_meterRead.valid && g_choke.Sample(span, taken, given, g_memoryLeft, game, behind);
+    g_choking = g_choke.Now();
+
+    if (!now)
+        return false;
+
+    const bool canShrink = scale <= 1.0f && smallest < scale && !cfg.DlssNrPreSr.value_or_default() && !cfg.DlssNrCacheAsync.value_or_default();
+
+    if (!g_shed.Next((int) passes, canShrink))
+        return false;
+
+    put();
+    g_journal.Event("video memory over: %d passes%s", (int) EffPasses(cfg), g_shed.small_ ? ", made smaller" : "");
+    LOG_INFO("DLSS-NR: the video memory is over, {:.2f} of {:.2f} GB, and the game takes {:.0f} ms a frame and not {:.0f}: {} passes of {}{}", taken, given, game,
+             g_choke.Usual(), EffPasses(cfg), passes, g_shed.small_ ? ", made for a smaller size" : "");
+    ImGuiToast toast { ImGuiToastType::Warning, 9000 };
+    toast.setTitle("%s", Lang::T("The video memory is full"));
+
+    if (g_shed.passes > 0)
+        toast.setContent(Lang::T("DLSS 5 goes on with %d pass(es) instead of %d, so that the game stays smooth."), (int) EffPasses(cfg), (int) passes);
+    else
+        toast.setContent("%s", Lang::T("DLSS 5 works on a smaller picture, so that the game stays smooth."));
+
+    ImGui::InsertNotification(toast);
     return true;
 }
 
@@ -4573,9 +4698,9 @@ void Rhythm(const Config& cfg, double seconds, double span, bool late)
         return;
 
     if (all > 10.0)
-        LOG_INFO("DLSS-NR: {:.0f} s: {:.1f} fps, {:.0f} / {:.0f} ms, late {:.0f}% of the time, longest {:.0f} ms; GPU {:.0f}%, game {:.1f} ms, DLSS 5 {:.1f}, {:.1f} at most; x{}{}, {:.0f}%; video memory {:.1f} of {:.1f} GB",
+        LOG_INFO("DLSS-NR: {:.0f} s: {:.1f} fps, {:.0f} / {:.0f} ms, late {:.0f}% of the time, longest {:.0f} ms; GPU {:.0f}%, game {:.1f} ms, DLSS 5 {:.1f}, {:.1f} at most; x{}{}, {} passes, {:.0f}%; video memory {:.1f} of {:.1f} GB, the game {:.2f} of {:.2f}",
                  since, g_meterRead.fps, g_meterRead.slowMs, g_meterRead.fastMs, 100.0 * lateFor / all, longest * 1000.0, g_loadRead, g_costGame, g_costMean.load(), g_costLong.load(), CostTurn(cfg),
-                 EffCut(cfg) ? " in two" : "", cfg.DlssNrWorkingScale.value_or_default() * g_sizePart.load() * 100.0f, g_memoryRead.usedGb, g_memoryRead.totalGb);
+                 EffCut(cfg) ? " in two" : "", EffPasses(cfg), EffWorkScale(cfg) * 100.0f, g_memoryRead.usedGb, g_memoryRead.totalGb, g_memoryRead.taken, g_memoryRead.given);
 
     since = lateFor = all = longest = 0.0;
 }
@@ -4634,6 +4759,7 @@ void AutoTick()
     if (g_measuring)
     {
         after = 8.0;
+        g_shed = {}, g_shedPasses = 0, g_shedSmall = false;
         g_sizePart = 1.0f, g_autoSize.Start(); // from the top again: the size may be another one afterwards
         return;
     }
@@ -4646,10 +4772,28 @@ void AutoTick()
 
     // The size first: smaller, the longest frames are shorter too. Speed after it, and the first to go back.
     DlssNrAuto::Longest frame;
-    frame.budget = g_costMay, frame.game = g_costGame, frame.carried = g_costCached, frame.longest = g_costLong, frame.load = g_loadRead;
+    static bool inFront = true;
+
+    if (span > 0.0)
+    {
+        DWORD foreground = 0;
+        GetWindowThreadProcessId(GetForegroundWindow(), &foreground);
+        inFront = foreground == GetCurrentProcessId();
+    }
+
+    // In the background many games slow themselves down.
+    if (span > 0.0 && inFront && g_meterRead.valid)
+        g_target.Sample(span, g_meterRead.fps, g_wantedFps, g_costMay);
+
+    const bool behind = inFront && g_meterRead.valid && g_target.Behind(g_meterRead.fps);
+    frame.budget = g_target.Budget(), frame.game = g_costGame, frame.carried = g_costCached, frame.longest = g_costLong, frame.load = g_loadRead;
     frame.uneven = g_meterRead.valid ? g_meterRead.uneven : 0, frame.slow = g_meterRead.valid ? g_meterRead.slowMs : 0.0;
-    bool late = span > 0.0 && frame.Late();
+    bool late = span > 0.0 && (frame.Late() || (behind && g_loadRead >= 80.0));
     Rhythm(cfg, seconds, span, late);
+
+    // Too much in the video memory: nothing else helps, and all else would only make the picture worse.
+    if (ShedTick(cfg, span, behind))
+        return;
 
     // Before anything that is seen: every pass in two, on two frames, and all of them are as long.
     if (EvenTick(cfg, span, late))
@@ -4668,8 +4812,18 @@ void AutoTick()
     if (g_benchCompare >= 0 || ActiveCompare() != 0)
         return;
 
-    const int maxPace = DlssNrAuto::Controller::kMost;
+    // As high as it was asked to go at most; above that only where the game is not smooth with all the rest done, and back as soon as it can.
+    const int wish = DlssNrAuto::Controller::Known(std::clamp(cfg.DlssNrMaxPace.value_or_default(), 1, DlssNrAuto::Controller::kMost));
     const double maxLoad = std::clamp(cfg.DlssNrAutoMaxLoad.value_or_default(), 50.0f, 99.0f);
+
+    if (g_auto.controller.Pace() <= wish && span > 0.0)
+    {
+        const bool still = g_auto.active && g_auto.controller.Pace() == wish && (late || g_loadRead > maxLoad) && (!AutoSizeCan(cfg) || g_autoSize.AtFloor());
+        g_auto.beyondFor = still ? g_auto.beyondFor + span : 0.0;
+        g_auto.beyond = g_auto.beyondFor >= 2.0;
+    }
+
+    const int maxPace = g_auto.beyond ? DlssNrAuto::Controller::kMost : wish;
     const int minPace = std::min(DlssNrAuto::Controller::Known((int) std::lround(cfg.DlssNrAutoMinPace.value_or_default())), maxPace);
 
     if (!g_auto.active)
@@ -5302,8 +5456,8 @@ void CalSettle(Config& cfg, double now)
         g_cal.verdict += Said(" Nothing was smooth up to the x%d you aim for.", g_cal.goal.wish);
 
     const auto& k = g_cal.known;
-    std::string text = std::format("  at {}x{}\n  wanted: {} passes, {:.0f} frames a second, {:.0f}% of the GPU free; the game takes {:.1f} ms of {:.1f}\n", g_nr.width, g_nr.height,
-                                   g_cal.goal.passes, g_cal.goal.fps, g_cal.goal.spare * 100.0, k.game, g_cal.goal.Budget());
+    std::string text = std::format("  at {}x{}\n  wanted: {} passes, {:.0f} frames a second, {:.0f}% of the GPU free; the game takes {:.1f} ms of {:.1f}, {:.1f} where it was heavy\n", g_nr.width, g_nr.height,
+                                   g_cal.goal.passes, g_cal.goal.fps, g_cal.goal.spare * 100.0, k.game, g_cal.goal.Budget(), g_cal.goal.heavy);
 
     if (g_cal.mineKnown)
         text += std::format("  yours: {:.1f} fps, {:.1f}% late, GPU {:.0f}%, {:.2f} ms, longest {:.2f}: {}; Speed x{}, picture {:.0f}%, fault {:.1f}\n", g_cal.mine.read.fps, g_cal.mine.read.late,
@@ -6278,7 +6432,9 @@ void CostTick()
             if (const auto is = (unsigned long long) g_nr.width << 32 | g_nr.height; std::exchange(size, is) != is)
                 g_costHeavy.Clear();
 
-            g_costHeavy.Add(now, g_costGame);
+            if (!g_choking)
+                g_costHeavy.Add(now, g_costGame);
+
         }
     }
 }
@@ -6607,6 +6763,7 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
     static int unseenFor = 0;
     unseenFor = away > 4.0 || (away > 1.0 && frame.Reset) ? 3 : std::max(unseenFor - 1, 0);
     const bool unseen = unseenFor > 0;
+    g_unseen = unseen;
 
     if (Stopped() || cmdList == nullptr || colour == nullptr || depth == nullptr ||
         motion == nullptr || output == nullptr)
@@ -8242,7 +8399,7 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
     const bool firstSmallWanted = (cfg.DlssNrFirstPassSmall.value_or_default() && spreadOn) || labFirst > 0.0f || secondAsMain;
 
     if (g_nr.firstSmall != nullptr &&
-        labFirst <= 0.0f && (!cfg.DlssNrFirstPassSmall.value_or_default() || !EffSpread(cfg) || workScale > 1.0f))
+        labFirst <= 0.0f && (!cfg.DlssNrFirstPassSmall.value_or_default() || !EffSpread(cfg) || workScale > 1.0f || spreadPasses < 2))
         ParkFirstSmall();
 
     const auto firstSize = FirstSize(cfg, modelSize, ownFirst);
@@ -11405,6 +11562,8 @@ void SmoothFrame()
 
 CompareMode GetCompareMode() { return (CompareMode) g_userCompare; }
 
+void SetWanted(double drawn) { g_wantedFps = drawn; }
+
 CostStatus GetCosts()
 {
     std::lock_guard<std::mutex> lock(g_costMutex);
@@ -11846,6 +12005,7 @@ bool StartCalibration(int passes, double fps, const std::string& notes)
     g_cal.goal.wish = DlssNrAuto::Controller::Known(std::clamp(cfg.DlssNrMaxPace.value_or_default(), 1, DlssNrAuto::Controller::kMost));
     // What the GPU is to keep free, on average.
     g_cal.goal.spare = std::clamp(1.0 - cfg.DlssNrAutoMaxLoad.value_or_default() * 0.01, 0.01, 0.5);
+    g_cal.goal.heavy = g_costGame > 0.0 ? g_costHeavy.Get(SmoothClock(), g_costGame) : 0.0;
 
     if (const int scale = cfg.DlssNrCalibrateScale.value_or_default(); scale > 0)
     {
@@ -12025,7 +12185,11 @@ AutoStatus GetAutoStatus()
     s.otherFrameMs = g_costCached;
     s.otherFrameOld = g_costCachedAt + 300 < g_spreadClock;
 
-    if (const auto& cfg = *Config::Instance(); AutoSizeCan(cfg))
+    s.fewer = g_shedPasses, s.smaller = g_shedSmall;
+
+    if (const auto& cfg = *Config::Instance(); g_shedSmall)
+        s.size = (int) std::lround(EffWorkScale(cfg) * 100.0f);
+    else if (AutoSizeCan(cfg))
         s.size = (int) std::lround(cfg.DlssNrWorkingScale.value_or_default() * g_sizePart.load() * 100.0f);
 
     if (s.active)

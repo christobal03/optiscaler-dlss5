@@ -33,7 +33,12 @@ struct Goal
     double fps = 60.0; // frames the game draws, before frame generation
     int maxPace = 8;
     int wish = 8; // above this only where nothing else is smooth: what is above is for heavier scenes
-    double spare = 0.05; // of the GPU, that is to stay free
+    double spare = 0.05; // of the GPU, that is to stay free at the very least
+    // And better so much: in front of a wall everything fits, and 91 and 89 % there were too much a step further, twice (A Plague Tale, 01/01).
+    static constexpr double kReserve = 0.15;
+    double heavy = 0.0;  // ms, what the game takes where it took much in the last minutes; 0: not known. It is more than where one stands
+                         // in any case: kHeavier
+    static constexpr double kHeavier = 1.2;
     bool sizes = false;  // chosen beforehand, in DLSS 5 Lab: never larger than scale, and firstAt is not to be touched
     int scale = 100, firstAt = 0;
     double Budget() const { return 1000.0 / std::max(fps, 1.0); }
@@ -529,6 +534,7 @@ class Search
         bool mine = false; // yours, as they were
         double mean = 0.0, longest = 0.0, harm = 0.0;
         bool done = false, holds = false;
+        bool tight = false; // not where the game is heavier than here
         double fits = -1.0; // frames a second its own work leaves room for, where the GPU was stuck and what was seen says nothing of it
         Flow::Read read;
     };
@@ -541,9 +547,12 @@ class Search
         _tries.clear(), _order.clear();
         _goal = k.goal, _game = game;
         const double budget = _goal.Budget();
+        // What has to fit with its longest frame too: the heavier moments, as far as they can be told from here.
+        const double heavy = game < 0.0 ? -1.0 : std::clamp(_goal.heavy, game * Goal::kHeavier, std::max(game * 1.8, 1.0));
 
         if (mine != nullptr)
-            _tries.push_back(*mine), _tries.back().mine = true, _tries.back().done = true;
+            _tries.push_back(*mine), _tries.back().mine = true, _tries.back().done = true,
+                _tries.back().tight = Tight(game, heavy, mine->mean, mine->longest);
 
         for (int pace : { 1, 2, 3, 4, 6, 8 })
             for (int periphery = 0; periphery <= 3; ++periphery)
@@ -556,10 +565,14 @@ class Search
 
                             // Not one that cannot keep up on average, however evenly its work is spread.
                             if (g.possible && (game < 0.0 || game + g.mean <= budget * 1.01 + 0.3 || (pace == _goal.maxPace && periphery == 3)))
+                            {
                                 _tries.push_back({ s, false, g.mean, g.longest, g.harm });
+                                // Those that would not hold there come after all that would.
+                                _tries.back().tight = Tight(game, heavy, g.mean, g.longest);
+                            }
                         }
 
-        std::stable_sort(_tries.begin(), _tries.end(), [](const Try& a, const Try& b) { return a.harm < b.harm; });
+        std::stable_sort(_tries.begin(), _tries.end(), [](const Try& a, const Try& b) { return a.tight != b.tight ? b.tight : a.harm < b.harm; });
         _now = -1, _count = 0;
     }
 
@@ -578,7 +591,7 @@ class Search
 
             // Yours are smooth, and what is left is no better to look at: not worth a change.
             for (const Try& own : _tries)
-                if (own.mine && own.holds && t.harm > own.harm - 1.0)
+                if (own.mine && own.holds && !own.tight && t.harm > own.harm - 1.0)
                     return nullptr;
 
             if (!Lighter(t))
@@ -660,6 +673,12 @@ class Search
     int Count() const { return _count; }
 
   private:
+    bool Tight(double game, double heavy, double mean, double longest) const
+    {
+        const double budget = _goal.Budget();
+        return game >= 0.0 && (game + mean > budget * (1.0 - Goal::kReserve) + 0.3 || heavy + mean > budget || heavy + longest > budget * 1.02);
+    }
+
     // Not as heavy as one that was not smooth.
     bool Lighter(const Try& t) const
     {

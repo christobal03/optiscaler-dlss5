@@ -74,6 +74,36 @@ int main()
                 CHECK(got->set.scale <= base.scale && got->set.scale >= 70 && got->set.firstAt == base.firstAt);
         }
 
+    // In front of a wall (17:29): x2 at 89 % was smooth there, and too much a step further. Heavy a moment before: 15.5 ms.
+    for (double heavy : { 0.0, 15.5 })
+    {
+        goal.heavy = heavy;
+        std::vector<Tried> wall;
+        auto add = [&](What what, int value, double m, double l, double picture, double detail)
+        { wall.push_back({ what, value, 0, 12.89 + m, 17.73 + l, 12.89, 17.73, picture, detail }); };
+        add(What::Yours, 0, 0, 0, 2, 98);
+        add(What::Best, 0, 12.54, 7.66, 0, 100);
+        add(What::Periphery, 1, -0.10, -0.53, 10, 91);
+        add(What::Periphery, 2, -1.40, -2.72, 15, 89);
+        add(What::Periphery, 3, -2.34, -4.00, 35, 82);
+        add(What::Scale, 85, -1.23, -2.16, 10, 84);
+        add(What::Scale, 70, -2.38, -3.86, 10, 80);
+        add(What::Speed, 2, 5.51, 5.64, 0, 89);
+        add(What::Speed, 3, 0.99, 5.50, 1, 95);
+        add(What::Speed, 6, -2.07, -0.29, 3, 101);
+        add(What::Speed, 8, -3.34, -0.09, 2, 95);
+        Known w = Sort(goal, base, 11.2, wall);
+        Fill(w);
+        Derive(w);
+        Search search;
+        search.Start(w, 11.2, nullptr);
+        const auto* first = search.Next();
+        CHECK(first != nullptr && !first->tight && 11.2 + first->mean <= 33.3 * 0.86 && std::max(heavy, 11.2 * 1.2) + first->longest <= 34.0);
+        printf("in front of a wall, %.1f ms where it is heavy: %s, %.1f ms, %.1f at most\n", heavy, Words(first->set).c_str(), first->mean, first->longest);
+    }
+
+    goal.heavy = 0.0;
+
     // Nothing known of a size: it is not chosen. And only those two there are.
     Known k = Sort(goal, base, 18.0, Measured(base, false));
     Derive(k);

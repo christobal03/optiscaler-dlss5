@@ -22,6 +22,7 @@ static WORD g_was = 0;      // the buttons, a frame ago
 static bool g_last = false; // the gamepad was used later than the keyboard and the mouse
 static bool g_open = false;
 static bool g_wantsClosed = false, g_wantsFocus = false;
+static bool g_wantsSave = false; // to the button that saves: it is at the very end of every tab
 static bool g_showFocus = false; // and it is seen where that is
 static int g_tab = 0;
 static bool g_aside = false;
@@ -316,6 +317,16 @@ void Feed(ImGuiIO& io)
 
     io.AddKeyEvent(ImGuiKey_GamepadFaceRight, Down(XINPUT_GAMEPAD_B) && backOut);
 
+    // Not with others: that is how the menu is closed.
+    if (Pressed(XINPUT_GAMEPAD_BACK) && calm && !popup && std::popcount((unsigned int) g_pad.wButtons) == 1)
+    {
+        if (g.ActiveId != 0)
+            ImGui::ClearActiveID();
+
+        g_tuning = false;
+        g_wantsSave = true;
+    }
+
     // When let go of, and only one of them: both together are the beginning of the buttons that close it.
     static WORD shoulders = 0;
     constexpr WORD kBoth = XINPUT_GAMEPAD_LEFT_SHOULDER | XINPUT_GAMEPAD_RIGHT_SHOULDER;
@@ -452,6 +463,18 @@ void ThisTab()
     ImGui::SetNavCursorVisible(true);
 }
 
+void ThisSaves()
+{
+    if (!g_wantsSave)
+        return;
+
+    g_wantsSave = false;
+    ImGuiContext& g = *ImGui::GetCurrentContext();
+    ImGui::FocusWindow(g.CurrentWindow);
+    ImGui::SetNavID(g.LastItemData.ID, ImGuiNavLayer_Main, g.CurrentFocusScopeId, ImGui::WindowRectAbsToRel(g.CurrentWindow, g.LastItemData.Rect));
+    ImGui::SetNavCursorVisible(true);
+}
+
 void TabChosen()
 {
     g_back.id = 0;
@@ -510,6 +533,7 @@ void Draw(float scale, float textSize)
             if (!held)
             {
                 say("LB|RB", "tabs");
+                say("Select", "to \"Save Settings\"");
                 say("B", "back, close");
             }
         }

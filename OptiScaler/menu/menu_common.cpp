@@ -12581,6 +12581,8 @@ void MenuCommon::RenderMainMenuBottomBar(RenderMenuContext& ctx)
         if (ModernTheme::DialogButton(saveLabel, true))
             config->SaveIni();
 
+        PadMenu::ThisSaves();
+
         ImGui::SameLine(0.0f, spacing);
 
         if (ModernTheme::DialogButton(closeLabel))
@@ -12621,6 +12623,8 @@ void MenuCommon::RenderMainMenuBottomBar(RenderMenuContext& ctx)
 
     if (ImGui::Button(saveLabel))
         config->SaveIni();
+
+    PadMenu::ThisSaves();
 
     ImGui::SameLine(0.0f, 6.0f);
 

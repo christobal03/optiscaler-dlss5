@@ -95,6 +95,7 @@ class Controller
   public:
     static constexpr double kRaiseAfter = 2.5; // seconds over the limit before raising Speed
     static constexpr double kLowerAfter = 5.0; // seconds with room before lowering it
+    static constexpr double kLongest = 40.0;   // and no longer than that, where it had to go up again
     static constexpr double kSettle = 3.0;     // the driver's reading is a one-second mean: let it catch up
     static constexpr double kMargin = 5.0;     // percent of room wanted on top when lowering
     static constexpr double kMaxAge = 0.16;    // seconds: the menu warns of ghosting when the edits get older
@@ -126,6 +127,7 @@ class Controller
         _pace = Known(std::clamp(pace, 1, _maxPace));
         _over = _under = 0.0;
         _settle = 1.0;
+        _wait = kLowerAfter, _sinceLowered = 1e9, _calm = 0.0;
         _state = State::Measuring;
     }
 
@@ -146,6 +148,8 @@ class Controller
         _maxPace = Known(maxPace);
         _minPace = std::min(Known(minPace), _maxPace);
         _expected = 0.0;
+
+        _sinceLowered += seconds, _calm += seconds;
 
         if (_pace > _maxPace)
             return Move(_maxPace);
@@ -200,7 +204,16 @@ class Controller
             }
 
             _state = State::TooHigh;
-            return _over >= kRaiseAfter ? Move(next) : false;
+
+            if (_over < kRaiseAfter)
+                return false;
+
+            // It was lowered a moment ago, and that was too much: longer before the next try.
+            if (_sinceLowered < 30.0)
+                _wait = std::min(_wait * 2.0, kLongest);
+
+            _calm = 0.0;
+            return Move(next);
         }
 
         _over = 0.0;
@@ -209,7 +222,15 @@ class Controller
         {
             _under += seconds;
             _state = State::Holding;
-            return _under >= kLowerAfter ? Move(Slower()) : false;
+
+            if (_calm > 180.0)
+                _wait = kLowerAfter;
+
+            if (_under < _wait)
+                return false;
+
+            _sinceLowered = 0.0;
+            return Move(Slower());
         }
 
         _under = 0.0;
@@ -238,6 +259,7 @@ class Controller
     double _over = 0.0;
     double _under = 0.0;
     double _settle = 0.0;
+    double _wait = kLowerAfter, _sinceLowered = 1e9, _calm = 0.0;
     double _expected = 0.0;
 };
 

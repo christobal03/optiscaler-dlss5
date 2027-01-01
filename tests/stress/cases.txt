@@ -23,6 +23,7 @@ resize-cut|400|60:set:WorkingScale=0.7,61:set:WorkingScale=0.5,62:set:WorkingSca
 resize-passes|460|65:set:WorkingScale=0.5,130:set:Passes=2,195:set:WorkingScale=1,260:set:WorkingScale=0.6;Passes=3,325:set:WorkingScale=0.9,390:set:Passes=1|SafeStart=false;;CacheEnabled=true;;Pace=4|
 small-first-moves|760|65:set:WorkingScale=0.7,130:set:Pace=1;CacheEnabled=false,195:set:Pace=4;CacheEnabled=true,260:set:FirstPassSmall=false,325:set:FirstPassSmall=true;WorkingScale=1,390:set:CutPasses=true;Pace=8,455:set:Passes=3,520:set:Passes=1,585:set:Passes=2;Periphery=true,650:size:640x360|SafeStart=false;;CacheEnabled=true;;Pace=4;;Passes=2;;FirstPassSmall=true;;FirstPassHalf=true|
 size-by-itself|1500|400:set:AutoSize=false,520:set:AutoSize=true;Auto=true,900:size:640x360,1150:set:WorkingScale=0.8|SafeStart=false;;CacheEnabled=true;;Pace=4;;Passes=2;;AutoSize=true;;FirstPassSmall=true|DLSSNR_TEST_LOAD=99/60
+memory-over|850|650:pause:5000,760:set:WorkingScale=0.9|SafeStart=false;;CacheEnabled=true;;Pace=4;;Passes=3;;FirstPassSmall=true;;AutoSize=true;;Auto=true|DLSSNR_TEST_CHOKE=6.5/4 DLSSNR_TEST_LOAD=80
 resize-refused|400|60:set:WorkingScale=0.7,160:set:WorkingScale=1,240:set:WorkingScale=0.5|SafeStart=false;;CacheEnabled=true;;Pace=4;;Passes=2|MODEL_REFUSES_SIZE=1
 ngx-again|300|100:ngx,200:ngx|SafeStart=false|
 second-window|200|60:chains,90:chains||

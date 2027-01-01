@@ -963,26 +963,24 @@ static void SectionCalibrate(Config* config)
     int passes = std::clamp(config->DlssNrCalibratePasses.value_or_default(), 1, 3);
 
     const int fixed = config->DlssNrCalibrateScale.value_or_default();
-    ImGui::BeginDisabled(fixed > 0);
 
+    // The same as under "By hand": OneValue.
     if (ImGui::SliderInt("Passes of DLSS 5", &passes, 1, 3))
         config->DlssNrCalibratePasses = passes;
 
-    ImGui::EndDisabled();
-
     HelpMarker("A pass is DLSS 5 working on the picture once. With 2 or 3, it works again on its own result: a stronger effect, but more work for the\n"
                "graphics card. 1 or 2 suit most cards, 3 is for fast ones.\n"
-               "Calibrate never takes one away: when they are too heavy, it says so.");
+               "Calibrate never takes one away. While you play one may go for a moment, when the video memory is full.");
 
     if (fixed > 0)
     {
         ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.45f, 0.95f, 0.5f, 1.0f));
 
         if (passes > 1 && config->DlssNrCalibrateFirst.value_or_default() < fixed)
-            ImGui::TextWrapped(Lang::T("What you chose by eye: %d pass(es), at %d%% of the size, the first one at %d%%. Calibrate starts from that, and goes smaller only where the game would not be smooth otherwise."), passes,
+            ImGui::TextWrapped(Lang::T("Your choice: %d pass(es), at %d%% of the size, the first one at %d%%. Calibrate starts from that, and goes smaller only where the game would not be smooth otherwise."), passes,
                                fixed, config->DlssNrCalibrateFirst.value_or_default());
         else
-            ImGui::TextWrapped(Lang::T("What you chose by eye: %d pass(es), at %d%% of the size. Calibrate starts from that, and goes smaller only where the game would not be smooth otherwise."), passes, fixed);
+            ImGui::TextWrapped(Lang::T("Your choice: %d pass(es), at %d%% of the size. Calibrate starts from that, and goes smaller only where the game would not be smooth otherwise."), passes, fixed);
 
         ImGui::PopStyleColor();
 
@@ -1546,7 +1544,7 @@ static FlipState FlipRead(Config& config)
 static std::string FlipSaid(Config* config, const std::string& key, const std::string& value)
 {
     static constexpr struct { const char *key, *name, *off; } kNames[] = {
-        { "Pace", "Speed", nullptr }, { "SharePasses", "Share between passes", nullptr }, { "Passes", "Passes", nullptr },
+        { "Pace", "Speed", nullptr }, { "Auto", "Adjust Speed by itself", nullptr }, { "AutoSize", "Adjust the size by itself", nullptr }, { "SharePasses", "Share between passes", nullptr }, { "Passes", "Passes", nullptr },
         { "Periphery", "Periphery", nullptr }, { "FirstPassSmall", "Smaller first pass", nullptr }, { "FirstPassHalf", "First pass at half", nullptr }, { "FirstPassRatio", "Size of the first pass", nullptr },
         { "CutPasses", "Cut passes in two", nullptr },
         { "CleanOutlines", "Clean outlines", nullptr }, { "WorkingScale", "Model resolution", nullptr },
@@ -1557,15 +1555,15 @@ static std::string FlipSaid(Config* config, const std::string& key, const std::s
 
     for (const auto& n : kNames)
         if (key == n.key)
-            name = n.name;
+            name = Lang::T(n.name);
 
     if (key == "Pace" || key == "CacheEnabled" || key == "CacheInterval")
-        return std::string("Speed ") + (PaceIndex(config) < 0 ? "custom" : kPaceNames[PaceIndex(config)]);
+        return std::string(Lang::T("Speed")) + " " + (PaceIndex(config) < 0 ? Lang::T("custom") : kPaceNames[PaceIndex(config)]);
 
     if (key == "SharePasses")
     {
         static const char* const kShares[] = { "Off", "Light", "Medium", "Strong" };
-        return name + ": " + kShares[std::clamp(config->DlssNrSharePasses.value_or_default(), 0, 3)];
+        return name + ": " + Lang::T(kShares[std::clamp(config->DlssNrSharePasses.value_or_default(), 0, 3)]);
     }
 
     if (key == "Passes")
@@ -1577,10 +1575,10 @@ static std::string FlipSaid(Config* config, const std::string& key, const std::s
     if (key == "Style")
     {
         static const char* const kStyles[] = { "Default", "Natural", "Cinematic" };
-        return name + ": " + kStyles[std::min(config->DlssNrStyle.value_or_default(), 2u)];
+        return name + ": " + Lang::T(kStyles[std::min(config->DlssNrStyle.value_or_default(), 2u)]);
     }
 
-    return name + ": " + (value == "auto" ? "as it comes" : value == "true" ? "on" : value == "false" ? "off" : value);
+    return name + ": " + (value == "auto" ? Lang::T("as it comes") : value == "true" ? Lang::T("on") : value == "false" ? Lang::T("off") : value);
 }
 
 // What tells the change best: the first that differs, Speed by its own name.
@@ -7946,7 +7944,7 @@ static void MaxPaceCombo(Config* config)
 
     HelpMarker("x4 means that DLSS 5 works on one frame in four, and its work is carried over to the three others. The higher, the lighter for your graphics\n"
                "card, but the more small faults are seen where things move.\n"
-               "The test does not go above this unless nothing else is smooth. In a heavy scene DLSS 5 may go higher for a moment, then it comes back.\n"
+               "Neither Calibrate nor \"Adjust Speed by itself\" goes above this, unless the game is not smooth with all the rest done. Then it comes back.\n"
                "x4 is a good middle: it keeps some reserve. x8 keeps none.");
 }
 
@@ -8901,6 +8899,7 @@ static void HeavyLearn()
 
     k.next = now + 0.5;
     Config* config = Config::Instance();
+    SetWanted(config->DlssNrCalibrateScreenFps.value_or_default() > 0 ? DrawnWanted(config) : 0.0);
     const auto& c = Costs();
     const auto status = GetAutoStatus();
     const auto ran = HeavyRuns(config, status);
@@ -8970,6 +8969,60 @@ static bool HeavyLook(Config* config, const FlipState& before, const DlssNrTooHe
     return true;
 }
 
+// What is asked for once holds everywhere: the passes and the size by hand are the ones Calibrate starts from, and a Speed by hand is not
+// above the highest one. There were two of each, and they went their own ways.
+struct Asked
+{
+    uint32_t passes = 0;
+    int calibrate = 0, most = 0, pace = 0;
+    float scale = 1.0f, first = 1.0f;
+
+    static Asked Of(Config* config)
+    {
+        Asked a;
+        a.passes = config->DlssNrPasses.value_or_default();
+        a.calibrate = config->DlssNrCalibratePasses.value_or_default();
+        a.most = config->DlssNrMaxPace.value_or_default();
+        a.pace = config->DlssNrAuto.value_or_default() ? (int) lroundf(config->DlssNrAutoMinPace.value_or_default()) : (int) kPaces[std::max(PaceIndex(config), 0)];
+        a.scale = config->DlssNrWorkingScale.value_or_default();
+        const float ratio = config->DlssNrFirstPassRatio.value_or_default();
+        a.first = !config->DlssNrFirstPassSmall.value_or_default() ? 1.0f : ratio > 0.0f ? ratio : config->DlssNrFirstPassHalf.value_or_default() ? 0.5f : 2.0f / 3.0f;
+        return a;
+    }
+};
+
+static void OneValue(Config* config, const Asked& was)
+{
+    const Asked now = Asked::Of(config);
+
+    if (now.calibrate != was.calibrate)
+        config->DlssNrPasses = (uint32_t) std::clamp(now.calibrate, 1, 3);
+    else if (now.passes != was.passes || (now.passes != (uint32_t) now.calibrate && config->DlssNrCalibrateScale.value_or_default() <= 0))
+        config->DlssNrCalibratePasses = std::clamp((int) now.passes, 1, 3);
+
+    if (now.scale != was.scale || now.first != was.first)
+    {
+        const int size = std::clamp((int) lroundf(now.scale * 100.0f), 30, 100);
+        config->DlssNrCalibrateScale = size;
+        config->DlssNrCalibrateFirst = std::clamp((int) lroundf(size * now.first), 15, size);
+    }
+
+    if (now.most < was.most && now.pace > now.most)
+    {
+        int at = 0;
+
+        while (at + 1 < kPaceCount && (int) kPaces[at + 1] <= now.most)
+            ++at;
+
+        if (config->DlssNrAuto.value_or_default())
+            config->DlssNrAutoMinPace = kPaces[at];
+        else
+            ApplyPace(config, at);
+    }
+    else if (now.pace != was.pace && now.pace > now.most)
+        config->DlssNrMaxPace = now.pace;
+}
+
 static void HeavyAsk(Config* config)
 {
     auto& h = g_tooHeavy;
@@ -9033,6 +9086,8 @@ static void HeavyAsk(Config* config)
     if (did == 0 && !ImGui::IsWindowAppearing() && (ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, false) || ImGui::IsKeyPressed(ImGuiKey_Escape, false)))
         did = 3;
 
+    const Asked was = Asked::Of(config);
+
     if (did == 1 || did == 2)
         FlipPut(config, h.before, h.asked);
 
@@ -9055,6 +9110,9 @@ static void HeavyAsk(Config* config)
                     ApplyPace(config, i);
     }
 
+    if (did == 1 || did == 2)
+        OneValue(config, was);
+
     if (did != 0)
     {
         LOG_INFO("DLSS-NR: {}", did == 1 ? "wanted all the same" : did == 2 ? "what was offered is on" : "left as it was");
@@ -9071,11 +9129,25 @@ void RenderMenu(Config* config, float menuResScale)
     const FlipState before = FlipRead(*config);
     const auto was = HeavySet(config);
     const bool speed = config->DlssNrAuto.value_or_default(), size = config->DlssNrAutoSize.value_or_default();
+    const Asked asked = Asked::Of(config);
+    const bool undo = Costs().undo;
+    const int scaleOf = config->DlssNrCalibrateScale.value_or_default(), firstOf = config->DlssNrCalibrateFirst.value_or_default();
     RenderMenuParts(config, menuResScale);
+
+    // While the settings are tried they are not what anyone asks for.
+    if (Costs().measuring || LabLooking())
+        return HeavyAsk(config);
+
+    // Taken back as a whole, it is no wish of its own.
+    if (undo == GetCosts().undo)
+        OneValue(config, asked);
 
     // Something that goes by itself, switched on or off, is no setting that is too much: what it had put on is what goes.
     if (speed == config->DlssNrAuto.value_or_default() && size == config->DlssNrAutoSize.value_or_default() && HeavyLook(config, before, was))
     {
+        // They are as before, until there is an answer: these too.
+        config->DlssNrCalibratePasses = std::clamp((int) asked.calibrate, 1, 3), config->DlssNrMaxPace = asked.most;
+        config->DlssNrCalibrateScale = scaleOf, config->DlssNrCalibrateFirst = firstOf;
         ImGui::ClearActiveID(); // or a slider that is still held would ask for it again
         ImGui::OpenPopup("##tooheavy");
     }
