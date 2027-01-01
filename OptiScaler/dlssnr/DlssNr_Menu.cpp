@@ -9066,9 +9066,11 @@ void RenderMenu(Config* config, float menuResScale)
 {
     const FlipState before = FlipRead(*config);
     const auto was = HeavySet(config);
+    const bool speed = config->DlssNrAuto.value_or_default(), size = config->DlssNrAutoSize.value_or_default();
     RenderMenuParts(config, menuResScale);
 
-    if (HeavyLook(config, before, was))
+    // Something that goes by itself, switched on or off, is no setting that is too much: what it had put on is what goes.
+    if (speed == config->DlssNrAuto.value_or_default() && size == config->DlssNrAutoSize.value_or_default() && HeavyLook(config, before, was))
     {
         ImGui::ClearActiveID(); // or a slider that is still held would ask for it again
         ImGui::OpenPopup("##tooheavy");
