@@ -501,6 +501,9 @@ static Fsr3::FfxErrorCode hkffxGetFrameinterpolationCommandlistDX12(Fsr3::FfxSwa
     {
         gameCommandlist = fg->GetUICommandList(fg->GetIndexWillBeDispatched());
         LOG_DEBUG("Returning cmdList: {:X}", (size_t) gameCommandlist);
+
+        if (gameCommandlist == nullptr)
+            return Fsr3::FFX_ERROR_BACKEND_API_ERROR;
     }
 
     return Fsr3::FFX_OK;

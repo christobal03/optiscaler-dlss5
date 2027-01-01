@@ -1008,9 +1008,9 @@ bool IFeature_VkwDx12::WaitForPreviousUpscale(uint32_t InFrame)
             waitAborted = aborted > 0;
 
             // Engine records the next upscale before submitting the previous one, every frame would stall
-            // Nothing to abort means GPU is just slow (shader compiles etc.)
+            // Nothing to abort means GPU is just slow (shader compiles etc.), but not for ever: the game would stand still
             if ((waitAborted && ++_abortedWaits >= 3) ||
-                WaitForSingleObject(Dx12FenceEvent, waitAborted ? 1000 : INFINITE) != WAIT_OBJECT_0)
+                WaitForSingleObject(Dx12FenceEvent, waitAborted ? 1000 : 10000) != WAIT_OBJECT_0)
             {
                 LOG_ERROR("Previous upscale is stuck, changing upscaler");
                 State::Instance().changeBackend[Handle()->Id] = true;
@@ -2342,8 +2342,8 @@ bool IFeature_VkwDx12::Init(VkInstance InInstance, VkPhysicalDevice InPD, VkDevi
 
                 if (done != nullptr)
                 {
-                    if (initFence->SetEventOnCompletion(1, done) == S_OK)
-                        WaitForSingleObject(done, INFINITE);
+                    if (initFence->SetEventOnCompletion(1, done) == S_OK && WaitForSingleObject(done, 10000) != WAIT_OBJECT_0)
+                        LOG_ERROR("Init: the feature creation work is not through after 10 s, going on without");
 
                     CloseHandle(done);
                 }
