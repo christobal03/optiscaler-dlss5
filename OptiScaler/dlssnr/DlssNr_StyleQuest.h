@@ -41,8 +41,8 @@ enum class Ask
     Tone,
     Colour,
     Structure,
-    Skin,
     Outlines,
+    Skin, // after all the rest: what the whole picture was set to changed the faces as well
     Whole, // what was found, and what there was
     Done
 };
@@ -93,7 +93,10 @@ class Quest
     // Enough of it: on to the last question.
     void Enough()
     {
-        if (_ask < Ask::Whole)
+        // Of the whole picture: the faces are still to come.
+        if (_only == Ask::Done && _ask < Ask::Skin)
+            _ask = Ask::Skin, Begin();
+        else if (_ask < Ask::Whole)
             _ask = Ask::Whole, Begin();
         else
             _ask = Ask::Done;
@@ -119,7 +122,7 @@ class Quest
 
         const bool won = a == Answer::Other;
 
-        if (_fine && _ask > Ask::Style && _ask < Ask::Outlines)
+        if (_fine && _ask != Ask::Style && _ask != Ask::Outlines)
         {
             // What was not liked is not asked for again, and what was there before neither.
             const float there = Value(_kept), tried = Value(_other);

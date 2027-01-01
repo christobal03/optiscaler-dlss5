@@ -2,6 +2,7 @@
 #include "check.h"
 #include <dlssnr/DlssNr_StyleQuest.h>
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <random>
 
@@ -35,7 +36,7 @@ int main()
         const bool any = game % 3 == 0; // answers without a reason
 
         Quest q;
-        q.Start(yours, game % 4 == 0 ? Ask::Done : (Ask) (1 + r() % 5), game % 5 != 0);
+        q.Start(yours, game % 4 == 0 ? Ask::Done : std::array { Ask::Strength, Ask::Tone, Ask::Colour, Ask::Structure, Ask::Skin }[r() % 5], game % 5 != 0);
         int duels = 0;
 
         while (q.On() && duels++ < 60)
@@ -50,6 +51,22 @@ int main()
 
         CHECK(duels < 60); // it ends
         CHECK(any || Far(q.Kept(), taste) <= Far(yours, taste) + 1e-4); // and never worse than what it began with
+    }
+
+    // Enough of the whole picture: the faces still, and only then the last question.
+    {
+        Quest q;
+        q.Start({});
+        q.Enough();
+        CHECK(q.Asking() == Ask::Skin && q.Other().skin != q.Kept().skin && q.Other().structure == q.Kept().structure);
+        q.Say(Answer::Other);
+        q.Enough();
+        CHECK(q.Asking() == Ask::Whole);
+        q.Enough();
+        CHECK(!q.On());
+        q.Start({}, Ask::Colour);
+        q.Enough();
+        CHECK(!q.On()); // nothing was changed: nothing to ask
     }
 
     return Over("style");

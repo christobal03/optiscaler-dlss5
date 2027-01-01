@@ -4754,3 +4754,11 @@ laranja: gasto,|
 em cada imagem, dos %.1f ms que tem.|
 = for each frame.|
 em cada imagem.|
+= only the skin of the faces: come closer|
+só a pele dos rostos: aproxima-te|
+= Judge the whole picture: the skin of the faces has questions of its own at the end.|
+Julga a imagem inteira: a pele dos rostos tem as suas próprias perguntas no fim.|
+= The whole picture is done. Only the relief of the skin changes now: pores, wrinkles, folds.|
+A imagem inteira está feita. Agora só muda o relevo da pele: poros, rugas, dobras.|
+= First the whole picture. The relief of the skin has questions of its own at the end; light and colours are the same for the faces and for the rest.|
+Primeiro a imagem inteira. O relevo da pele tem as suas próprias perguntas no fim; a luz e as cores são as mesmas para os rostos e para o resto.|

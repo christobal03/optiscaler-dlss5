@@ -6444,6 +6444,7 @@ struct Styling
         Result
     };
     At at = At::Off;
+    bool all = false; // everything, and not one thing alone
     DlssNrStyle::Quest quest;
     DlssNrStyle::Look yours, found;
     int place = 0;              // 0 a face, 1 an open scene
@@ -6615,7 +6616,7 @@ static void StyleTick(const LabStatus& lab, const bool (&hit)[5])
             return;
 
         if (s.place == 0)
-            s.quest.Start(s.yours, kStyleAsks[std::clamp(g_styleOnly, 0, (int) std::size(kStyleAsks) - 1)], g_styleFine);
+            s.all = g_styleOnly <= 0, s.quest.Start(s.yours, kStyleAsks[std::clamp(g_styleOnly, 0, (int) std::size(kStyleAsks) - 1)], g_styleFine);
         else
             s.quest.Again(s.found, s.yours);
 
@@ -6795,10 +6796,17 @@ static void DrawStyling()
         {
             // Where to look, and nothing of what they are.
             static const char* const kWhere[] = { "the character of the picture", "how much DLSS 5 changes", "light and shade", "the colours",      "the relief: folds, pores, stone, bark",
-                                                  "the skin: come closer to the face", "the edges of the characters", "the whole picture" };
+                                                  "the edges of the characters", "only the skin of the faces: come closer", "the whole picture" };
             Panel::Words(say(kWhere[std::min((int) s.quest.Asking(), (int) Ask::Whole)]), 1.1f, Panel::kWhite, true);
             ImGui::SameLine(0.0f, Panel::g.unit * 1.2f);
             WhichText(s.choice, s.second);
+
+            // What is beautiful but for the faces may be taken all the same.
+            if (s.all && s.quest.Asking() < Ask::Skin)
+                Panel::Small(say("Judge the whole picture: the skin of the faces has questions of its own at the end."));
+            else if (s.all && s.quest.Asking() == Ask::Skin)
+                Panel::Small(say("The whole picture is done. Only the relief of the skin changes now: pores, wrinkles, folds."));
+
             RoundKeys(pad, "enough");
         }
         else if (s.at == At::Walk)
@@ -6809,6 +6817,8 @@ static void DrawStyling()
 
             if (s.place > 0)
                 Panel::Plain(say("Only one question there: the look you have just found, or the one you had before."));
+            else if (only == Ask::Done)
+                Panel::Plain(say("First the whole picture. The relief of the skin has questions of its own at the end; light and colours are the same for the faces and for the rest."));
 
             BeginsText(LeftToBegin(s.place > 0));
         }

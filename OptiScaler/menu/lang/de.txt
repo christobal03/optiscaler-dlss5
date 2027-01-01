@@ -4754,3 +4754,11 @@ Orange: gekostet,|
 bei jedem Bild, von den %.1f ms, die es hat.|
 = for each frame.|
 bei jedem Bild.|
+= only the skin of the faces: come closer|
+nur die Haut der Gesichter: geh näher heran|
+= Judge the whole picture: the skin of the faces has questions of its own at the end.|
+Beurteile das ganze Bild: die Haut der Gesichter hat am Ende eigene Fragen.|
+= The whole picture is done. Only the relief of the skin changes now: pores, wrinkles, folds.|
+Das ganze Bild ist fertig. Jetzt ändert sich nur noch das Relief der Haut: Poren, Falten.|
+= First the whole picture. The relief of the skin has questions of its own at the end; light and colours are the same for the faces and for the rest.|
+Zuerst das ganze Bild. Das Relief der Haut hat am Ende eigene Fragen; Licht und Farben sind für die Gesichter und den Rest gleich.|

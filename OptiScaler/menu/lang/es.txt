@@ -4754,3 +4754,11 @@ naranja: gastado,|
 en cada imagen, de los %.1f ms que tiene.|
 = for each frame.|
 en cada imagen.|
+= only the skin of the faces: come closer|
+solo la piel de las caras: acércate|
+= Judge the whole picture: the skin of the faces has questions of its own at the end.|
+Juzga la imagen entera: la piel de las caras tiene sus propias preguntas al final.|
+= The whole picture is done. Only the relief of the skin changes now: pores, wrinkles, folds.|
+La imagen entera ya está. Ahora solo cambia el relieve de la piel: poros, arrugas, pliegues.|
+= First the whole picture. The relief of the skin has questions of its own at the end; light and colours are the same for the faces and for the rest.|
+Primero la imagen entera. El relieve de la piel tiene sus propias preguntas al final; la luz y los colores son los mismos para las caras y para el resto.|
