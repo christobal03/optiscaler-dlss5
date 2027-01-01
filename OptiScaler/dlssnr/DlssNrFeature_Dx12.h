@@ -2,6 +2,8 @@
 
 #include <d3d12.h>
 #include <dlssnr/DlssNr_Auto.h>
+#include <dlssnr/DlssNr_AutoSize.h>
+#include <dlssnr/DlssNr_Even.h>
 #include <dlssnr/DlssNr_Costs.h>
 #include <dlssnr/DlssNr_Calibrate.h>
 #include <dlssnr/DlssNr_LabLook.h>
@@ -138,6 +140,7 @@ struct AutoStatus
     bool starting = false; // safe start: Speed waits for the game to settle
     bool inMenu = false;   // and for it to load a level first
     int pace = 1;          // the Speed it chose
+    int size = 0;          // percent, what DLSS 5 works at just now when it chooses that by itself; 0: it does not
     double load = -1.0;    // GPU load, percent; negative when unknown
     double expected = 0.0; // the load expected with Speed one step lower; 0 at Speed 1
     int slower = 1;        // that step

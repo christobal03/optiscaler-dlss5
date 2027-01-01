@@ -106,13 +106,13 @@ class Stream
 // "7.7 -> 6.1 ms a frame, saves 1.6". Under a tenth it is noise.
 inline std::string Change(double before, double after)
 {
-    char text[96];
+    char text[160];
     const double d = after - before;
 
     if (std::fabs(d) < 0.1)
-        snprintf(text, sizeof(text), "%.1f ms a frame, no difference", after);
+        snprintf(text, sizeof(text), DLSSNR_TR("%.1f ms a frame, no difference"), after);
     else
-        snprintf(text, sizeof(text), "%.1f -> %.1f ms a frame, %s %.1f", before, after, d < 0.0 ? "saves" : "costs", std::fabs(d));
+        snprintf(text, sizeof(text), d < 0.0 ? DLSSNR_TR("%.1f -> %.1f ms a frame, saves %.1f") : DLSSNR_TR("%.1f -> %.1f ms a frame, costs %.1f more"), before, after, std::fabs(d));
 
     return text;
 }
@@ -196,12 +196,12 @@ class Watcher
         if (!after.valid || !_before.valid)
             return false;
 
-        said = _name + ": " + Change(_before.mean, after.mean);
-        char text[64];
+        said = std::string(DLSSNR_TR(_name.c_str())) + ": " + Change(_before.mean, after.mean);
+        char text[96];
 
         if (std::fabs(after.longest - _before.longest) >= 0.3)
         {
-            snprintf(text, sizeof(text), " (longest %.1f -> %.1f)", _before.longest, after.longest);
+            snprintf(text, sizeof(text), DLSSNR_TR(" (longest %.1f -> %.1f)"), _before.longest, after.longest);
             said += text;
         }
 
@@ -244,6 +244,12 @@ enum class What
     Mine, // Calibrate: yours as they were, beside what it starts from
     Alone // your settings, every step of the effects timed by itself
 };
+
+// Calibrate: the smaller sizes it can choose, percent of the one it starts from, and the least of the picture's own. The same two that the
+// size goes down to by itself (DlssNr_AutoSize.h).
+inline constexpr int kSmaller[] = { 85, 70 };
+inline constexpr int kLeastScale = 50;
+inline int Smaller(int scale, int part) { return (scale * part + 50) / 100; }
 
 struct Step
 {
@@ -332,8 +338,9 @@ class Measurer
                 base(true);
             }
 
-            if (!y.sizes)
-                _steps.push_back({ What::Scale, 90, true, true });
+            for (int part : kSmaller)
+                if (y.scalePossible && Smaller(y.scale, part) >= kLeastScale)
+                    _steps.push_back({ What::Scale, Smaller(y.scale, part), true, true });
 
             if (y.passes >= 2 && y.sharePossible)
                 _steps.push_back({ What::Share, 3, true, true });
@@ -376,8 +383,10 @@ class Measurer
                 for (int size : { 1, 2 })
                     looked.push_back({ What::FirstSmall, size, true, true });
 
-            if (!y.sizes)
-                looked.push_back({ What::Scale, 90, true, true });
+            for (int part : kSmaller)
+                if (y.scalePossible && Smaller(y.scale, part) >= kLeastScale)
+                    looked.push_back({ What::Scale, Smaller(y.scale, part), true, true });
+
             _steps.push_back({ What::Yours, 0, false, false });
             _steps.push_back({ What::Best, 0, true, true });
 

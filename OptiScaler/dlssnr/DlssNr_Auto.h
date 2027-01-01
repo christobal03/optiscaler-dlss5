@@ -138,9 +138,10 @@ class Controller
 
     // About once a second. load: percent, negative when unknown. modelMs: what a frame with the model costs the
     // GPU more than one without. apart: the lowest Speed above 1 that leaves each model pass a frame of its own (Spread
-    // passes); those under it are passed over. minPace: the Speed it always comes back to. Returns true when Pace() changed.
+    // passes); those under it are passed over. minPace: the Speed it always comes back to. stay: not lower just now, whatever room there is
+    // on average (DlssNr_Even.h). Returns true when Pace() changed.
     bool Sample(double seconds, double load, double maxLoad, int maxPace, double modelMs, double fps, int apart = 1,
-                int minPace = 1)
+                int minPace = 1, bool stay = false)
     {
         _maxPace = Known(maxPace);
         _minPace = std::min(Known(minPace), _maxPace);
@@ -204,7 +205,7 @@ class Controller
 
         _over = 0.0;
 
-        if (Slower() < _pace && _expected > 0.0 && _expected <= maxLoad - kMargin)
+        if (!stay && Slower() < _pace && _expected > 0.0 && _expected <= maxLoad - kMargin)
         {
             _under += seconds;
             _state = State::Holding;

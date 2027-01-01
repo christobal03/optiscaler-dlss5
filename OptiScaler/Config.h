@@ -543,6 +543,8 @@ class Config
     CustomOptional<float> DlssNrPace { 0.0f };
     // Auto: keep the GPU's load under a limit by driving Speed (x1, x2, x3), up to a limit.
     CustomOptional<bool> DlssNrAuto { false };
+    // The size by itself: from WorkingScale down to seven tenths of it while the graphics card has too much to do (DlssNr_AutoSize.h)
+    CustomOptional<bool> DlssNrAutoSize { false };
     CustomOptional<float> DlssNrAutoMaxLoad { 95.0f };
     CustomOptional<float> DlssNrAutoMinPace { 1.0f }; // the Speed Auto always comes back to
     CustomOptional<int> DlssNrMaxPace { 4 }; // what Calibrate aims for at most; Auto goes above it in heavier scenes

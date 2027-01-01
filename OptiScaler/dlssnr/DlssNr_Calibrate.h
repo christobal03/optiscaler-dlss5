@@ -34,7 +34,7 @@ struct Goal
     int maxPace = 8;
     int wish = 8; // above this only where nothing else is smooth: what is above is for heavier scenes
     double spare = 0.05; // of the GPU, that is to stay free
-    bool sizes = false;  // chosen beforehand, in DLSS 5 Lab: scale and firstAt are not to be touched
+    bool sizes = false;  // chosen beforehand, in DLSS 5 Lab: never larger than scale, and firstAt is not to be touched
     int scale = 100, firstAt = 0;
     double Budget() const { return 1000.0 / std::max(fps, 1.0); }
 };
@@ -121,11 +121,22 @@ struct Known
     double mean = 0.0, longest = 0.0; // of the base
     double picture = -1.0, detail = -1.0;
     double noise = 0.0; // half of what lies between the pictures of the base, which should all say the same
-    Option periphery[4], first[3], half, whole, share; // half: the model at 90%; whole: passes that are not cut
+    Option periphery[4], first[3], whole, share; // whole: passes that are not cut
+    Option smaller[2];                           // the model at 85 and at 70% of the base's size
     Option mine; // yours, as they were: ms of DLSS 5 and not against the base
     Speed speed[9];
     double passLess = 0.0; // ms saved with one pass less, on average; 0 not known
 };
+
+// Which of the smaller sizes that is; -1: none of them.
+inline int SmallerOf(const Set& base, int scale)
+{
+    for (int i = 0; i < 2; ++i)
+        if (scale == DlssNrCosts::Smaller(base.scale, DlssNrCosts::kSmaller[i]))
+            return i;
+
+    return -1;
+}
 
 // What the game itself takes, ms. busy: how long the GPU worked for a frame, all of it, read again and again while the base was on.
 // Only then: with every pass on every frame the GPU is full and the frames are late, and that says nothing of the game. before: as
@@ -184,7 +195,10 @@ inline Known Sort(const Goal& goal, const Set& base, double game, const std::vec
         else if (t.what == What::FirstSmall && t.value >= 1 && t.value <= 2)
             k.first[t.value] = o;
         else if (t.what == What::Scale)
-            k.half = o;
+        {
+            if (const int i = SmallerOf(base, t.value); i >= 0)
+                k.smaller[i] = o;
+        }
         else if (t.what == What::Cut)
             k.whole = o;
         else if (t.what == What::Passes)
@@ -215,7 +229,7 @@ inline void Usual(Known& k)
     k.picture = 3.0, k.detail = 75.0;
     k.periphery[1].picture = 15.0, k.periphery[2].picture = 22.0, k.periphery[3].picture = 38.0;
     k.first[1].picture = 12.0, k.first[2].picture = 14.0;
-    k.half.picture = 12.0, k.half.detail = 72.0;
+    k.smaller[0].picture = 7.0, k.smaller[0].detail = 73.5, k.smaller[1].picture = 13.0, k.smaller[1].detail = 71.0;
 }
 
 // Pictures that could not be compared: what those of the first games said stands in, over what the base differs by here. Never
@@ -266,7 +280,8 @@ inline Missing Fill(Known& k)
     for (int i = 1; i <= 2; ++i)
         fill(k.first[i], usual.first[i]);
 
-    fill(k.half, usual.half);
+    for (int i = 0; i < 2; ++i)
+        fill(k.smaller[i], usual.smaller[i]);
 
     // Not tried in the first games: as far off as Periphery at Balanced, until this game's own picture says otherwise.
     if (k.share.known)
@@ -348,7 +363,7 @@ inline Guess Work(const Known& k, const Set& s)
     const int p = s.passes;
 
     if (s.pace < 1 || s.pace > 8 || !k.speed[s.pace].known || s.pace > k.goal.maxPace || (s.periphery > 0 && !k.periphery[s.periphery].known) ||
-        (s.first > 0 && ((s.first != k.base.first && !k.first[s.first].known) || p < 2 || s.pace < p || s.pace < 2)) || (s.scale != k.base.scale && !k.half.known) ||
+        (s.first > 0 && ((s.first != k.base.first && !k.first[s.first].known) || p < 2 || s.pace < p || s.pace < 2)) || (s.scale != k.base.scale && (SmallerOf(k.base, s.scale) < 0 || !k.smaller[SmallerOf(k.base, s.scale)].known)) ||
         (s.cut && (p < 2 || s.pace < 2 * p)) || (!s.cut && p >= 2 && s.pace >= 2 * p && !(k.base.cut && k.whole.known)) ||
         // Passes that share are on one frame, whole, and at full size.
         (s.share && (!k.share.known || p < 2 || s.cut || s.first > 0)))
@@ -375,7 +390,7 @@ inline Guess Work(const Known& k, const Set& s)
 
     // What the base has too costs nothing more.
     if (s.scale != k.base.scale)
-        with(k.half);
+        with(k.smaller[SmallerOf(k.base, s.scale)]);
 
     if (s.first > 0 && s.first != k.base.first)
         with(k.first[s.first]);
@@ -533,7 +548,7 @@ class Search
         for (int pace : { 1, 2, 3, 4, 6, 8 })
             for (int periphery = 0; periphery <= 3; ++periphery)
                 for (int first : _goal.sizes ? std::vector<int> { k.base.first } : std::vector<int> { 0, 1, 2 })
-                    for (int scale : _goal.sizes ? std::vector<int> { k.base.scale } : std::vector<int> { 100, 90 })
+                    for (int scale : { k.base.scale, DlssNrCosts::Smaller(k.base.scale, 85), DlssNrCosts::Smaller(k.base.scale, 70) })
                         for (int way = 0; way < 3; ++way)
                         {
                             const Set s { _goal.passes, pace, periphery, first, scale, way == 1, way == 2, first == 3 ? k.base.firstAt : 0 };

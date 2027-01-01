@@ -4162,10 +4162,10 @@ Wie viel Relief DLSS 5 zeichnet: Falten, Poren, Rinde, Stein.\nDas Bild steht ku
 Wie kräftig DLSS 5 neu zeichnet, in seinem Inneren: Was es damit macht, entscheidet es selbst.\nDie Gesamtstärke weiter unten nimmt sein fertiges Bild und gibt mehr oder weniger davon.|
 = DLSS 5 finds the skin in the picture by itself, and \"Relief of the skin\" acts on it. Leave it on: without it that slider does nothing.|
 DLSS 5 findet die Haut im Bild selbst, und \"Relief der Haut\" wirkt darauf. Lass es an: Ohne das bewirkt der Regler nichts.|
-= What you chose by eye: %d pass(es), at %d%% of the size, the first one at %d%%. Calibrate keeps that and makes the game smooth with it.|
-Mit dem Auge gewählt: %d Durchgänge, bei %d%% der Größe, der erste bei %d%%. Kalibrieren behält das und macht das Spiel damit flüssig.|
-= What you chose by eye: %d pass(es), at %d%% of the size. Calibrate keeps that and makes the game smooth with it.|
-Mit dem Auge gewählt: %d Durchgänge, bei %d%% der Größe. Kalibrieren behält das und macht das Spiel damit flüssig.|
+= What you chose by eye: %d pass(es), at %d%% of the size, the first one at %d%%. Calibrate starts from that, and goes smaller only where the game would not be smooth otherwise.|
+Mit dem Auge gewählt: %d Durchgänge, bei %d%% der Größe, der erste bei %d%%. Kalibrieren geht davon aus und wird nur kleiner, wenn das Spiel sonst nicht flüssig wäre.|
+= What you chose by eye: %d pass(es), at %d%% of the size. Calibrate starts from that, and goes smaller only where the game would not be smooth otherwise.|
+Mit dem Auge gewählt: %d Durchgänge, bei %d%% der Größe. Kalibrieren geht davon aus und wird nur kleiner, wenn das Spiel sonst nicht flüssig wäre.|
 = Forget my choice|
 Meine Wahl vergessen|
 = Calibrate will then decide everything by itself. Nothing changes until you start it.\nTo choose by eye again: tab DLSS 5 Lab, \"Help me choose\".|
@@ -4658,3 +4658,51 @@ Das Spiel zeichnete am Anfang %.0f Bilder pro Sekunde, hier %.0f.|
 Ein paar Sekunden zählen, ob es hilft...|
 = The game stopped soon after the frame generation began, so it is off now. To try it again: the tab Frame Gen.|
 Das Spiel wurde kurz nach dem Start der Bildgenerierung beendet, deshalb ist sie jetzt aus. Zum erneuten Versuch: der Reiter Frame Gen.|
+= %d%% right now|
+gerade %d%%|
+= This is a lot for your graphics card|
+Das ist viel für deine Grafikkarte|
+= The game would draw about %.0f images a second here, instead of %.0f now. It needs %.0f to be smooth.|
+Hier würde das Spiel etwa %.0f Bilder pro Sekunde berechnen, statt %.0f jetzt. Für ein flüssiges Bild braucht es %.0f.|
+= The game would draw about %.0f images a second here. It needs %.0f to be smooth.|
+Hier würde das Spiel etwa %.0f Bilder pro Sekunde berechnen. Für ein flüssiges Bild braucht es %.0f.|
+= DLSS 5 alone would take about %.0f ms of every image.|
+DLSS 5 allein bräuchte etwa %.0f ms pro Bild.|
+= It takes about %.1f GB more video memory, and %.1f GB are left: the game may stutter.|
+Es braucht etwa %.1f GB mehr Videospeicher, und %.1f GB sind frei: Das Spiel kann ruckeln.|
+= Reckoned for the place you are in, not measured.|
+Für die Stelle berechnet, an der du bist, nicht gemessen.|
+= Rather this, about %.0f images a second: %s|
+Lieber das, etwa %.0f Bilder pro Sekunde: %s|
+= Put it on all the same|
+Trotzdem einschalten|
+= Leave it as it was|
+So lassen, wie es war|
+= %.1f ms a frame, no difference|
+%.1f ms pro Bild, kein Unterschied|
+= %.1f -> %.1f ms a frame, saves %.1f|
+%.1f -> %.1f ms pro Bild, spart %.1f|
+= %.1f -> %.1f ms a frame, costs %.1f more|
+%.1f -> %.1f ms pro Bild, kostet %.1f mehr|
+=  (longest %.1f -> %.1f)|
+ (das längste %.1f -> %.1f)|
+= Shared between passes|
+Zwischen Durchgängen geteilt|
+= Passes cut in two|
+Durchgänge in zwei geteilt|
+= Periphery, full quality area|
+Periphery, Bereich in voller Qualität|
+= Periphery, coverage|
+Periphery, Abdeckung|
+= Periphery, edge quality|
+Periphery, Randqualität|
+=  In a heavier scene the size goes down by itself, from %d%% to %d%% at most, then Speed goes up; both come back.|
+ In einer schwereren Szene wird die Größe von selbst kleiner, von %d%% bis höchstens %d%%, dann steigt die Geschwindigkeit; beide kommen zurück.|
+=  In a heavier scene the size goes down by itself, from %d%% to %d%% at most, and comes back.|
+ In einer schwereren Szene wird die Größe von selbst kleiner, von %d%% bis höchstens %d%%, und kommt zurück.|
+= Adjust the size by itself|
+Größe von selbst anpassen|
+= When the graphics card has too much to do, DLSS 5 works on a smaller picture: 85% of the size you set, then 70%. It goes\nback up to your size once there is room, never above. Nothing is loaded again for it, so nothing stutters.\nWith \"Adjust Speed by itself\" too, the size goes first and Speed last.\nOff: the size stays where you set it.\n\nNot in Vulkan games.|
+Hat die Grafikkarte zu viel zu tun, arbeitet DLSS 5 mit einem kleineren Bild: 85 % der eingestellten Größe, dann 70 %. Sobald\nPlatz ist, geht es auf deine Größe zurück, nie darüber. Dafür wird nichts neu geladen, also ruckelt nichts.\nPasst sich auch die Geschwindigkeit von selbst an, kommt zuerst die Größe und zuletzt die Geschwindigkeit.\nAus: Die Größe bleibt, wie du sie eingestellt hast.\n\nNicht in Vulkan-Spielen.|
+=  |  size %d%%|
+ |  Größe %d%%|

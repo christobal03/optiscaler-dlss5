@@ -20,6 +20,9 @@ memory-full|400|80:size:640x360,160:set:WorkingScale=0.7,220:set:WorkingScale=1,
 resize|560|60:set:WorkingScale=0.7,120:set:WorkingScale=0.5,180:set:WorkingScale=1,230:set:Periphery=true,280:set:Periphery=false;WorkingScale=0.8,330:set:FirstPassHalf=true,380:set:Passes=3,430:set:WorkingScale=0.6,480:size:640x360,520:set:WorkingScale=0.5|SafeStart=false;;CacheEnabled=true;;Pace=4;;Passes=2;;FirstPassSmall=true|
 resize-plain|300|40:set:WorkingScale=0.7,80:set:WorkingScale=0.9,120:set:WorkingScale=0.5,160:set:WorkingScale=1,200:set:Style=1,240:set:WorkingScale=0.6|SafeStart=false;;Passes=2|
 resize-cut|400|60:set:WorkingScale=0.7,61:set:WorkingScale=0.5,62:set:WorkingScale=0.9,140:set:Periphery=true,200:set:WorkingScale=0.6,260:set:FirstPassSmall=true,330:set:WorkingScale=1|SafeStart=false;;CacheEnabled=true;;Pace=8;;Passes=3;;CutPasses=true|
+resize-passes|460|65:set:WorkingScale=0.5,130:set:Passes=2,195:set:WorkingScale=1,260:set:WorkingScale=0.6;Passes=3,325:set:WorkingScale=0.9,390:set:Passes=1|SafeStart=false;;CacheEnabled=true;;Pace=4|
+small-first-moves|760|65:set:WorkingScale=0.7,130:set:Pace=1;CacheEnabled=false,195:set:Pace=4;CacheEnabled=true,260:set:FirstPassSmall=false,325:set:FirstPassSmall=true;WorkingScale=1,390:set:CutPasses=true;Pace=8,455:set:Passes=3,520:set:Passes=1,585:set:Passes=2;Periphery=true,650:size:640x360|SafeStart=false;;CacheEnabled=true;;Pace=4;;Passes=2;;FirstPassSmall=true;;FirstPassHalf=true|
+size-by-itself|1500|400:set:AutoSize=false,520:set:AutoSize=true;Auto=true,900:size:640x360,1150:set:WorkingScale=0.8|SafeStart=false;;CacheEnabled=true;;Pace=4;;Passes=2;;AutoSize=true;;FirstPassSmall=true|DLSSNR_TEST_LOAD=99/60
 resize-refused|400|60:set:WorkingScale=0.7,160:set:WorkingScale=1,240:set:WorkingScale=0.5|SafeStart=false;;CacheEnabled=true;;Pace=4;;Passes=2|MODEL_REFUSES_SIZE=1
 ngx-again|300|100:ngx,200:ngx|SafeStart=false|
 second-window|200|60:chains,90:chains||

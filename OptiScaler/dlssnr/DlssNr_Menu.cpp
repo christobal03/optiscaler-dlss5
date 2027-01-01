@@ -5,6 +5,7 @@
 #include "DlssNr_SmoothHook.h"
 #include "DlssNr_Upright.h"
 #include "DlssNr_Fits.h"
+#include "DlssNr_TooHeavy.h"
 #include <State.h>
 #include <dlssnr/DlssNr_GpuTrace.h>
 
@@ -787,6 +788,34 @@ static int UsualPace(Config* config)
     return index;
 }
 
+// The size between what is set and seven tenths of it, as the scenes ask for it (DlssNr_AutoSize.h).
+static void SizeByItself(Config* config)
+{
+    bool itself = config->DlssNrAutoSize.value_or_default();
+    const bool can = !config->DlssNrPreSr.value_or_default() && config->DlssNrWorkingScale.value_or_default() <= 1.0f && !DlssNr::IsRunningVk();
+
+    if (!can)
+        ImGui::BeginDisabled();
+
+    if (ImGui::Checkbox("Adjust the size by itself", &itself))
+        config->DlssNrAutoSize = itself;
+
+    if (!can)
+        ImGui::EndDisabled();
+
+    HelpMarker("When the graphics card has too much to do, DLSS 5 works on a smaller picture: 85% of the size you set, then 70%. It goes"
+               "\nback up to your size once there is room, never above. Nothing is loaded again for it, so nothing stutters."
+               "\nWith \"Adjust Speed by itself\" too, the size goes first and Speed last."
+               "\nOff: the size stays where you set it."
+               "\n\nNot in Vulkan games.");
+
+    if (const int now = DlssNr::GetAutoStatus().size; itself && can && now > 0)
+    {
+        ImGui::SameLine();
+        ImGui::TextDisabled(Lang::T("%d%% right now"), now);
+    }
+}
+
 static void SpeedByItself(Config* config)
 {
     bool on = config->DlssNrAuto.value_or_default();
@@ -950,10 +979,10 @@ static void SectionCalibrate(Config* config)
         ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.45f, 0.95f, 0.5f, 1.0f));
 
         if (passes > 1 && config->DlssNrCalibrateFirst.value_or_default() < fixed)
-            ImGui::TextWrapped(Lang::T("What you chose by eye: %d pass(es), at %d%% of the size, the first one at %d%%. Calibrate keeps that and makes the game smooth with it."), passes,
+            ImGui::TextWrapped(Lang::T("What you chose by eye: %d pass(es), at %d%% of the size, the first one at %d%%. Calibrate starts from that, and goes smaller only where the game would not be smooth otherwise."), passes,
                                fixed, config->DlssNrCalibrateFirst.value_or_default());
         else
-            ImGui::TextWrapped(Lang::T("What you chose by eye: %d pass(es), at %d%% of the size. Calibrate keeps that and makes the game smooth with it."), passes, fixed);
+            ImGui::TextWrapped(Lang::T("What you chose by eye: %d pass(es), at %d%% of the size. Calibrate starts from that, and goes smaller only where the game would not be smooth otherwise."), passes, fixed);
 
         ImGui::PopStyleColor();
 
@@ -1106,6 +1135,7 @@ static void SectionCalibrate(Config* config)
     }
 
     SpeedByItself(config);
+    SizeByItself(config);
     ImGui::EndDisabled();
     FramesAndMemory(config);
 }
@@ -1358,6 +1388,7 @@ template <typename Visit> static void VisitProfile(Config& c, Visit&& visit)
     visit("EdgeMatch", c.DlssNrEdgeMatch);
     visit("Pace", c.DlssNrPace);
     visit("Auto", c.DlssNrAuto);
+    visit("AutoSize", c.DlssNrAutoSize);
     visit("AutoMinPace", c.DlssNrAutoMinPace);
     visit("AutoMaxLoad", c.DlssNrAutoMaxLoad);
     visit("CleanOutlines", c.DlssNrCleanOutlines);
@@ -1613,18 +1644,9 @@ std::string FlipName()
     return at < g_flip.after.size() ? FlipSaid(Config::Instance(), g_flip.after[at].first, g_flip.after[at].second) : "";
 }
 
-std::string FlipLast(Config* config)
+// Only what differs between the two: anything else stays as it is now.
+static void FlipPut(Config* config, const FlipState& from, const FlipState& to)
 {
-    if (DlssNr::GetCosts().measuring)
-        return "Not while the settings are being measured.";
-
-    std::lock_guard<std::mutex> lock(g_flipMutex);
-
-    if (g_flip.before.empty())
-        return "Change a setting first: this key then goes back and forth.";
-
-    // Only what the change touched: anything else stays as it is now.
-    const FlipState &from = g_flip.after, &to = g_flip.before;
     auto touched = [&](const char* key) -> const std::string*
     {
         for (size_t i = 0; i < to.size(); ++i)
@@ -1637,7 +1659,6 @@ std::string FlipLast(Config* config)
     if (const std::string* automatic = touched("Auto"); automatic != nullptr && *automatic != "true")
         DlssNr::StopAuto(config);
 
-    const size_t at = FlipFirst(from, to);
     VisitProfile(*config,
                  [&](const char* key, auto& setting)
                  {
@@ -1655,7 +1676,20 @@ std::string FlipLast(Config* config)
     // As the Speed slider does.
     if (touched("Pace") != nullptr || touched("CacheEnabled") != nullptr)
         DlssNr::RequestSettleReset();
+}
 
+std::string FlipLast(Config* config)
+{
+    if (DlssNr::GetCosts().measuring)
+        return "Not while the settings are being measured.";
+
+    std::lock_guard<std::mutex> lock(g_flipMutex);
+
+    if (g_flip.before.empty())
+        return "Change a setting first: this key then goes back and forth.";
+
+    const size_t at = FlipFirst(g_flip.after, g_flip.before);
+    FlipPut(config, g_flip.after, g_flip.before);
     std::swap(g_flip.before, g_flip.after);
     g_flip.seen = FlipRead(*config);
     g_flip.changedAt = -100.0;
@@ -3263,6 +3297,8 @@ static void GroupPerformance(Config* config)
                    "\nthe fine structure it synthesises does not, and softens. 67% with edge-aware"
                    "\nenlargement measured as steady as 100% for about a third of the cost."
                    "\n\nNot used before the upscaler (pre-SR), which already works on fewer pixels.");
+
+    SizeByItself(config);
 
     if (scalePercent > 100 && !preSrOn)
     {
@@ -6213,6 +6249,7 @@ static void LabLook(const LabStatus& lab)
 }
 
 static void TooMuchTick();
+static void HeavyLearn();
 
 // The letters are those that are where W, A, S and D are.
 static std::string MoveKeys(bool pad)
@@ -7468,6 +7505,7 @@ void LabKeys(bool menuOpen)
     using At = Choosing::At;
     g_menuOpen = menuOpen;
     TooMuchTick();
+    HeavyLearn();
 
     if (menuOpen)
         g_backUntil = -1.0;
@@ -8774,7 +8812,272 @@ void RenderPeripheryMenu(Config* config, float menuResScale)
     ImGui::PopItemWidth();
 }
 
+// ---- A setting that would be too much, before it is on -------------------------------------------------------------------------
+// Set by hand in this page: what it would do, in numbers, and whoever wants it all the same has it. Asked once for the same setting.
+
+struct TooHeavy
+{
+    FlipState before, asked; // all the settings, as they were and as they were asked for
+    DlssNrTooHeavy::Set set;
+    DlssNrTooHeavy::Answer answer;
+    double drawn = 0.0, wanted = 0.0, left = -1.0; // images a second now, and the ones that are wanted; GB of video memory
+    bool automatic = false;                         // Speed is
+    float part = 1.0f;                              // HeavyPart
+    std::vector<DlssNrTooHeavy::Set> had;           // that were wanted all the same
+};
+
+static TooHeavy g_tooHeavy;
+
+// What a pass costs here, and the game without it. What is read is the mean of the last three hundred frames: right after a change it is
+// still that of before, and three passes looked as cheap as one. So it is only taken down once the settings have stayed.
+struct HeavyKnown
+{
+    DlssNrTooHeavy::Set ran;
+    DlssNrChoose::Cost cost;
+    double around = 1.0, game = 0.0, at = -1.0; // when it was last right; below 0: never
+    unsigned int width = 0, height = 0;
+    double since = 0.0, next = 0.0;
+};
+
+static HeavyKnown g_heavyKnown;
+
+// The size goes down to there by itself.
+static float HeavyPart(Config* config)
+{
+    const bool can = config->DlssNrAutoSize.value_or_default() && !config->DlssNrPreSr.value_or_default() && config->DlssNrWorkingScale.value_or_default() <= 1.0f;
+    return can ? DlssNrAuto::SizeController::kPart[DlssNrAuto::SizeController::FloorFor(config->DlssNrWorkingScale.value_or_default())] : 1.0f;
+}
+
+// As heavy as it stays once what goes by itself has gone as far as it can.
+static DlssNrTooHeavy::Set HeavySet(Config* config)
+{
+    const auto c = StyleSizes(config);
+    // By itself it goes as high as it has to.
+    const int pace = config->DlssNrAuto.value_or_default() ? DlssNrFits::kMostSpeed : kPaces[std::max(PaceIndex(config), 0)];
+    const float part = HeavyPart(config);
+    return { c.passes, (int) lroundf(c.first * part), (int) lroundf(c.size * part), pace };
+}
+
+static bool HeavyHad(const DlssNrTooHeavy::Set& s) { return std::find(g_tooHeavy.had.begin(), g_tooHeavy.had.end(), s) != g_tooHeavy.had.end(); }
+
+// What it is set to for that.
+static DlssNrTooHeavy::Set HeavyAsSet(DlssNrTooHeavy::Set s, float part)
+{
+    if (part < 1.0f)
+        for (int* of : { &s.first, &s.size })
+            *of = std::min((int) lroundf(*of / part / 5.0f) * 5, 100);
+
+    return s;
+}
+
+static std::string HeavyName(const DlssNrTooHeavy::Set& s, bool automatic)
+{
+    char text[160];
+    const char* const passes = Lang::T(s.passes > 1 ? "%d passes" : "%d pass");
+    const int n = snprintf(text, sizeof(text), passes, s.passes);
+    const std::string speed = automatic ? std::string() : std::format(", {} x{}", Lang::T("Speed"), s.pace);
+    return std::string(text, (size_t) std::clamp(n, 0, (int) sizeof(text) - 1)) + (s.first < s.size ? std::format(", {}% + {}%", s.first, s.size) : std::format(", {}%", s.size)) + speed;
+}
+
+// What runs just now: Speed and the size may be going by themselves.
+static DlssNrTooHeavy::Set HeavyRuns(Config* config, const AutoStatus& status)
+{
+    const auto c = StyleSizes(config);
+    DlssNrTooHeavy::Set s { c.passes, c.first, c.size, config->DlssNrAuto.value_or_default() && status.active ? std::max(status.pace, 1) : (int) kPaces[std::max(PaceIndex(config), 0)] };
+
+    if (status.size > 0 && c.size > 0)
+        s.first = c.first * status.size / c.size, s.size = status.size;
+
+    return s;
+}
+
+static void HeavyLearn()
+{
+    auto& k = g_heavyKnown;
+    const double now = ImGui::GetTime();
+
+    if (now < k.next)
+        return;
+
+    k.next = now + 0.5;
+    Config* config = Config::Instance();
+    const auto& c = Costs();
+    const auto status = GetAutoStatus();
+    const auto ran = HeavyRuns(config, status);
+
+    if (!(ran == k.ran) || !config->DlssNrEnabled.value_or_default() || !c.valid || c.measuring || LabLooking() || status.starting || c.width == 0 || c.mean <= 0.0 || c.game <= 0.0 ||
+        !status.frames.valid || status.frames.fps <= 1.0)
+    {
+        k.ran = ran, k.since = now;
+        return;
+    }
+
+    if (now - k.since < 2.0 + std::min(300.0 / status.frames.fps, 30.0))
+        return;
+
+    const DlssNrChoose::Combo combo { ran.passes, ran.first, ran.size };
+    const auto lab = GetLab();
+    k.cost = lab.cost;
+
+    // Measured here, and with this picture; else from what runs.
+    if (k.cost.pixels <= 0.0 || (unsigned int) k.cost.picture.w != c.width || (unsigned int) k.cost.picture.h != c.height)
+        k.cost = DlssNrChoose::CostOf(combo, ran.pace, c.mean);
+
+    k.cost.picture = { (decltype(k.cost.picture.w)) c.width, (decltype(k.cost.picture.h)) c.height };
+    DlssNrChoose::Room room;
+    room.Measured(combo, k.cost, ran.pace, c.mean);
+    k.around = room.around, k.game = c.game, k.width = c.width, k.height = c.height, k.at = now;
+}
+
+// true: it would be too much, and the settings are as before until there is an answer.
+static bool HeavyLook(Config* config, const FlipState& before, const DlssNrTooHeavy::Set& was)
+{
+    const auto set = HeavySet(config);
+    const auto& c = Costs();
+
+    if (set == was || HeavyHad(set) || !config->DlssNrEnabled.value_or_default() || c.measuring || LabLooking())
+        return false;
+
+    const auto& k = g_heavyKnown;
+
+    // Not known of this picture: nothing is said.
+    if (k.at < 0.0 || ImGui::GetTime() - k.at > 300.0 || k.width != c.width || k.height != c.height)
+        return false;
+
+    auto& h = g_tooHeavy;
+    const auto status = GetAutoStatus();
+    DlssNrTooHeavy::Here here;
+    here.cost = k.cost, here.around = k.around, here.game = k.game;
+    here.wanted = config->DlssNrCalibrateScreenFps.value_or_default() > 0 ? DrawnWanted(config) : c.budget > 0.0 ? 1000.0 / c.budget : 30.0;
+    here.now = was;
+
+    if (const auto& m = status.memory; m.totalGb > 0.0)
+        here.memory = std::max(m.given > 0.0 ? m.given - m.taken : m.totalGb - m.usedGb, 0.0);
+
+    const auto answer = DlssNrTooHeavy::Look(here, set);
+    LOG_INFO("DLSS-NR: asked for {} passes {}/{}% x{}: reckoned {:.1f} ms and {:.0f} images a second of {:.0f}, game {:.1f} ms, {:+.2f} GB with {:.2f} left: {}", set.passes, set.first,
+             set.size, set.pace, answer.model, answer.fps, here.wanted, here.game, answer.needs, here.memory, answer.heavy ? "asks first" : "goes");
+
+    if (!answer.heavy)
+        return false;
+
+    h.before = before, h.asked = FlipRead(*config);
+    h.set = set, h.answer = answer;
+    h.drawn = GetLiveStats().renderedFps, h.wanted = here.wanted, h.left = here.memory;
+    h.automatic = config->DlssNrAuto.value_or_default();
+    h.part = HeavyPart(config);
+    FlipPut(config, h.asked, h.before);
+    return true;
+}
+
+static void HeavyAsk(Config* config)
+{
+    auto& h = g_tooHeavy;
+    const auto& a = h.answer;
+    const ImVec2 middle = ImGui::GetMainViewport()->GetCenter();
+    ImGui::SetNextWindowPos(middle, ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+    ImGui::SetNextWindowSize(ImVec2(std::min(ImGui::GetFontSize() * 34.0f, ImGui::GetMainViewport()->Size.x * 0.9f), 0.0f));
+
+    if (!ImGui::BeginPopupModal("##tooheavy", nullptr, ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings))
+        return;
+
+    const ImVec4 orange(1.0f, 0.75f, 0.3f, 1.0f);
+    ImGui::PushFontSize(ImGui::GetFontSize() * 1.25f);
+    ImGui::PushStyleColor(ImGuiCol_Text, orange);
+    ImGui::TextWrapped("%s", Lang::T("This is a lot for your graphics card"));
+    ImGui::PopStyleColor();
+    ImGui::PopFontSize();
+    ImGui::TextWrapped("%s", HeavyName(HeavyAsSet(h.set, h.part), h.automatic).c_str());
+    ImGui::Spacing();
+
+    if (a.fps < h.wanted * 0.9)
+    {
+        if (h.drawn > 0.0)
+            ImGui::TextWrapped(Lang::T("The game would draw about %.0f images a second here, instead of %.0f now. It needs %.0f to be smooth."), a.fps, h.drawn, h.wanted);
+        else
+            ImGui::TextWrapped(Lang::T("The game would draw about %.0f images a second here. It needs %.0f to be smooth."), a.fps, h.wanted);
+
+        ImGui::TextWrapped(Lang::T("DLSS 5 alone would take about %.0f ms of every image."), a.model);
+    }
+
+    if (a.full)
+        ImGui::TextWrapped(Lang::T("It takes about %.1f GB more video memory, and %.1f GB are left: the game may stutter."), a.needs, h.left);
+
+    ImGui::TextDisabled("%s", Lang::T("Reckoned for the place you are in, not measured."));
+    ImGui::Spacing();
+    int did = 0;
+    const ImVec2 wide(-1.0f, 0.0f);
+
+    if (a.other)
+    {
+        char text[256];
+        snprintf(text, sizeof(text), Lang::T("Rather this, about %.0f images a second: %s"), a.insteadFps, HeavyName(HeavyAsSet(a.instead, h.part), h.automatic).c_str());
+
+        if (ImGui::Button((std::string(text) + "##instead").c_str(), wide))
+            did = 2;
+
+        if (ImGui::IsWindowAppearing())
+            ImGui::SetItemDefaultFocus();
+    }
+
+    if (ImGui::Button("Leave it as it was", wide))
+        did = 3;
+
+    if (!a.other && ImGui::IsWindowAppearing())
+        ImGui::SetItemDefaultFocus();
+
+    if (ImGui::Button("Put it on all the same", wide))
+        did = 1;
+
+    if (did == 1 || did == 2)
+        FlipPut(config, h.before, h.asked);
+
+    if (did == 1)
+        h.had.push_back(h.set);
+
+    if (did == 2)
+    {
+        const auto o = HeavyAsSet(a.instead, h.part);
+        config->DlssNrPasses = (uint32_t) o.passes;
+        config->DlssNrWorkingScale = o.size * 0.01f;
+        const bool small_ = o.passes >= 2 && o.first < o.size;
+        config->DlssNrFirstPassSmall = small_;
+        config->DlssNrFirstPassHalf = false;
+        config->DlssNrFirstPassRatio = small_ ? (float) o.first / (float) o.size : 0.0f;
+
+        if (!h.automatic && o.pace != h.set.pace)
+            for (int i = 0; i < kPaceCount; ++i)
+                if ((int) kPaces[i] == o.pace)
+                    ApplyPace(config, i);
+    }
+
+    if (did != 0)
+    {
+        LOG_INFO("DLSS-NR: {}", did == 1 ? "wanted all the same" : did == 2 ? "what was offered is on" : "left as it was");
+        ImGui::CloseCurrentPopup();
+    }
+
+    ImGui::EndPopup();
+}
+
+static void RenderMenuParts(Config* config, float menuResScale);
+
 void RenderMenu(Config* config, float menuResScale)
+{
+    const FlipState before = FlipRead(*config);
+    const auto was = HeavySet(config);
+    RenderMenuParts(config, menuResScale);
+
+    if (HeavyLook(config, before, was))
+    {
+        ImGui::ClearActiveID(); // or a slider that is still held would ask for it again
+        ImGui::OpenPopup("##tooheavy");
+    }
+
+    HeavyAsk(config);
+}
+
+static void RenderMenuParts(Config* config, float menuResScale)
 {
     DrawFilmPicker(config);
 
@@ -9307,6 +9610,12 @@ static void DrawAutoLine(float alpha, bool belowStats)
         ImGui::Text("%s x%g  |  %.0f fps", now.active ? "Auto:" : "DLSS 5:", round(now.frames.pace * 20.0) / 20.0,
                     now.frames.fps);
 
+        if (now.size > 0)
+        {
+            ImGui::SameLine();
+            ImGui::Text(" |  size %d%%", now.size);
+        }
+
         if (now.load >= 0.0)
         {
             ImGui::SameLine();
@@ -9490,7 +9799,7 @@ static void TooMuchTick()
     if (key != t.key)
         t = { .least = t.least }, t.key = key, t.next = now + 0.5;
 
-    if (t.said)
+    if (t.said || HeavyHad(HeavySet(config)))
         return;
 
     if (c.game > 1.0)

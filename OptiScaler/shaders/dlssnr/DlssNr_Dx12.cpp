@@ -295,6 +295,10 @@ struct NrState
     // The first pass at two thirds of the size, when it runs ahead of the others: a feature, a picture and an answer of its
     // own. Whichever of the two ran last knows what came before; the other one starts again.
     void* firstSmall = nullptr;
+    // With the first pass on a model of its own, feature would be there for nothing: it is the second pass then, instead of one more
+    // (0.4 GB in 1440p). See ModelOf.
+    bool mainSecond = false;
+    int mainWas = 0; // which pass it ran as the last time: what it remembers is of that one
     ID3D12Resource* firstSmallIn = nullptr;
     ID3D12Resource* firstSmallOut = nullptr;
     unsigned int firstSmallSize[2] {};
@@ -709,7 +713,23 @@ bool EffCache(const Config& cfg)
     return ActiveCompare() != 1 && cfg.DlssNrCacheEnabled.value_or_default() && !g_cacheHeld;
 }
 
-float EffWorkScale(const Config& cfg) { return ActiveCompare() == 1 ? 1.0f : cfg.DlssNrWorkingScale.value_or_default(); }
+// The size by itself (AutoTick): what part of the one that is set.
+DlssNrAuto::SizeController g_autoSize;
+std::atomic<float> g_sizePart = 1.0f;
+std::atomic<bool> g_measuring = false; // MeasureTick has the settings
+std::atomic<double> g_costMean = 0.0;  // ms a frame, what DLSS 5 takes; 0: not known
+std::atomic<double> g_costLong = 0.0;  // the same on the frames that take longest
+std::atomic<double> g_costMay = 0.0;   // ms a frame may take; 0: nothing holds the frame rate
+
+float EffWorkScale(const Config& cfg)
+{
+    if (ActiveCompare() == 1)
+        return 1.0f;
+
+    const float set = cfg.DlssNrWorkingScale.value_or_default();
+    // Made for the whole of what is set: it can work at less as it is, and not at more.
+    return set <= 1.0f && g_nr.feature != nullptr && !g_measuring ? set * g_sizePart.load() : set;
+}
 
 bool EffJbu(const Config& cfg) { return ActiveCompare() != 1 && cfg.DlssNrJbuUpsample.value_or_default(); }
 
@@ -1213,6 +1233,9 @@ void CheckCaptureTrigger()
             const bool b = v != 0.0f || std::string(value) == "true";
 
             if (k == "CacheEnabled") c->DlssNrCacheEnabled = b;
+            else if (k == "Pace") c->DlssNrPace = v;
+            else if (k == "Auto") c->DlssNrAuto = b;
+            else if (k == "AutoSize") c->DlssNrAutoSize = b;
             else if (k == "CacheInterval") c->DlssNrCacheInterval = (uint32_t) v;
             else if (k == "CacheAdaptive") c->DlssNrCacheAdaptive = b;
             else if (k == "CacheAdaptiveThreshold") c->DlssNrCacheAdaptiveThreshold = v;
@@ -1729,8 +1752,33 @@ void ForgetCalibration()
 // DLSS 5 Lab alone: the size of the first pass against that of the others, with all of them on one frame. 0: as set.
 std::atomic<float> g_labFirst = 0.0f;
 
+// The model of each pass, the first at its whole size.
+void* ModelOf(int pass) { return pass <= 0 || (pass == 1 && g_nr.mainSecond) ? g_nr.feature : g_nr.passFeature[pass]; }
+
+// It remembers another pass than the one it is to run as.
+bool ModelForgets(int pass) { return ModelOf(pass) == g_nr.feature && g_nr.mainWas != std::max(pass, 0); }
+
+void ModelRan(int pass)
+{
+    if (ModelOf(pass) == g_nr.feature)
+        g_nr.mainWas = std::max(pass, 0);
+}
+
+// Whether the second pass is to be the one that was made first. Of the same look only: it is made with the model.
+bool SecondAsMain(const Config& cfg, bool firstSmall)
+{
+    return firstSmall && EffPasses(cfg) >= 2 && EffPassStyle(cfg, 2) == EffStyle(cfg) && EffShare(cfg) == 0;
+}
+
+void MainIsFirst()
+{
+    if (std::exchange(g_nr.mainSecond, false))
+        g_nr.passReset[1] = true, g_nr.resizedPass = false;
+}
+
 void ParkFirstSmall()
 {
+    MainIsFirst();
     ParkNrFeature(g_nr.firstSmall);
     ParkNrResource(g_nr.firstSmallIn);
     ParkNrResource(g_nr.firstSmallOut);
@@ -3965,7 +4013,11 @@ struct AutoRun
     // The user's settings, from before Auto took over.
     std::optional<float> pace, budget;
     std::optional<uint32_t> interval;
-    std::optional<bool> cache, adaptive, async;
+    std::optional<bool> cache, adaptive, async, cut;
+
+    // Passes in two because frames came late (EvenTick); and not again where that was taken off by hand.
+    bool cutting = false, cutRefused = false;
+    double lateFor = 0.0;
 
     // What Auto last wrote. A setting that no longer matches was changed by hand, and stays.
     float appliedPace = -1.0f;
@@ -4057,13 +4109,12 @@ int ParkedMost()
 }
 unsigned long long g_modelRunsSeen = 0;
 
-std::atomic<bool> g_measuring = false; // MeasureTick has the settings
-
 bool g_resizeRefused = false; // the model would not work at a size it was not made for
 std::atomic<int> g_resizeWatch = 0; // frames yet to be looked at since another size
 
 // Whether the models that are there can work at another size as they are. Builds older than the one this was seen on are made again.
-bool CanResize(DlssNrSizes::Size asked)
+// A version of it that is known to.
+bool ResizeKnown()
 {
     static const bool known = []
     {
@@ -4077,7 +4128,12 @@ bool CanResize(DlssNrSizes::Size asked)
         return !snippet.has_value() || !Util::GetFileVersion(snippet->wstring(), &v) || v.major != 310 || v.minor >= 9;
     }();
 
-    if (!known || g_resizeRefused || !DlssNrSizes::Holds(g_nr.madeFor, asked))
+    return known;
+}
+
+bool CanResize(DlssNrSizes::Size asked)
+{
+    if (!ResizeKnown() || g_resizeRefused || !DlssNrSizes::Holds(g_nr.madeFor, asked))
         return false;
 
     for (unsigned int p = 1; p < kMaxPasses; ++p)
@@ -4178,7 +4234,8 @@ bool GiveRoomBack(DlssNrSizes::Size at, bool unseen)
     if (g_resizeRefused)
         return true;
 
-    if (!unseen || g_measuring || ParkedMost() != 0)
+    // By itself it goes up again as soon as it can.
+    if (!unseen || g_measuring || ParkedMost() != 0 || Config::Instance()->DlssNrAutoSize.value_or_default())
         return false;
 
     auto pixels = [](DlssNrSizes::Size s) { const auto p = DlssNrSizes::Padded(s); return (double) p.w * p.h; };
@@ -4223,6 +4280,9 @@ void AutoRestore(Config& cfg)
         return;
 
     g_auto.active = false;
+
+    if (std::exchange(g_auto.cutting, false) && cfg.DlssNrCutPasses.value_or_default())
+        cfg.DlssNrCutPasses = g_auto.cut;
 
     if (std::fabs(cfg.DlssNrPace.value_or_default() - g_auto.appliedPace) < 0.005f)
     {
@@ -4415,6 +4475,111 @@ bool StandAside(const Config& cfg)
     return aside;
 }
 
+// Before the upscaler, above the size of the picture, and where it would have to be loaded again for it, it stays as it is set.
+bool AutoSizeCan(const Config& cfg)
+{
+    return cfg.DlssNrAutoSize.value_or_default() && cfg.DlssNrWorkingScale.value_or_default() <= 1.0f && !cfg.DlssNrPreSr.value_or_default() &&
+           !cfg.DlssNrCacheAsync.value_or_default() && !g_resizeRefused && ResizeKnown();
+}
+
+// The size by itself. span: seconds since the last reading, 0 on the frames between. True when it has just changed.
+bool AutoSizeTick(const Config& cfg, double span, const DlssNrAuto::Longest& frame, bool late)
+{
+    if (!AutoSizeCan(cfg))
+    {
+        if (g_sizePart.exchange(1.0f) != 1.0f)
+            g_autoSize.Start();
+
+        return false;
+    }
+
+    if (span <= 0.0 || g_nr.feature == nullptr || g_benchCompare >= 0 || ActiveCompare() != 0 || g_cacheHeld || !g_meterRead.valid)
+        return false;
+
+    DWORD foreground = 0;
+    GetWindowThreadProcessId(GetForegroundWindow(), &foreground);
+
+    if (foreground != GetCurrentProcessId())
+        return false;
+
+    const double model = g_costMean;
+    // Of what it takes, only the passes grow and shrink with it: what is carried to the other frames is done on the whole picture.
+    const int pace = std::max((int) std::lround(g_meterRead.pace), 1);
+    const double passes = pace > 1 ? std::max(model - g_costCached, model * 0.3) : model;
+    const float set = cfg.DlssNrWorkingScale.value_or_default();
+    g_autoSize.SetFloor(DlssNrAuto::SizeController::FloorFor(set));
+    const DlssNrSizes::Size picture { g_nr.width, g_nr.height };
+    auto cost = [&](int level) { return DlssNrSizes::Cost(DlssNrSizes::Of(picture, set * DlssNrAuto::SizeController::kPart[level])); };
+    const int was = g_autoSize.Level();
+    const double maxLoad = std::clamp(cfg.DlssNrAutoMaxLoad.value_or_default(), 50.0f, 99.0f);
+    const bool mayGrow = !g_auto.active || g_auto.controller.Pace() <= g_auto.controller.Slower();
+
+    auto part = [&](int level) { return cost(level) / std::max(cost(was), 0.1); };
+
+    if (!g_autoSize.Sample(span, g_loadRead, maxLoad, passes, g_meterRead.fps, mayGrow, part, late, was == 0 || !frame.TooLong(part(was - 1))))
+        return false;
+
+    g_sizePart = g_autoSize.Part();
+    g_journal.Event("size by itself: %.0f%% (GPU %.0f%%)", set * g_autoSize.Part() * 100.0, g_loadRead);
+    LOG_INFO("DLSS-NR: the size by itself: GPU {:.0f}% (limit {:.0f}%), {:.1f} fps, {:.0f} / {:.0f} ms{}, DLSS 5 {:.1f} ms, {:.1f} at most, game {:.1f} ms -> {:.0f}%", g_loadRead, maxLoad,
+             g_meterRead.fps, g_meterRead.slowMs, g_meterRead.fastMs, late ? ", late" : "", model, frame.longest, g_costGame,
+             set * g_autoSize.Part() * 100.0);
+    return true;
+}
+
+// Whether every pass can still be cut in two, where Speed leaves the frames for it: nothing is lost on the picture, so it comes first.
+bool CanEven(const Config& cfg)
+{
+    const unsigned int passes = EffPasses(cfg);
+    return g_auto.active && !g_cacheHeld && !g_auto.cutting && !g_auto.cutRefused && !g_cutBroken && !cfg.DlssNrCutPasses.value_or_default() && passes >= 2 && passes <= 3 &&
+           EffSpread(cfg) && g_auto.controller.Pace() >= (int) (2 * passes);
+}
+
+// Frames that come late for the passes on them. True when they have just been cut.
+bool EvenTick(Config& cfg, double span, bool late)
+{
+    if (span <= 0.0 || !g_auto.active)
+        return false;
+
+    // Taken off again by hand: then it stays off.
+    if (g_auto.cutting && !cfg.DlssNrCutPasses.value_or_default())
+        g_auto.cutting = false, g_auto.cutRefused = true;
+
+    g_auto.lateFor = late ? g_auto.lateFor + span : 0.0;
+
+    if (g_auto.lateFor < 1.5 || !CanEven(cfg))
+        return false;
+
+    cfg.DlssNrCutPasses.set_volatile_value(true);
+    g_auto.cutting = true;
+    g_auto.lateFor = -3.0; // what is read is from before for a while
+    g_journal.Event("Auto: passes in two, frames came late");
+    LOG_INFO("DLSS-NR Auto: frames come late, {:.0f} / {:.0f} ms with the GPU at {:.0f}%: the passes are cut in two", g_meterRead.slowMs, g_meterRead.fastMs, g_loadRead);
+    return true;
+}
+
+int CostTurn(const Config& cfg);
+
+// Now and then, how it runs: what a log could not tell so far.
+void Rhythm(const Config& cfg, double seconds, double span, bool late)
+{
+    static double since = 0.0, lateFor = 0.0, all = 0.0, longest = 0.0;
+    since += seconds, longest = std::max(longest, seconds < 0.25 ? seconds : 0.0);
+
+    if (span > 0.0 && g_meterRead.valid)
+        all += span, lateFor += late ? span : 0.0;
+
+    if (since < 30.0)
+        return;
+
+    if (all > 10.0)
+        LOG_INFO("DLSS-NR: {:.0f} s: {:.1f} fps, {:.0f} / {:.0f} ms, late {:.0f}% of the time, longest {:.0f} ms; GPU {:.0f}%, game {:.1f} ms, DLSS 5 {:.1f}, {:.1f} at most; x{}{}, {:.0f}%; video memory {:.1f} of {:.1f} GB",
+                 since, g_meterRead.fps, g_meterRead.slowMs, g_meterRead.fastMs, 100.0 * lateFor / all, longest * 1000.0, g_loadRead, g_costGame, g_costMean.load(), g_costLong.load(), CostTurn(cfg),
+                 EffCut(cfg) ? " in two" : "", cfg.DlssNrWorkingScale.value_or_default() * g_sizePart.load() * 100.0f, g_memoryRead.usedGb, g_memoryRead.totalGb);
+
+    since = lateFor = all = longest = 0.0;
+}
+
 // Once per rendered frame the pass runs on.
 void AutoTick()
 {
@@ -4447,8 +4612,12 @@ void AutoTick()
         // Of the tests, where there is no driver to say it.
         static const char* const said = getenv("DLSSNR_TEST_LOAD");
 
+        // Two of them, "99/60": ten seconds of the one, ten of the other.
         if (said != nullptr)
-            g_loadRead = atof(said);
+        {
+            const char* const other = strchr(said, '/');
+            g_loadRead = atof(other != nullptr && GetTickCount64() / 10000 % 2 != 0 ? other + 1 : said);
+        }
 
         g_memoryRead = side.memory;
         g_memoryLeft = g_memoryRead.totalGb <= 0.0 ? -1.0 : std::max(std::min(g_memoryRead.totalGb - g_memoryRead.usedGb, g_memoryRead.given > 0.0 ? g_memoryRead.given - g_memoryRead.taken : g_memoryRead.totalGb), 0.0);
@@ -4465,6 +4634,7 @@ void AutoTick()
     if (g_measuring)
     {
         after = 8.0;
+        g_sizePart = 1.0f, g_autoSize.Start(); // from the top again: the size may be another one afterwards
         return;
     }
 
@@ -4473,6 +4643,20 @@ void AutoTick()
         after -= seconds;
         return;
     }
+
+    // The size first: smaller, the longest frames are shorter too. Speed after it, and the first to go back.
+    DlssNrAuto::Longest frame;
+    frame.budget = g_costMay, frame.game = g_costGame, frame.carried = g_costCached, frame.longest = g_costLong, frame.load = g_loadRead;
+    frame.uneven = g_meterRead.valid ? g_meterRead.uneven : 0, frame.slow = g_meterRead.valid ? g_meterRead.slowMs : 0.0;
+    bool late = span > 0.0 && frame.Late();
+    Rhythm(cfg, seconds, span, late);
+
+    // Before anything that is seen: every pass in two, on two frames, and all of them are as long.
+    if (EvenTick(cfg, span, late))
+        return;
+
+    late = late && !CanEven(cfg);
+    const bool sizeMoved = AutoSizeTick(cfg, span, frame, late);
 
     if (!cfg.DlssNrAuto.value_or_default())
     {
@@ -4496,6 +4680,9 @@ void AutoTick()
         g_auto.adaptive = cfg.DlssNrCacheAdaptive;
         g_auto.budget = cfg.DlssNrCacheBudgetMs;
         g_auto.async = cfg.DlssNrCacheAsync;
+        g_auto.cut = cfg.DlssNrCutPasses;
+        g_auto.cutting = g_auto.cutRefused = false;
+        g_auto.lateFor = 0.0;
 
         // Start from what is running, so switching Auto on changes as little as possible.
         float pace = 1.0f;
@@ -4515,7 +4702,7 @@ void AutoTick()
         return;
     }
 
-    if (span <= 0.0)
+    if (span <= 0.0 || sizeMoved || (AutoSizeCan(cfg) && !g_autoSize.AtFloor() && (g_loadRead > maxLoad || late)))
         return;
 
     // In the background many games slow themselves down; that says nothing about what they need.
@@ -4537,12 +4724,12 @@ void AutoTick()
     // The lowest Speed above 1 that leaves each pass a frame of its own.
     const int apart = EffSpread(cfg) ? std::min((int) EffPasses(cfg), 3) : 1;
 
-    if (g_auto.controller.Sample(span, g_loadRead, maxLoad, maxPace, modelMs, g_meterRead.fps, apart, minPace))
+    if (g_auto.controller.Sample(span, late ? std::max(g_loadRead, maxLoad + 0.5) : g_loadRead, maxLoad, maxPace, modelMs, g_meterRead.fps, apart, minPace, frame.TooLong()))
     {
         AutoApply(cfg);
         g_ourPaced = g_frames;
-        LOG_INFO("DLSS-NR Auto: GPU {:.0f}% (limit {:.0f}%), {:.1f} fps, model {:.2f} ms, game {:.1f} ms, video memory {:.1f} of {:.1f} GB -> Speed x{}", g_loadRead,
-                 maxLoad, g_meterRead.fps, modelMs, g_costGame, g_memoryRead.usedGb, g_memoryRead.totalGb, g_auto.controller.Pace());
+        LOG_INFO("DLSS-NR Auto: GPU {:.0f}% (limit {:.0f}%), {:.1f} fps{}, model {:.2f} ms, {:.1f} at most, game {:.1f} ms, video memory {:.1f} of {:.1f} GB -> Speed x{}", g_loadRead,
+                 maxLoad, g_meterRead.fps, late ? ", late" : "", modelMs, frame.longest, g_costGame, g_memoryRead.usedGb, g_memoryRead.totalGb, g_auto.controller.Pace());
     }
 }
 
@@ -4738,6 +4925,7 @@ struct CalibrationUndo
     MeasureKept kept;
     decltype(Config::DlssNrAuto) automatic;
     decltype(Config::DlssNrAutoMinPace) minPace;
+    decltype(Config::DlssNrAutoSize) autoSize;
 };
 
 std::optional<CalibrationUndo> g_calUndo;
@@ -5096,13 +5284,19 @@ void CalSettle(Config& cfg, double now)
         g_cal.verdict += Said(" The light of this scene comes and goes, and its pictures say little (give or take %.0f%%): it goes by the games the fork was"
                               " made with as well. Calibrate in another place to do without them.", g_cal.known.noise);
 
+    const int floor = DlssNrAuto::SizeController::FloorFor((float) g_cal.chosen.scale * 0.01f);
+    const int smaller = floor > 0 && ResizeKnown() && !EffPreSr(cfg) ? (int) std::lround(g_cal.chosen.scale * DlssNrAuto::SizeController::kPart[floor]) : 0; // 0: it does not
+
     if (!g_cal.held)
         g_cal.verdict += Said(" Nothing holds the game at %.0f drawn frames a second: set a limit, or the GPU will be full all the same.", g_cal.goal.fps);
     else if (!g_cal.kept && g_cal.chosen.pace < g_cal.goal.maxPace)
-        g_cal.verdict += Said(" In a heavier scene Speed goes up by itself, from x%d to x%d at most, and comes back.", g_cal.chosen.pace, g_cal.goal.maxPace);
+        g_cal.verdict += smaller > 0 ? Said(" In a heavier scene the size goes down by itself, from %d%% to %d%% at most, then Speed goes up; both come back.", g_cal.chosen.scale, smaller)
+                                     : Said(" In a heavier scene Speed goes up by itself, from x%d to x%d at most, and comes back.", g_cal.chosen.pace, g_cal.goal.maxPace);
+    else if (!g_cal.kept && smaller > 0)
+        g_cal.verdict += Said(" In a heavier scene the size goes down by itself, from %d%% to %d%% at most, and comes back.", g_cal.chosen.scale, smaller);
 
     // Nothing is left for a heavier scene.
-    if (!g_cal.kept && g_cal.chosen.pace >= DlssNrAuto::Controller::kMost)
+    if (!g_cal.kept && (!g_cal.held || smaller == 0) && g_cal.chosen.pace >= DlssNrAuto::Controller::kMost)
         g_cal.verdict += Lang::T(" Speed is at its highest already, with nothing in reserve for a heavier scene: something lighter is safer, a pass less or a smaller size.");
     else if (!g_cal.kept && g_cal.chosen.pace > g_cal.goal.wish)
         g_cal.verdict += Said(" Nothing was smooth up to the x%d you aim for.", g_cal.goal.wish);
@@ -5171,6 +5365,8 @@ void CalBegin(double now)
     y.cut = g_cal.base.cut;
     y.calibrate = g_cal.goal.maxPace;
     y.sizes = g_cal.goal.sizes;
+    y.scale = g_cal.base.scale;
+    y.scalePossible = !EffPreSr(*Config::Instance());
     // Not tried: seen in play, the colour of a jacket came and went with the view, by a whole stop. It can still be put on by hand.
     y.sharePossible = false;
     y.same = g_cal.same = g_replay.Ready();
@@ -6037,7 +6233,10 @@ void CostTick()
     g_costReadAt = now;
 
     if (const auto read = g_costLately.Read(turn, 300); read.valid)
+    {
         g_costNow = read;
+        g_costMean = read.mean, g_costLong = read.longest;
+    }
 
     // While the settings are tried, only what Calibrate starts from says something, once the readings are all of it.
     if (g_measure.active || g_cal.stage != CalStage::Off || now < g_costQuiet)
@@ -6065,6 +6264,7 @@ void CostTick()
     if (g_meterRead.valid && g_meterRead.fps > 1.0)
     {
         g_costFrame = 1000.0 / g_meterRead.fps;
+        g_costMay = DlssNrCosts::Budget(g_costFrame, DlssNr::SideReader::Get().refresh);
 
         if (g_loadRead >= 0.0 && g_costNow.valid)
         {
@@ -6140,7 +6340,7 @@ void CalFinish()
         // What Auto had put over yours goes first.
         std::lock_guard<std::mutex> lock(g_autoMutex);
         AutoRestore(cfg);
-        undo.emplace(CalibrationUndo { MeasureCopy(cfg), cfg.DlssNrAuto, cfg.DlssNrAutoMinPace });
+        undo.emplace(CalibrationUndo { MeasureCopy(cfg), cfg.DlssNrAuto, cfg.DlssNrAutoMinPace, cfg.DlssNrAutoSize });
         cfg.DlssNrPasses = (uint32_t) s.passes;
         cfg.DlssNrSharePasses = s.share ? 3 : 0;
         cfg.DlssNrSpreadPasses = true;
@@ -6170,6 +6370,8 @@ void CalFinish()
         // Above what is aimed for it was for want of better here: where the game is lighter it comes down again.
         cfg.DlssNrAutoMinPace = (float) std::min(s.pace, g_cal.goal.wish);
         cfg.DlssNrAuto = held;
+        // In a heavier scene smaller, and back to this size: that hurts the picture less than a higher Speed, and makes the longest frames shorter.
+        cfg.DlssNrAutoSize = held && ResizeKnown() && DlssNrAuto::SizeController::FloorFor((float) s.scale * 0.01f) > 0;
     }
 
     {
@@ -8004,20 +8206,40 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
     }
 
     const bool spreadable = spreadPasses == 2 || spreadPasses == 3;
+    // The first of them on a smaller picture: of the packed one with Periphery on, made larger again before it is unpacked.
+    // With a working size of its own it is made smaller once more.
+    const float labFirst = spreadPasses > 1 && !cacheActive && !g_preSrDispatch && workScale <= 1.0f ? g_labFirst.load() : 0.0f;
+    // Then the whole model is not run by the first pass, and is the second one. Whatever Speed is: it is not made again for that.
+    const bool secondAsMain = spreadable && !asyncWanted && !g_preSrDispatch && workScale <= 1.0f &&
+                              SecondAsMain(cfg, labFirst > 0.0f || (cfg.DlssNrFirstPassSmall.value_or_default() && EffSpread(cfg)));
+
+    if (!secondAsMain)
+        MainIsFirst();
+    else if (!g_nr.mainSecond && g_nr.firstSmall != nullptr && g_nr.firstSmallIn != nullptr && g_nr.firstSmallOut != nullptr && g_spreadKeptPasses == 0 &&
+             g_cut.at == 0)
+    {
+        g_nr.mainSecond = true;
+        g_nr.passReset[1] = true, g_nr.resizedPass = false;
+        g_nr.passStyle[1] = EffStyle(cfg);
+
+        if (g_nr.passFeature[1] != nullptr)
+            ParkNrFeature(g_nr.passFeature[1]);
+
+        g_journal.Event("the whole model is the second pass");
+        LOG_INFO("DLSS-NR: the first pass has a model of its own, the whole one is the second pass: one less in the video memory");
+    }
+
     auto passBuilt = [&](unsigned int p)
-    { return g_nr.passFeature[p] != nullptr && g_nr.passStyle[p] == EffPassStyle(cfg, p + 1); };
+    { return p == 1 && g_nr.mainSecond ? g_nr.feature != nullptr : g_nr.passFeature[p] != nullptr && g_nr.passStyle[p] == EffPassStyle(cfg, p + 1); };
     const bool spreadOn = EffSpread(cfg) && !g_spreadBroken && spreadable &&
                           cacheActive && !asyncWanted && !g_preSrDispatch && workScale <= 1.0f &&
                           !g_cache->RecordsReference() && // every pass on every frame
                           g_cache->SpreadPace(spreadPasses) && passBuilt(1) && (spreadPasses < 3 || passBuilt(2));
-    // The first of them on a smaller picture: of the packed one with Periphery on, made larger again before it is unpacked.
-    // With a working size of its own it is made smaller once more.
-    const float labFirst = spreadPasses > 1 && !cacheActive && !g_preSrDispatch && workScale <= 1.0f ? g_labFirst.load() : 0.0f;
     // A size of its own, against that of the others; 0: two thirds, or half.
     const float ownFirst = labFirst > 0.0f                                               ? labFirst
                            : cfg.DlssNrFirstPassRatio.value_or_default() > 0.0f ? std::clamp(cfg.DlssNrFirstPassRatio.value_or_default(), 0.3f, 1.0f)
                                                                                 : 0.0f;
-    const bool firstSmallWanted = (cfg.DlssNrFirstPassSmall.value_or_default() && spreadOn) || labFirst > 0.0f;
+    const bool firstSmallWanted = (cfg.DlssNrFirstPassSmall.value_or_default() && spreadOn) || labFirst > 0.0f || secondAsMain;
 
     if (g_nr.firstSmall != nullptr &&
         labFirst <= 0.0f && (!cfg.DlssNrFirstPassSmall.value_or_default() || !EffSpread(cfg) || workScale > 1.0f))
@@ -8052,8 +8274,7 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
     const bool cutOn = spreadOn && EffCut(cfg) && g_cache->Pace() >= 2.0f * (float) spreadPasses - 0.001f;
     // It can have been let go or made again since: a box unticked, another style.
     const void* const cutBy = g_cut.lesser      ? (g_nr.firstSmallIn != nullptr && g_nr.firstSmallOut != nullptr ? g_nr.firstSmall : nullptr)
-                              : g_cut.pass > 0 ? g_nr.passFeature[g_cut.pass]
-                                               : g_nr.feature;
+                              : ModelOf(g_cut.pass);
     const bool cutDue = g_cut.at != 0 && cutBy != nullptr && cutBy == g_cut.feature && g_cut.frame[0] == width &&
                         g_cut.frame[1] == height && g_cut.at + 1 == g_spreadClock && spreadOn && !cacheRefresh && !frame.Reset && !g_nr.reset &&
                         g_spread != nullptr && g_cut.size[0] == modelWidth && g_cut.size[1] == modelHeight &&
@@ -8079,7 +8300,7 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
         NrPassBorrow::BeginHalf(lesser ? 3u : (unsigned int) pass, second ? cutAt : 0u, second ? UINT_MAX : cutAt);
         OurPart(second ? "the model's second half" : "the model's first half");
         const int result = g_nr.evaluate(
-            cmdList, lesser ? g_nr.firstSmall : pass > 0 ? g_nr.passFeature[pass] : g_nr.feature, g_nr.capabilityParams, colour, depthTo,
+            cmdList, lesser ? g_nr.firstSmall : ModelOf(pass), g_nr.capabilityParams, colour, depthTo,
             motionTo, out, w, h, guideW, guideH, g_nr.guideDepthInverted ? 1 : 0, resetTo ? 1 : 0,
             cfg.DlssNrIntensity.value_or_default(), (int) (pass > 0 ? g_nr.passStyle[pass] : EffStyle(cfg)),
             cfg.DlssNrLocalStructure.value_or_default(), cfg.DlssNrLocalTone.value_or_default(),
@@ -8621,7 +8842,7 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
         const bool smallFirst = pass == 0 && firstSmallWanted && g_nr.firstSmall != nullptr && g_nr.firstSmallIn != nullptr &&
                            g_nr.firstSmallOut != nullptr;
         const bool resetPass = historyMode == 2 || !followed || g_nr.passReset[pass] ||
-                               (pass == 0 && smallFirst != g_nr.firstWasSmall);
+                               (pass == 0 && smallFirst != g_nr.firstWasSmall) || (!smallFirst && ModelForgets(pass));
         ID3D12Resource* since = historyMode == 1 && followed ? g_spread->BeginMotion(cmdList, pass) : nullptr;
         ID3D12Resource* moved = since != nullptr ? since : motionReadable;
 
@@ -8686,8 +8907,12 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
             const int first = evaluateHalf(pass, smallFirst, false, cutAt, inColour, inDepth, inMotion, out, passWidth, passHeight, guideW,
                                            guideH, resetPass, mvX, mvY, steps);
             const bool ran = first == NVSDK_NGX_Result_Success && steps > cutAt;
+
+            if (!smallFirst)
+                ModelRan(pass);
+
             const bool held = ran && cutHold(cacheInputs(depthReadable, motionReadable), depthReadable, motionReadable, moved,
-                                             smallFirst ? g_nr.firstSmall : pass > 0 ? g_nr.passFeature[pass] : g_nr.feature);
+                                             smallFirst ? g_nr.firstSmall : ModelOf(pass));
 
             if (smallFirst)
                 Barrier(cmdList, g_nr.firstSmallIn, read, rest);
@@ -8739,7 +8964,7 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
         g_steps.Begin(cmdList, pass);
         OurPart("the model, one pass");
         int result = g_nr.evaluate(
-            cmdList, smallFirst ? g_nr.firstSmall : pass > 0 ? g_nr.passFeature[pass] : g_nr.feature, g_nr.capabilityParams, inColour, inDepth, inMotion,
+            cmdList, smallFirst ? g_nr.firstSmall : ModelOf(pass), g_nr.capabilityParams, inColour, inDepth, inMotion,
             out, passWidth, passHeight, guideW, guideH, g_nr.guideDepthInverted ? 1 : 0, resetPass ? 1 : 0,
             cfg.DlssNrIntensity.value_or_default(), (int) (pass > 0 ? g_nr.passStyle[pass] : EffStyle(cfg)), cfg.DlssNrLocalStructure.value_or_default(),
             cfg.DlssNrLocalTone.value_or_default(), cfg.DlssNrSkinStructure.value_or_default(),
@@ -8751,6 +8976,9 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
 
         if (pass == 0)
             g_nr.firstWasSmall = smallFirst;
+
+        if (!smallFirst)
+            ModelRan(pass);
 
         // Its answer at the size of the others: what it changed, laid along the edges of the whole picture.
         if (smallFirst)
@@ -9214,11 +9442,15 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
             continue;
         }
 
-        if (g_nr.passFeature[p] != nullptr)
+        if (g_nr.passFeature[p] != nullptr || (p == 1 && g_nr.mainSecond))
         {
             passesReady = p + 1;
             continue;
         }
+
+        // Not one more for it: the small first pass is made below, and the whole model takes this place.
+        if (p == 1 && secondAsMain)
+            break;
 
         if (g_passFails > 0 && RecordClock() < g_passRetryAt)
             break;
@@ -9245,9 +9477,22 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
                 cfg.DlssNrPrivateCreate.value_or_default() ? PrivateCreateBegin(device) : nullptr;
             const bool privateCreate = createList != nullptr;
 
+            // For as much as the first pass can do, and not for the size of just now: or the next larger one would load all of them again
+            // (the guide in A Plague Tale, a second pass at 65 % and then 100 %). Not where the memory for it is not there.
+            DlssNrSizes::Size made = modelSize;
+
+            if (DlssNrSizes::Holds(g_nr.madeFor, modelSize) && CanResize(modelSize))
+            {
+                auto pixels = [](DlssNrSizes::Size s) { const auto at = DlssNrSizes::Padded(s); return (double) at.w * at.h; };
+                const double left = g_memoryLeft, more = 90.0 * (pixels(g_nr.madeFor) - pixels(modelSize)) / 1073741824.0;
+
+                if (left < 0.0 || left > more + 0.1)
+                    made = g_nr.madeFor;
+            }
+
             g_nr.passFeature[p] =
                 g_nr.create(snip->wstring().c_str(), State::Instance().NVNGX_ApplicationDataPath.c_str(), device,
-                            privateCreate ? createList : cmdList, g_nr.capabilityParams, modelWidth, modelHeight,
+                            privateCreate ? createList : cmdList, g_nr.capabilityParams, made.w, made.h,
                             (int) cfg.DlssNrPreset.value_or_default(), cfg.DlssNrIntensity.value_or_default(),
                             (int) style, cfg.DlssNrLocalStructure.value_or_default(),
                             cfg.DlssNrLocalTone.value_or_default(), cfg.DlssNrSkinStructure.value_or_default(),
@@ -9257,16 +9502,16 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
                 LOG_WARN("DLSS-NR: pass {}'s creation on our queue could not be confirmed", p + 1);
 
             g_nr.passReset[p] = true, g_nr.resizedPass = false;
-            g_nr.passMadeFor[p] = modelSize;
+            g_nr.passMadeFor[p] = made;
             g_nr.passStyle[p] = style;
             g_smoothBuilt = true;
             g_ownBuild = 3;
             g_journal.Event("pass %u %s at %ux%u, on %s", p + 1, g_nr.passFeature[p] != nullptr ? "built" : "NOT built",
-                            modelWidth, modelHeight, privateCreate ? "our queue" : "the game's frame");
+                            made.w, made.h, privateCreate ? "our queue" : "the game's frame");
 
             static const char* names[] = { "Default", "Natural", "Cinematic" };
-            LOG_INFO("DLSS-NR: pass {} {} at {}x{} ({}), first evaluated next frame", p + 1,
-                     g_nr.passFeature[p] != nullptr ? "built" : "FAILED to build", workWidth, workHeight,
+            LOG_INFO("DLSS-NR: pass {} {} at {}x{}, for up to {}x{} ({}), first evaluated next frame", p + 1,
+                     g_nr.passFeature[p] != nullptr ? "built" : "FAILED to build", modelWidth, modelHeight, made.w, made.h,
                      names[std::min(style, 2u)]);
         }
 
@@ -9289,7 +9534,7 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
         break;
     }
 
-    if (firstSmallWanted && !passesHeld && passesReady == passesWanted && g_nr.firstSmall == nullptr)
+    if (firstSmallWanted && !passesHeld && g_nr.firstSmall == nullptr && (passesReady == passesWanted || (secondAsMain && passesReady == 1)))
     {
         auto snip = Util::FindFilePath(g_dllDir, "nvngx_dlssnr.dll");
 
@@ -9297,7 +9542,11 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
             snip = Util::FindFilePath(Util::ExePath().remove_filename(), "nvngx_dlssnr.dll");
 
         const unsigned int w = firstSize.w, h = firstSize.h;
+        // For as much as it can be asked for while the others stay as they are made: not loaded again when the size goes back up.
         g_nr.firstMadeFor = firstSize;
+
+        if (const auto most = FirstSize(cfg, g_nr.madeFor, ownFirst); CanResize(modelSize) && DlssNrSizes::Holds(most, firstSize))
+            g_nr.firstMadeFor = most;
         g_nr.firstSmallIn = CreateScratch(device, desc.Format, w, h);
         g_nr.firstSmallOut = CreateScratch(device, desc.Format, w, h);
 
@@ -9309,7 +9558,7 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
 
             g_nr.firstSmall =
                 g_nr.create(snip->wstring().c_str(), State::Instance().NVNGX_ApplicationDataPath.c_str(), device,
-                            privateCreate ? createList : cmdList, g_nr.capabilityParams, w, h,
+                            privateCreate ? createList : cmdList, g_nr.capabilityParams, g_nr.firstMadeFor.w, g_nr.firstMadeFor.h,
                             (int) cfg.DlssNrPreset.value_or_default(), cfg.DlssNrIntensity.value_or_default(),
                             (int) EffStyle(cfg), cfg.DlssNrLocalStructure.value_or_default(),
                             cfg.DlssNrLocalTone.value_or_default(), cfg.DlssNrSkinStructure.value_or_default(),
@@ -9407,7 +9656,7 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
         constexpr auto read = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
         constexpr auto rest = D3D12_RESOURCE_STATE_UNORDERED_ACCESS;
         const int p = (int) spreadPasses - 1;
-        const bool resetPass = g_nr.reset || g_nr.passReset[p];
+        const bool resetPass = g_nr.reset || g_nr.passReset[p] || ModelForgets(p);
 
         if (periphery)
         {
@@ -9419,7 +9668,8 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
         unsigned int steps = 0;
         const int first = evaluateHalf(p, false, false, cutAt, periphery ? g_nr.passIn : firstLaid, evalDepth, evalMotion, evalOutput,
                                        modelWidth, modelHeight, evalGuideW, evalGuideH, resetPass, evalMvX, evalMvY, steps);
-        const bool held = first == NVSDK_NGX_Result_Success && steps > cutAt && cutHold(cacheIn, depthIn, frameMotion, motionIn, g_nr.passFeature[p]);
+        ModelRan(p);
+        const bool held = first == NVSDK_NGX_Result_Success && steps > cutAt && cutHold(cacheIn, depthIn, frameMotion, motionIn, ModelOf(p));
 
         if (periphery)
             Barrier(cmdList, g_nr.passIn, read, rest);
@@ -9513,7 +9763,8 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
         g_steps.Begin(cmdList, 0);
 
     // DLSS 5 Lab: the first pass at a size of its own, with the others right behind it on this very frame.
-    const bool labSmall = firstLaid == nullptr && labFirst > 0.0f && passesReady > 1 && !periphery && !sharing && g_nr.firstSmall != nullptr &&
+    // And so wherever the whole model is the second pass.
+    const bool labSmall = firstLaid == nullptr && ((labFirst > 0.0f && !periphery && !sharing) || g_nr.mainSecond) && passesReady > 1 && g_nr.firstSmall != nullptr &&
                           g_nr.firstSmallIn != nullptr && g_nr.firstSmallOut != nullptr;
 
     auto evaluateLab = [&]() -> int
@@ -9563,7 +9814,7 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
     int result = firstLaid != nullptr ? (int) NVSDK_NGX_Result_Success : labSmall ? evaluateLab() : g_nr.evaluate(
         cmdList, g_nr.feature, g_nr.capabilityParams, evalColour, evalDepth, evalMotion, evalOutput,
         modelWidth, modelHeight, evalGuideW, evalGuideH, g_nr.guideDepthInverted ? 1 : 0,
-        g_nr.reset || g_nr.passReset[0] || g_nr.firstWasSmall ? 1 : 0, cfg.DlssNrIntensity.value_or_default(),
+        g_nr.reset || g_nr.passReset[0] || g_nr.firstWasSmall || ModelForgets(0) ? 1 : 0, cfg.DlssNrIntensity.value_or_default(),
         (int) EffStyle(cfg), cfg.DlssNrLocalStructure.value_or_default(),
         cfg.DlssNrLocalTone.value_or_default(), cfg.DlssNrSkinStructure.value_or_default(),
         cfg.DlssNrAutoMask.value_or_default() ? 1 : 0, evalMvX,
@@ -9581,6 +9832,9 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
     if (firstLaid == nullptr)
     {
         g_nr.firstWasSmall = labSmall;
+
+        if (!labSmall)
+            ModelRan(0);
 
         if (result == NVSDK_NGX_Result_Success)
             g_nr.passReset[0] = false;
@@ -9639,15 +9893,16 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
 
         g_steps.Begin(cmdList, p);
         result = g_nr.evaluate(
-            cmdList, g_nr.passFeature[p], g_nr.capabilityParams, passColour, evalDepth, evalMotion, evalOutput,
+            cmdList, ModelOf((int) p), g_nr.capabilityParams, passColour, evalDepth, evalMotion, evalOutput,
             modelWidth, modelHeight, evalGuideW, evalGuideH, g_nr.guideDepthInverted ? 1 : 0,
-            (g_nr.reset || g_nr.passReset[p]) ? 1 : 0, cfg.DlssNrIntensity.value_or_default(),
+            (g_nr.reset || g_nr.passReset[p] || ModelForgets((int) p)) ? 1 : 0, cfg.DlssNrIntensity.value_or_default(),
             (int) g_nr.passStyle[p], cfg.DlssNrLocalStructure.value_or_default(),
             cfg.DlssNrLocalTone.value_or_default(), cfg.DlssNrSkinStructure.value_or_default(),
             cfg.DlssNrAutoMask.value_or_default() ? 1 : 0, evalMvX,
             evalMvY);
 
         g_steps.End();
+        ModelRan((int) p);
         g_nr.passReset[p] = false;
 
         if (p + 1 >= passesReady)
@@ -11637,6 +11892,7 @@ void UndoCalibration()
         MeasurePut(cfg, back->kept);
         cfg.DlssNrAuto = back->automatic;
         cfg.DlssNrAutoMinPace = back->minPace;
+        cfg.DlssNrAutoSize = back->autoSize;
     }
 
     cfg.SaveIni();
@@ -11768,6 +12024,9 @@ AutoStatus GetAutoStatus()
     s.modelFrameMs = g_costRefresh;
     s.otherFrameMs = g_costCached;
     s.otherFrameOld = g_costCachedAt + 300 < g_spreadClock;
+
+    if (const auto& cfg = *Config::Instance(); AutoSizeCan(cfg))
+        s.size = (int) std::lround(cfg.DlssNrWorkingScale.value_or_default() * g_sizePart.load() * 100.0f);
 
     if (s.active)
     {
