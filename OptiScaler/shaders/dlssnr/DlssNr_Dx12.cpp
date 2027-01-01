@@ -66,6 +66,46 @@
 
 namespace
 {
+// What our own code was at when it held the game's thread: the longest part of a frame, and how much of it the thread
+// really worked. The rest of the time it waited, for the driver, for memory or for its turn on the processor.
+struct OurParts
+{
+    const char* name = nullptr;
+    double since = 0.0;
+    unsigned long long cycles = 0, stamp = 0;
+
+    const char* longest = nullptr;
+    double ms = 0.0;
+    double worked = 0.0; // of 1
+
+    // The game's thread only.
+    void Next(const char* next, double now)
+    {
+        unsigned long long spent = 0;
+        QueryThreadCycleTime(GetCurrentThread(), &spent);
+        const unsigned long long at = __rdtsc();
+
+        if (const double took = (now - since) * 1000.0; name != nullptr && took > ms)
+            longest = name, ms = took, worked = at > stamp ? std::clamp((double) (spent - cycles) / (double) (at - stamp), 0.0, 1.0) : 1.0;
+
+        name = next, since = now, cycles = spent, stamp = at;
+    }
+
+    void Forget() { longest = nullptr, ms = worked = 0.0; }
+};
+
+// How long a call of ours keeps the game's thread, calls within it left out.
+struct OurTime
+{
+    static inline thread_local int depth = 0;
+    double from = 0.0;
+
+    OurTime();
+    ~OurTime();
+};
+
+void OurPart(const char* name);
+
 // NGX result codes, by name.
 //
 // A user's log recently read "init 0x-452FFFFF", which is an int formatted as hex and is
@@ -508,6 +548,7 @@ std::unique_ptr<DlssNrPeriphery_Dx12> g_periphery;
 unsigned long long g_steadyAt = 0; // the frame it last ran on
 std::unique_ptr<DlssNrHold_Dx12> g_hold;
 unsigned long long g_holdAt = 0;
+unsigned long long g_ourReset = 0, g_ourPaced = 0; // the frames a history began anew, and another Speed was set
 std::unique_ptr<DlssNrDepthSense_Dx12> g_depthSense; // which way the depth really runs
 DlssNrDepth::Judge g_depthJudge;
 std::unique_ptr<DlssNrTurn_Dx12> g_turn;
@@ -3910,6 +3951,7 @@ double g_smoothSaidAt = 0.0;
 double g_smoothAt = 0.0; // when it starts, then when it started
 double g_smoothSeconds = 300.0;
 double g_ourMs = 0.0;           // our own code on the game's thread since the frame before
+OurParts g_ourParts;
 std::atomic<bool> g_smoothBuilt = false;
 
 double SmoothClock()
@@ -3920,24 +3962,28 @@ double SmoothClock()
     return (double) now.QuadPart / (double) frequency.QuadPart;
 }
 
-// How long a call of ours keeps the game's thread, calls within it left out.
-struct OurTime
+// From here on, our code does this. The name has to be a literal.
+void OurPart(const char* name)
 {
-    static inline thread_local int depth = 0;
-    double from = 0.0;
+    if (OurTime::depth > 0)
+        g_ourParts.Next(name, SmoothClock());
+}
 
-    OurTime()
-    {
-        if (depth++ == 0)
-            from = SmoothClock();
-    }
+OurTime::OurTime()
+{
+    if (depth++ == 0)
+        from = SmoothClock(), g_ourParts.Next("before the pass", from);
+}
 
-    ~OurTime()
+OurTime::~OurTime()
+{
+    if (--depth == 0)
     {
-        if (--depth == 0)
-            g_ourMs += (SmoothClock() - from) * 1000.0;
+        const double now = SmoothClock();
+        g_ourParts.Next(nullptr, now);
+        g_ourMs += (now - from) * 1000.0;
     }
-};
+}
 
 // Under g_autoMutex: what the frames and the GPU look like, Auto or not. Read once a second.
 DlssNrAuto::FrameMeter g_meter;
@@ -4317,6 +4363,7 @@ void AutoTick()
     if (g_auto.controller.Sample(span, g_loadRead, maxLoad, maxPace, modelMs, g_meterRead.fps, apart, minPace))
     {
         AutoApply(cfg);
+        g_ourPaced = g_frames;
         LOG_INFO("DLSS-NR Auto: GPU {:.0f}% (limit {:.0f}%), {:.1f} fps, model {:.2f} ms, game {:.1f} ms, video memory {:.1f} of {:.1f} GB -> Speed x{}", g_loadRead,
                  maxLoad, g_meterRead.fps, modelMs, g_costGame, g_memoryRead.usedGb, g_memoryRead.totalGb, g_auto.controller.Pace());
     }
@@ -6170,7 +6217,9 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
 
     // What was let go goes, whether or not the model runs on this frame: waiting for a run that never came, models piled up
     // until the video memory was full.
+    OurPart("letting go of old surfaces");
     TickNrRetired();
+    OurPart("the set-up");
 
     if (Stopped() || cmdList == nullptr || colour == nullptr || depth == nullptr ||
         motion == nullptr || output == nullptr)
@@ -6305,6 +6354,7 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
     if (frame.Reset)
     {
         g_nr.reset = true;
+        g_ourReset = g_frames;
 
         static unsigned long long resets = 0;
         ++resets;
@@ -7418,7 +7468,9 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
         if (kept == 90)
             LOG_INFO("DLSS-NR: the colours of what is on the screen are held, {}x{}", width, height);
 
+        OurPart("holding the colours");
         g_hold->Run(cmdList, f);
+        OurPart("after the model");
 
         if (originalState != read)
             Barrier(cmdList, original, read, originalState);
@@ -7737,12 +7789,14 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
         SetExtras(cfg, nullptr, nullptr, 0, 0, 0, 0);
         DlssNr::GpuTrace::Mark(cmdList, second ? L"model, second half" : L"model, first half");
         NrPassBorrow::BeginHalf(lesser ? 3u : (unsigned int) pass, second ? cutAt : 0u, second ? UINT_MAX : cutAt);
+        OurPart(second ? "the model's second half" : "the model's first half");
         const int result = g_nr.evaluate(
             cmdList, lesser ? g_nr.firstSmall : pass > 0 ? g_nr.passFeature[pass] : g_nr.feature, g_nr.capabilityParams, colour, depthTo,
             motionTo, out, w, h, guideW, guideH, g_nr.guideDepthInverted ? 1 : 0, resetTo ? 1 : 0,
             cfg.DlssNrIntensity.value_or_default(), (int) (pass > 0 ? g_nr.passStyle[pass] : EffStyle(cfg)),
             cfg.DlssNrLocalStructure.value_or_default(), cfg.DlssNrLocalTone.value_or_default(),
             cfg.DlssNrSkinStructure.value_or_default(), cfg.DlssNrAutoMask.value_or_default() ? 1 : 0, mvX, mvY);
+        OurPart("after the model");
         steps = NrPassBorrow::EndHalf();
         cmdList->ResourceBarrier(1, &written);
         return result;
@@ -8396,12 +8450,14 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
         SetExtras(cfg, nullptr, nullptr, 0, 0, 0, 0);
         DlssNr::GpuTrace::Mark(cmdList, L"model, pass ahead");
         g_steps.Begin(cmdList, pass);
+        OurPart("the model, one pass");
         int result = g_nr.evaluate(
             cmdList, smallFirst ? g_nr.firstSmall : pass > 0 ? g_nr.passFeature[pass] : g_nr.feature, g_nr.capabilityParams, inColour, inDepth, inMotion,
             out, passWidth, passHeight, guideW, guideH, g_nr.guideDepthInverted ? 1 : 0, resetPass ? 1 : 0,
             cfg.DlssNrIntensity.value_or_default(), (int) (pass > 0 ? g_nr.passStyle[pass] : EffStyle(cfg)), cfg.DlssNrLocalStructure.value_or_default(),
             cfg.DlssNrLocalTone.value_or_default(), cfg.DlssNrSkinStructure.value_or_default(),
             cfg.DlssNrAutoMask.value_or_default() ? 1 : 0, mvX, mvY);
+        OurPart("after the model");
         g_steps.End();
 
         if (pass == 0)
@@ -9217,6 +9273,7 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
         return answer;
     };
 
+    OurPart("the model");
     int result = firstLaid != nullptr ? (int) NVSDK_NGX_Result_Success : labSmall ? evaluateLab() : g_nr.evaluate(
         cmdList, g_nr.feature, g_nr.capabilityParams, evalColour, evalDepth, evalMotion, evalOutput,
         modelWidth, modelHeight, evalGuideW, evalGuideH, g_nr.guideDepthInverted ? 1 : 0,
@@ -9225,6 +9282,7 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
         cfg.DlssNrLocalTone.value_or_default(), cfg.DlssNrSkinStructure.value_or_default(),
         cfg.DlssNrAutoMask.value_or_default() ? 1 : 0, evalMvX,
         evalMvY);
+    OurPart("after the model");
 
     g_steps.End();
 
@@ -10690,6 +10748,20 @@ void SmoothFrame()
 
     last = now;
     const double ours = std::exchange(g_ourMs, 0.0);
+
+    // Eight milliseconds is a stutter by itself where the graphics card is busy.
+    static double saidHeld = -10.0;
+
+    if (ours > 8.0 && now - saidHeld > 1.0)
+    {
+        saidHeld = now;
+        LOG_INFO("DLSS-NR: our own code held a frame of {:.0f} ms for {:.1f} ms: {:.1f} of them in \"{}\", at work for {:.0f}% of that; {} frames after a new start, {} after "
+                 "another Speed, video memory {:.2f} of {:.2f} GB given",
+                 since * 1000.0, ours, g_ourParts.ms, g_ourParts.longest != nullptr ? g_ourParts.longest : "?", g_ourParts.worked * 100.0, g_frames - g_ourReset, g_frames - g_ourPaced, g_memoryRead.taken,
+                 g_memoryRead.given);
+    }
+
+    g_ourParts.Forget();
     const auto state = g_smoothState.load();
 
     if (state == SmoothState::Waiting && now >= g_smoothAt)
