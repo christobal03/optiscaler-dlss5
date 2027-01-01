@@ -6582,6 +6582,14 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
     if (resolutionChanged && g_nr.feature != nullptr && !tuningChanged && !queueChanged && !asyncWanted && g_nr.output != nullptr &&
         g_nr.width == width && g_nr.height == height && CanResize(modelSize))
     {
+        // Another size on every frame: those of before are let go first.
+        if (g_nrRetired.size() > 60)
+        {
+            ReportSkipOnce("the pictures of before are still being freed");
+            device->Release();
+            return;
+        }
+
         ParkNrResource(g_nr.output);
         ParkNrResource(g_nr.passIn);
         ParkNrResource(g_nr.passMix);
@@ -6732,6 +6740,8 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
             g_nr.featureOnCompute = true;
             g_nr.width = width;
             g_nr.height = height;
+            g_nr.madeFor = workSize;
+            g_nr.resizedAt = -1.0;
             g_nr.reset = true;
             RecordBuiltTuning(cfg);
             LOG_INFO("DLSS-NR running at {}x{}, guides {}x{} (preset {}, intensity {}, style {}), the model on its "
