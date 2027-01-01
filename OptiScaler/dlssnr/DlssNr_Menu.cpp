@@ -793,8 +793,7 @@ static int UsualPace(Config* config)
 static void LighterCorrections(Config* config)
 {
     bool lighter = config->DlssNrLighter.value_or_default();
-    const bool can = !config->DlssNrPreSr.value_or_default() && config->DlssNrWorkingScale.value_or_default() < 0.705f && !DlssNr::IsRunningVk() &&
-                     config->DlssNrCacheEnabled.value_or_default();
+    const bool can = !config->DlssNrPreSr.value_or_default() && !DlssNr::IsRunningVk();
 
     if (!can)
         ImGui::BeginDisabled();
@@ -805,10 +804,11 @@ static void LighterCorrections(Config* config)
     if (!can)
         ImGui::EndDisabled();
 
-    HelpMarker("What is done beside DLSS 5 on every frame (trails, outlines, light, smoothing) is done at 70% of the picture too: about half"
-               "\nas much work for the graphics card. The game's own picture stays whole."
-               "\n\nOnly where the size of DLSS 5 is set to 70% or less: above that there is finer detail to keep."
-               "\nTicking it loads DLSS 5 again once: a short stutter.");
+    HelpMarker("What is done beside DLSS 5 on every frame (trails, outlines, light, smoothing) is done on a smaller picture too: about a quarter"
+               "\nless work for the graphics card. The game's own picture stays whole."
+               "\n\nAt 70% where the size of DLSS 5 is set to 70% or less, at 85% up to 85%: there is nothing finer to keep there."
+               "\nAbove that, with \"Adjust the size by itself\", only once it has mostly worked at the smaller size, and behind a loading screen."
+               "\n\nIf you see something wrong around hair, leaves or people, untick it and compare. Changing it loads DLSS 5 again once: a short stutter.");
 }
 
 static void SizeByItself(Config* config)

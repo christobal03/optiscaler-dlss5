@@ -107,5 +107,35 @@ int main()
             CHECK(!c.Sample(half, 20.0, 95.0, 4.0, 60.0, false, same));
     }
 
+    // No larger than what all of it is made for.
+    SizeController top;
+    top.SetTop(2);
+    CHECK(top.Sample(1.0, 50.0, 95.0, 4.0, 30.0, true, [](int) { return 1.0; }) && top.Level() == 2 && top.AtTop());
+    for (int i = 0; i < 60; ++i)
+        CHECK(!top.Sample(1.0, 20.0, 95.0, 4.0, 30.0, true, [](int) { return 1.0; }));
+    top.SetTop(0);
+    int up = 0;
+    for (int i = 0; i < 60; ++i)
+        up += top.Sample(1.0, 20.0, 95.0, 4.0, 30.0, true, [](int) { return 1.0; });
+    CHECK(up == 2 && top.Level() == 0);
+
+    // Our corrections go by the smaller size where that is what it mostly works at, and behind a loading only.
+    Settled settled;
+    for (int i = 0; i < 20; ++i)
+        settled.Sample(1.0, true, false);
+    CHECK(!settled.Loading() && !settled.On()); // too soon to say
+    for (int i = 0; i < 40; ++i)
+        settled.Sample(1.0, i % 10 != 0, false);
+    CHECK(!settled.On() && settled.Loading() && settled.On() && !settled.Loading());
+    for (int i = 0; i < 100; ++i)
+        settled.Sample(1.0, true, i % 3 == 0); // room now and then is not room
+    CHECK(!settled.Loading() && settled.On());
+    for (int i = 0; i < 300; ++i)
+        settled.Sample(1.0, true, true);
+    CHECK(settled.Loading() && !settled.On());
+    for (int i = 0; i < 100; ++i)
+        settled.Sample(1.0, i % 2 == 0, true);
+    CHECK(!settled.Loading() && !settled.On());
+
     return Over("autosize");
 }

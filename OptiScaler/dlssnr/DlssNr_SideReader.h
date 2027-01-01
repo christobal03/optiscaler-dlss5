@@ -151,7 +151,18 @@ class SideReader
                 }
             }
 
-            Sleep(1000);
+            // The load four times as often: a scene that has just become heavy is seen that much sooner (DlssNr_Hurry.h).
+            for (int i = 0; i < 4; ++i)
+            {
+                Sleep(250);
+
+                if (i == 3)
+                    break;
+
+                const double load = gpu.Read();
+                std::lock_guard<std::mutex> lock(State().mutex);
+                State().last.load = load;
+            }
         }
     }
 };

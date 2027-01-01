@@ -138,6 +138,22 @@ class Controller
     // The Speed it would lower to.
     int Slower() const { return std::min(std::max(Before(_pace) >= _apart ? Before(_pace) : 1, _minPace), _pace); }
 
+    // At once, without waiting for the load to say it for long enough (DlssNr_Hurry.h). True when Pace() changed.
+    bool Jump(int next)
+    {
+        if (Known(next) <= _pace)
+            return false;
+
+        if (_sinceLowered < 30.0)
+            _wait = std::min(_wait * 2.0, kLongest);
+
+        _calm = 0.0;
+        Move(Known(next));
+        // What was late before it is still in what is read a moment later.
+        _settle = 1.5;
+        return true;
+    }
+
     // About once a second. load: percent, negative when unknown. modelMs: what a frame with the model costs the
     // GPU more than one without. apart: the lowest Speed above 1 that leaves each model pass a frame of its own (Spread
     // passes); those under it are passed over. minPace: the Speed it always comes back to. stay: not lower just now, whatever room there is

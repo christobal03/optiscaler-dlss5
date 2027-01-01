@@ -731,6 +731,8 @@ bool EffCache(const Config& cfg)
 // The size by itself (AutoTick): what part of the one that is set.
 DlssNrAuto::SizeController g_autoSize;
 std::atomic<float> g_sizePart = 1.0f;
+DlssNrAuto::Settled g_settled; // under g_autoMutex
+std::atomic<bool> g_smallStays = false; // and what comes of it
 std::atomic<bool> g_measuring = false; // MeasureTick has the settings
 std::atomic<double> g_costMean = 0.0;  // ms a frame, what DLSS 5 takes; 0: not known
 std::atomic<double> g_costLong = 0.0;  // the same on the frames that take longest
@@ -4126,6 +4128,7 @@ double g_loadRead = -1.0;
 DlssNr::GpuLoad::Memory g_memoryRead;
 double g_sinceRead = 0.0;
 DlssNrAuto::Target g_target;
+DlssNrAuto::Hurry g_hurry;
 DlssNrAuto::Choke g_choke;
 DlssNrAuto::Shed g_shed;
 bool g_unseen = false; // nothing was drawn for some seconds, as behind a loading screen
@@ -4531,11 +4534,25 @@ bool AutoSizeCan(const Config& cfg)
            !cfg.DlssNrCacheAsync.value_or_default() && !g_resizeRefused && ResizeKnown();
 }
 
+// The first of the sizes our corrections can go by (DlssNr_Small_Dx12.h).
+int SmallLevel(float set)
+{
+    int level = 0;
+
+    while (level + 1 < DlssNrAuto::SizeController::kLevels && set * DlssNrAuto::SizeController::kPart[level] > DlssNrSmall_Dx12::kPart + 0.03f)
+        ++level;
+
+    return level;
+}
+
 // The size by itself. span: seconds since the last reading, 0 on the frames between. True when it has just changed.
 bool AutoSizeTick(const Config& cfg, double span, const DlssNrAuto::Longest& frame, bool late)
 {
     if (!AutoSizeCan(cfg))
     {
+        g_settled.Start();
+        g_smallStays = false;
+
         if (g_sizePart.exchange(1.0f) != 1.0f)
             g_autoSize.Start();
 
@@ -4557,6 +4574,7 @@ bool AutoSizeTick(const Config& cfg, double span, const DlssNrAuto::Longest& fra
     const double passes = pace > 1 ? std::max(model - g_costCached, model * 0.3) : model;
     const float set = cfg.DlssNrWorkingScale.value_or_default();
     g_autoSize.SetFloor(DlssNrAuto::SizeController::FloorFor(set));
+    g_autoSize.SetTop(g_smallStays ? SmallLevel(set) : 0);
     const DlssNrSizes::Size picture = FullPicture();
     auto cost = [&](int level) { return DlssNrSizes::Cost(DlssNrSizes::Of(picture, set * DlssNrAuto::SizeController::kPart[level])); };
     const int was = g_autoSize.Level();
@@ -4564,6 +4582,15 @@ bool AutoSizeTick(const Config& cfg, double span, const DlssNrAuto::Longest& fra
     const bool mayGrow = !g_shedSmall && (g_memoryRead.given <= 0.0 || g_memoryRead.taken < g_memoryRead.given - 0.02) && (!g_auto.active || g_auto.controller.Pace() <= g_auto.controller.Slower());
 
     auto part = [&](int level) { return cost(level) / std::max(cost(was), 0.1); };
+
+    // Another size is set, or another picture: nothing of before counts.
+    static float setThen = 0.0f;
+
+    if (std::exchange(setThen, set) != set)
+        g_settled.Start(), g_smallStays = false;
+    else if (cfg.DlssNrLighter.value_or_default() && set >= DlssNrSmall_Dx12::kPart + 0.005f)
+        // The passes one size up, and our corrections on the whole picture again: about twice what they are.
+        g_settled.Sample(span, was >= SmallLevel(set), g_loadRead + (passes * (part(std::max(was - 1, 0)) - 1.0) + g_costCached) * g_meterRead.fps / 10.0 < maxLoad - 8.0);
 
     if (!g_autoSize.Sample(span, g_loadRead, maxLoad, passes, g_meterRead.fps, mayGrow, part, late, was == 0 || !frame.TooLong(part(was - 1))))
         return false;
@@ -4690,6 +4717,14 @@ bool CanEven(const Config& cfg)
            EffSpread(cfg) && g_auto.controller.Pace() >= (int) (2 * passes);
 }
 
+void EvenNow(Config& cfg)
+{
+    cfg.DlssNrCutPasses.set_volatile_value(true);
+    g_auto.cutting = true;
+    g_auto.lateFor = -3.0; // what is read is from before for a while
+    g_journal.Event("Auto: passes in two, frames came late");
+}
+
 // Frames that come late for the passes on them. True when they have just been cut.
 bool EvenTick(Config& cfg, double span, bool late)
 {
@@ -4705,10 +4740,7 @@ bool EvenTick(Config& cfg, double span, bool late)
     if (g_auto.lateFor < 1.5 || !CanEven(cfg))
         return false;
 
-    cfg.DlssNrCutPasses.set_volatile_value(true);
-    g_auto.cutting = true;
-    g_auto.lateFor = -3.0; // what is read is from before for a while
-    g_journal.Event("Auto: passes in two, frames came late");
+    EvenNow(cfg);
     LOG_INFO("DLSS-NR Auto: frames come late, {:.0f} / {:.0f} ms with the GPU at {:.0f}%: the passes are cut in two", g_meterRead.slowMs, g_meterRead.fastMs, g_loadRead);
     return true;
 }
@@ -4735,6 +4767,84 @@ void Rhythm(const Config& cfg, double seconds, double span, bool late)
     since = lateFor = all = longest = 0.0;
 }
 
+// What the passes take together, each of them on its frames: ms, beside what every frame takes.
+double PassesCost(const Config& cfg)
+{
+    return SpreadLive()
+                               ? std::max(0.0, g_costFirst - g_costCached) + std::max(0.0, g_costSecond - g_costCached) +
+                                     (EffPasses(cfg) == 3 ? std::max(0.0, g_costMiddle - g_costCached) : 0.0) +
+                                     (CutLive() ? std::max(0.0, g_costHalf[0] - g_costCached) + std::max(0.0, g_costHalf[1] - g_costCached) +
+                                                      (EffPasses(cfg) == 3 ? std::max(0.0, g_costHalf[2] - g_costCached) : 0.0)
+                                                : 0.0)
+                               : std::max(0.0, g_costRefresh - g_costCached);
+}
+
+// A few frames in a row have come late: what is done for it at once (DlssNr_Hurry.h). True when something was.
+bool HurryTick(Config& cfg, double seconds, double budget)
+{
+    // Of the tests: too heavy every ten seconds, wherever the passes are in their round.
+    static const bool said = getenv("DLSSNR_TEST_HURRY") != nullptr;
+    const bool can = cfg.DlssNrAuto.value_or_default() && g_auto.active && !g_cacheHeld && !g_choking && g_benchCompare < 0 && ActiveCompare() == 0 && g_nr.feature != nullptr &&
+                     (g_costMean > 0.0 || said);
+
+
+    if (said)
+    {
+        static double next = 10.0;
+        next -= seconds;
+
+        if (!can || next > 0.0 || g_loadRead < 80.0)
+            return false;
+
+        next = 10.0, budget = std::max(seconds * 600.0, 1.0);
+        g_hurry.Frame(seconds * 1000.0, budget, g_loadRead);
+    }
+    else if (!g_hurry.Frame(seconds * 1000.0, can ? budget : 0.0, g_loadRead))
+        return false;
+
+    // And where the real model runs on a card that tells no time.
+    const bool untold = said && g_costMean <= 0.0;
+    const double passes = untold ? budget : PassesCost(cfg), carried = untold ? budget * 0.3 : g_costCached, ran = g_hurry.Mean();
+    const int pace = g_auto.controller.Pace();
+    // The game as it is now, and not as it was on average: what the frames take beside DLSS 5.
+    const double game = std::max(g_costGame, ran * std::min(g_loadRead, 100.0) * 0.01 - carried - passes / std::max(pace, 1));
+    const int enough = DlssNrAuto::EnoughPace(pace, budget, game, carried, passes);
+    const int wish = DlssNrAuto::Controller::Known(std::clamp(cfg.DlssNrMaxPace.value_or_default(), 1, DlssNrAuto::Controller::kMost));
+    const bool sizes = AutoSizeCan(cfg) && !g_autoSize.AtFloor();
+
+    // Above what was asked for only where nothing else is left.
+    if (enough > wish && pace >= wish && !sizes)
+        g_auto.beyond = true;
+
+    // The size as well where the longest frame is too long, which no Speed helps, or where Speed would have to go far: it comes back first then.
+    const bool tooLong = game + std::max(g_costLong.load(), carried) > budget * 0.97;
+    const bool sized = sizes && (enough > wish || enough >= 6 || tooLong) && g_autoSize.Jump();
+    const bool faster = g_auto.controller.Jump(std::min(enough, g_auto.beyond ? DlssNrAuto::Controller::kMost : wish));
+
+    const bool cut = tooLong && CanEven(cfg);
+
+    if (!sized && !faster && !cut)
+        return false;
+
+    if (sized)
+        g_sizePart = g_autoSize.Part();
+
+    if (cut)
+        EvenNow(cfg);
+
+    if (faster)
+    {
+        AutoApply(cfg);
+        g_ourPaced = g_frames;
+    }
+
+    const int size = (int) std::lround(cfg.DlssNrWorkingScale.value_or_default() * g_sizePart.load() * 100.0f);
+    g_journal.Event("at once: Speed x%d, size %d%%, frames of %.0f ms", g_auto.controller.Pace(), size, ran);
+    LOG_INFO("DLSS-NR at once: {:.0f} ms a frame of {:.0f}, GPU {:.0f}%, game {:.1f} ms, passes {:.1f}, on every frame {:.1f} -> Speed x{}{}, size {}%", ran, budget, g_loadRead, game,
+             passes, carried, g_auto.controller.Pace(), cut ? " in two" : "", size);
+    return true;
+}
+
 // Once per rendered frame the pass runs on.
 void AutoTick()
 {
@@ -4755,6 +4865,11 @@ void AutoTick()
     g_sinceRead += seconds;
 
     double span = 0.0;
+    static double sinceLoad = 0.0;
+    static const bool loadSaid = getenv("DLSSNR_TEST_LOAD") != nullptr;
+
+    if ((sinceLoad += seconds) >= 0.25 && g_sinceRead < 1.0 && !loadSaid)
+        sinceLoad = 0.0, g_loadRead = DlssNr::SideReader::Get().load;
 
     if (g_sinceRead >= 1.0)
     {
@@ -4812,6 +4927,13 @@ void AutoTick()
     }
 
     // In the background many games slow themselves down.
+    if (g_unseen && g_settled.Loading())
+    {
+        g_smallStays = g_settled.On();
+        LOG_INFO("DLSS-NR: behind a loading: our corrections at {}", g_smallStays ? "the size DLSS 5 mostly works at, and no larger for now" : "the whole picture again, there is room");
+        g_journal.Event("our corrections: %s", g_smallStays ? "lighter" : "whole");
+    }
+
     if (span > 0.0 && inFront && g_meterRead.valid)
         g_target.Sample(span, g_meterRead.fps, g_wantedFps, g_costMay);
 
@@ -4820,6 +4942,9 @@ void AutoTick()
     frame.uneven = g_meterRead.valid ? g_meterRead.uneven : 0, frame.slow = g_meterRead.valid ? g_meterRead.slowMs : 0.0;
     bool late = span > 0.0 && (frame.Late() || (behind && g_loadRead >= 80.0));
     Rhythm(cfg, seconds, span, late);
+
+    if (inFront && HurryTick(cfg, seconds, g_target.Budget()))
+        return;
 
     // Too much in the video memory: nothing else helps, and all else would only make the picture worse.
     if (ShedTick(cfg, span, behind))
@@ -4896,14 +5021,7 @@ void AutoTick()
     if (foreground != GetCurrentProcessId() || !g_meterRead.valid || g_cacheHeld)
         return;
 
-    // What the model adds to the frames it runs in, passes and Periphery included.
-    const double modelMs = SpreadLive()
-                               ? std::max(0.0, g_costFirst - g_costCached) + std::max(0.0, g_costSecond - g_costCached) +
-                                     (EffPasses(cfg) == 3 ? std::max(0.0, g_costMiddle - g_costCached) : 0.0) +
-                                     (CutLive() ? std::max(0.0, g_costHalf[0] - g_costCached) + std::max(0.0, g_costHalf[1] - g_costCached) +
-                                                      (EffPasses(cfg) == 3 ? std::max(0.0, g_costHalf[2] - g_costCached) : 0.0)
-                                                : 0.0)
-                               : std::max(0.0, g_costRefresh - g_costCached);
+    const double modelMs = PassesCost(cfg);
 
     // The lowest Speed above 1 that leaves each pass a frame of its own.
     const int apart = EffSpread(cfg) ? std::min((int) EffPasses(cfg), 3) : 1;
@@ -12991,8 +13109,9 @@ static ID3D12Resource* MakeSmall(ID3D12GraphicsCommandList* cmdList, ID3D12Devic
     const Config& cfg = *Config::Instance();
     const D3D12_RESOURCE_DESC td = target->GetDesc();
     static bool broken = false;
+    const float wanted = g_smallStays ? DlssNrSmall_Dx12::kPart : DlssNrSmall_Dx12::PartFor(cfg.DlssNrWorkingScale.value_or_default());
     const bool on = !broken && cfg.DlssNrLighter.value_or_default() && EffEnabled(cfg) && ActiveCompare() != 1 && cfg.DlssNrCacheEnabled.value_or_default() &&
-                    cfg.DlssNrWorkingScale.value_or_default() < DlssNrSmall_Dx12::kPart + 0.005f && !cfg.DlssNrCacheAsync.value_or_default() &&
+                    wanted < 1.0f && !cfg.DlssNrCacheAsync.value_or_default() &&
                     !cfg.DlssNrUseProxy.value_or_default() && td.Dimension == D3D12_RESOURCE_DIMENSION_TEXTURE2D && td.SampleDesc.Count == 1 && td.Height >= 300;
     g_small.target = nullptr;
     std::lock_guard<std::mutex> nrLock(g_nrMutex);
@@ -13011,7 +13130,7 @@ static ID3D12Resource* MakeSmall(ID3D12GraphicsCommandList* cmdList, ID3D12Devic
         g_small.shader->Init(device);
     }
 
-    const DlssNrSizes::Size full { (unsigned int) td.Width, td.Height }, less = DlssNrSizes::Of(full, DlssNrSmall_Dx12::kPart);
+    const DlssNrSizes::Size full { (unsigned int) td.Width, td.Height }, less = DlssNrSizes::Of(full, wanted);
     const DXGI_FORMAT format = TypedGuideFormat(td.Format);
 
     if (g_small.tex != nullptr)
@@ -13039,7 +13158,7 @@ static ID3D12Resource* MakeSmall(ID3D12GraphicsCommandList* cmdList, ID3D12Devic
     }
 
     g_small.full = full;
-    g_small.part = DlssNrSmall_Dx12::kPart;
+    g_small.part = wanted;
 
     constexpr auto read = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
     const DlssNrEffects::Timed timed(cmdList, DlssNrEffects::Cost_Apply);
@@ -13316,7 +13435,7 @@ void EvaluateAfterUpscale(ID3D12GraphicsCommandList* cmdList, NVSDK_NGX_Paramete
     }
 
     ID3D12Resource* worked = nullptr;
-    const bool smallBefore = g_small.part < 1.0f;
+    const float partBefore = g_small.part;
 
     if (filmSafe)
     {
@@ -13327,7 +13446,7 @@ void EvaluateAfterUpscale(ID3D12GraphicsCommandList* cmdList, NVSDK_NGX_Paramete
     device->Release();
 
     // Nothing of what was carried is as large as the picture any more.
-    if (smallBefore != (worked != nullptr))
+    if (partBefore != g_small.part)
         frame.Reset = true;
 
     ++g_passAfter;

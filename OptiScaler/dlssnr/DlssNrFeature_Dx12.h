@@ -5,6 +5,7 @@
 #include <dlssnr/DlssNr_AutoSize.h>
 #include <dlssnr/DlssNr_Even.h>
 #include <dlssnr/DlssNr_Guard.h>
+#include <dlssnr/DlssNr_Hurry.h>
 #include <dlssnr/DlssNr_Costs.h>
 #include <dlssnr/DlssNr_Calibrate.h>
 #include <dlssnr/DlssNr_LabLook.h>
