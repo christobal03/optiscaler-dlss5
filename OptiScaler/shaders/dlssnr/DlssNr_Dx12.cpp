@@ -9767,7 +9767,11 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
     }
     else
     {
-        StopHere("the model refused to run", true);
+        // At a size it was not made for: another one, on the next frame, and nothing is wrong with it.
+        const bool size = g_resizeRefused && g_nr.resizedAt >= 0.0;
+
+        if (!size)
+            StopHere("the model refused to run", true);
 
         // Another one, then, when it is tried again.
         ParkNrFeature(g_nr.feature);
@@ -9776,8 +9780,10 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
             ParkNrFeature(f);
 
         ParkFirstSmall();
-        LOG_ERROR("DLSS-NR evaluate returned 0x{:X} ({}), disabling for this session", (uint32_t) result,
-                  NgxResultName((unsigned int) result));
+
+        if (!size)
+            LOG_ERROR("DLSS-NR evaluate returned 0x{:X} ({}), disabling for this session", (uint32_t) result,
+                      NgxResultName((unsigned int) result));
     }
 
     Barrier(cmdList, g_nr.hdrCopy, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE,

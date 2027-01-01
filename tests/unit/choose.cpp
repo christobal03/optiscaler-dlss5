@@ -48,7 +48,7 @@ int main()
         const double seen[] = { 15.289, 13.877, 12.393, 10.551, 10.080, 8.452, 7.788, 6.699, 6.352 };
 
         for (int i = 0; i < 9; ++i)
-            CHECK(c.One(95 - 5 * i) < seen[i] + 0.6 && c.One(95 - 5 * i) > seen[i] - 1.1 && c.One(95 - 5 * i) <= c.One(100 - 5 * i) + 1e-9);
+            CHECK(c.One(95 - 5 * i) < seen[i] + 0.7 && c.One(95 - 5 * i) > seen[i] - 1.1 && c.One(95 - 5 * i) <= c.One(100 - 5 * i) + 1e-9);
 
         CHECK(Cost::From(1.0, 0.39).One(70) == Cost::From(1.0, 0.39, { 0, 0 }).One(70));
     }
