@@ -72,7 +72,7 @@ static Run Play(const std::function<double(double)>& game, double seconds, doubl
         if (hurry && fast.Frame(ms, budget, load))
         {
             ++r.calls;
-            const double is = std::max(costGame, fast.Mean() * load * 0.01 - carried - all / pace);
+            const double is = std::max(costGame, fast.Mean() * 0.98 - carried - all / pace);
             const int enough = EnoughPace(pace, budget, is, carried, all);
             const bool sized = sizes && !size.AtFloor() && (enough >= 6 || is + carried + one > budget * 0.97) && size.Jump(), faster = speed.Jump(enough);
             const bool halves = !cut && speed.Pace() >= 2 * passes && is + carried + one > budget * 0.97;

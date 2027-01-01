@@ -4718,3 +4718,39 @@ zu \"Einstellungen speichern\"|
 Leichtere Korrekturen|
 = What is done beside DLSS 5 on every frame (trails, outlines, light, smoothing) is done on a smaller picture too: about a quarter\nless work for the graphics card. The game's own picture stays whole.\n\nAt 70% where the size of DLSS 5 is set to 70% or less, at 85% up to 85%: there is nothing finer to keep there.\nAbove that, with \"Adjust the size by itself\", only once it has mostly worked at the smaller size, and behind a loading screen.\n\nIf you see something wrong around hair, leaves or people, untick it and compare. Changing it loads DLSS 5 again once: a short stutter.|
 Was neben DLSS 5 auf jedem Bild gemacht wird (Schlieren, Konturen, Licht, Glättung), geschieht dann auch auf einem kleineren Bild: etwa ein Viertel\nweniger Arbeit für die Grafikkarte. Das Bild des Spiels selbst bleibt ganz.\n\nBei 70 %, wenn die Größe von DLSS 5 auf 70 % oder weniger steht, bei 85 % bis 85 %: dort gibt es nichts Feineres zu bewahren.\nDarüber, mit \"Größe von selbst anpassen\", erst wenn es meist mit der kleineren Größe gearbeitet hat, und hinter einem Ladebildschirm.\n\nWenn an Haaren, Blättern oder Personen etwas nicht stimmt, das Häkchen entfernen und vergleichen. Eine Änderung lädt DLSS 5 einmal neu: ein kurzer Ruckler.|
+= Size of DLSS 5|
+Größe von DLSS 5|
+= How large a picture DLSS 5 works on, as a part of the screen. 70% is about half the work of 100%: this is what makes it lighter\nmost. The game's own picture stays whole, only what DLSS 5 adds is a little less fine.\nWith \"Adjust the size by itself\" it is the most it works at: it goes lower when the game is too heavy, and comes back.\nNot used before the upscaler (pre-SR), which already works on fewer pixels.|
+Wie groß das Bild ist, an dem DLSS 5 arbeitet, im Verhältnis zum Bildschirm. 70 % ist etwa halb so viel Arbeit wie 100 %: das entlastet\nam meisten. Das Bild des Spiels bleibt ganz, nur was DLSS 5 hinzufügt, ist etwas weniger fein.\nMit \"Größe von selbst anpassen\" ist es das Höchste: es geht tiefer, wenn das Spiel zu schwer ist, und kommt zurück.\nNicht genutzt vor dem Upscaler (pre-SR), der schon mit weniger Pixeln arbeitet.|
+= While you play|
+Während du spielst|
+= These work with what Calibrate found as well as with what you set by hand: lighter as soon as the game is too heavy, then back to your settings.|
+Das gilt für das, was Kalibrieren gefunden hat, und für das, was du von Hand einstellst: leichter, sobald das Spiel zu schwer ist, dann zurück zu deinen Einstellungen.|
+= The settings that are in use. Calibrate writes what it finds here; change them if you like.|
+Die Einstellungen, die gerade gelten. Kalibrieren schreibt hier hinein, was es gefunden hat; ändere sie, wenn du willst.|
+= %d%% right now, set to %d%%|
+gerade %d%%, eingestellt auf %d%%|
+= Up to 200% here. The same one as under \"By hand\", with the passes.|
+Hier bis 200 %. Dieselbe Einstellung wie unter \"Von Hand\", wo auch die Durchgänge sind.|
+= Performance (size above 100%, background model)|
+Leistung (Größe über 100 %, Modell im Hintergrund)|
+= Stopped: DLSS 5 is off|
+Angehalten: DLSS 5 ist aus|
+= neither, or the same|
+keins von beiden, oder gleich|
+= Noted: neither. Here are two others|
+Notiert: keins von beiden. Hier sind zwei andere|
+= would save about %.1f ms|
+würde etwa %.1f ms sparen|
+= saves about %.1f ms|
+spart etwa %.1f ms|
+= takes about %.1f ms|
+kostet etwa %.1f ms|
+= Green: spared|
+Grün: gespart,|
+= orange: taken|
+Orange: gekostet,|
+= for each frame, of the %.1f ms it has.|
+bei jedem Bild, von den %.1f ms, die es hat.|
+= for each frame.|
+bei jedem Bild.|

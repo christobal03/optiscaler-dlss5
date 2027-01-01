@@ -4806,8 +4806,9 @@ bool HurryTick(Config& cfg, double seconds, double budget)
     const bool untold = said && g_costMean <= 0.0;
     const double passes = untold ? budget : PassesCost(cfg), carried = untold ? budget * 0.3 : g_costCached, ran = g_hurry.Mean();
     const int pace = g_auto.controller.Pace();
-    // The game as it is now, and not as it was on average: what the frames take beside DLSS 5.
-    const double game = std::max(g_costGame, ran * std::min(g_loadRead, 100.0) * 0.01 - carried - passes / std::max(pace, 1));
+    // The game as it is now, and not as it was on average: what the frames take beside DLSS 5. The card is taken for full, whatever was read
+    // of it a moment ago: too low a guess is one more second too heavy (x4, then x8), too high a one a few at a Speed it comes back from.
+    const double game = std::max(g_costGame, ran * 0.98 - carried - passes / std::max(pace, 1));
     const int enough = DlssNrAuto::EnoughPace(pace, budget, game, carried, passes);
     const int wish = DlssNrAuto::Controller::Known(std::clamp(cfg.DlssNrMaxPace.value_or_default(), 1, DlssNrAuto::Controller::kMost));
     const bool sizes = AutoSizeCan(cfg) && !g_autoSize.AtFloor();
@@ -5025,8 +5026,10 @@ void AutoTick()
 
     // The lowest Speed above 1 that leaves each pass a frame of its own.
     const int apart = EffSpread(cfg) ? std::min((int) EffPasses(cfg), 3) : 1;
+    // One step slower there are too few frames for that, and all of them are on one: it went to and fro between x2 and x3 with three passes.
+    const bool piled = g_auto.controller.Slower() < (int) EffPasses(cfg) && frame.Piled(modelMs);
 
-    if (g_auto.controller.Sample(span, late ? std::max(g_loadRead, maxLoad + 0.5) : g_loadRead, maxLoad, maxPace, modelMs, g_meterRead.fps, apart, minPace, frame.TooLong()))
+    if (g_auto.controller.Sample(span, late ? std::max(g_loadRead, maxLoad + 0.5) : g_loadRead, maxLoad, maxPace, modelMs, g_meterRead.fps, apart, minPace, frame.TooLong() || piled))
     {
         AutoApply(cfg);
         g_ourPaced = g_frames;
@@ -11743,6 +11746,35 @@ CompareMode GetCompareMode() { return (CompareMode) g_userCompare; }
 
 void SetWanted(double drawn) { g_wantedFps = drawn; }
 
+DlssNrGains::Gains GetGains()
+{
+    const Config& cfg = *Config::Instance();
+    DlssNrGains::Now n;
+    std::lock_guard<std::mutex> lock(g_autoMutex);
+
+    if (g_nr.feature == nullptr || g_nr.failed || g_cacheHeld || g_measuring || EffPreSr(cfg) || ActiveCompare() != 0 || g_costMean <= 0.0)
+        return {};
+
+    n.carried = g_costCached;
+    n.count = (int) EffPasses(cfg);
+    n.pace = cfg.DlssNrCacheEnabled.value_or_default() ? std::max((int) std::lround(cfg.DlssNrPace.value_or_default()), 1) : 1;
+    // On every frame there is none without them to tell them from.
+    n.passes = n.pace > 1 ? PassesCost(cfg) : g_costMean.load();
+    n.full = FullPicture();
+    n.work = g_nr.shape.work, n.model = g_nr.shape.model;
+
+    if (g_nr.firstWasSmall)
+        n.first = { g_nr.firstSmallSize[0], g_nr.firstSmallSize[1] };
+
+    n.small_ = g_small.part;
+    n.could = DlssNrSmall_Dx12::PartFor(cfg.DlssNrWorkingScale.value_or_default());
+
+    for (const auto& ms : DlssNrEffects::gpuClock.ms)
+        n.ours += ms.load();
+
+    return DlssNrGains::Work(n);
+}
+
 CostStatus GetCosts()
 {
     std::lock_guard<std::mutex> lock(g_costMutex);
@@ -12370,6 +12402,11 @@ AutoStatus GetAutoStatus()
         s.size = (int) std::lround(EffWorkScale(cfg) * 100.0f);
     else if (AutoSizeCan(cfg))
         s.size = (int) std::lround(cfg.DlssNrWorkingScale.value_or_default() * g_sizePart.load() * 100.0f);
+
+    if (const auto& cfg = *Config::Instance(); !EffPreSr(cfg))
+        s.works = s.size > 0 ? s.size : (int) std::lround(cfg.DlssNrWorkingScale.value_or_default() * 100.0f);
+
+    s.passes = (int) EffPasses(*Config::Instance());
 
     if (s.active)
     {
@@ -13452,6 +13489,15 @@ void EvaluateAfterUpscale(ID3D12GraphicsCommandList* cmdList, NVSDK_NGX_Paramete
     ++g_passAfter;
     g_watchApplied = false;
     frame.Reset = frame.Reset || g_watchForget;
+    // What waits for pictures of it would wait for ever.
+    if (g_nr.failed && !g_stopAgain)
+    {
+        std::lock_guard<std::mutex> lock(g_costMutex);
+
+        if (g_labNow.stage != LabStage::Off)
+            LabEnd(*Config::Instance(), false, "Stopped: DLSS 5 is off");
+    }
+
     g_compose->Dispatch(cmdList, worked != nullptr ? worked : target, depth, motion, worked != nullptr ? worked : target, frame, timingQueue);
     g_watchForget = g_watchForget && !g_watchApplied;
     g_small.target = nullptr;
@@ -13480,9 +13526,13 @@ static void WatchColours(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* tar
 
     if (g_watch->Read(read, frames))
     {
-        const auto what = g_watchJudge.Take(read, frames);
+        const double limit = DlssNrWatch::Limit((int) EffPasses(cfg), cfg.DlssNrTransferStrength.value_or_default(), cfg.DlssNrLocalTone.value_or_default(),
+                                                cfg.DlssNrColourStrength.value_or_default(), cfg.DlssNrLocalStructure.value_or_default(), cfg.DlssNrWarmth.value_or_default());
+        const auto what = g_watchJudge.Take(read, frames, limit);
 
-        if (what != DlssNrWatch::Do::Nothing)
+        if (what == DlssNrWatch::Do::Usual)
+            LOG_INFO("DLSS-NR colours: {:.0f}% of the picture is of another colour altogether, with a new model as well: it is the look, and it stays", read.Share() * 100.0);
+        else if (what != DlssNrWatch::Do::Nothing)
         {
             const char* const said = what == DlssNrWatch::Do::Forget ? "it starts from nothing" : what == DlssNrWatch::Do::Anew ? "another model is made" : "it stands aside";
             LOG_WARN("DLSS-NR colours: {:.0f}% of the picture is of another colour altogether, {} of {} spots not a number; time {}: {}. {} models made, {} runs since, model {}x{}, {} passes, "

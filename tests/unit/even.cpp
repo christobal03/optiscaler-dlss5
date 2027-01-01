@@ -117,5 +117,7 @@ int main()
     CHECK((Longest { 33.3, 18.2, 7.6, 18.1, 1, 88.0 }).Late());
     CHECK(!(Longest { 0.0, 18.2, 7.6, 18.1, 1, 88.0 }).Late() && !(Longest { 33.3, -1.0, 7.6, 18.1, 1, 88.0 }).Late());
     CHECK(SizeController::FloorFor(1.0f) == 2 && SizeController::FloorFor(0.7f) == 1 - (0.7f * 0.85f < 0.495f) && SizeController::FloorFor(0.5f) == 0);
+    // A Plague Tale, 01/01, 22:09: three passes at x3, 11.7 ms at most and 22.4 together, went down to x2 and back up five times.
+    CHECK((Longest { 33.3, 12.6, 4.6, 11.7, 0, 68.0 }).Piled(22.4) && !(Longest { 33.3, 12.6, 4.6, 11.7, 0, 68.0 }).TooLong() && !(Longest { 33.3, 9.0, 4.6, 11.7, 0, 68.0 }).Piled(17.0));
     return Over("even");
 }

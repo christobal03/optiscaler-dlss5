@@ -21,6 +21,8 @@ struct Longest
     bool Known() const { return budget > 0.0 && game >= 0.0 && longest > 0.0; }
     // Would not fit. Not known is not too long.
     bool TooLong(double part = 1.0) const { return Known() && At(part) > budget * 0.97; }
+    // All the passes on one frame, ms of them together: too long?
+    bool Piled(double passes) const { return Known() && game + carried + passes > budget * 0.97; }
     // And it shows, and it is ours: with frames that fit, what comes late is the game's, the disk's or the processor's.
     bool Late() const { return (uneven >= 1 || slow > budget * 1.08) && load >= 70.0 && TooLong(); }
 };

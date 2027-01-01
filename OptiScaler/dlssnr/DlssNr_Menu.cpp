@@ -128,6 +128,14 @@ static bool CacheNeeded(Config* config)
 }
 
 // On or off, and what it is doing: the first thing anyone looks for.
+// "3 passes", in the language of the menu.
+static std::string PassesText(int passes)
+{
+    char text[64];
+    snprintf(text, sizeof(text), Lang::T(passes == 1 ? "%d pass" : "%d passes"), passes);
+    return text;
+}
+
 static void SectionStatus(Config* config)
 {
     bool enabled = config->DlssNrEnabled.value_or_default();
@@ -218,6 +226,19 @@ static void SectionStatus(Config* config)
                               "\nmodel. Timing only the model would flatter the number."
                               "\n\nCompare it against the frame time at the bottom of this window to"
                               "\nsee what it is costing you.");
+
+        // What it runs at just now, which may be less than what is set.
+        if (const auto now = DlssNr::GetAutoStatus(); !vulkan && now.passes > 0)
+        {
+            std::string text = std::format("{} x{:.0f}  |  {}", Lang::T("Speed"), std::max(now.frames.valid ? std::round(now.frames.pace) : (double) now.pace, 1.0), PassesText(now.passes));
+            ImGui::TextUnformatted(text.c_str());
+
+            if (now.works > 0)
+            {
+                ImGui::SameLine();
+                ImGui::Text(" |  size %d%%", now.works);
+            }
+        }
     }
 }
 
@@ -396,8 +417,54 @@ static void CostTag(double ms)
     ImGui::TextColored(kCosts, "+%.1f ms", ms);
 }
 
-// Beside a setting: what the last measure found, with it against without it.
-static void MeasuredTag(DlssNrCosts::What what, int now = -1)
+static const DlssNrGains::Gains& Gains()
+{
+    static DlssNrGains::Gains gains;
+    static int at = -1;
+
+    if (const int frame = ImGui::GetFrameCount(); frame != at)
+    {
+        // It is read, and not watched: twice a second is enough, and it does not dance.
+        static double since = -1.0;
+
+        if (const double now = ImGui::GetTime(); since < 0.0 || now > since + 0.5 || now < since)
+        {
+            const auto read = DlssNr::GetGains();
+            since = now;
+
+            if (!read.valid || !gains.valid)
+                gains = read;
+            else
+                for (double DlssNrGains::Gains::* m : { &DlssNrGains::Gains::speed, &DlssNrGains::Gains::size, &DlssNrGains::Gains::passes, &DlssNrGains::Gains::first, &DlssNrGains::Gains::firstCould,
+                                                        &DlssNrGains::Gains::lighter, &DlssNrGains::Gains::lighterCould, &DlssNrGains::Gains::periphery })
+                    gains.*m = (gains.*m > 0.0) == (read.*m > 0.0) && read.*m != 0.0 ? gains.*m * 0.6 + read.*m * 0.4 : read.*m;
+        }
+
+        at = frame;
+        DlssNrEffects::gpuClock.wanted = true;
+    }
+
+    return gains;
+}
+
+// Beside a setting: what it spares (above 0, green) or takes (below, orange), as worked out. on: it is at work; else what it would spare, in grey.
+static void GainTag(double ms, bool on = true)
+{
+    if (!Gains().valid || std::fabs(ms) < 0.05)
+        return;
+
+    ImGui::SameLine();
+
+    if (!on)
+        ImGui::TextColored(kPlain, "would save about %.1f ms", ms);
+    else if (ms > 0.0)
+        ImGui::TextColored(kSaves, "saves about %.1f ms", ms);
+    else
+        ImGui::TextColored(kCosts, "takes about %.1f ms", -ms);
+}
+
+// Beside a setting: what the last measure found, with it against without it. True: it did find something.
+static bool MeasuredTag(DlssNrCosts::What what, int now = -1)
 {
     for (const auto& r : Costs().rows)
     {
@@ -407,7 +474,7 @@ static void MeasuredTag(DlssNrCosts::What what, int now = -1)
 
         // One of the others: said once it is the one chosen.
         if (what == DlssNrCosts::What::Periphery && now <= 0)
-            return;
+            return false;
 
         const double d = r.with - r.without;
         ImGui::SameLine();
@@ -422,8 +489,10 @@ static void MeasuredTag(DlssNrCosts::What what, int now = -1)
                                                                           : "Shared, it would cost %.1f ms",
                                std::fabs(d));
 
-        return;
+        return true;
     }
+
+    return false;
 }
 
 // Whether the longest frames fit in the time the frame rate leaves them.
@@ -809,6 +878,7 @@ static void LighterCorrections(Config* config)
                "\n\nAt 70% where the size of DLSS 5 is set to 70% or less, at 85% up to 85%: there is nothing finer to keep there."
                "\nAbove that, with \"Adjust the size by itself\", only once it has mostly worked at the smaller size, and behind a loading screen."
                "\n\nIf you see something wrong around hair, leaves or people, untick it and compare. Changing it loads DLSS 5 again once: a short stutter.");
+    GainTag(Gains().lighter > 0.0 ? Gains().lighter : Gains().lighterCould, Gains().lighter > 0.0);
 }
 
 static void SizeByItself(Config* config)
@@ -834,7 +904,12 @@ static void SizeByItself(Config* config)
     if (const int now = DlssNr::GetAutoStatus().size; itself && can && now > 0)
     {
         ImGui::SameLine();
-        ImGui::TextDisabled(Lang::T("%d%% right now"), now);
+        const int set = (int) std::lround(config->DlssNrWorkingScale.value_or_default() * 100.0f);
+
+        if (now < set)
+            ImGui::TextDisabled(Lang::T("%d%% right now, set to %d%%"), now, set);
+        else
+            ImGui::TextDisabled(Lang::T("%d%% right now"), now);
     }
 }
 
@@ -1154,6 +1229,8 @@ static void SectionCalibrate(Config* config)
                    "\n\"About\": worked out by Calibrate from the settings one by one. \"Measure my settings\", with pictures, measures it.");
     }
 
+    ImGui::SeparatorText("While you play");
+    ImGui::TextWrapped("These work with what Calibrate found as well as with what you set by hand: lighter as soon as the game is too heavy, then back to your settings.");
     SpeedByItself(config);
     SizeByItself(config);
     LighterCorrections(config);
@@ -1202,17 +1279,91 @@ static void SectionSimple(Config* config)
     SectionCalibrate(config);
     ImGui::Spacing();
 
-    if (ImGui::TreeNodeEx("By hand", ImGuiTreeNodeFlags_Framed | ImGuiTreeNodeFlags_SpanAvailWidth))
+    if (ImGui::TreeNodeEx("By hand", ImGuiTreeNodeFlags_Framed | ImGuiTreeNodeFlags_SpanAvailWidth | ImGuiTreeNodeFlags_DefaultOpen))
     {
         SectionManual(config);
         ImGui::TreePop();
     }
 }
 
+// How large a picture the model works on. most: percent, above 100 under More settings only. What it stands at.
+static int SizeSlider(Config* config, int most)
+{
+    const bool preSrOn = config->DlssNrPreSr.value_or_default();
+
+    // Any percentage, rather than a handful of steps somebody chose in advance. The lower bound
+    // is 25%: below that the model is working on so little of the picture that its answer no
+    // longer survives being enlarged onto it.
+    // Applied when the handle is let go, not while it is moving.
+    //
+    // Every distinct value here is a different working size, and a different working size tears
+    // down the scratch textures and rebuilds the model. Writing it on each pixel of a drag meant
+    // dozens of rebuilds in a second, which is felt as the whole frame hitching. The slider still
+    // reads live; only the commit waits.
+    static int pendingScale = -1;
+
+    int scalePercent = pendingScale >= 0
+                           ? pendingScale
+                           : (int) lroundf(config->DlssNrWorkingScale.value_or_default() * 100.0f);
+
+    if (preSrOn)
+        ImGui::BeginDisabled();
+
+    const int scaleBefore = scalePercent;
+
+    if (ImGui::SliderInt("Size of DLSS 5", &scalePercent, 25, most, "%d%%"))
+    {
+        // With the gamepad or the keys a step is a hundredth of the slider: it went from 99 to 101. By fives, and one by one when it is
+        // asked to go finer. The mouse, and a number that is typed, go where they like.
+        const bool typed = ImGui::TempInputIsActive(ImGui::GetItemID());
+
+        if (!typed && ImGui::GetCurrentContext()->ActiveIdSource != ImGuiInputSource_Mouse && scalePercent != scaleBefore)
+        {
+            const bool up = scalePercent > scaleBefore, fine = ImGui::IsKeyDown(ImGuiKey_NavGamepadTweakSlow) || ImGui::GetIO().KeyCtrl;
+            scalePercent = fine ? scaleBefore + (up ? 1 : -1) : up ? scaleBefore / 5 * 5 + 5 : (scaleBefore + 4) / 5 * 5 - 5;
+            scalePercent = std::clamp(scalePercent, 25, most);
+        }
+
+        pendingScale = scalePercent;
+    }
+
+    if (ImGui::IsItemDeactivatedAfterEdit() && pendingScale >= 0)
+    {
+        config->DlssNrWorkingScale = std::clamp(pendingScale, 25, most) / 100.0f;
+        pendingScale = -1;
+    }
+
+    if (preSrOn)
+        ImGui::EndDisabled();
+
+    HelpMarker("How large a picture DLSS 5 works on, as a part of the screen. 70% is about half the work of 100%: this is what makes it lighter\n"
+               "most. The game's own picture stays whole, only what DLSS 5 adds is a little less fine.\n"
+               "With \"Adjust the size by itself\" it is the most it works at: it goes lower when the game is too heavy, and comes back.\n"
+               "Not used before the upscaler (pre-SR), which already works on fewer pixels.");
+    GainTag(Gains().size);
+    return scalePercent;
+}
+
 static void SectionManual(Config* config)
 {
     const bool measuring = Costs().measuring;
     ImGui::BeginDisabled(measuring);
+
+    ImGui::TextWrapped("The settings that are in use. Calibrate writes what it finds here; change them if you like.");
+
+    if (Gains().valid)
+    {
+        // What the numbers beside them are.
+        ImGui::TextColored(kSaves, "Green: spared");
+        ImGui::SameLine();
+        ImGui::TextColored(kCosts, "orange: taken");
+        ImGui::SameLine();
+
+        if (const double budget = Costs().budget; budget > 0.0)
+            ImGui::TextDisabled(Lang::T("for each frame, of the %.1f ms it has."), budget);
+        else
+            ImGui::TextDisabled("for each frame.");
+    }
 
     const bool automatic = config->DlssNrAuto.value_or_default();
     int pace = PaceIndex(config);
@@ -1234,6 +1385,7 @@ static void SectionManual(Config* config)
     HelpMarker("DLSS 5 does not have to work on every frame. x1: on every one, the most exact. x4: on one frame in four, and what it did is carried\n"
                "over to the three others: much lighter, but there can be small trails behind what moves.\n"
                "With \"Adjust Speed by itself\", this is where it starts, and comes back to.");
+    GainTag(Gains().speed);
 
     // What trails is an edit's age in time, not in frames: 8 at 90 fps is as fresh as 3 at 30.
     if (const auto frames = DlssNr::GetAutoStatus().frames;
@@ -1261,7 +1413,11 @@ static void SectionManual(Config* config)
                "graphics card. 1 or 2 suit most cards, 3 is for fast ones.\n"
                "Each one also takes video memory: about 0.3 GB at 1080p.");
 
-    MeasuredTag(DlssNrCosts::What::Passes);
+
+    if (!MeasuredTag(DlssNrCosts::What::Passes))
+        GainTag(Gains().passes);
+
+    SizeSlider(config, 100);
     const bool several = passes == 2 || passes == 3;
     ImGui::BeginDisabled(!several);
     static const char* const kShares[] = { "Off", "Light", "Medium", "Strong" };
@@ -1327,7 +1483,9 @@ static void SectionManual(Config* config)
                "\n Compare the picture with and without: it can be a little softer. Takes some more video memory. From x2 with"
                "\n2 passes, x3 with 3, and with a model resolution of 100% or less. It adds to that and to Periphery: the sides of the screen are"
                "\nthen reduced twice in the first pass. The model is built again when it is switched.");
-    MeasuredTag(DlssNrCosts::What::FirstSmall, first);
+
+    if (several && !MeasuredTag(DlssNrCosts::What::FirstSmall, first))
+        GainTag(Gains().first > 0.0 ? Gains().first : Gains().firstCould, Gains().first > 0.0);
 
     ImGui::BeginDisabled(!several || (shared.wanted && !shared.refused));
     bool cutPasses = config->DlssNrCutPasses.value_or_default();
@@ -1571,7 +1729,7 @@ static std::string FlipSaid(Config* config, const std::string& key, const std::s
         { "Pace", "Speed", nullptr }, { "Auto", "Adjust Speed by itself", nullptr }, { "AutoSize", "Adjust the size by itself", nullptr }, { "LighterCorrections", "Lighter corrections", nullptr }, { "SharePasses", "Share between passes", nullptr }, { "Passes", "Passes", nullptr },
         { "Periphery", "Periphery", nullptr }, { "FirstPassSmall", "Smaller first pass", nullptr }, { "FirstPassHalf", "First pass at half", nullptr }, { "FirstPassRatio", "Size of the first pass", nullptr },
         { "CutPasses", "Cut passes in two", nullptr },
-        { "CleanOutlines", "Clean outlines", nullptr }, { "WorkingScale", "Model resolution", nullptr },
+        { "CleanOutlines", "Clean outlines", nullptr }, { "WorkingScale", "Size of DLSS 5", nullptr },
         { "TransferStrength", "Strength", nullptr }, { "ColourStrength", "Colour", nullptr }, { "Light", "Added light", nullptr }, { "Shadows", "Added shadows", nullptr }, { "Warmth", "Cold <> Warm", nullptr }, { "Intensity", "Intensity", nullptr },
         { "LocalStructure", "Relief and detail", nullptr }, { "LocalTone", "Local contrast", nullptr },
         { "SkinStructure", "Relief of the skin", nullptr }, { "CacheModelHistory", "Trails <> Stability", nullptr } };
@@ -3244,84 +3402,16 @@ static void SectionFrameGen(Config* config)
 
 static void GroupPerformance(Config* config)
 {
-    int passes = (int) std::clamp(config->DlssNrPasses.value_or_default(), 1u, 30u);
-
-    // Up to 3 here, as above; the ini file still takes more.
-    if (ImGui::SliderInt("Model passes", &passes, 1, 3))
-        config->DlssNrPasses = (uint32_t) std::clamp(passes, 1, 3);
-
-    HelpMarker("Multi-pass, as in RenoDX: the model runs again on its own answer, each pass on a"
-               "\nmodel of its own with its own temporal history, and the result is composed once"
-               "\nagainst the game's frame -- detail builds up, colour does not compound."
-               "\n\nEach pass costs a full model run on the frames where the model runs (every frame,"
-               "\nor one in N with the edit cache), and video memory of its own. A new pass is built on"
-               "\none frame and used from the next, so raising this never hitches the GPU. 1 is the usual"
-               "\nsingle pass; 3 with mixed styles is where most people stop.");
-
-    if (passes > 3)
+    // How many passes, the size up to 100% and what goes by itself are under "By hand" and "While you play": once, and not twice.
+    if (const unsigned int passes = config->DlssNrPasses.value_or_default(); passes > 3)
         ImGui::TextColored(ImVec4(1.0f, 0.75f, 0.3f, 1.0f),
                            "%d passes: about %dx the model's cost, and %d models in video memory. Pair with the "
                            "edit cache.",
                            passes, passes, passes);
 
     const bool preSrOn = config->DlssNrPreSr.value_or_default();
-
-    // Any percentage, rather than a handful of steps somebody chose in advance. The lower bound
-    // is 25%: below that the model is working on so little of the picture that its answer no
-    // longer survives being enlarged onto it.
-    // Applied when the handle is let go, not while it is moving.
-    //
-    // Every distinct value here is a different working size, and a different working size tears
-    // down the scratch textures and rebuilds the model. Writing it on each pixel of a drag meant
-    // dozens of rebuilds in a second, which is felt as the whole frame hitching. The slider still
-    // reads live; only the commit waits.
-    static int pendingScale = -1;
-
-    int scalePercent = pendingScale >= 0
-                           ? pendingScale
-                           : (int) lroundf(config->DlssNrWorkingScale.value_or_default() * 100.0f);
-
-    if (preSrOn)
-        ImGui::BeginDisabled();
-
-    const int scaleBefore = scalePercent;
-
-    if (ImGui::SliderInt("Model resolution", &scalePercent, 25, 200, "%d%%"))
-    {
-        // With the gamepad or the keys a step is a hundredth of the slider, 1.75: it went from 99 to 101. By fives, and one by one when it is
-        // asked to go finer. The mouse, and a number that is typed, go where they like.
-        const bool typed = ImGui::TempInputIsActive(ImGui::GetItemID());
-
-        if (!typed && ImGui::GetCurrentContext()->ActiveIdSource != ImGuiInputSource_Mouse && scalePercent != scaleBefore)
-        {
-            const bool up = scalePercent > scaleBefore, fine = ImGui::IsKeyDown(ImGuiKey_NavGamepadTweakSlow) || ImGui::GetIO().KeyCtrl;
-            scalePercent = fine ? scaleBefore + (up ? 1 : -1) : up ? scaleBefore / 5 * 5 + 5 : (scaleBefore + 4) / 5 * 5 - 5;
-            scalePercent = std::clamp(scalePercent, 25, 200);
-        }
-
-        pendingScale = scalePercent;
-    }
-
-    if (ImGui::IsItemDeactivatedAfterEdit() && pendingScale >= 0)
-    {
-        config->DlssNrWorkingScale = std::clamp(pendingScale, 25, 200) / 100.0f;
-        pendingScale = -1;
-    }
-
-    if (preSrOn)
-        ImGui::EndDisabled();
-
-    HelpMarker("What fraction of the frame the model works at. Cost falls with the square of"
-                   "\nthis, so half resolution is roughly a quarter of the time."
-                   "\n\nThe frame is never reduced. Only the model's contribution is computed small"
-                   "\nand enlarged, so the picture underneath is untouched whatever this says."
-                   "\n\nWhat it trades: the shading the model adds is broad and survives enlargement;"
-                   "\nthe fine structure it synthesises does not, and softens. 67% with edge-aware"
-                   "\nenlargement measured as steady as 100% for about a third of the cost."
-                   "\n\nNot used before the upscaler (pre-SR), which already works on fewer pixels.");
-
-    SizeByItself(config);
-    LighterCorrections(config);
+    const int scalePercent = SizeSlider(config, 200);
+    ImGui::TextDisabled("Up to 200% here. The same one as under \"By hand\", with the passes.");
 
     if (scalePercent > 100 && !preSrOn)
     {
@@ -6220,7 +6310,7 @@ static void ChooseTick(const LabStatus& lab, const bool (&hit)[5])
         c.second = c.seen[1] = true, Note("Look at this one too, then answer");
     else if (hit[2] || hit[3])
     {
-        Note(hit[3] ? "No difference: noted. Here are two others" : "Noted. Here are two others");
+        Note(hit[3] ? "Noted: neither. Here are two others" : "Noted. Here are two others");
         c.duels.Say(hit[3] ? DlssNrChoose::Answer::Same : two ? DlssNrChoose::Answer::Two : DlssNrChoose::Answer::One);
 
         if (!c.duels.On())
@@ -6293,7 +6383,7 @@ static void RoundKeys(bool pad, const char* back)
     const std::string larger = std::string(Lang::T("closer")) + (g_labZoomed > 1 ? " (x" + std::to_string(g_labZoomed) + ")" : "");
     std::vector<Panel::Press> keys = { { pad ? "LB|RB" : "<|>", Lang::T("the other picture") },
                                        { pad ? "A" : "^", Lang::T("I like this one"), true },
-                                       { pad ? "Y" : "v", Lang::T("no difference") },
+                                       { pad ? "Y" : "v", Lang::T("neither, or the same") },
                                        { closer, larger.c_str() } };
 
     if (g_labZoomed > 1)
@@ -6641,7 +6731,7 @@ static void StyleTick(const LabStatus& lab, const bool (&hit)[5])
         s.second = s.seen[1] = true, Note("Look at this one too, then answer");
     else if (hit[2] || hit[3])
     {
-        Note(hit[3] ? "No difference: noted. Here are two others" : "Noted. Here are two others");
+        Note(hit[3] ? "Noted: neither. Here are two others" : "Noted. Here are two others");
         const bool other = s.second != s.turned;
         LOG_INFO("DLSS 5 style: question {}: {}", (int) s.quest.Asking(), hit[3] ? "no difference" : other ? "the other one" : "what there was");
         s.quest.Say(hit[3] ? DlssNrStyle::Answer::Same : other ? DlssNrStyle::Answer::Other : DlssNrStyle::Answer::Kept);
@@ -6733,7 +6823,7 @@ static void DrawStyling()
             Panel::Title(say("You will see the same picture in two versions. Which one do you like better?"));
             Panel::Plain(say("One of the two is your game as it is now. You are told what changes, the colours for example, but not which one is yours."));
             Panel::Gap();
-            Panel::List({ { key("LB|RB", "<|>"), say("from one to the other") }, { key("A", "^"), say("the one on the screen") }, { key("Y", "v"), say("no difference") },
+            Panel::List({ { key("LB|RB", "<|>"), say("from one to the other") }, { key("A", "^"), say("the one on the screen") }, { key("Y", "v"), say("neither, or the same") },
                           { key("RT", say("Enter")), say("closer") }, { MoveKeys(pad), say("move it") }, { key("B", Lang::T("Backspace")), say("enough, on to the last question") } });
             Panel::Rule();
             Panel::Key(key("A", "^"), say("begin"), false, true, 1.15f);
@@ -7830,7 +7920,7 @@ static void DrawChoosing()
         {
             Panel::Title(say("You will see the same picture in two versions. Which one do you like better?"));
             Panel::Gap();
-            Panel::List({ { key("LB|RB", "<|>"), say("from one to the other") }, { key("A", "^"), say("the one on the screen") }, { key("Y", "v"), say("no difference") },
+            Panel::List({ { key("LB|RB", "<|>"), say("from one to the other") }, { key("A", "^"), say("the one on the screen") }, { key("Y", "v"), say("neither, or the same") },
                           { key("RT", say("Enter")), say("closer") }, { MoveKeys(pad), say("move it") }, { key("B", Lang::T("Backspace")), say("stop") } });
             Panel::Rule();
             Panel::Key(key("A", "^"), say("begin"), false, true, 1.15f);
@@ -7851,7 +7941,7 @@ static void DrawChoosing()
             Panel::Gap();
 
             if (c.even)
-                Panel::List({ { key("LB|RB", "<|>"), say("from one to the other") }, { key("A", "^"), say("the one on the screen") }, { key("Y", "v"), say("no difference") },
+                Panel::List({ { key("LB|RB", "<|>"), say("from one to the other") }, { key("A", "^"), say("the one on the screen") }, { key("Y", "v"), say("neither, or the same") },
                               { key("B", Lang::T("Backspace")), say("stop") } });
             else
                 Panel::List({ { key("LB|RB", "<|>"), say("from one to the other") }, { key("Y", "v"), say("neither, both are fine") },
@@ -7885,7 +7975,7 @@ static void DrawChoosing()
             else if (!enough)
                 Panel::Key(key("LB|RB", "<|>"), say("now the other one"), false, true);
             else if (c.even)
-                Panel::Row({ { key("LB|RB", "<|>"), say("the other one") }, { key("A", "^"), say("this one"), true }, { key("Y", "v"), say("no difference") }, { key("B", Lang::T("Backspace")), say("stop") } });
+                Panel::Row({ { key("LB|RB", "<|>"), say("the other one") }, { key("A", "^"), say("this one"), true }, { key("Y", "v"), say("neither, or the same") }, { key("B", Lang::T("Backspace")), say("stop") } });
             else
                 Panel::Row({ { key("LB|RB", "<|>"), say("the other one") }, { key("Y", "v"), say("both are fine"), true }, { key("A", "^"), say("only this one") }, { key("B", Lang::T("Backspace")), say("stop") } });
 
@@ -8759,7 +8849,10 @@ void RenderPeripheryMenu(Config* config, float menuResScale)
     }
 
     HelpMarker("Pick one and you are done. Moving a slider under Advanced switches to Custom.");
-    MeasuredTag(DlssNrCosts::What::Periphery, mode > 3 ? 0 : mode);
+
+    if (!MeasuredTag(DlssNrCosts::What::Periphery, mode > 3 ? 0 : mode) && mode != 0)
+        GainTag(Gains().periphery);
+
     ImGui::EndDisabled();
     ChangeLine();
     ImGui::PushID("periphery");
@@ -9238,7 +9331,7 @@ static void RenderMenuParts(Config* config, float menuResScale)
         ImGui::SeparatorText("More settings");
         ImGui::TextDisabled("Optional: a preset already sets all of these.");
 
-        if (BeginGroup("Performance (model resolution, passes, background model)"))
+        if (BeginGroup("Performance (size above 100%, background model)"))
         {
             GroupPerformance(config);
             ImGui::TreePop();
@@ -9713,10 +9806,16 @@ static void DrawAutoLine(float alpha, bool belowStats)
         ImGui::Text("%s x%g  |  %.0f fps", now.active ? "Auto:" : "DLSS 5:", round(now.frames.pace * 20.0) / 20.0,
                     now.frames.fps);
 
-        if (now.size > 0)
+        if (now.passes > 0)
         {
             ImGui::SameLine();
-            ImGui::Text(" |  size %d%%", now.size);
+            ImGui::TextUnformatted(std::format(" |  {}", PassesText(now.passes)).c_str());
+        }
+
+        if (now.works > 0)
+        {
+            ImGui::SameLine();
+            ImGui::Text(" |  size %d%%", now.works);
         }
 
         if (now.load >= 0.0)
