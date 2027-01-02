@@ -1,0 +1,573 @@
+[00:34:57.255371] [W] OptiScaler v10.0.1-dev (d5386e5) (20270102_000453) loaded
+[00:34:57.255427] [W] ---------------------------------
+[00:34:57.255441] [W] OptiScaler is freely downloadable from
+[00:34:57.255447] [W] GitHub : https://github.com/optiscaler/OptiScaler/releases
+[00:34:57.255454] [W] Nexus  : https://www.nexusmods.com/site/mods/986
+[00:34:57.255460] [W] If you paid for these files, you've been scammed!
+[00:34:57.255466] [W] DO NOT USE IN MULTIPLAYER GAMES
+[00:34:57.255471] [I] 
+[00:34:57.255479] [I] LogLevel: 2
+[00:34:57.255490] [I] 
+[00:34:57.255508] [I] Windows version: Windows 11 (10.0.26100)
+[00:34:57.255514] [I] 
+[00:34:57.255521] [I] Config parameters:
+[00:34:57.255528] [I] Upscalers.Dx11Upscaler: fsr21_12
+[00:34:57.255681] [I] Upscalers.Dx12Upscaler: fsr21
+[00:34:57.255685] [I] DlssNr.Enabled: true
+[00:34:57.255688] [I] DlssNr.TestTools: true
+[00:34:57.255690] [I] Log.LogToFile: true
+[00:34:57.255692] [I] Log.LogLevel: 2
+[00:34:57.255695] [I] Menu.DisableSplash: true
+[00:34:57.255697] [I] Hotfix.CheckForUpdate: false
+[00:34:57.255700] [I] 
+[00:34:57.255703] [I] Setting DllPath to D:\a\optiscaler-dlss5\optiscaler-dlss5\tests\stress\run
+[00:34:57.255706] [I] 
+[00:34:57.255780] [I] 
+[00:34:57.255793] [W] IsRunningOnWine Wine not detected
+[00:34:57.255847] [I] 
+[00:34:57.255887] [I] CheckQuirks Game's Exe: game11.exe
+[00:34:57.255890] [I] CheckQuirks Game Name: 
+[00:34:57.255893] [I] CheckQuirks Game Version: 
+[00:34:57.255896] [I] CheckQuirks Game Engine: Other
+[00:34:57.255967] [I] 
+[00:34:57.255969] [I] Check for DLSS files
+[00:34:57.256850] [I] 
+[00:34:57.258460] [I] CheckWorkingMode OptiScaler working as winmm.dll, system dll loaded
+[00:34:57.258579] [I] Config::CheckUpscalerFiles nvngx.dll found in game folder
+[00:34:57.258880] [W] Config::CheckUpscalerFiles libxess.dll not found!
+[00:34:57.260610] [I] CheckAgilitySDK  
+[00:34:57.260621] [I] CheckAgilitySDK Agility SDK exports missing
+[00:34:57.260627] [I] 
+[00:34:57.261886] [W] Util::LoadProxyLibrary Can't find amd_fidelityfx_loader_dx12.dll, returning nullptr!
+[00:34:57.262897] [W] Util::LoadProxyLibrary Can't find amd_fidelityfx_dx12.dll, returning nullptr!
+[00:34:57.262904] [I] 
+[00:34:57.263850] [W] Util::LoadProxyLibrary Can't find amd_fidelityfx_upscaler_dx12.dll, returning nullptr!
+[00:34:57.263855] [I] FfxApiProxy::InitFfxDx12_SR LoadResult: false
+[00:34:57.263859] [I] 
+[00:34:57.264761] [W] Util::LoadProxyLibrary Can't find amd_fidelityfx_framegeneration_dx12.dll, returning nullptr!
+[00:34:57.264765] [I] FfxApiProxy::InitFfxDx12_FG LoadResult: false
+[00:34:57.264768] [I] 
+[00:34:57.265652] [W] Util::LoadProxyLibrary Can't find amd_fidelityfx_denoiser_dx12.dll, returning nullptr!
+[00:34:57.265658] [I] FfxApiProxy::InitFfxDx12_Denoiser LoadResult: false
+[00:34:57.265661] [I] 
+[00:34:57.266548] [W] Util::LoadProxyLibrary Can't find amd_fidelityfx_radiancecache_dx12.dll, returning nullptr!
+[00:34:57.266553] [I] FfxApiProxy::InitFfxDx12_Radiance LoadResult: false
+[00:34:57.266556] [I] FfxApiProxy::InitFfxDx12 LoadResult: false
+[00:34:57.266558] [I] 
+[00:34:57.267717] [W] Util::LoadProxyLibrary Can't find amd_fidelityfx_upscaler_dx12.dll, returning nullptr!
+[00:34:57.267732] [I] FfxApiProxy::InitFfxDx12_SR LoadResult: false
+[00:34:57.267736] [I] 
+[00:34:57.268887] [W] Util::LoadProxyLibrary Can't find amd_fidelityfx_framegeneration_dx12.dll, returning nullptr!
+[00:34:57.268897] [I] FfxApiProxy::InitFfxDx12_FG LoadResult: false
+[00:34:57.268900] [I] 
+[00:34:57.269822] [W] Util::LoadProxyLibrary Can't find amd_fidelityfx_denoiser_dx12.dll, returning nullptr!
+[00:34:57.269827] [I] FfxApiProxy::InitFfxDx12_Denoiser LoadResult: false
+[00:34:57.269830] [I] 
+[00:34:57.270707] [W] Util::LoadProxyLibrary Can't find amd_fidelityfx_radiancecache_dx12.dll, returning nullptr!
+[00:34:57.270711] [I] FfxApiProxy::InitFfxDx12_Radiance LoadResult: false
+[00:34:57.271611] [W] Util::LoadProxyLibrary Can't find libxess.dll, returning nullptr!
+[00:34:57.271619] [I] XeSSProxy::InitXeSS LoadResult: false
+[00:34:57.272540] [W] Util::LoadProxyLibrary Can't find libxess_dx11.dll, returning nullptr!
+[00:34:57.272547] [I] XeSSProxy::InitXeSSDx11 LoadResult: false
+[00:34:57.273398] [W] Util::LoadProxyLibrary Can't find libxell.dll, returning nullptr!
+[00:34:57.273406] [I] NVNGXProxy::InitNVNGX 
+[00:34:57.273870] [I] Util::LoadProxyLibrary _nvngx.dll loaded from Opti dll path: D:\a\optiscaler-dlss5\optiscaler-dlss5\tests\stress\run\_nvngx.dll
+[00:34:57.273877] [I] NVNGXProxy::InitNVNGX Loaded from D:\a\optiscaler-dlss5\optiscaler-dlss5\tests\stress\run\_nvngx.dll
+[00:34:57.273880] [I] NVNGXProxy::InitNVNGX Getting nvngx method addresses
+[00:34:57.274006] [I] 
+[00:34:57.274023] [W] DllMain Nvngx replacement not found!
+[00:34:57.274026] [I] 
+[00:34:57.274043] [I] HookFSR2ExeInputs Trying to hook FSR2 methods
+[00:34:57.274103] [I] HookFSR3ExeInputs Trying to hook FSR3 methods
+[00:34:57.274130] [I] 
+[00:34:57.274132] [I] Init done
+[00:34:57.274135] [I] ---------------------------------------------
+[00:34:57.274138] [I] 
+[00:34:57.296242] [I] hkD3D11CreateDevice Adapter Desc: Microsoft Basic Render Driver
+[00:34:57.298598] [I] DxgiFactoryHooks::CreateSwapChain Failed to get ID3D12CommandQueue from pDevice, creating Dx11 swapchain!
+[00:34:57.301016] [I] WrappedIDXGISwapChain4::WrappedIDXGISwapChain4 1 created, real: 29E6F1FE730, refCount: 1
+[00:34:57.301042] [I] NVNGXClients::Add game11.exe
+[00:34:57.301057] [I] NVSDK_NGX_D3D11_Init_Ext AppId: 4919
+[00:34:57.301062] [I] NVSDK_NGX_D3D11_Init_Ext SDK: 15
+[00:34:57.301072] [I] NVSDK_NGX_D3D11_Init_Ext InApplicationDataPath .
+[00:34:57.301076] [I] NVSDK_NGX_D3D11_Init_ProjectID InProjectId: a0f57b54-1daf-4934-90ae-c4035c19df04
+[00:34:57.301079] [I] NVSDK_NGX_D3D11_Init_ProjectID InEngineType: 0
+[00:34:57.301086] [I] NVSDK_NGX_D3D11_Init_ProjectID InEngineVersion: 1.0
+[00:34:57.301240] [I] NVSDK_NGX_D3D11_CreateFeature HandleId: 1000000
+[00:34:57.301248] [I] NVSDK_NGX_D3D11_CreateFeature Creating new FSR 2.1.2 w/Dx12 feature
+[00:34:57.301265] [I] IFeature::SetHandle Handle: 1000000
+[00:34:57.301292] [I] IFeature::SetHandle Handle: 1000000
+[00:34:57.301359] [I] IFeature::SetInitParameters Init Flag AutoExposure: false
+[00:34:57.301363] [I] IFeature::SetInitParameters Init Flag DepthInverted: true
+[00:34:57.301366] [I] IFeature::SetInitParameters Init Flag DepthInfinite: false
+[00:34:57.301369] [I] IFeature::SetInitParameters Init Flag IsHdr: true
+[00:34:57.301373] [I] IFeature::SetInitParameters Init Flag JitteredMV: false
+[00:34:57.301375] [I] IFeature::SetInitParameters Init Flag LowResMV: false
+[00:34:57.301378] [I] IFeature::SetInitParameters Init Flag SharpenEnabled: false
+[00:34:57.301381] [I] IFeature::SetInitParameters Init Flag DynamicResolution: false
+[00:34:57.301391] [I] IFeature::SetInitParameters Render Resolution: 640x360, Display Resolution 640x360, Quality: 5
+[00:34:57.301890] [I] Detected GPUs:
+                      Microsoft Basic Render Driver
+                          vendorId: 1414, deviceId: 8C, VRAM: 0MB
+                          dxgi is dxvk: false, d3d12 is vkd3d-proton: false
+                          Upscaler support - fsr4: false, dlss: false
+                      Microsoft Basic Render Driver
+                          vendorId: 1414, deviceId: 8C, VRAM: 0MB
+                          dxgi is dxvk: false, d3d12 is vkd3d-proton: false
+                          Upscaler support - fsr4: false, dlss: false
+
+[00:34:57.301905] [I] hkD3D12CreateDevice Adapter Desc: Microsoft Basic Render Driver
+[00:34:57.301908] [W] hkD3D12CreateDevice D3D12Device created with non-primary GPU
+[00:34:57.311866] [I] WithDx12::GetD3D12DeviceFromD3D11 D3D12 interop device created on D3D11 adapter: Microsoft Basic Render Driver
+[00:34:57.312165] [I] IFeature::SetInitParameters Init Flag AutoExposure: false
+[00:34:57.312172] [I] IFeature::SetInitParameters Init Flag DepthInverted: true
+[00:34:57.312176] [I] IFeature::SetInitParameters Init Flag DepthInfinite: false
+[00:34:57.312178] [I] IFeature::SetInitParameters Init Flag IsHdr: true
+[00:34:57.312181] [I] IFeature::SetInitParameters Init Flag JitteredMV: false
+[00:34:57.312223] [I] IFeature::SetInitParameters Init Flag LowResMV: false
+[00:34:57.312228] [I] IFeature::SetInitParameters Init Flag SharpenEnabled: false
+[00:34:57.312231] [I] IFeature::SetInitParameters Init Flag DynamicResolution: false
+[00:34:57.312239] [I] IFeature::SetInitParameters Render Resolution: 640x360, Display Resolution 640x360, Quality: 5
+[00:34:57.328518] [I] Dx11WithDx12::PrepareUpscalerResources Dx11WithDx12 resource cache belongs to old devices, releasing it
+[00:34:57.329218] [E] `anonymous-namespace'::PrepareCachedResource Exposure D3D11 resource is missing
+[00:34:57.329241] [W] IFeature_Dx11wDx12::ProcessDx11Textures AutoExposure disabled but ExposureTexture does not exist, enabling auto exposure and changing backend
+[00:34:57.330619] [I] OptiInput::Initialize Initialize requested target:0x330214 input:0x0 isUwp:0 useSubclass:1 currentPid:6444
+[00:34:57.330642] [I] OptiInput::SetTargetWindow target window set hwnd:0x330214 root:0x330214 pid:6444 tid:5736 currentPid:6444 external:0 isUwp:0 useSubclass:1
+[00:34:57.330650] [I] OptiInput::SetInputWindow input window set hwnd:0x330214 root:0x330214 pid:6444 tid:5736 explicitInput:0 useSubclass:1
+[00:34:57.330689] [I] OptiInput::InstallWindowSubclass subclass installed hwnd:0x330214 previousWndProc:4294901973 optiWndProc:140722311359408
+[00:34:57.330698] [I] OptiInput::InstallHooks installing Win32 input hooks currentPid:6444 targetPid:6444 inputPid:6444
+[00:34:57.330744] [I] OptiInput::InstallHooks Win32 message hooks installed
+[00:34:57.330769] [I] OptiInput::InstallHooks Win32 key state hooks installed
+[00:34:57.330785] [I] OptiInput::InstallHooks Win32 GetMessagePos hooks installed
+[00:34:57.330798] [I] OptiInput::InstallHooks Win32 clip cursor hooks installed
+[00:34:57.330825] [I] OptiInput::InstallHooks Win32 message hooks installed
+[00:34:57.330845] [I] OptiInput::InstallHooks Win32 raw input hooks installed
+[00:34:57.330860] [I] OptiInput::InstallHooks Win32 windows input hooks installed
+[00:34:57.330873] [I] OptiInput::InstallHooks Win32 position input hooks installed
+[00:34:57.330878] [I] OptiInput::Initialize Initialize completed hooksInstalled:1 target:0x330214 targetPid:6444 input:0x330214 inputPid:6444 externalTarget:0 subclassed:1
+[00:34:57.330929] [I] MenuHdrCheck Output HDR: false, UI Mode: SDR
+[00:34:57.338194] [I] LibraryLoadHooks::LoadLibraryCheckW nvapi64.dll call!
+[00:34:57.338235] [I] NvApiHooks::Hook NvAPI_QueryInterface found, hooking!
+[00:34:57.339105] [I] MenuHdrCheck Output HDR: false, UI Mode: SDR
+[00:34:57.340558] [I] FeatureProvider_Dx11::ChangeFeature changing backend to FSR 2.1.2 w/Dx12
+[00:34:57.340880] [I] OptiInput::`anonymous-namespace'::InstallXInputModuleHooks XInput hooks installed module:0x7ffca8ec0000 getState:1 getStateEx:1 getKeystroke:1 setState:1
+[00:34:57.341111] [I] FeatureProvider_Dx11::ChangeFeature Creating new FSR 2.1.2 w/Dx12 upscaler
+[00:34:57.341143] [I] IFeature::SetHandle Handle: 1000000
+[00:34:57.341199] [I] IFeature::SetHandle Handle: 1000000
+[00:34:57.341213] [I] IFeature::SetInitParameters AutoExposure flag overrided by OptiScaler: true
+[00:34:57.341217] [I] IFeature::SetInitParameters Init Flag AutoExposure: true
+[00:34:57.341220] [I] IFeature::SetInitParameters Init Flag DepthInverted: true
+[00:34:57.341222] [I] IFeature::SetInitParameters Init Flag DepthInfinite: false
+[00:34:57.341225] [I] IFeature::SetInitParameters Init Flag IsHdr: true
+[00:34:57.341228] [I] IFeature::SetInitParameters Init Flag JitteredMV: false
+[00:34:57.341230] [I] IFeature::SetInitParameters Init Flag LowResMV: false
+[00:34:57.341233] [I] IFeature::SetInitParameters Init Flag SharpenEnabled: false
+[00:34:57.341236] [I] IFeature::SetInitParameters Init Flag DynamicResolution: false
+[00:34:57.341243] [I] IFeature::SetInitParameters Render Resolution: 640x360, Display Resolution 640x360, Quality: 5
+[00:34:57.341746] [I] IFeature::SetInitParameters AutoExposure flag overrided by OptiScaler: true
+[00:34:57.341754] [I] IFeature::SetInitParameters Init Flag AutoExposure: true
+[00:34:57.341762] [I] IFeature::SetInitParameters Init Flag DepthInverted: true
+[00:34:57.341767] [I] IFeature::SetInitParameters Init Flag DepthInfinite: false
+[00:34:57.341770] [I] IFeature::SetInitParameters Init Flag IsHdr: true
+[00:34:57.341772] [I] IFeature::SetInitParameters Init Flag JitteredMV: false
+[00:34:57.341775] [I] IFeature::SetInitParameters Init Flag LowResMV: false
+[00:34:57.341777] [I] IFeature::SetInitParameters Init Flag SharpenEnabled: false
+[00:34:57.341780] [I] IFeature::SetInitParameters Init Flag DynamicResolution: false
+[00:34:57.341785] [I] IFeature::SetInitParameters Render Resolution: 640x360, Display Resolution 640x360, Quality: 5
+[00:34:57.343776] [I] FeatureProvider_Dx11::ChangeFeature init successful for FSR 2.1.2 w/Dx12, upscaler changed
+[00:34:57.343815] [I] Dx11WithDx12::PrepareUpscalerResources Dx11WithDx12 resource cache belongs to old devices, releasing it
+[00:34:57.344980] [I] IFeature_Dx11wDx12::Evaluate DLSS-NR: the D3D11 bridge reached the hand-off (upscale ok: true, enabled: true)
+[00:34:57.345043] [I] DlssNr::EvaluateAfterUpscale DLSS-NR reached through the game's DLSS input
+[00:34:57.345055] [I] DlssNr::ReadFrameInfo DLSS-NR exposure from the game: DLSS.Pre.Exposure not supplied, ExposureTexture not supplied, auto-exposure flag clear
+[00:34:57.354352] [I] DlssNr_Dx12::Dispatch DLSS-NR guides: depth inverted, motion vector scale 1 x 1, guides 640x360 for a 640x360 frame
+[00:34:57.354425] [I] Util::FindFilePath nvngx.dll_dlssnr.dll found at D:\a\optiscaler-dlss5\optiscaler-dlss5\tests\stress\run
+[00:34:57.355190] [I] `anonymous-namespace'::EnsureForwarder DLSS-NR forwarder loaded from D:\a\optiscaler-dlss5\optiscaler-dlss5\tests\stress\run\nvngx.dll_dlssnr.dll
+[00:34:57.355210] [I] NVNGXProxy::InitDx12Module module.D3D12_Init_ProjectID!
+[00:34:57.355218] [I] NVNGXProxy::InitDx12Module result: 1
+[00:34:57.355228] [I] `anonymous-namespace'::DiscoverFloatSlot DLSS-NR float parameters go through vtable slot 6
+[00:34:57.358302] [I] `anonymous-namespace'::ReportSkipOnce DLSS-NR did not run: the size of the picture has just changed
+[00:34:57.491850] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 116.778 ms, slot: 0, required fence: 2, completed before: 1, completed after: 2
+[00:34:57.536564] [I] DlssNr_Dx12::Dispatch DLSS-NR: white point meter up, 64x64 tiles
+[00:34:57.536662] [I] Util::FindFilePath nvngx_dlssnr.dll found at D:\a\optiscaler-dlss5\optiscaler-dlss5\tests\stress\run
+[00:34:57.542506] [I] DlssNr_Dx12::Dispatch DLSS-NR running at 640x360, guides 640x360 (preset 0, intensity 1, style 0)
+[00:34:57.608071] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 56.824 ms, slot: 1, required fence: 3, completed before: 2, completed after: 3
+[00:34:57.608396] [I] DlssNr_Dx12::Dispatch DLSS-NR: the game's DLSS buffer is linear HDR so the colour transform is on
+[00:34:57.608846] [I] DlssNr_Dx12::Dispatch DLSS-NR exposure: option switched on, held reading discarded
+[00:34:57.609318] [I] DlssNr_Dx12::Dispatch DLSS-NR composition: paper white 1.00x (0: live, from the game's exposure), detail 1.00, colour 1.00, guard 2.0x, colour transform on (linear HDR), transfer matched residual, model 640x360, debug view 0, compare 0
+[00:34:58.081164] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 160.759 ms, slot: 1, required fence: 6, completed before: 5, completed after: 6
+[00:34:58.184719] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 97.816 ms, slot: 2, required fence: 7, completed before: 6, completed after: 7
+[00:34:58.320548] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 133.828 ms, slot: 0, required fence: 8, completed before: 7, completed after: 8
+[00:34:58.453799] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 131.135 ms, slot: 1, required fence: 9, completed before: 8, completed after: 9
+[00:34:58.588597] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 132.651 ms, slot: 2, required fence: 10, completed before: 9, completed after: 10
+[00:34:58.740084] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 58.719 ms, slot: 0, required fence: 11, completed before: 10, completed after: 11
+[00:34:58.874094] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 132.376 ms, slot: 1, required fence: 12, completed before: 11, completed after: 12
+[00:34:59.010797] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 135.228 ms, slot: 2, required fence: 13, completed before: 12, completed after: 13
+[00:34:59.146294] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 131.498 ms, slot: 0, required fence: 14, completed before: 13, completed after: 14
+[00:34:59.281813] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 133.855 ms, slot: 1, required fence: 15, completed before: 14, completed after: 15
+[00:34:59.413576] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 130.109 ms, slot: 2, required fence: 16, completed before: 15, completed after: 16
+[00:34:59.543588] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 128.350 ms, slot: 0, required fence: 17, completed before: 16, completed after: 17
+[00:34:59.673485] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 128.242 ms, slot: 1, required fence: 18, completed before: 17, completed after: 18
+[00:34:59.811531] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 100.887 ms, slot: 2, required fence: 19, completed before: 18, completed after: 19
+[00:34:59.941860] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 127.870 ms, slot: 0, required fence: 20, completed before: 19, completed after: 20
+[00:35:00.077145] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 133.785 ms, slot: 1, required fence: 21, completed before: 20, completed after: 21
+[00:35:00.207626] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 128.744 ms, slot: 2, required fence: 22, completed before: 21, completed after: 22
+[00:35:00.338983] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 129.083 ms, slot: 0, required fence: 23, completed before: 22, completed after: 23
+[00:35:00.470579] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 120.479 ms, slot: 1, required fence: 24, completed before: 23, completed after: 24
+[00:35:00.602921] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 130.251 ms, slot: 2, required fence: 25, completed before: 24, completed after: 25
+[00:35:00.733145] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 128.597 ms, slot: 0, required fence: 26, completed before: 25, completed after: 26
+[00:35:00.863402] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 128.114 ms, slot: 1, required fence: 27, completed before: 26, completed after: 27
+[00:35:00.995143] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 128.915 ms, slot: 2, required fence: 28, completed before: 27, completed after: 28
+[00:35:01.126350] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 129.523 ms, slot: 0, required fence: 29, completed before: 28, completed after: 29
+[00:35:01.254789] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 126.821 ms, slot: 1, required fence: 30, completed before: 29, completed after: 30
+[00:35:01.384495] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 128.151 ms, slot: 2, required fence: 31, completed before: 30, completed after: 31
+[00:35:01.514822] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 128.713 ms, slot: 0, required fence: 32, completed before: 31, completed after: 32
+[00:35:01.646499] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 129.884 ms, slot: 1, required fence: 33, completed before: 32, completed after: 33
+[00:35:01.777627] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 129.344 ms, slot: 2, required fence: 34, completed before: 33, completed after: 34
+[00:35:01.909157] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 129.803 ms, slot: 0, required fence: 35, completed before: 34, completed after: 35
+[00:35:02.038779] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 128.122 ms, slot: 1, required fence: 36, completed before: 35, completed after: 36
+[00:35:02.172640] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 132.254 ms, slot: 2, required fence: 37, completed before: 36, completed after: 37
+[00:35:02.302439] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 128.166 ms, slot: 0, required fence: 38, completed before: 37, completed after: 38
+[00:35:02.432180] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 128.138 ms, slot: 1, required fence: 39, completed before: 38, completed after: 39
+[00:35:02.564441] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 130.635 ms, slot: 2, required fence: 40, completed before: 39, completed after: 40
+[00:35:02.700922] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 134.764 ms, slot: 0, required fence: 41, completed before: 40, completed after: 41
+[00:35:02.835952] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 132.190 ms, slot: 1, required fence: 42, completed before: 41, completed after: 42
+[00:35:02.972283] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 134.772 ms, slot: 2, required fence: 43, completed before: 42, completed after: 43
+[00:35:03.105176] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 131.326 ms, slot: 0, required fence: 44, completed before: 43, completed after: 44
+[00:35:03.236875] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 129.441 ms, slot: 1, required fence: 45, completed before: 44, completed after: 45
+[00:35:03.370849] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 132.428 ms, slot: 2, required fence: 46, completed before: 45, completed after: 46
+[00:35:03.503099] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 130.673 ms, slot: 0, required fence: 47, completed before: 46, completed after: 47
+[00:35:03.634460] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 129.632 ms, slot: 1, required fence: 48, completed before: 47, completed after: 48
+[00:35:03.767271] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 130.429 ms, slot: 2, required fence: 49, completed before: 48, completed after: 49
+[00:35:03.897489] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 128.660 ms, slot: 0, required fence: 50, completed before: 49, completed after: 50
+[00:35:04.028019] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 129.021 ms, slot: 1, required fence: 51, completed before: 50, completed after: 51
+[00:35:04.161217] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 131.206 ms, slot: 2, required fence: 52, completed before: 51, completed after: 52
+[00:35:04.295501] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 132.608 ms, slot: 0, required fence: 53, completed before: 52, completed after: 53
+[00:35:04.431501] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 134.285 ms, slot: 1, required fence: 54, completed before: 53, completed after: 54
+[00:35:04.568711] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 135.664 ms, slot: 2, required fence: 55, completed before: 54, completed after: 55
+[00:35:04.703638] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 128.949 ms, slot: 0, required fence: 56, completed before: 55, completed after: 56
+[00:35:04.839880] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 134.495 ms, slot: 1, required fence: 57, completed before: 56, completed after: 57
+[00:35:04.975475] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 133.717 ms, slot: 2, required fence: 58, completed before: 57, completed after: 58
+[00:35:05.111507] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 133.224 ms, slot: 0, required fence: 59, completed before: 58, completed after: 59
+[00:35:05.263491] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 150.134 ms, slot: 1, required fence: 60, completed before: 59, completed after: 60
+[00:35:05.396729] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 130.274 ms, slot: 2, required fence: 61, completed before: 60, completed after: 61
+[00:35:05.528792] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 130.337 ms, slot: 0, required fence: 62, completed before: 61, completed after: 62
+[00:35:05.662498] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 132.035 ms, slot: 1, required fence: 63, completed before: 62, completed after: 63
+[00:35:05.796788] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 132.527 ms, slot: 2, required fence: 64, completed before: 63, completed after: 64
+[00:35:05.797035] [I] `anonymous-namespace'::SafeStartTick DLSS-NR safe start: the model runs steadily, the edit cache may start
+[00:35:05.930564] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 130.324 ms, slot: 0, required fence: 65, completed before: 64, completed after: 65
+[00:35:06.061339] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 129.134 ms, slot: 1, required fence: 66, completed before: 65, completed after: 66
+[00:35:06.192024] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 129.057 ms, slot: 2, required fence: 67, completed before: 66, completed after: 67
+[00:35:06.322955] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 129.396 ms, slot: 0, required fence: 68, completed before: 67, completed after: 68
+[00:35:06.453595] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 128.970 ms, slot: 1, required fence: 69, completed before: 68, completed after: 69
+[00:35:06.583047] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 127.778 ms, slot: 2, required fence: 70, completed before: 69, completed after: 70
+[00:35:06.712530] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 127.396 ms, slot: 0, required fence: 71, completed before: 70, completed after: 71
+[00:35:06.842272] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 128.248 ms, slot: 1, required fence: 72, completed before: 71, completed after: 72
+[00:35:06.971379] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 127.490 ms, slot: 2, required fence: 73, completed before: 72, completed after: 73
+[00:35:07.101153] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 126.365 ms, slot: 0, required fence: 74, completed before: 73, completed after: 74
+[00:35:07.229944] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 125.934 ms, slot: 1, required fence: 75, completed before: 74, completed after: 75
+[00:35:07.359116] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 126.136 ms, slot: 2, required fence: 76, completed before: 75, completed after: 76
+[00:35:07.489292] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 128.250 ms, slot: 0, required fence: 77, completed before: 76, completed after: 77
+[00:35:07.619619] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 127.944 ms, slot: 1, required fence: 78, completed before: 77, completed after: 78
+[00:35:07.753109] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 130.216 ms, slot: 2, required fence: 79, completed before: 78, completed after: 79
+[00:35:07.884827] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 129.927 ms, slot: 0, required fence: 80, completed before: 79, completed after: 80
+[00:35:08.015325] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 128.817 ms, slot: 1, required fence: 81, completed before: 80, completed after: 81
+[00:35:08.148342] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 130.002 ms, slot: 2, required fence: 82, completed before: 81, completed after: 82
+[00:35:08.279883] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 129.780 ms, slot: 0, required fence: 83, completed before: 82, completed after: 83
+[00:35:08.412656] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 130.331 ms, slot: 1, required fence: 84, completed before: 83, completed after: 84
+[00:35:08.548039] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 132.892 ms, slot: 2, required fence: 85, completed before: 84, completed after: 85
+[00:35:08.678022] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 128.158 ms, slot: 0, required fence: 86, completed before: 85, completed after: 86
+[00:35:08.810331] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 129.522 ms, slot: 1, required fence: 87, completed before: 86, completed after: 87
+[00:35:08.940692] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 128.543 ms, slot: 2, required fence: 88, completed before: 87, completed after: 88
+[00:35:09.344568] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 128.853 ms, slot: 2, required fence: 91, completed before: 90, completed after: 91
+[00:35:09.475687] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 128.589 ms, slot: 0, required fence: 92, completed before: 91, completed after: 92
+[00:35:09.605019] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 127.592 ms, slot: 1, required fence: 93, completed before: 92, completed after: 93
+[00:35:09.735694] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 128.998 ms, slot: 2, required fence: 94, completed before: 93, completed after: 94
+[00:35:09.736001] [I] DlssNr_Dx12::Dispatch::<lambda_7>::operator () DLSS-NR: the colours of what is on the screen are held, 640x360
+[00:35:09.866650] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 128.346 ms, slot: 0, required fence: 95, completed before: 94, completed after: 95
+[00:35:09.870109] [I] NVSDK_NGX_D3D11_ReleaseFeature releasing feature with id 1000000
+[00:35:10.375197] [I] NVSDK_NGX_D3D11_CreateFeature HandleId: 1000001
+[00:35:10.375251] [I] NVSDK_NGX_D3D11_CreateFeature Creating new FSR 2.1.2 w/Dx12 feature
+[00:35:10.375262] [I] IFeature::SetHandle Handle: 1000001
+[00:35:10.375270] [I] IFeature::SetHandle Handle: 1000001
+[00:35:10.375278] [I] IFeature::SetInitParameters AutoExposure flag overrided by OptiScaler: true
+[00:35:10.375282] [I] IFeature::SetInitParameters Init Flag AutoExposure: true
+[00:35:10.375285] [I] IFeature::SetInitParameters Init Flag DepthInverted: true
+[00:35:10.375288] [I] IFeature::SetInitParameters Init Flag DepthInfinite: false
+[00:35:10.375291] [I] IFeature::SetInitParameters Init Flag IsHdr: true
+[00:35:10.375293] [I] IFeature::SetInitParameters Init Flag JitteredMV: false
+[00:35:10.375296] [I] IFeature::SetInitParameters Init Flag LowResMV: false
+[00:35:10.375299] [I] IFeature::SetInitParameters Init Flag SharpenEnabled: false
+[00:35:10.375302] [I] IFeature::SetInitParameters Init Flag DynamicResolution: false
+[00:35:10.375310] [I] IFeature::SetInitParameters Render Resolution: 800x450, Display Resolution 800x450, Quality: 5
+[00:35:10.375521] [I] IFeature::SetInitParameters Init Flag AutoExposure: false
+[00:35:10.375535] [I] IFeature::SetInitParameters Init Flag DepthInverted: true
+[00:35:10.375537] [I] IFeature::SetInitParameters Init Flag DepthInfinite: false
+[00:35:10.375540] [I] IFeature::SetInitParameters Init Flag IsHdr: true
+[00:35:10.375543] [I] IFeature::SetInitParameters Init Flag JitteredMV: false
+[00:35:10.375545] [I] IFeature::SetInitParameters Init Flag LowResMV: false
+[00:35:10.375548] [I] IFeature::SetInitParameters Init Flag SharpenEnabled: false
+[00:35:10.375630] [I] IFeature::SetInitParameters Init Flag DynamicResolution: false
+[00:35:10.375643] [I] IFeature::SetInitParameters Render Resolution: 800x450, Display Resolution 800x450, Quality: 5
+[00:35:10.384824] [I] Dx11WithDx12::PrepareUpscalerResources Dx11WithDx12 resource cache belongs to old devices, releasing it
+[00:35:10.395233] [I] MenuCommon::BeginMenuFrameIfNeeded The menu: a window of 640x360, drawn into 800x450
+[00:35:10.396725] [I] DlssNr_Dx12::Dispatch DLSS-NR guides: depth inverted, motion vector scale 1 x 1, guides 800x450 for a 800x450 frame
+[00:35:10.500190] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 98.969 ms, slot: 0, required fence: 2, completed before: 1, completed after: 2
+[00:35:10.657114] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 154.913 ms, slot: 1, required fence: 3, completed before: 2, completed after: 3
+[00:35:10.658263] [I] Util::FindFilePath nvngx_dlssnr.dll found at D:\a\optiscaler-dlss5\optiscaler-dlss5\tests\stress\run
+[00:35:10.658525] [I] DlssNr_Dx12::Dispatch DLSS-NR running at 800x450, guides 800x450 (preset 0, intensity 1, style 0)
+[00:35:10.813684] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 152.227 ms, slot: 2, required fence: 4, completed before: 3, completed after: 4
+[00:35:10.814326] [I] DlssNr_Dx12::Dispatch DLSS-NR composition: paper white 1.00x (0: live, from the game's exposure), detail 1.00, colour 1.00, guard 2.0x, colour transform on (linear HDR), transfer matched residual, model 800x450, debug view 0, compare 0
+[00:35:10.975672] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 158.870 ms, slot: 0, required fence: 5, completed before: 4, completed after: 5
+[00:35:11.541552] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 183.987 ms, slot: 0, required fence: 8, completed before: 7, completed after: 8
+[00:35:11.701872] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 158.357 ms, slot: 1, required fence: 9, completed before: 8, completed after: 9
+[00:35:12.311503] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 196.293 ms, slot: 1, required fence: 12, completed before: 11, completed after: 12
+[00:35:12.465549] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 152.196 ms, slot: 2, required fence: 13, completed before: 12, completed after: 13
+[00:35:12.665979] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 198.496 ms, slot: 0, required fence: 14, completed before: 13, completed after: 14
+[00:35:12.865350] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 188.672 ms, slot: 1, required fence: 15, completed before: 14, completed after: 15
+[00:35:13.063083] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 186.366 ms, slot: 2, required fence: 16, completed before: 15, completed after: 16
+[00:35:13.262515] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 190.325 ms, slot: 0, required fence: 17, completed before: 16, completed after: 17
+[00:35:13.462353] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 197.891 ms, slot: 1, required fence: 18, completed before: 17, completed after: 18
+[00:35:13.663810] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 199.529 ms, slot: 2, required fence: 19, completed before: 18, completed after: 19
+[00:35:13.866463] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 197.776 ms, slot: 0, required fence: 20, completed before: 19, completed after: 20
+[00:35:14.067986] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 199.676 ms, slot: 1, required fence: 21, completed before: 20, completed after: 21
+[00:35:14.268807] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 196.807 ms, slot: 2, required fence: 22, completed before: 21, completed after: 22
+[00:35:14.468732] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 196.256 ms, slot: 0, required fence: 23, completed before: 22, completed after: 23
+[00:35:14.669780] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 198.989 ms, slot: 1, required fence: 24, completed before: 23, completed after: 24
+[00:35:14.866980] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 195.353 ms, slot: 2, required fence: 25, completed before: 24, completed after: 25
+[00:35:15.067011] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 198.201 ms, slot: 0, required fence: 26, completed before: 25, completed after: 26
+[00:35:15.267095] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 198.130 ms, slot: 1, required fence: 27, completed before: 26, completed after: 27
+[00:35:15.467223] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 197.816 ms, slot: 2, required fence: 28, completed before: 27, completed after: 28
+[00:35:15.666573] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 195.862 ms, slot: 0, required fence: 29, completed before: 28, completed after: 29
+[00:35:15.866606] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 198.104 ms, slot: 1, required fence: 30, completed before: 29, completed after: 30
+[00:35:16.067360] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 197.997 ms, slot: 2, required fence: 31, completed before: 30, completed after: 31
+[00:35:16.266011] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 196.891 ms, slot: 0, required fence: 32, completed before: 31, completed after: 32
+[00:35:16.465807] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 196.163 ms, slot: 1, required fence: 33, completed before: 32, completed after: 33
+[00:35:16.663768] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 195.822 ms, slot: 2, required fence: 34, completed before: 33, completed after: 34
+[00:35:16.861733] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 196.029 ms, slot: 0, required fence: 35, completed before: 34, completed after: 35
+[00:35:17.061392] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 193.036 ms, slot: 1, required fence: 36, completed before: 35, completed after: 36
+[00:35:17.261429] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 197.509 ms, slot: 2, required fence: 37, completed before: 36, completed after: 37
+[00:35:17.462473] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 198.284 ms, slot: 0, required fence: 38, completed before: 37, completed after: 38
+[00:35:17.663196] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 198.742 ms, slot: 1, required fence: 39, completed before: 38, completed after: 39
+[00:35:17.864143] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 199.020 ms, slot: 2, required fence: 40, completed before: 39, completed after: 40
+[00:35:18.064442] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 184.325 ms, slot: 0, required fence: 41, completed before: 40, completed after: 41
+[00:35:18.264065] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 197.661 ms, slot: 1, required fence: 42, completed before: 41, completed after: 42
+[00:35:18.464951] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 199.032 ms, slot: 2, required fence: 43, completed before: 42, completed after: 43
+[00:35:18.676550] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 209.625 ms, slot: 0, required fence: 44, completed before: 43, completed after: 44
+[00:35:18.880134] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 201.604 ms, slot: 1, required fence: 45, completed before: 44, completed after: 45
+[00:35:19.082357] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 200.232 ms, slot: 2, required fence: 46, completed before: 45, completed after: 46
+[00:35:19.283262] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 198.713 ms, slot: 0, required fence: 47, completed before: 46, completed after: 47
+[00:35:19.482546] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 197.150 ms, slot: 1, required fence: 48, completed before: 47, completed after: 48
+[00:35:19.683327] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 196.702 ms, slot: 2, required fence: 49, completed before: 48, completed after: 49
+[00:35:19.883577] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 198.448 ms, slot: 0, required fence: 50, completed before: 49, completed after: 50
+[00:35:20.080794] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 195.273 ms, slot: 1, required fence: 51, completed before: 50, completed after: 51
+[00:35:20.283742] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 201.025 ms, slot: 2, required fence: 52, completed before: 51, completed after: 52
+[00:35:20.486298] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 193.343 ms, slot: 0, required fence: 53, completed before: 52, completed after: 53
+[00:35:20.688205] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 199.856 ms, slot: 1, required fence: 54, completed before: 53, completed after: 54
+[00:35:20.894368] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 202.514 ms, slot: 2, required fence: 55, completed before: 54, completed after: 55
+[00:35:21.098934] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 202.287 ms, slot: 0, required fence: 56, completed before: 55, completed after: 56
+[00:35:21.303895] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 202.968 ms, slot: 1, required fence: 57, completed before: 56, completed after: 57
+[00:35:21.510464] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 199.431 ms, slot: 2, required fence: 58, completed before: 57, completed after: 58
+[00:35:21.711763] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 199.403 ms, slot: 0, required fence: 59, completed before: 58, completed after: 59
+[00:35:21.941930] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 228.288 ms, slot: 1, required fence: 60, completed before: 59, completed after: 60
+[00:35:22.144087] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 200.014 ms, slot: 2, required fence: 61, completed before: 60, completed after: 61
+[00:35:22.346296] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 200.221 ms, slot: 0, required fence: 62, completed before: 61, completed after: 62
+[00:35:22.547022] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 196.659 ms, slot: 1, required fence: 63, completed before: 62, completed after: 63
+[00:35:22.749437] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 193.347 ms, slot: 2, required fence: 64, completed before: 63, completed after: 64
+[00:35:22.951348] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 199.975 ms, slot: 0, required fence: 65, completed before: 64, completed after: 65
+[00:35:23.156687] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 201.751 ms, slot: 1, required fence: 66, completed before: 65, completed after: 66
+[00:35:23.156919] [I] `anonymous-namespace'::SafeStartTick DLSS-NR safe start: the model runs steadily, the edit cache may start
+[00:35:23.359916] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 199.524 ms, slot: 2, required fence: 67, completed before: 66, completed after: 67
+[00:35:23.560335] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 176.758 ms, slot: 0, required fence: 68, completed before: 67, completed after: 68
+[00:35:23.760244] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 197.998 ms, slot: 1, required fence: 69, completed before: 68, completed after: 69
+[00:35:23.962392] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 200.237 ms, slot: 2, required fence: 70, completed before: 69, completed after: 70
+[00:35:24.165798] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 193.630 ms, slot: 0, required fence: 71, completed before: 70, completed after: 71
+[00:35:24.365836] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 194.433 ms, slot: 1, required fence: 72, completed before: 71, completed after: 72
+[00:35:24.564187] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 196.525 ms, slot: 2, required fence: 73, completed before: 72, completed after: 73
+[00:35:24.766772] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 200.586 ms, slot: 0, required fence: 74, completed before: 73, completed after: 74
+[00:35:24.971614] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 202.947 ms, slot: 1, required fence: 75, completed before: 74, completed after: 75
+[00:35:25.174409] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 198.762 ms, slot: 2, required fence: 76, completed before: 75, completed after: 76
+[00:35:25.376232] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 198.281 ms, slot: 0, required fence: 77, completed before: 76, completed after: 77
+[00:35:25.578977] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 199.161 ms, slot: 1, required fence: 78, completed before: 77, completed after: 78
+[00:35:25.779190] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 196.748 ms, slot: 2, required fence: 79, completed before: 78, completed after: 79
+[00:35:25.980590] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 199.336 ms, slot: 0, required fence: 80, completed before: 79, completed after: 80
+[00:35:26.182857] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 200.352 ms, slot: 1, required fence: 81, completed before: 80, completed after: 81
+[00:35:26.383447] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 198.708 ms, slot: 2, required fence: 82, completed before: 81, completed after: 82
+[00:35:26.596694] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 211.348 ms, slot: 0, required fence: 83, completed before: 82, completed after: 83
+[00:35:26.805478] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 204.933 ms, slot: 1, required fence: 84, completed before: 83, completed after: 84
+[00:35:27.006381] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 198.831 ms, slot: 2, required fence: 85, completed before: 84, completed after: 85
+[00:35:27.209002] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 200.788 ms, slot: 0, required fence: 86, completed before: 85, completed after: 86
+[00:35:27.410388] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 199.574 ms, slot: 1, required fence: 87, completed before: 86, completed after: 87
+[00:35:27.410630] [I] `anonymous-namespace'::Rhythm DLSS-NR: 30 s: 4.9 fps, 205 / 199 ms, late 0% of the time, longest 230 ms; GPU 100%, game 137.5 ms, DLSS 5 36.1, 36.1 at most; x1, 1 passes, 100%; video memory 0.0 of 0.0 GB, the game 0.05 of 7.35
+[00:35:27.610826] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 198.557 ms, slot: 2, required fence: 88, completed before: 87, completed after: 88
+[00:35:27.809886] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 197.133 ms, slot: 0, required fence: 89, completed before: 88, completed after: 89
+[00:35:28.013461] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 201.731 ms, slot: 1, required fence: 90, completed before: 89, completed after: 90
+[00:35:28.217675] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 202.474 ms, slot: 2, required fence: 91, completed before: 90, completed after: 91
+[00:35:28.420405] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 200.398 ms, slot: 0, required fence: 92, completed before: 91, completed after: 92
+[00:35:28.621442] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 198.490 ms, slot: 1, required fence: 93, completed before: 92, completed after: 93
+[00:35:28.822820] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 197.472 ms, slot: 2, required fence: 94, completed before: 93, completed after: 94
+[00:35:29.024034] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 199.313 ms, slot: 0, required fence: 95, completed before: 94, completed after: 95
+[00:35:29.228913] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 202.927 ms, slot: 1, required fence: 96, completed before: 95, completed after: 96
+[00:35:29.433003] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 202.249 ms, slot: 2, required fence: 97, completed before: 96, completed after: 97
+[00:35:29.635743] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 199.531 ms, slot: 0, required fence: 98, completed before: 97, completed after: 98
+[00:35:29.637761] [I] NVSDK_NGX_D3D11_ReleaseFeature releasing feature with id 1000001
+[00:35:30.255266] [I] hkD3D11CreateDevice Adapter Desc: Microsoft Basic Render Driver
+[00:35:30.256722] [I] DxgiFactoryHooks::CreateSwapChain Failed to get ID3D12CommandQueue from pDevice, creating Dx11 swapchain!
+[00:35:30.257650] [I] WrappedIDXGISwapChain4::WrappedIDXGISwapChain4 2 created, real: 29E725FC7C0, refCount: 1
+[00:35:30.257676] [I] NVNGXClients::Add game11.exe
+[00:35:30.257691] [I] NVSDK_NGX_D3D11_Init_Ext AppId: 4919
+[00:35:30.257695] [I] NVSDK_NGX_D3D11_Init_Ext SDK: 15
+[00:35:30.257701] [I] NVSDK_NGX_D3D11_Init_Ext InApplicationDataPath .
+[00:35:30.257705] [I] NVSDK_NGX_D3D11_Init_ProjectID InProjectId: a0f57b54-1daf-4934-90ae-c4035c19df04
+[00:35:30.257708] [I] NVSDK_NGX_D3D11_Init_ProjectID InEngineType: 0
+[00:35:30.257711] [I] NVSDK_NGX_D3D11_Init_ProjectID InEngineVersion: 1.0
+[00:35:30.257956] [I] NVSDK_NGX_D3D11_CreateFeature HandleId: 1000002
+[00:35:30.257962] [I] NVSDK_NGX_D3D11_CreateFeature Creating new FSR 2.1.2 w/Dx12 feature
+[00:35:30.257970] [I] IFeature::SetHandle Handle: 1000002
+[00:35:30.257980] [I] IFeature::SetHandle Handle: 1000002
+[00:35:30.257986] [I] IFeature::SetInitParameters Init Flag AutoExposure: false
+[00:35:30.257990] [I] IFeature::SetInitParameters Init Flag DepthInverted: true
+[00:35:30.257993] [I] IFeature::SetInitParameters Init Flag DepthInfinite: false
+[00:35:30.257996] [I] IFeature::SetInitParameters Init Flag IsHdr: true
+[00:35:30.257999] [I] IFeature::SetInitParameters Init Flag JitteredMV: false
+[00:35:30.258001] [I] IFeature::SetInitParameters Init Flag LowResMV: false
+[00:35:30.258004] [I] IFeature::SetInitParameters Init Flag SharpenEnabled: false
+[00:35:30.258007] [I] IFeature::SetInitParameters Init Flag DynamicResolution: false
+[00:35:30.258013] [I] IFeature::SetInitParameters Render Resolution: 800x450, Display Resolution 800x450, Quality: 5
+[00:35:30.258150] [I] IFeature::SetInitParameters Init Flag AutoExposure: false
+[00:35:30.258154] [I] IFeature::SetInitParameters Init Flag DepthInverted: true
+[00:35:30.258157] [I] IFeature::SetInitParameters Init Flag DepthInfinite: false
+[00:35:30.258159] [I] IFeature::SetInitParameters Init Flag IsHdr: true
+[00:35:30.258162] [I] IFeature::SetInitParameters Init Flag JitteredMV: false
+[00:35:30.258164] [I] IFeature::SetInitParameters Init Flag LowResMV: false
+[00:35:30.258167] [I] IFeature::SetInitParameters Init Flag SharpenEnabled: false
+[00:35:30.258170] [I] IFeature::SetInitParameters Init Flag DynamicResolution: false
+[00:35:30.258174] [I] IFeature::SetInitParameters Render Resolution: 800x450, Display Resolution 800x450, Quality: 5
+[00:35:30.268482] [I] Dx11WithDx12::PrepareUpscalerResources Dx11WithDx12 resource cache belongs to old devices, releasing it
+[00:35:30.268845] [E] `anonymous-namespace'::PrepareCachedResource Exposure D3D11 resource is missing
+[00:35:30.268856] [W] IFeature_Dx11wDx12::ProcessDx11Textures AutoExposure disabled but ExposureTexture does not exist, enabling auto exposure and changing backend
+[00:35:30.273890] [I] FeatureProvider_Dx11::ChangeFeature changing backend to FSR 2.1.2 w/Dx12
+[00:35:30.274972] [I] FeatureProvider_Dx11::ChangeFeature Creating new FSR 2.1.2 w/Dx12 upscaler
+[00:35:30.275000] [I] IFeature::SetHandle Handle: 1000002
+[00:35:30.275013] [I] IFeature::SetHandle Handle: 1000002
+[00:35:30.275023] [I] IFeature::SetInitParameters AutoExposure flag overrided by OptiScaler: true
+[00:35:30.275027] [I] IFeature::SetInitParameters Init Flag AutoExposure: true
+[00:35:30.275032] [I] IFeature::SetInitParameters Init Flag DepthInverted: true
+[00:35:30.275036] [I] IFeature::SetInitParameters Init Flag DepthInfinite: false
+[00:35:30.275064] [I] IFeature::SetInitParameters Init Flag IsHdr: true
+[00:35:30.275068] [I] IFeature::SetInitParameters Init Flag JitteredMV: false
+[00:35:30.275073] [I] IFeature::SetInitParameters Init Flag LowResMV: false
+[00:35:30.275077] [I] IFeature::SetInitParameters Init Flag SharpenEnabled: false
+[00:35:30.275081] [I] IFeature::SetInitParameters Init Flag DynamicResolution: false
+[00:35:30.275092] [I] IFeature::SetInitParameters Render Resolution: 800x450, Display Resolution 800x450, Quality: 5
+[00:35:30.275926] [I] IFeature::SetInitParameters AutoExposure flag overrided by OptiScaler: true
+[00:35:30.275948] [I] IFeature::SetInitParameters Init Flag AutoExposure: true
+[00:35:30.275952] [I] IFeature::SetInitParameters Init Flag DepthInverted: true
+[00:35:30.275957] [I] IFeature::SetInitParameters Init Flag DepthInfinite: false
+[00:35:30.275961] [I] IFeature::SetInitParameters Init Flag IsHdr: true
+[00:35:30.275965] [I] IFeature::SetInitParameters Init Flag JitteredMV: false
+[00:35:30.275968] [I] IFeature::SetInitParameters Init Flag LowResMV: false
+[00:35:30.275972] [I] IFeature::SetInitParameters Init Flag SharpenEnabled: false
+[00:35:30.275977] [I] IFeature::SetInitParameters Init Flag DynamicResolution: false
+[00:35:30.275988] [I] IFeature::SetInitParameters Render Resolution: 800x450, Display Resolution 800x450, Quality: 5
+[00:35:30.277986] [I] FeatureProvider_Dx11::ChangeFeature init successful for FSR 2.1.2 w/Dx12, upscaler changed
+[00:35:30.278039] [I] Dx11WithDx12::PrepareUpscalerResources Dx11WithDx12 resource cache belongs to old devices, releasing it
+[00:35:30.405321] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 112.832 ms, slot: 0, required fence: 2, completed before: 1, completed after: 2
+[00:35:30.611006] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 203.022 ms, slot: 1, required fence: 3, completed before: 2, completed after: 3
+[00:35:30.817016] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 204.074 ms, slot: 2, required fence: 4, completed before: 3, completed after: 4
+[00:35:31.026786] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 188.214 ms, slot: 0, required fence: 5, completed before: 4, completed after: 5
+[00:35:31.235079] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 206.202 ms, slot: 1, required fence: 6, completed before: 5, completed after: 6
+[00:35:31.861175] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 205.163 ms, slot: 1, required fence: 9, completed before: 8, completed after: 9
+[00:35:32.068322] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 203.698 ms, slot: 2, required fence: 10, completed before: 9, completed after: 10
+[00:35:32.274725] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 203.977 ms, slot: 0, required fence: 11, completed before: 10, completed after: 11
+[00:35:32.481535] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 203.648 ms, slot: 1, required fence: 12, completed before: 11, completed after: 12
+[00:35:32.685735] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 186.775 ms, slot: 2, required fence: 13, completed before: 12, completed after: 13
+[00:35:32.887442] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 199.668 ms, slot: 0, required fence: 14, completed before: 13, completed after: 14
+[00:35:33.092215] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 202.516 ms, slot: 1, required fence: 15, completed before: 14, completed after: 15
+[00:35:33.295634] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 201.473 ms, slot: 2, required fence: 16, completed before: 15, completed after: 16
+[00:35:33.497684] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 199.828 ms, slot: 0, required fence: 17, completed before: 16, completed after: 17
+[00:35:33.698669] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 198.629 ms, slot: 1, required fence: 18, completed before: 17, completed after: 18
+[00:35:33.900134] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 194.937 ms, slot: 2, required fence: 19, completed before: 18, completed after: 19
+[00:35:34.103905] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 200.379 ms, slot: 0, required fence: 20, completed before: 19, completed after: 20
+[00:35:34.305790] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 199.913 ms, slot: 1, required fence: 21, completed before: 20, completed after: 21
+[00:35:34.505367] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 197.766 ms, slot: 2, required fence: 22, completed before: 21, completed after: 22
+[00:35:34.709259] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 202.048 ms, slot: 0, required fence: 23, completed before: 22, completed after: 23
+[00:35:34.909027] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 197.774 ms, slot: 1, required fence: 24, completed before: 23, completed after: 24
+[00:35:35.109662] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 198.510 ms, slot: 2, required fence: 25, completed before: 24, completed after: 25
+[00:35:35.310813] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 199.256 ms, slot: 0, required fence: 26, completed before: 25, completed after: 26
+[00:35:35.511162] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 196.430 ms, slot: 1, required fence: 27, completed before: 26, completed after: 27
+[00:35:35.714001] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 201.001 ms, slot: 2, required fence: 28, completed before: 27, completed after: 28
+[00:35:35.917322] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 201.278 ms, slot: 0, required fence: 29, completed before: 28, completed after: 29
+[00:35:36.119206] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 197.783 ms, slot: 1, required fence: 30, completed before: 29, completed after: 30
+[00:35:36.322577] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 200.986 ms, slot: 2, required fence: 31, completed before: 30, completed after: 31
+[00:35:36.526902] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 202.447 ms, slot: 0, required fence: 32, completed before: 31, completed after: 32
+[00:35:36.753653] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 224.170 ms, slot: 1, required fence: 33, completed before: 32, completed after: 33
+[00:35:36.959952] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 204.280 ms, slot: 2, required fence: 34, completed before: 33, completed after: 34
+[00:35:37.163506] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 196.485 ms, slot: 0, required fence: 35, completed before: 34, completed after: 35
+[00:35:37.366388] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 200.969 ms, slot: 1, required fence: 36, completed before: 35, completed after: 36
+[00:35:37.569111] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 185.855 ms, slot: 2, required fence: 37, completed before: 36, completed after: 37
+[00:35:37.773512] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 202.350 ms, slot: 0, required fence: 38, completed before: 37, completed after: 38
+[00:35:37.977570] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 202.075 ms, slot: 1, required fence: 39, completed before: 38, completed after: 39
+[00:35:38.180472] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 200.903 ms, slot: 2, required fence: 40, completed before: 39, completed after: 40
+[00:35:38.386138] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 203.860 ms, slot: 0, required fence: 41, completed before: 40, completed after: 41
+[00:35:38.588591] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 198.805 ms, slot: 1, required fence: 42, completed before: 41, completed after: 42
+[00:35:38.789920] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 199.468 ms, slot: 2, required fence: 43, completed before: 42, completed after: 43
+[00:35:38.991278] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 199.488 ms, slot: 0, required fence: 44, completed before: 43, completed after: 44
+[00:35:39.196519] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 191.746 ms, slot: 1, required fence: 45, completed before: 44, completed after: 45
+[00:35:39.400596] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 185.323 ms, slot: 2, required fence: 46, completed before: 45, completed after: 46
+[00:35:39.605179] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 191.684 ms, slot: 0, required fence: 47, completed before: 46, completed after: 47
+[00:35:39.810095] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 200.911 ms, slot: 1, required fence: 48, completed before: 47, completed after: 48
+[00:35:40.015447] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 203.365 ms, slot: 2, required fence: 49, completed before: 48, completed after: 49
+[00:35:40.218190] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 200.757 ms, slot: 0, required fence: 50, completed before: 49, completed after: 50
+[00:35:40.419798] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 199.649 ms, slot: 1, required fence: 51, completed before: 50, completed after: 51
+[00:35:40.624444] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 201.963 ms, slot: 2, required fence: 52, completed before: 51, completed after: 52
+[00:35:40.827339] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 198.964 ms, slot: 0, required fence: 53, completed before: 52, completed after: 53
+[00:35:41.028428] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 199.035 ms, slot: 1, required fence: 54, completed before: 53, completed after: 54
+[00:35:41.231318] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 200.338 ms, slot: 2, required fence: 55, completed before: 54, completed after: 55
+[00:35:41.231605] [I] DlssNr_Dx12::Dispatch::<lambda_27>::operator () DLSS-NR readback DLSSNR.Intensity -> 0 (we wrote 1, result 0xBAD00010)
+[00:35:41.231632] [I] DlssNr_Dx12::Dispatch::<lambda_27>::operator () DLSS-NR readback DLSSNR.LocalStructureStrength -> 0 (we wrote 1, result 0xBAD00010)
+[00:35:41.231637] [I] DlssNr_Dx12::Dispatch::<lambda_27>::operator () DLSS-NR readback DLSSNR.LocalToneStrength -> 0 (we wrote 1, result 0xBAD00010)
+[00:35:41.231642] [I] DlssNr_Dx12::Dispatch::<lambda_27>::operator () DLSS-NR readback DLSSNR.SkinStructureStrength -> 0 (we wrote -1, result 0xBAD00010)
+[00:35:41.434237] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 201.008 ms, slot: 0, required fence: 56, completed before: 55, completed after: 56
+[00:35:41.633448] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 197.276 ms, slot: 1, required fence: 57, completed before: 56, completed after: 57
+[00:35:41.831565] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 196.152 ms, slot: 2, required fence: 58, completed before: 57, completed after: 58
+[00:35:42.029906] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 194.585 ms, slot: 0, required fence: 59, completed before: 58, completed after: 59
+[00:35:42.226731] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 192.991 ms, slot: 1, required fence: 60, completed before: 59, completed after: 60
+[00:35:42.423601] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 195.003 ms, slot: 2, required fence: 61, completed before: 60, completed after: 61
+[00:35:42.621905] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 194.221 ms, slot: 0, required fence: 62, completed before: 61, completed after: 62
+[00:35:42.819557] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 195.745 ms, slot: 1, required fence: 63, completed before: 62, completed after: 63
+[00:35:43.016068] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 194.658 ms, slot: 2, required fence: 64, completed before: 63, completed after: 64
+[00:35:43.214890] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 196.872 ms, slot: 0, required fence: 65, completed before: 64, completed after: 65
+[00:35:43.412097] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 195.239 ms, slot: 1, required fence: 66, completed before: 65, completed after: 66
+[00:35:43.608858] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 194.932 ms, slot: 2, required fence: 67, completed before: 66, completed after: 67
+[00:35:43.806755] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 196.074 ms, slot: 0, required fence: 68, completed before: 67, completed after: 68
+[00:35:44.004881] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 195.721 ms, slot: 1, required fence: 69, completed before: 68, completed after: 69
+[00:35:44.206269] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 199.564 ms, slot: 2, required fence: 70, completed before: 69, completed after: 70
+[00:35:44.426596] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 218.398 ms, slot: 0, required fence: 71, completed before: 70, completed after: 71
+[00:35:44.644849] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 214.971 ms, slot: 1, required fence: 72, completed before: 71, completed after: 72
+[00:35:44.845023] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 197.689 ms, slot: 2, required fence: 73, completed before: 72, completed after: 73
+[00:35:45.044973] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 198.050 ms, slot: 0, required fence: 74, completed before: 73, completed after: 74
+[00:35:45.244539] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 197.577 ms, slot: 1, required fence: 75, completed before: 74, completed after: 75
+[00:35:45.444777] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 196.360 ms, slot: 2, required fence: 76, completed before: 75, completed after: 76
+[00:35:45.642925] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 196.180 ms, slot: 0, required fence: 77, completed before: 76, completed after: 77
+[00:35:45.841510] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 194.856 ms, slot: 1, required fence: 78, completed before: 77, completed after: 78
+[00:35:46.040875] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 197.735 ms, slot: 2, required fence: 79, completed before: 78, completed after: 79
+[00:35:46.241668] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 197.283 ms, slot: 0, required fence: 80, completed before: 79, completed after: 80
+[00:35:46.434423] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 186.808 ms, slot: 1, required fence: 81, completed before: 80, completed after: 81
+[00:35:46.632277] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 195.443 ms, slot: 2, required fence: 82, completed before: 81, completed after: 82
+[00:35:46.830425] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 195.632 ms, slot: 0, required fence: 83, completed before: 82, completed after: 83
+[00:35:47.022685] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 190.290 ms, slot: 1, required fence: 84, completed before: 83, completed after: 84
+[00:35:47.213374] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 188.890 ms, slot: 2, required fence: 85, completed before: 84, completed after: 85
+[00:35:47.407623] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 192.463 ms, slot: 0, required fence: 86, completed before: 85, completed after: 86
+[00:35:47.611148] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 201.576 ms, slot: 1, required fence: 87, completed before: 86, completed after: 87
+[00:35:47.811581] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 198.312 ms, slot: 2, required fence: 88, completed before: 87, completed after: 88
+[00:35:48.010921] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 197.029 ms, slot: 0, required fence: 89, completed before: 88, completed after: 89
+[00:35:48.211415] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 198.138 ms, slot: 1, required fence: 90, completed before: 89, completed after: 90
+[00:35:48.412356] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 193.506 ms, slot: 2, required fence: 91, completed before: 90, completed after: 91
+[00:35:48.612247] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 198.057 ms, slot: 0, required fence: 92, completed before: 91, completed after: 92
+[00:35:48.820794] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 206.569 ms, slot: 1, required fence: 93, completed before: 92, completed after: 93
+[00:35:49.019033] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 194.222 ms, slot: 2, required fence: 94, completed before: 93, completed after: 94
+[00:35:49.219154] [W] IFeature_Dx11wDx12::ProcessDx11Textures Dx11wDx12 allocator wait: 196.720 ms, slot: 0, required fence: 95, completed before: 94, completed after: 95
+[00:35:49.221901] [I] NVSDK_NGX_D3D11_ReleaseFeature releasing feature with id 1000002
+[00:35:49.895916] [I] 
+[00:35:49.895947] [I] DLL_PROCESS_DETACH
+[00:35:49.895952] [I] Unloading OptiScaler

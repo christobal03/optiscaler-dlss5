@@ -1,0 +1,16 @@
+the debug layer is on
+device 000002AE52F96C60, 0x00000000
+now, frame 36: memory 290 MB, video 103 MB, handles 370, models made 2, let go 0, at once 2, runs 28
+frame 65: set Pace=1;CacheEnabled=false
+frame 130: set Pace=2;CacheEnabled=true
+frame 195: set Pace=1;CacheEnabled=false
+frame 260: set Pace=4;CacheEnabled=true
+frame 325: set WorkingScale=0.5
+frame 390: set Pace=1;CacheEnabled=false
+frame 455: set Pace=3;CacheEnabled=true
+now, frame 506: memory 272 MB, video 103 MB, handles 384, models made 2, let go 0, at once 2, runs 614
+14.4 frames a second
+end, frame 627: memory 275 MB, video 103 MB, handles 380, models made 2, let go 0, at once 2, runs 693
+frame 628: the device is let go, 621 references are left
+over: 0 wrong
+code 0

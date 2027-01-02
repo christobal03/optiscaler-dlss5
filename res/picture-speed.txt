@@ -1,0 +1,10 @@
+device 0000020D96A95550, 0x00000000
+frame 0: still 1
+now, frame 36: memory 283 MB, video 107 MB, handles 362, models made 2, let go 0, at once 2, runs 15
+frame 60: reset 
+10.4 frames a second
+end, frame 157: memory 267 MB, video 107 MB, handles 362, models made 2, let go 0, at once 2, runs 75
+frame 158: the device is let go, 600 references are left
+over: 0 wrong
+0.289 apart, 0 that are no number
+code 0

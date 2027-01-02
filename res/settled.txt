@@ -1,0 +1,12 @@
+the debug layer is on
+device 0000022A705F4550, 0x00000000
+now, frame 36: memory 285 MB, video 108 MB, handles 372, models made 2, let go 0, at once 2, runs 15
+now, frame 506: memory 275 MB, video 108 MB, handles 377, models made 2, let go 0, at once 2, runs 250
+frame 800: pause 5000
+now, frame 1006: memory 275 MB, video 104 MB, handles 377, models made 4, let go 2, at once 4, runs 499
+frame 1050: set WorkingScale=0.9
+11.0 frames a second
+end, frame 1307: memory 279 MB, video 107 MB, handles 372, models made 6, let go 4, at once 4, runs 648
+frame 1308: the device is let go, 608 references are left
+over: 0 wrong
+code 0

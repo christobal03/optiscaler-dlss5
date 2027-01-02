@@ -1,0 +1,13 @@
+device 000001947C46FFB0, 0x00000000
+frame 20: again 90
+now, frame 36: memory 284 MB, video 107 MB, handles 360, models made 2, let go 0, at once 2, runs 15
+now, frame 521: memory 312 MB, video 128 MB, handles 363, models made 12, let go 10, at once 4, runs 239
+now, frame 1039: memory 312 MB, video 147 MB, handles 362, models made 24, let go 20, at once 4, runs 474
+now, frame 1554: memory 313 MB, video 108 MB, handles 363, models made 34, let go 32, at once 4, runs 709
+now, frame 2072: memory 314 MB, video 146 MB, handles 367, models made 46, let go 42, at once 4, runs 944
+now, frame 2587: memory 295 MB, video 128 MB, handles 365, models made 56, let go 54, at once 4, runs 1184
+7.8 frames a second
+end, frame 3106: memory 316 MB, video 148 MB, handles 365, models made 68, let go 64, at once 4, runs 1418
+frame 3107: the device is let go, 694 references are left
+over: 0 wrong
+code 0

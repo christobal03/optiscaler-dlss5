@@ -1,0 +1,14 @@
+the debug layer is on
+device 0000016BBD61C0D0, 0x00000000
+now, frame 36: memory 286 MB, video 108 MB, handles 366, models made 2, let go 0, at once 2, runs 15
+frame 400: set AutoSize=false
+now, frame 506: memory 272 MB, video 109 MB, handles 381, models made 2, let go 0, at once 2, runs 250
+frame 520: set AutoSize=true;Auto=true
+frame 900: size 640x360
+now, frame 1009: memory 326 MB, video 161 MB, handles 378, models made 4, let go 2, at once 4, runs 449
+frame 1150: set WorkingScale=0.8
+5.7 frames a second
+end, frame 1510: memory 325 MB, video 154 MB, handles 371, models made 6, let go 4, at once 4, runs 575
+frame 1511: the device is let go, 611 references are left
+over: 0 wrong
+code 0

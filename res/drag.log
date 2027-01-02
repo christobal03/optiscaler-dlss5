@@ -1,0 +1,789 @@
+[00:16:33.830494] [W] OptiScaler v10.0.1-dev (d5386e5) (20270102_000453) loaded
+[00:16:33.830582] [W] ---------------------------------
+[00:16:33.830600] [W] OptiScaler is freely downloadable from
+[00:16:33.830609] [W] GitHub : https://github.com/optiscaler/OptiScaler/releases
+[00:16:33.830618] [W] Nexus  : https://www.nexusmods.com/site/mods/986
+[00:16:33.830627] [W] If you paid for these files, you've been scammed!
+[00:16:33.830634] [W] DO NOT USE IN MULTIPLAYER GAMES
+[00:16:33.830642] [I] 
+[00:16:33.830653] [I] LogLevel: 2
+[00:16:33.830666] [I] 
+[00:16:33.830687] [I] Windows version: Windows 11 (10.0.26100)
+[00:16:33.830696] [I] 
+[00:16:33.830704] [I] Config parameters:
+[00:16:33.830714] [I] Upscalers.Dx11Upscaler: fsr21_12
+[00:16:33.830924] [I] Upscalers.Dx12Upscaler: fsr21
+[00:16:33.830936] [I] DlssNr.Enabled: true
+[00:16:33.830939] [I] DlssNr.TestTools: true
+[00:16:33.830942] [I] DlssNr.SafeStart: false
+[00:16:33.830945] [I] Log.LogToFile: true
+[00:16:33.830947] [I] Log.LogLevel: 2
+[00:16:33.830950] [I] Menu.DisableSplash: true
+[00:16:33.830952] [I] Hotfix.CheckForUpdate: false
+[00:16:33.830956] [I] 
+[00:16:33.830960] [I] Setting DllPath to D:\a\optiscaler-dlss5\optiscaler-dlss5\tests\stress\run
+[00:16:33.830963] [I] 
+[00:16:33.831055] [I] 
+[00:16:33.831068] [W] IsRunningOnWine Wine not detected
+[00:16:33.831124] [I] 
+[00:16:33.831167] [I] CheckQuirks Game's Exe: game.exe
+[00:16:33.831170] [I] CheckQuirks Game Name: 
+[00:16:33.831173] [I] CheckQuirks Game Version: 
+[00:16:33.831177] [I] CheckQuirks Game Engine: Other
+[00:16:33.831258] [I] 
+[00:16:33.831261] [I] Check for DLSS files
+[00:16:33.832202] [I] 
+[00:16:33.833865] [I] CheckWorkingMode OptiScaler working as winmm.dll, system dll loaded
+[00:16:33.833982] [I] Config::CheckUpscalerFiles nvngx.dll found in game folder
+[00:16:33.834327] [W] Config::CheckUpscalerFiles libxess.dll not found!
+[00:16:33.836447] [I] CheckAgilitySDK  
+[00:16:33.836470] [I] CheckAgilitySDK Agility SDK Version: 616
+[00:16:33.836478] [I] CheckAgilitySDK Agility SDK Path: .\D3D12\
+[00:16:33.836486] [I] 
+[00:16:33.838095] [W] Util::LoadProxyLibrary Can't find amd_fidelityfx_loader_dx12.dll, returning nullptr!
+[00:16:33.839643] [W] Util::LoadProxyLibrary Can't find amd_fidelityfx_dx12.dll, returning nullptr!
+[00:16:33.839655] [I] 
+[00:16:33.841178] [W] Util::LoadProxyLibrary Can't find amd_fidelityfx_upscaler_dx12.dll, returning nullptr!
+[00:16:33.841187] [I] FfxApiProxy::InitFfxDx12_SR LoadResult: false
+[00:16:33.841194] [I] 
+[00:16:33.842589] [W] Util::LoadProxyLibrary Can't find amd_fidelityfx_framegeneration_dx12.dll, returning nullptr!
+[00:16:33.842597] [I] FfxApiProxy::InitFfxDx12_FG LoadResult: false
+[00:16:33.842601] [I] 
+[00:16:33.843861] [W] Util::LoadProxyLibrary Can't find amd_fidelityfx_denoiser_dx12.dll, returning nullptr!
+[00:16:33.843871] [I] FfxApiProxy::InitFfxDx12_Denoiser LoadResult: false
+[00:16:33.843875] [I] 
+[00:16:33.845148] [W] Util::LoadProxyLibrary Can't find amd_fidelityfx_radiancecache_dx12.dll, returning nullptr!
+[00:16:33.845156] [I] FfxApiProxy::InitFfxDx12_Radiance LoadResult: false
+[00:16:33.845160] [I] FfxApiProxy::InitFfxDx12 LoadResult: false
+[00:16:33.845164] [I] 
+[00:16:33.846315] [W] Util::LoadProxyLibrary Can't find amd_fidelityfx_upscaler_dx12.dll, returning nullptr!
+[00:16:33.846321] [I] FfxApiProxy::InitFfxDx12_SR LoadResult: false
+[00:16:33.846324] [I] 
+[00:16:33.847278] [W] Util::LoadProxyLibrary Can't find amd_fidelityfx_framegeneration_dx12.dll, returning nullptr!
+[00:16:33.847282] [I] FfxApiProxy::InitFfxDx12_FG LoadResult: false
+[00:16:33.847285] [I] 
+[00:16:33.848154] [W] Util::LoadProxyLibrary Can't find amd_fidelityfx_denoiser_dx12.dll, returning nullptr!
+[00:16:33.848158] [I] FfxApiProxy::InitFfxDx12_Denoiser LoadResult: false
+[00:16:33.848161] [I] 
+[00:16:33.849014] [W] Util::LoadProxyLibrary Can't find amd_fidelityfx_radiancecache_dx12.dll, returning nullptr!
+[00:16:33.849018] [I] FfxApiProxy::InitFfxDx12_Radiance LoadResult: false
+[00:16:33.849877] [W] Util::LoadProxyLibrary Can't find libxess.dll, returning nullptr!
+[00:16:33.849943] [I] XeSSProxy::InitXeSS LoadResult: false
+[00:16:33.850807] [W] Util::LoadProxyLibrary Can't find libxess_dx11.dll, returning nullptr!
+[00:16:33.850812] [I] XeSSProxy::InitXeSSDx11 LoadResult: false
+[00:16:33.851909] [W] Util::LoadProxyLibrary Can't find libxell.dll, returning nullptr!
+[00:16:33.851927] [I] NVNGXProxy::InitNVNGX 
+[00:16:33.852634] [I] Util::LoadProxyLibrary _nvngx.dll loaded from Opti dll path: D:\a\optiscaler-dlss5\optiscaler-dlss5\tests\stress\run\_nvngx.dll
+[00:16:33.852650] [I] NVNGXProxy::InitNVNGX Loaded from D:\a\optiscaler-dlss5\optiscaler-dlss5\tests\stress\run\_nvngx.dll
+[00:16:33.852654] [I] NVNGXProxy::InitNVNGX Getting nvngx method addresses
+[00:16:33.852805] [I] 
+[00:16:33.852831] [W] DllMain Nvngx replacement not found!
+[00:16:33.852834] [I] 
+[00:16:33.852854] [I] HookFSR2ExeInputs Trying to hook FSR2 methods
+[00:16:33.852946] [I] HookFSR3ExeInputs Trying to hook FSR3 methods
+[00:16:33.852989] [I] 
+[00:16:33.852993] [I] Init done
+[00:16:33.852996] [I] ---------------------------------------------
+[00:16:33.853000] [I] 
+[00:16:33.872593] [I] Detected GPUs:
+                      Microsoft Basic Render Driver
+                          vendorId: 1414, deviceId: 8C, VRAM: 0MB
+                          dxgi is dxvk: false, d3d12 is vkd3d-proton: false
+                          Upscaler support - fsr4: false, dlss: false
+                      Microsoft Basic Render Driver
+                          vendorId: 1414, deviceId: 8C, VRAM: 0MB
+                          dxgi is dxvk: false, d3d12 is vkd3d-proton: false
+                          Upscaler support - fsr4: false, dlss: false
+
+[00:16:33.879860] [I] hkD3D12CreateDevice Adapter Desc: Microsoft Basic Render Driver
+[00:16:33.879891] [W] hkD3D12CreateDevice D3D12Device created with non-primary GPU
+[00:16:33.893817] [I] D3D12Hooks::CaptureDevice Captured D3D12 device from command queue: 184BA0F66A0
+[00:16:33.894104] [W] FGHooks::CreateSwapChainForHwnd Can't init FG Feature or invalid FGOutput setting!
+[00:16:33.897301] [I] WrappedIDXGISwapChain4::WrappedIDXGISwapChain4 1 created, real: 184BA2045C0, refCount: 1
+[00:16:33.943798] [I] NVNGXClients::Add game.exe
+[00:16:33.943861] [I] NVSDK_NGX_D3D12_Init_ProjectID InProjectId: a0f57b54-1daf-4934-90ae-c4035c19df04
+[00:16:33.943866] [I] NVSDK_NGX_D3D12_Init_ProjectID InEngineType: 0
+[00:16:33.943870] [I] NVSDK_NGX_D3D12_Init_ProjectID InEngineVersion: 1.0
+[00:16:33.943954] [I] NVSDK_NGX_D3D12_Init_Ext AppId: 4919, Device: 184BA0F66A0
+[00:16:33.943960] [I] NVSDK_NGX_D3D12_Init_Ext SDK: 15
+[00:16:33.943970] [I] NVSDK_NGX_D3D12_Init_Ext InApplicationDataPath .
+[00:16:33.944456] [I] TryCreateOptiFeature Creating OptiScaler feature, HandleId: 1000000
+[00:16:33.944470] [I] TryCreateOptiFeature Creating FSR 2.1.2 upscaler feature
+[00:16:33.944517] [I] IFeature::SetHandle Handle: 1000000
+[00:16:33.944588] [I] IFeature::SetInitParameters Init Flag AutoExposure: false
+[00:16:33.944591] [I] IFeature::SetInitParameters Init Flag DepthInverted: true
+[00:16:33.944594] [I] IFeature::SetInitParameters Init Flag DepthInfinite: false
+[00:16:33.944597] [I] IFeature::SetInitParameters Init Flag IsHdr: true
+[00:16:33.944601] [I] IFeature::SetInitParameters Init Flag JitteredMV: false
+[00:16:33.944604] [I] IFeature::SetInitParameters Init Flag LowResMV: false
+[00:16:33.944607] [I] IFeature::SetInitParameters Init Flag SharpenEnabled: false
+[00:16:33.944610] [I] IFeature::SetInitParameters Init Flag DynamicResolution: false
+[00:16:33.944620] [I] IFeature::SetInitParameters Render Resolution: 320x180, Display Resolution 320x180, Quality: 5
+[00:16:33.968297] [I] DlssNr::EvaluateAfterUpscale DLSS-NR reached through the game's DLSS input
+[00:16:33.968334] [I] DlssNr::ReadFrameInfo DLSS-NR exposure from the game: DLSS.Pre.Exposure not supplied, ExposureTexture not supplied, auto-exposure flag clear
+[00:16:33.968570] [I] LibraryLoadHooks::LoadLibraryCheckW nvapi64.dll call!
+[00:16:33.968599] [I] NvApiHooks::Hook NvAPI_QueryInterface found, hooking!
+[00:16:33.977632] [I] DlssNr_Dx12::Dispatch DLSS-NR: the game asked for a history reset (1 so far)
+[00:16:33.977683] [I] DlssNr_Dx12::Dispatch DLSS-NR guides: depth inverted, motion vector scale 1 x 1, guides 320x180 for a 320x180 frame
+[00:16:33.977751] [I] Util::FindFilePath nvngx.dll_dlssnr.dll found at D:\a\optiscaler-dlss5\optiscaler-dlss5\tests\stress\run
+[00:16:33.978411] [I] `anonymous-namespace'::EnsureForwarder DLSS-NR forwarder loaded from D:\a\optiscaler-dlss5\optiscaler-dlss5\tests\stress\run\nvngx.dll_dlssnr.dll
+[00:16:33.978429] [I] NVNGXProxy::InitDx12Module module.D3D12_Init_ProjectID!
+[00:16:33.978436] [I] NVNGXProxy::InitDx12Module result: 1
+[00:16:33.978445] [I] `anonymous-namespace'::DiscoverFloatSlot DLSS-NR float parameters go through vtable slot 6
+[00:16:33.980727] [I] `anonymous-namespace'::ReportSkipOnce DLSS-NR did not run: the size of the picture has just changed
+[00:16:33.981883] [I] OptiInput::Initialize Initialize requested target:0xb0064 input:0x0 isUwp:0 useSubclass:1 currentPid:1832
+[00:16:33.981906] [I] OptiInput::SetTargetWindow target window set hwnd:0xb0064 root:0xb0064 pid:1832 tid:1892 currentPid:1832 external:0 isUwp:0 useSubclass:1
+[00:16:33.981913] [I] OptiInput::SetInputWindow input window set hwnd:0xb0064 root:0xb0064 pid:1832 tid:1892 explicitInput:0 useSubclass:1
+[00:16:33.981932] [I] OptiInput::InstallWindowSubclass subclass installed hwnd:0xb0064 previousWndProc:4294902215 optiWndProc:140722294057904
+[00:16:33.981939] [I] OptiInput::InstallHooks installing Win32 input hooks currentPid:1832 targetPid:1832 inputPid:1832
+[00:16:33.982003] [I] OptiInput::InstallHooks Win32 message hooks installed
+[00:16:33.982050] [I] OptiInput::InstallHooks Win32 key state hooks installed
+[00:16:33.982079] [I] OptiInput::InstallHooks Win32 GetMessagePos hooks installed
+[00:16:33.982103] [I] OptiInput::InstallHooks Win32 clip cursor hooks installed
+[00:16:33.982155] [I] OptiInput::InstallHooks Win32 message hooks installed
+[00:16:33.982199] [I] OptiInput::InstallHooks Win32 raw input hooks installed
+[00:16:33.982227] [I] OptiInput::InstallHooks Win32 windows input hooks installed
+[00:16:33.982249] [I] OptiInput::InstallHooks Win32 position input hooks installed
+[00:16:33.982254] [I] OptiInput::Initialize Initialize completed hooksInstalled:1 target:0xb0064 targetPid:1832 input:0xb0064 inputPid:1832 externalTarget:0 subclassed:1
+[00:16:33.982314] [I] MenuHdrCheck Output HDR: false, UI Mode: SDR
+[00:16:33.984214] [I] DlssNr::SmoothFrame DLSS-NR: our own code held a frame of 16 ms for 12.6 ms: 9.3 of them in "before the pass", at work for 88% of that; 0 frames after a new start, 0 after another Speed, video memory 0.00 of 0.00 GB given
+[00:16:33.984248] [I] FeatureProvider_Dx12::ChangeFeature changeBackend is true, counter: 1
+[00:16:33.984255] [I] FeatureProvider_Dx12::ChangeFeature changing backend to FSR 2.1.2
+[00:16:33.984515] [I] CreateRenderTargetDx12 done!
+[00:16:33.984919] [I] FeatureProvider_Dx12::ChangeFeature changeBackend is true, counter: 2
+[00:16:33.984934] [I] FeatureProvider_Dx12::ChangeFeature Creating new FSR 2.1.2 upscaler
+[00:16:33.985000] [I] IFeature::SetHandle Handle: 1000000
+[00:16:33.985017] [I] IFeature::SetInitParameters AutoExposure flag overrided by OptiScaler: true
+[00:16:33.985022] [I] IFeature::SetInitParameters Init Flag AutoExposure: true
+[00:16:33.985026] [I] IFeature::SetInitParameters Init Flag DepthInverted: true
+[00:16:33.985031] [I] IFeature::SetInitParameters Init Flag DepthInfinite: false
+[00:16:33.985035] [I] IFeature::SetInitParameters Init Flag IsHdr: true
+[00:16:33.985039] [I] IFeature::SetInitParameters Init Flag JitteredMV: false
+[00:16:33.985042] [I] IFeature::SetInitParameters Init Flag LowResMV: false
+[00:16:33.985046] [I] IFeature::SetInitParameters Init Flag SharpenEnabled: false
+[00:16:33.985050] [I] IFeature::SetInitParameters Init Flag DynamicResolution: false
+[00:16:33.985059] [I] IFeature::SetInitParameters Render Resolution: 320x180, Display Resolution 320x180, Quality: 5
+[00:16:33.993371] [I] FeatureProvider_Dx12::ChangeFeature changeBackend is true, counter: 3
+[00:16:33.997939] [I] FeatureProvider_Dx12::ChangeFeature init successful for FSR 2.1.2, upscaler changed
+[00:16:33.998937] [I] DlssNr_Dx12::Dispatch DLSS-NR: white point meter up, 64x64 tiles
+[00:16:33.999001] [I] Util::FindFilePath nvngx_dlssnr.dll found at D:\a\optiscaler-dlss5\optiscaler-dlss5\tests\stress\run
+[00:16:33.999690] [I] DlssNr_Dx12::Dispatch DLSS-NR running at 320x180, guides 320x180 (preset 0, intensity 1, style 0)
+[00:16:34.010612] [I] OptiInput::`anonymous-namespace'::InstallXInputModuleHooks XInput hooks installed module:0x7ffc9f230000 getState:1 getStateEx:1 getKeystroke:1 setState:1
+[00:16:34.011994] [I] MenuHdrCheck Output HDR: false, UI Mode: SDR
+[00:16:34.080349] [I] DlssNr_Dx12::Dispatch DLSS-NR: the game's DLSS buffer is linear HDR so the colour transform is on
+[00:16:34.080632] [I] DlssNr_Dx12::Dispatch DLSS-NR exposure: option switched on, held reading discarded
+[00:16:34.081162] [I] DlssNr_Dx12::Dispatch DLSS-NR composition: paper white 1.00x (0: live, from the game's exposure), detail 1.00, colour 1.00, guard 2.0x, colour transform on (linear HDR), transfer matched residual, model 320x180, debug view 0, compare 0
+[00:16:37.549081] [I] DlssNr_Dx12::Dispatch::<lambda_7>::operator () DLSS-NR: the colours of what is on the screen are held, 320x180
+[00:16:37.843616] [I] NVSDK_NGX_D3D12_ReleaseFeature releasing feature with id 1000000
+[00:16:37.848064] [I] TryCreateOptiFeature Creating OptiScaler feature, HandleId: 1000001
+[00:16:37.848087] [I] TryCreateOptiFeature Creating FSR 2.1.2 upscaler feature
+[00:16:37.848098] [I] IFeature::SetHandle Handle: 1000001
+[00:16:37.848107] [I] IFeature::SetInitParameters AutoExposure flag overrided by OptiScaler: true
+[00:16:37.848110] [I] IFeature::SetInitParameters Init Flag AutoExposure: true
+[00:16:37.848113] [I] IFeature::SetInitParameters Init Flag DepthInverted: true
+[00:16:37.848116] [I] IFeature::SetInitParameters Init Flag DepthInfinite: false
+[00:16:37.848119] [I] IFeature::SetInitParameters Init Flag IsHdr: true
+[00:16:37.848121] [I] IFeature::SetInitParameters Init Flag JitteredMV: false
+[00:16:37.848124] [I] IFeature::SetInitParameters Init Flag LowResMV: false
+[00:16:37.848126] [I] IFeature::SetInitParameters Init Flag SharpenEnabled: false
+[00:16:37.848129] [I] IFeature::SetInitParameters Init Flag DynamicResolution: false
+[00:16:37.848137] [I] IFeature::SetInitParameters Render Resolution: 760x427, Display Resolution 760x427, Quality: 5
+[00:16:37.866222] [I] DlssNr_Dx12::Dispatch DLSS-NR: the game asked for a history reset (2 so far)
+[00:16:37.866258] [I] DlssNr_Dx12::Dispatch DLSS-NR guides: depth inverted, motion vector scale 1 x 1, guides 760x427 for a 760x427 frame
+[00:16:37.990961] [I] NVSDK_NGX_D3D12_ReleaseFeature releasing feature with id 1000001
+[00:16:37.996219] [I] TryCreateOptiFeature Creating OptiScaler feature, HandleId: 1000002
+[00:16:37.996245] [I] TryCreateOptiFeature Creating FSR 2.1.2 upscaler feature
+[00:16:37.996258] [I] IFeature::SetHandle Handle: 1000002
+[00:16:37.996266] [I] IFeature::SetInitParameters Init Flag AutoExposure: false
+[00:16:37.996269] [I] IFeature::SetInitParameters Init Flag DepthInverted: true
+[00:16:37.996272] [I] IFeature::SetInitParameters Init Flag DepthInfinite: false
+[00:16:37.996274] [I] IFeature::SetInitParameters Init Flag IsHdr: true
+[00:16:37.996277] [I] IFeature::SetInitParameters Init Flag JitteredMV: false
+[00:16:37.996280] [I] IFeature::SetInitParameters Init Flag LowResMV: false
+[00:16:37.996283] [I] IFeature::SetInitParameters Init Flag SharpenEnabled: false
+[00:16:37.996286] [I] IFeature::SetInitParameters Init Flag DynamicResolution: false
+[00:16:37.996294] [I] IFeature::SetInitParameters Render Resolution: 774x435, Display Resolution 774x435, Quality: 5
+[00:16:38.013078] [I] DlssNr_Dx12::Dispatch DLSS-NR: the game asked for a history reset (3 so far)
+[00:16:38.013106] [I] DlssNr_Dx12::Dispatch DLSS-NR guides: depth inverted, motion vector scale 1 x 1, guides 774x435 for a 774x435 frame
+[00:16:38.020167] [I] NVSDK_NGX_D3D12_ReleaseFeature releasing feature with id 1000002
+[00:16:38.023450] [I] TryCreateOptiFeature Creating OptiScaler feature, HandleId: 1000003
+[00:16:38.023470] [I] TryCreateOptiFeature Creating FSR 2.1.2 upscaler feature
+[00:16:38.023481] [I] IFeature::SetHandle Handle: 1000003
+[00:16:38.023488] [I] IFeature::SetInitParameters AutoExposure flag overrided by OptiScaler: true
+[00:16:38.023491] [I] IFeature::SetInitParameters Init Flag AutoExposure: true
+[00:16:38.023494] [I] IFeature::SetInitParameters Init Flag DepthInverted: true
+[00:16:38.023497] [I] IFeature::SetInitParameters Init Flag DepthInfinite: false
+[00:16:38.023499] [I] IFeature::SetInitParameters Init Flag IsHdr: true
+[00:16:38.023502] [I] IFeature::SetInitParameters Init Flag JitteredMV: false
+[00:16:38.023505] [I] IFeature::SetInitParameters Init Flag LowResMV: false
+[00:16:38.023507] [I] IFeature::SetInitParameters Init Flag SharpenEnabled: false
+[00:16:38.023510] [I] IFeature::SetInitParameters Init Flag DynamicResolution: false
+[00:16:38.023517] [I] IFeature::SetInitParameters Render Resolution: 788x443, Display Resolution 788x443, Quality: 5
+[00:16:38.041906] [I] DlssNr_Dx12::Dispatch DLSS-NR guides: depth inverted, motion vector scale 1 x 1, guides 788x443 for a 788x443 frame
+[00:16:38.183620] [I] NVSDK_NGX_D3D12_ReleaseFeature releasing feature with id 1000003
+[00:16:38.188027] [I] TryCreateOptiFeature Creating OptiScaler feature, HandleId: 1000004
+[00:16:38.188053] [I] TryCreateOptiFeature Creating FSR 2.1.2 upscaler feature
+[00:16:38.188065] [I] IFeature::SetHandle Handle: 1000004
+[00:16:38.188073] [I] IFeature::SetInitParameters Init Flag AutoExposure: false
+[00:16:38.188076] [I] IFeature::SetInitParameters Init Flag DepthInverted: true
+[00:16:38.188079] [I] IFeature::SetInitParameters Init Flag DepthInfinite: false
+[00:16:38.188082] [I] IFeature::SetInitParameters Init Flag IsHdr: true
+[00:16:38.188085] [I] IFeature::SetInitParameters Init Flag JitteredMV: false
+[00:16:38.188087] [I] IFeature::SetInitParameters Init Flag LowResMV: false
+[00:16:38.188090] [I] IFeature::SetInitParameters Init Flag SharpenEnabled: false
+[00:16:38.188093] [I] IFeature::SetInitParameters Init Flag DynamicResolution: false
+[00:16:38.188101] [I] IFeature::SetInitParameters Render Resolution: 802x451, Display Resolution 802x451, Quality: 5
+[00:16:38.204326] [I] DlssNr_Dx12::Dispatch DLSS-NR guides: depth inverted, motion vector scale 1 x 1, guides 802x451 for a 802x451 frame
+[00:16:38.211745] [I] NVSDK_NGX_D3D12_ReleaseFeature releasing feature with id 1000004
+[00:16:38.215255] [I] TryCreateOptiFeature Creating OptiScaler feature, HandleId: 1000005
+[00:16:38.215273] [I] TryCreateOptiFeature Creating FSR 2.1.2 upscaler feature
+[00:16:38.215284] [I] IFeature::SetHandle Handle: 1000005
+[00:16:38.215291] [I] IFeature::SetInitParameters AutoExposure flag overrided by OptiScaler: true
+[00:16:38.215294] [I] IFeature::SetInitParameters Init Flag AutoExposure: true
+[00:16:38.215297] [I] IFeature::SetInitParameters Init Flag DepthInverted: true
+[00:16:38.215300] [I] IFeature::SetInitParameters Init Flag DepthInfinite: false
+[00:16:38.215302] [I] IFeature::SetInitParameters Init Flag IsHdr: true
+[00:16:38.215305] [I] IFeature::SetInitParameters Init Flag JitteredMV: false
+[00:16:38.215308] [I] IFeature::SetInitParameters Init Flag LowResMV: false
+[00:16:38.215310] [I] IFeature::SetInitParameters Init Flag SharpenEnabled: false
+[00:16:38.215313] [I] IFeature::SetInitParameters Init Flag DynamicResolution: false
+[00:16:38.215321] [I] IFeature::SetInitParameters Render Resolution: 816x459, Display Resolution 816x459, Quality: 5
+[00:16:38.234423] [I] DlssNr_Dx12::Dispatch DLSS-NR guides: depth inverted, motion vector scale 1 x 1, guides 816x459 for a 816x459 frame
+[00:16:38.363765] [I] NVSDK_NGX_D3D12_ReleaseFeature releasing feature with id 1000005
+[00:16:38.367903] [I] TryCreateOptiFeature Creating OptiScaler feature, HandleId: 1000006
+[00:16:38.367926] [I] TryCreateOptiFeature Creating FSR 2.1.2 upscaler feature
+[00:16:38.367943] [I] IFeature::SetHandle Handle: 1000006
+[00:16:38.367953] [I] IFeature::SetInitParameters Init Flag AutoExposure: false
+[00:16:38.367957] [I] IFeature::SetInitParameters Init Flag DepthInverted: true
+[00:16:38.367959] [I] IFeature::SetInitParameters Init Flag DepthInfinite: false
+[00:16:38.367962] [I] IFeature::SetInitParameters Init Flag IsHdr: true
+[00:16:38.367965] [I] IFeature::SetInitParameters Init Flag JitteredMV: false
+[00:16:38.367967] [I] IFeature::SetInitParameters Init Flag LowResMV: false
+[00:16:38.367970] [I] IFeature::SetInitParameters Init Flag SharpenEnabled: false
+[00:16:38.367973] [I] IFeature::SetInitParameters Init Flag DynamicResolution: false
+[00:16:38.367980] [I] IFeature::SetInitParameters Render Resolution: 830x466, Display Resolution 830x466, Quality: 5
+[00:16:38.383390] [I] DlssNr_Dx12::Dispatch DLSS-NR guides: depth inverted, motion vector scale 1 x 1, guides 830x466 for a 830x466 frame
+[00:16:38.391036] [I] NVSDK_NGX_D3D12_ReleaseFeature releasing feature with id 1000006
+[00:16:38.394220] [I] TryCreateOptiFeature Creating OptiScaler feature, HandleId: 1000007
+[00:16:38.394243] [I] TryCreateOptiFeature Creating FSR 2.1.2 upscaler feature
+[00:16:38.394254] [I] IFeature::SetHandle Handle: 1000007
+[00:16:38.394261] [I] IFeature::SetInitParameters AutoExposure flag overrided by OptiScaler: true
+[00:16:38.394265] [I] IFeature::SetInitParameters Init Flag AutoExposure: true
+[00:16:38.394268] [I] IFeature::SetInitParameters Init Flag DepthInverted: true
+[00:16:38.394270] [I] IFeature::SetInitParameters Init Flag DepthInfinite: false
+[00:16:38.394274] [I] IFeature::SetInitParameters Init Flag IsHdr: true
+[00:16:38.394276] [I] IFeature::SetInitParameters Init Flag JitteredMV: false
+[00:16:38.394279] [I] IFeature::SetInitParameters Init Flag LowResMV: false
+[00:16:38.394282] [I] IFeature::SetInitParameters Init Flag SharpenEnabled: false
+[00:16:38.394285] [I] IFeature::SetInitParameters Init Flag DynamicResolution: false
+[00:16:38.394293] [I] IFeature::SetInitParameters Render Resolution: 844x474, Display Resolution 844x474, Quality: 5
+[00:16:38.413766] [I] DlssNr_Dx12::Dispatch DLSS-NR guides: depth inverted, motion vector scale 1 x 1, guides 844x474 for a 844x474 frame
+[00:16:38.566450] [I] NVSDK_NGX_D3D12_ReleaseFeature releasing feature with id 1000007
+[00:16:38.573249] [I] TryCreateOptiFeature Creating OptiScaler feature, HandleId: 1000008
+[00:16:38.573276] [I] TryCreateOptiFeature Creating FSR 2.1.2 upscaler feature
+[00:16:38.573288] [I] IFeature::SetHandle Handle: 1000008
+[00:16:38.573295] [I] IFeature::SetInitParameters Init Flag AutoExposure: false
+[00:16:38.573298] [I] IFeature::SetInitParameters Init Flag DepthInverted: true
+[00:16:38.573301] [I] IFeature::SetInitParameters Init Flag DepthInfinite: false
+[00:16:38.573304] [I] IFeature::SetInitParameters Init Flag IsHdr: true
+[00:16:38.573307] [I] IFeature::SetInitParameters Init Flag JitteredMV: false
+[00:16:38.573309] [I] IFeature::SetInitParameters Init Flag LowResMV: false
+[00:16:38.573312] [I] IFeature::SetInitParameters Init Flag SharpenEnabled: false
+[00:16:38.573315] [I] IFeature::SetInitParameters Init Flag DynamicResolution: false
+[00:16:38.573323] [I] IFeature::SetInitParameters Render Resolution: 858x482, Display Resolution 858x482, Quality: 5
+[00:16:38.595153] [I] DlssNr_Dx12::Dispatch DLSS-NR guides: depth inverted, motion vector scale 1 x 1, guides 858x482 for a 858x482 frame
+[00:16:38.606307] [I] NVSDK_NGX_D3D12_ReleaseFeature releasing feature with id 1000008
+[00:16:38.610264] [I] TryCreateOptiFeature Creating OptiScaler feature, HandleId: 1000009
+[00:16:38.610288] [I] TryCreateOptiFeature Creating FSR 2.1.2 upscaler feature
+[00:16:38.610301] [I] IFeature::SetHandle Handle: 1000009
+[00:16:38.610309] [I] IFeature::SetInitParameters AutoExposure flag overrided by OptiScaler: true
+[00:16:38.610313] [I] IFeature::SetInitParameters Init Flag AutoExposure: true
+[00:16:38.610316] [I] IFeature::SetInitParameters Init Flag DepthInverted: true
+[00:16:38.610325] [I] IFeature::SetInitParameters Init Flag DepthInfinite: false
+[00:16:38.610331] [I] IFeature::SetInitParameters Init Flag IsHdr: true
+[00:16:38.610333] [I] IFeature::SetInitParameters Init Flag JitteredMV: false
+[00:16:38.610337] [I] IFeature::SetInitParameters Init Flag LowResMV: false
+[00:16:38.610340] [I] IFeature::SetInitParameters Init Flag SharpenEnabled: false
+[00:16:38.610342] [I] IFeature::SetInitParameters Init Flag DynamicResolution: false
+[00:16:38.610351] [I] IFeature::SetInitParameters Render Resolution: 872x490, Display Resolution 872x490, Quality: 5
+[00:16:38.627608] [I] DlssNr_Dx12::Dispatch DLSS-NR guides: depth inverted, motion vector scale 1 x 1, guides 872x490 for a 872x490 frame
+[00:16:38.795277] [I] NVSDK_NGX_D3D12_ReleaseFeature releasing feature with id 1000009
+[00:16:38.799729] [I] TryCreateOptiFeature Creating OptiScaler feature, HandleId: 1000010
+[00:16:38.799753] [I] TryCreateOptiFeature Creating FSR 2.1.2 upscaler feature
+[00:16:38.799765] [I] IFeature::SetHandle Handle: 1000010
+[00:16:38.799772] [I] IFeature::SetInitParameters Init Flag AutoExposure: false
+[00:16:38.799776] [I] IFeature::SetInitParameters Init Flag DepthInverted: true
+[00:16:38.799778] [I] IFeature::SetInitParameters Init Flag DepthInfinite: false
+[00:16:38.799781] [I] IFeature::SetInitParameters Init Flag IsHdr: true
+[00:16:38.799784] [I] IFeature::SetInitParameters Init Flag JitteredMV: false
+[00:16:38.799787] [I] IFeature::SetInitParameters Init Flag LowResMV: false
+[00:16:38.799790] [I] IFeature::SetInitParameters Init Flag SharpenEnabled: false
+[00:16:38.799793] [I] IFeature::SetInitParameters Init Flag DynamicResolution: false
+[00:16:38.799801] [I] IFeature::SetInitParameters Render Resolution: 886x498, Display Resolution 886x498, Quality: 5
+[00:16:38.816365] [I] DlssNr_Dx12::Dispatch DLSS-NR guides: depth inverted, motion vector scale 1 x 1, guides 886x498 for a 886x498 frame
+[00:16:38.824779] [I] NVSDK_NGX_D3D12_ReleaseFeature releasing feature with id 1000010
+[00:16:38.828955] [I] TryCreateOptiFeature Creating OptiScaler feature, HandleId: 1000011
+[00:16:38.828978] [I] TryCreateOptiFeature Creating FSR 2.1.2 upscaler feature
+[00:16:38.828990] [I] IFeature::SetHandle Handle: 1000011
+[00:16:38.828997] [I] IFeature::SetInitParameters AutoExposure flag overrided by OptiScaler: true
+[00:16:38.829001] [I] IFeature::SetInitParameters Init Flag AutoExposure: true
+[00:16:38.829003] [I] IFeature::SetInitParameters Init Flag DepthInverted: true
+[00:16:38.829006] [I] IFeature::SetInitParameters Init Flag DepthInfinite: false
+[00:16:38.829009] [I] IFeature::SetInitParameters Init Flag IsHdr: true
+[00:16:38.829012] [I] IFeature::SetInitParameters Init Flag JitteredMV: false
+[00:16:38.829014] [I] IFeature::SetInitParameters Init Flag LowResMV: false
+[00:16:38.829017] [I] IFeature::SetInitParameters Init Flag SharpenEnabled: false
+[00:16:38.829020] [I] IFeature::SetInitParameters Init Flag DynamicResolution: false
+[00:16:38.829028] [I] IFeature::SetInitParameters Render Resolution: 900x506, Display Resolution 900x506, Quality: 5
+[00:16:38.848029] [I] DlssNr_Dx12::Dispatch DLSS-NR guides: depth inverted, motion vector scale 1 x 1, guides 900x506 for a 900x506 frame
+[00:16:38.998524] [I] NVSDK_NGX_D3D12_ReleaseFeature releasing feature with id 1000011
+[00:16:39.003167] [I] TryCreateOptiFeature Creating OptiScaler feature, HandleId: 1000012
+[00:16:39.003192] [I] TryCreateOptiFeature Creating FSR 2.1.2 upscaler feature
+[00:16:39.003204] [I] IFeature::SetHandle Handle: 1000012
+[00:16:39.003212] [I] IFeature::SetInitParameters Init Flag AutoExposure: false
+[00:16:39.003215] [I] IFeature::SetInitParameters Init Flag DepthInverted: true
+[00:16:39.003218] [I] IFeature::SetInitParameters Init Flag DepthInfinite: false
+[00:16:39.003221] [I] IFeature::SetInitParameters Init Flag IsHdr: true
+[00:16:39.003224] [I] IFeature::SetInitParameters Init Flag JitteredMV: false
+[00:16:39.003226] [I] IFeature::SetInitParameters Init Flag LowResMV: false
+[00:16:39.003229] [I] IFeature::SetInitParameters Init Flag SharpenEnabled: false
+[00:16:39.003237] [I] IFeature::SetInitParameters Init Flag DynamicResolution: false
+[00:16:39.003246] [I] IFeature::SetInitParameters Render Resolution: 914x514, Display Resolution 914x514, Quality: 5
+[00:16:39.019127] [I] DlssNr_Dx12::Dispatch DLSS-NR guides: depth inverted, motion vector scale 1 x 1, guides 914x514 for a 914x514 frame
+[00:16:39.027244] [I] NVSDK_NGX_D3D12_ReleaseFeature releasing feature with id 1000012
+[00:16:39.031082] [I] TryCreateOptiFeature Creating OptiScaler feature, HandleId: 1000013
+[00:16:39.031101] [I] TryCreateOptiFeature Creating FSR 2.1.2 upscaler feature
+[00:16:39.031113] [I] IFeature::SetHandle Handle: 1000013
+[00:16:39.031119] [I] IFeature::SetInitParameters AutoExposure flag overrided by OptiScaler: true
+[00:16:39.031122] [I] IFeature::SetInitParameters Init Flag AutoExposure: true
+[00:16:39.031125] [I] IFeature::SetInitParameters Init Flag DepthInverted: true
+[00:16:39.031127] [I] IFeature::SetInitParameters Init Flag DepthInfinite: false
+[00:16:39.031130] [I] IFeature::SetInitParameters Init Flag IsHdr: true
+[00:16:39.031133] [I] IFeature::SetInitParameters Init Flag JitteredMV: false
+[00:16:39.031135] [I] IFeature::SetInitParameters Init Flag LowResMV: false
+[00:16:39.031138] [I] IFeature::SetInitParameters Init Flag SharpenEnabled: false
+[00:16:39.031141] [I] IFeature::SetInitParameters Init Flag DynamicResolution: false
+[00:16:39.031147] [I] IFeature::SetInitParameters Render Resolution: 928x522, Display Resolution 928x522, Quality: 5
+[00:16:39.048731] [I] DlssNr_Dx12::Dispatch DLSS-NR guides: depth inverted, motion vector scale 1 x 1, guides 928x522 for a 928x522 frame
+[00:16:39.223805] [I] NVSDK_NGX_D3D12_ReleaseFeature releasing feature with id 1000013
+[00:16:39.228057] [I] TryCreateOptiFeature Creating OptiScaler feature, HandleId: 1000014
+[00:16:39.228079] [I] TryCreateOptiFeature Creating FSR 2.1.2 upscaler feature
+[00:16:39.228091] [I] IFeature::SetHandle Handle: 1000014
+[00:16:39.228099] [I] IFeature::SetInitParameters Init Flag AutoExposure: false
+[00:16:39.228102] [I] IFeature::SetInitParameters Init Flag DepthInverted: true
+[00:16:39.228105] [I] IFeature::SetInitParameters Init Flag DepthInfinite: false
+[00:16:39.228108] [I] IFeature::SetInitParameters Init Flag IsHdr: true
+[00:16:39.228110] [I] IFeature::SetInitParameters Init Flag JitteredMV: false
+[00:16:39.228113] [I] IFeature::SetInitParameters Init Flag LowResMV: false
+[00:16:39.228115] [I] IFeature::SetInitParameters Init Flag SharpenEnabled: false
+[00:16:39.228118] [I] IFeature::SetInitParameters Init Flag DynamicResolution: false
+[00:16:39.228126] [I] IFeature::SetInitParameters Render Resolution: 942x529, Display Resolution 942x529, Quality: 5
+[00:16:39.245026] [I] DlssNr_Dx12::Dispatch DLSS-NR guides: depth inverted, motion vector scale 1 x 1, guides 942x529 for a 942x529 frame
+[00:16:39.253540] [I] NVSDK_NGX_D3D12_ReleaseFeature releasing feature with id 1000014
+[00:16:39.257446] [I] TryCreateOptiFeature Creating OptiScaler feature, HandleId: 1000015
+[00:16:39.257467] [I] TryCreateOptiFeature Creating FSR 2.1.2 upscaler feature
+[00:16:39.257479] [I] IFeature::SetHandle Handle: 1000015
+[00:16:39.257487] [I] IFeature::SetInitParameters AutoExposure flag overrided by OptiScaler: true
+[00:16:39.257490] [I] IFeature::SetInitParameters Init Flag AutoExposure: true
+[00:16:39.257493] [I] IFeature::SetInitParameters Init Flag DepthInverted: true
+[00:16:39.257496] [I] IFeature::SetInitParameters Init Flag DepthInfinite: false
+[00:16:39.257498] [I] IFeature::SetInitParameters Init Flag IsHdr: true
+[00:16:39.257501] [I] IFeature::SetInitParameters Init Flag JitteredMV: false
+[00:16:39.257504] [I] IFeature::SetInitParameters Init Flag LowResMV: false
+[00:16:39.257506] [I] IFeature::SetInitParameters Init Flag SharpenEnabled: false
+[00:16:39.257509] [I] IFeature::SetInitParameters Init Flag DynamicResolution: false
+[00:16:39.257517] [I] IFeature::SetInitParameters Render Resolution: 956x537, Display Resolution 956x537, Quality: 5
+[00:16:39.274539] [I] DlssNr_Dx12::Dispatch DLSS-NR guides: depth inverted, motion vector scale 1 x 1, guides 956x537 for a 956x537 frame
+[00:16:39.453374] [I] NVSDK_NGX_D3D12_ReleaseFeature releasing feature with id 1000015
+[00:16:39.459198] [I] TryCreateOptiFeature Creating OptiScaler feature, HandleId: 1000016
+[00:16:39.459226] [I] TryCreateOptiFeature Creating FSR 2.1.2 upscaler feature
+[00:16:39.459239] [I] IFeature::SetHandle Handle: 1000016
+[00:16:39.459248] [I] IFeature::SetInitParameters Init Flag AutoExposure: false
+[00:16:39.459251] [I] IFeature::SetInitParameters Init Flag DepthInverted: true
+[00:16:39.459255] [I] IFeature::SetInitParameters Init Flag DepthInfinite: false
+[00:16:39.459258] [I] IFeature::SetInitParameters Init Flag IsHdr: true
+[00:16:39.459260] [I] IFeature::SetInitParameters Init Flag JitteredMV: false
+[00:16:39.459263] [I] IFeature::SetInitParameters Init Flag LowResMV: false
+[00:16:39.459266] [I] IFeature::SetInitParameters Init Flag SharpenEnabled: false
+[00:16:39.459268] [I] IFeature::SetInitParameters Init Flag DynamicResolution: false
+[00:16:39.459276] [I] IFeature::SetInitParameters Render Resolution: 970x545, Display Resolution 970x545, Quality: 5
+[00:16:39.478064] [I] DlssNr_Dx12::Dispatch DLSS-NR guides: depth inverted, motion vector scale 1 x 1, guides 970x545 for a 970x545 frame
+[00:16:39.486410] [I] NVSDK_NGX_D3D12_ReleaseFeature releasing feature with id 1000016
+[00:16:39.489976] [I] TryCreateOptiFeature Creating OptiScaler feature, HandleId: 1000017
+[00:16:39.490001] [I] TryCreateOptiFeature Creating FSR 2.1.2 upscaler feature
+[00:16:39.490014] [I] IFeature::SetHandle Handle: 1000017
+[00:16:39.490022] [I] IFeature::SetInitParameters AutoExposure flag overrided by OptiScaler: true
+[00:16:39.490025] [I] IFeature::SetInitParameters Init Flag AutoExposure: true
+[00:16:39.490028] [I] IFeature::SetInitParameters Init Flag DepthInverted: true
+[00:16:39.490031] [I] IFeature::SetInitParameters Init Flag DepthInfinite: false
+[00:16:39.490034] [I] IFeature::SetInitParameters Init Flag IsHdr: true
+[00:16:39.490037] [I] IFeature::SetInitParameters Init Flag JitteredMV: false
+[00:16:39.490041] [I] IFeature::SetInitParameters Init Flag LowResMV: false
+[00:16:39.490044] [I] IFeature::SetInitParameters Init Flag SharpenEnabled: false
+[00:16:39.490046] [I] IFeature::SetInitParameters Init Flag DynamicResolution: false
+[00:16:39.490054] [I] IFeature::SetInitParameters Render Resolution: 984x553, Display Resolution 984x553, Quality: 5
+[00:16:39.507408] [I] DlssNr_Dx12::Dispatch DLSS-NR guides: depth inverted, motion vector scale 1 x 1, guides 984x553 for a 984x553 frame
+[00:16:39.683462] [I] NVSDK_NGX_D3D12_ReleaseFeature releasing feature with id 1000017
+[00:16:39.687946] [I] TryCreateOptiFeature Creating OptiScaler feature, HandleId: 1000018
+[00:16:39.687971] [I] TryCreateOptiFeature Creating FSR 2.1.2 upscaler feature
+[00:16:39.687984] [I] IFeature::SetHandle Handle: 1000018
+[00:16:39.687992] [I] IFeature::SetInitParameters Init Flag AutoExposure: false
+[00:16:39.687995] [I] IFeature::SetInitParameters Init Flag DepthInverted: true
+[00:16:39.687998] [I] IFeature::SetInitParameters Init Flag DepthInfinite: false
+[00:16:39.688000] [I] IFeature::SetInitParameters Init Flag IsHdr: true
+[00:16:39.688003] [I] IFeature::SetInitParameters Init Flag JitteredMV: false
+[00:16:39.688006] [I] IFeature::SetInitParameters Init Flag LowResMV: false
+[00:16:39.688009] [I] IFeature::SetInitParameters Init Flag SharpenEnabled: false
+[00:16:39.688012] [I] IFeature::SetInitParameters Init Flag DynamicResolution: false
+[00:16:39.688019] [I] IFeature::SetInitParameters Render Resolution: 998x561, Display Resolution 998x561, Quality: 5
+[00:16:39.704297] [I] DlssNr_Dx12::Dispatch DLSS-NR guides: depth inverted, motion vector scale 1 x 1, guides 998x561 for a 998x561 frame
+[00:16:39.725740] [I] NVSDK_NGX_D3D12_ReleaseFeature releasing feature with id 1000018
+[00:16:39.729940] [I] TryCreateOptiFeature Creating OptiScaler feature, HandleId: 1000019
+[00:16:39.729964] [I] TryCreateOptiFeature Creating FSR 2.1.2 upscaler feature
+[00:16:39.729983] [I] IFeature::SetHandle Handle: 1000019
+[00:16:39.729993] [I] IFeature::SetInitParameters AutoExposure flag overrided by OptiScaler: true
+[00:16:39.729996] [I] IFeature::SetInitParameters Init Flag AutoExposure: true
+[00:16:39.729999] [I] IFeature::SetInitParameters Init Flag DepthInverted: true
+[00:16:39.730001] [I] IFeature::SetInitParameters Init Flag DepthInfinite: false
+[00:16:39.730004] [I] IFeature::SetInitParameters Init Flag IsHdr: true
+[00:16:39.730007] [I] IFeature::SetInitParameters Init Flag JitteredMV: false
+[00:16:39.730009] [I] IFeature::SetInitParameters Init Flag LowResMV: false
+[00:16:39.730012] [I] IFeature::SetInitParameters Init Flag SharpenEnabled: false
+[00:16:39.730015] [I] IFeature::SetInitParameters Init Flag DynamicResolution: false
+[00:16:39.730023] [I] IFeature::SetInitParameters Render Resolution: 1012x569, Display Resolution 1012x569, Quality: 5
+[00:16:39.748997] [I] DlssNr_Dx12::Dispatch DLSS-NR guides: depth inverted, motion vector scale 1 x 1, guides 1012x569 for a 1012x569 frame
+[00:16:39.940589] [I] NVSDK_NGX_D3D12_ReleaseFeature releasing feature with id 1000019
+[00:16:39.945100] [I] TryCreateOptiFeature Creating OptiScaler feature, HandleId: 1000020
+[00:16:39.945124] [I] TryCreateOptiFeature Creating FSR 2.1.2 upscaler feature
+[00:16:39.945136] [I] IFeature::SetHandle Handle: 1000020
+[00:16:39.945143] [I] IFeature::SetInitParameters Init Flag AutoExposure: false
+[00:16:39.945147] [I] IFeature::SetInitParameters Init Flag DepthInverted: true
+[00:16:39.945150] [I] IFeature::SetInitParameters Init Flag DepthInfinite: false
+[00:16:39.945152] [I] IFeature::SetInitParameters Init Flag IsHdr: true
+[00:16:39.945155] [I] IFeature::SetInitParameters Init Flag JitteredMV: false
+[00:16:39.945158] [I] IFeature::SetInitParameters Init Flag LowResMV: false
+[00:16:39.945161] [I] IFeature::SetInitParameters Init Flag SharpenEnabled: false
+[00:16:39.945165] [I] IFeature::SetInitParameters Init Flag DynamicResolution: false
+[00:16:39.945172] [I] IFeature::SetInitParameters Render Resolution: 1026x577, Display Resolution 1026x577, Quality: 5
+[00:16:39.961267] [I] DlssNr_Dx12::Dispatch DLSS-NR guides: depth inverted, motion vector scale 1 x 1, guides 1026x577 for a 1026x577 frame
+[00:16:39.970204] [I] NVSDK_NGX_D3D12_ReleaseFeature releasing feature with id 1000020
+[00:16:39.973790] [I] TryCreateOptiFeature Creating OptiScaler feature, HandleId: 1000021
+[00:16:39.973812] [I] TryCreateOptiFeature Creating FSR 2.1.2 upscaler feature
+[00:16:39.973823] [I] IFeature::SetHandle Handle: 1000021
+[00:16:39.973830] [I] IFeature::SetInitParameters AutoExposure flag overrided by OptiScaler: true
+[00:16:39.973834] [I] IFeature::SetInitParameters Init Flag AutoExposure: true
+[00:16:39.973836] [I] IFeature::SetInitParameters Init Flag DepthInverted: true
+[00:16:39.973839] [I] IFeature::SetInitParameters Init Flag DepthInfinite: false
+[00:16:39.973842] [I] IFeature::SetInitParameters Init Flag IsHdr: true
+[00:16:39.973844] [I] IFeature::SetInitParameters Init Flag JitteredMV: false
+[00:16:39.973847] [I] IFeature::SetInitParameters Init Flag LowResMV: false
+[00:16:39.973850] [I] IFeature::SetInitParameters Init Flag SharpenEnabled: false
+[00:16:39.973852] [I] IFeature::SetInitParameters Init Flag DynamicResolution: false
+[00:16:39.973860] [I] IFeature::SetInitParameters Render Resolution: 1040x585, Display Resolution 1040x585, Quality: 5
+[00:16:39.991865] [I] DlssNr_Dx12::Dispatch DLSS-NR guides: depth inverted, motion vector scale 1 x 1, guides 1040x585 for a 1040x585 frame
+[00:16:40.189276] [I] NVSDK_NGX_D3D12_ReleaseFeature releasing feature with id 1000021
+[00:16:40.193593] [I] TryCreateOptiFeature Creating OptiScaler feature, HandleId: 1000022
+[00:16:40.193616] [I] TryCreateOptiFeature Creating FSR 2.1.2 upscaler feature
+[00:16:40.193628] [I] IFeature::SetHandle Handle: 1000022
+[00:16:40.193635] [I] IFeature::SetInitParameters Init Flag AutoExposure: false
+[00:16:40.193639] [I] IFeature::SetInitParameters Init Flag DepthInverted: true
+[00:16:40.193647] [I] IFeature::SetInitParameters Init Flag DepthInfinite: false
+[00:16:40.193653] [I] IFeature::SetInitParameters Init Flag IsHdr: true
+[00:16:40.193656] [I] IFeature::SetInitParameters Init Flag JitteredMV: false
+[00:16:40.193659] [I] IFeature::SetInitParameters Init Flag LowResMV: false
+[00:16:40.193662] [I] IFeature::SetInitParameters Init Flag SharpenEnabled: false
+[00:16:40.193664] [I] IFeature::SetInitParameters Init Flag DynamicResolution: false
+[00:16:40.193672] [I] IFeature::SetInitParameters Render Resolution: 1054x592, Display Resolution 1054x592, Quality: 5
+[00:16:40.211621] [I] DlssNr_Dx12::Dispatch DLSS-NR guides: depth inverted, motion vector scale 1 x 1, guides 1054x592 for a 1054x592 frame
+[00:16:40.220630] [I] NVSDK_NGX_D3D12_ReleaseFeature releasing feature with id 1000022
+[00:16:40.224456] [I] TryCreateOptiFeature Creating OptiScaler feature, HandleId: 1000023
+[00:16:40.224477] [I] TryCreateOptiFeature Creating FSR 2.1.2 upscaler feature
+[00:16:40.224488] [I] IFeature::SetHandle Handle: 1000023
+[00:16:40.224496] [I] IFeature::SetInitParameters AutoExposure flag overrided by OptiScaler: true
+[00:16:40.224499] [I] IFeature::SetInitParameters Init Flag AutoExposure: true
+[00:16:40.224503] [I] IFeature::SetInitParameters Init Flag DepthInverted: true
+[00:16:40.224506] [I] IFeature::SetInitParameters Init Flag DepthInfinite: false
+[00:16:40.224508] [I] IFeature::SetInitParameters Init Flag IsHdr: true
+[00:16:40.224511] [I] IFeature::SetInitParameters Init Flag JitteredMV: false
+[00:16:40.224514] [I] IFeature::SetInitParameters Init Flag LowResMV: false
+[00:16:40.224517] [I] IFeature::SetInitParameters Init Flag SharpenEnabled: false
+[00:16:40.224519] [I] IFeature::SetInitParameters Init Flag DynamicResolution: false
+[00:16:40.224527] [I] IFeature::SetInitParameters Render Resolution: 1068x600, Display Resolution 1068x600, Quality: 5
+[00:16:40.240250] [I] DlssNr_Dx12::Dispatch DLSS-NR guides: depth inverted, motion vector scale 1 x 1, guides 1068x600 for a 1068x600 frame
+[00:16:40.436034] [I] NVSDK_NGX_D3D12_ReleaseFeature releasing feature with id 1000023
+[00:16:40.440653] [I] TryCreateOptiFeature Creating OptiScaler feature, HandleId: 1000024
+[00:16:40.440676] [I] TryCreateOptiFeature Creating FSR 2.1.2 upscaler feature
+[00:16:40.440689] [I] IFeature::SetHandle Handle: 1000024
+[00:16:40.440697] [I] IFeature::SetInitParameters Init Flag AutoExposure: false
+[00:16:40.440700] [I] IFeature::SetInitParameters Init Flag DepthInverted: true
+[00:16:40.440703] [I] IFeature::SetInitParameters Init Flag DepthInfinite: false
+[00:16:40.440706] [I] IFeature::SetInitParameters Init Flag IsHdr: true
+[00:16:40.440709] [I] IFeature::SetInitParameters Init Flag JitteredMV: false
+[00:16:40.440711] [I] IFeature::SetInitParameters Init Flag LowResMV: false
+[00:16:40.440714] [I] IFeature::SetInitParameters Init Flag SharpenEnabled: false
+[00:16:40.440717] [I] IFeature::SetInitParameters Init Flag DynamicResolution: false
+[00:16:40.440725] [I] IFeature::SetInitParameters Render Resolution: 1082x608, Display Resolution 1082x608, Quality: 5
+[00:16:40.457753] [I] DlssNr_Dx12::Dispatch DLSS-NR guides: depth inverted, motion vector scale 1 x 1, guides 1082x608 for a 1082x608 frame
+[00:16:40.466358] [I] NVSDK_NGX_D3D12_ReleaseFeature releasing feature with id 1000024
+[00:16:40.469692] [I] TryCreateOptiFeature Creating OptiScaler feature, HandleId: 1000025
+[00:16:40.469709] [I] TryCreateOptiFeature Creating FSR 2.1.2 upscaler feature
+[00:16:40.469719] [I] IFeature::SetHandle Handle: 1000025
+[00:16:40.469726] [I] IFeature::SetInitParameters AutoExposure flag overrided by OptiScaler: true
+[00:16:40.469729] [I] IFeature::SetInitParameters Init Flag AutoExposure: true
+[00:16:40.469732] [I] IFeature::SetInitParameters Init Flag DepthInverted: true
+[00:16:40.469735] [I] IFeature::SetInitParameters Init Flag DepthInfinite: false
+[00:16:40.469738] [I] IFeature::SetInitParameters Init Flag IsHdr: true
+[00:16:40.469741] [I] IFeature::SetInitParameters Init Flag JitteredMV: false
+[00:16:40.469750] [I] IFeature::SetInitParameters Init Flag LowResMV: false
+[00:16:40.469755] [I] IFeature::SetInitParameters Init Flag SharpenEnabled: false
+[00:16:40.469758] [I] IFeature::SetInitParameters Init Flag DynamicResolution: false
+[00:16:40.469766] [I] IFeature::SetInitParameters Render Resolution: 1096x616, Display Resolution 1096x616, Quality: 5
+[00:16:40.486011] [I] DlssNr_Dx12::Dispatch DLSS-NR guides: depth inverted, motion vector scale 1 x 1, guides 1096x616 for a 1096x616 frame
+[00:16:40.688870] [I] NVSDK_NGX_D3D12_ReleaseFeature releasing feature with id 1000025
+[00:16:40.693329] [I] TryCreateOptiFeature Creating OptiScaler feature, HandleId: 1000026
+[00:16:40.693357] [I] TryCreateOptiFeature Creating FSR 2.1.2 upscaler feature
+[00:16:40.693369] [I] IFeature::SetHandle Handle: 1000026
+[00:16:40.693377] [I] IFeature::SetInitParameters Init Flag AutoExposure: false
+[00:16:40.693380] [I] IFeature::SetInitParameters Init Flag DepthInverted: true
+[00:16:40.693383] [I] IFeature::SetInitParameters Init Flag DepthInfinite: false
+[00:16:40.693386] [I] IFeature::SetInitParameters Init Flag IsHdr: true
+[00:16:40.693389] [I] IFeature::SetInitParameters Init Flag JitteredMV: false
+[00:16:40.693391] [I] IFeature::SetInitParameters Init Flag LowResMV: false
+[00:16:40.693394] [I] IFeature::SetInitParameters Init Flag SharpenEnabled: false
+[00:16:40.693397] [I] IFeature::SetInitParameters Init Flag DynamicResolution: false
+[00:16:40.693406] [I] IFeature::SetInitParameters Render Resolution: 1110x624, Display Resolution 1110x624, Quality: 5
+[00:16:40.710328] [I] DlssNr_Dx12::Dispatch DLSS-NR guides: depth inverted, motion vector scale 1 x 1, guides 1110x624 for a 1110x624 frame
+[00:16:40.719567] [I] NVSDK_NGX_D3D12_ReleaseFeature releasing feature with id 1000026
+[00:16:40.722812] [I] TryCreateOptiFeature Creating OptiScaler feature, HandleId: 1000027
+[00:16:40.722830] [I] TryCreateOptiFeature Creating FSR 2.1.2 upscaler feature
+[00:16:40.722841] [I] IFeature::SetHandle Handle: 1000027
+[00:16:40.722848] [I] IFeature::SetInitParameters AutoExposure flag overrided by OptiScaler: true
+[00:16:40.722851] [I] IFeature::SetInitParameters Init Flag AutoExposure: true
+[00:16:40.722854] [I] IFeature::SetInitParameters Init Flag DepthInverted: true
+[00:16:40.722857] [I] IFeature::SetInitParameters Init Flag DepthInfinite: false
+[00:16:40.722860] [I] IFeature::SetInitParameters Init Flag IsHdr: true
+[00:16:40.722863] [I] IFeature::SetInitParameters Init Flag JitteredMV: false
+[00:16:40.722865] [I] IFeature::SetInitParameters Init Flag LowResMV: false
+[00:16:40.722868] [I] IFeature::SetInitParameters Init Flag SharpenEnabled: false
+[00:16:40.722870] [I] IFeature::SetInitParameters Init Flag DynamicResolution: false
+[00:16:40.722878] [I] IFeature::SetInitParameters Render Resolution: 1124x632, Display Resolution 1124x632, Quality: 5
+[00:16:40.737950] [I] DlssNr_Dx12::Dispatch DLSS-NR guides: depth inverted, motion vector scale 1 x 1, guides 1124x632 for a 1124x632 frame
+[00:16:40.954336] [I] NVSDK_NGX_D3D12_ReleaseFeature releasing feature with id 1000027
+[00:16:40.958647] [I] TryCreateOptiFeature Creating OptiScaler feature, HandleId: 1000028
+[00:16:40.958671] [I] TryCreateOptiFeature Creating FSR 2.1.2 upscaler feature
+[00:16:40.958682] [I] IFeature::SetHandle Handle: 1000028
+[00:16:40.958690] [I] IFeature::SetInitParameters Init Flag AutoExposure: false
+[00:16:40.958694] [I] IFeature::SetInitParameters Init Flag DepthInverted: true
+[00:16:40.958697] [I] IFeature::SetInitParameters Init Flag DepthInfinite: false
+[00:16:40.958700] [I] IFeature::SetInitParameters Init Flag IsHdr: true
+[00:16:40.958703] [I] IFeature::SetInitParameters Init Flag JitteredMV: false
+[00:16:40.958705] [I] IFeature::SetInitParameters Init Flag LowResMV: false
+[00:16:40.958708] [I] IFeature::SetInitParameters Init Flag SharpenEnabled: false
+[00:16:40.958711] [I] IFeature::SetInitParameters Init Flag DynamicResolution: false
+[00:16:40.958718] [I] IFeature::SetInitParameters Render Resolution: 1138x640, Display Resolution 1138x640, Quality: 5
+[00:16:40.976998] [I] DlssNr_Dx12::Dispatch DLSS-NR guides: depth inverted, motion vector scale 1 x 1, guides 1138x640 for a 1138x640 frame
+[00:16:40.986345] [I] NVSDK_NGX_D3D12_ReleaseFeature releasing feature with id 1000028
+[00:16:40.990070] [I] TryCreateOptiFeature Creating OptiScaler feature, HandleId: 1000029
+[00:16:40.990096] [I] TryCreateOptiFeature Creating FSR 2.1.2 upscaler feature
+[00:16:40.990129] [I] IFeature::SetHandle Handle: 1000029
+[00:16:40.990137] [I] IFeature::SetInitParameters AutoExposure flag overrided by OptiScaler: true
+[00:16:40.990140] [I] IFeature::SetInitParameters Init Flag AutoExposure: true
+[00:16:40.990143] [I] IFeature::SetInitParameters Init Flag DepthInverted: true
+[00:16:40.990146] [I] IFeature::SetInitParameters Init Flag DepthInfinite: false
+[00:16:40.990149] [I] IFeature::SetInitParameters Init Flag IsHdr: true
+[00:16:40.990151] [I] IFeature::SetInitParameters Init Flag JitteredMV: false
+[00:16:40.990154] [I] IFeature::SetInitParameters Init Flag LowResMV: false
+[00:16:40.990157] [I] IFeature::SetInitParameters Init Flag SharpenEnabled: false
+[00:16:40.990159] [I] IFeature::SetInitParameters Init Flag DynamicResolution: false
+[00:16:40.990167] [I] IFeature::SetInitParameters Render Resolution: 1152x648, Display Resolution 1152x648, Quality: 5
+[00:16:41.008246] [I] DlssNr_Dx12::Dispatch DLSS-NR guides: depth inverted, motion vector scale 1 x 1, guides 1152x648 for a 1152x648 frame
+[00:16:41.242748] [I] NVSDK_NGX_D3D12_ReleaseFeature releasing feature with id 1000029
+[00:16:41.247126] [I] TryCreateOptiFeature Creating OptiScaler feature, HandleId: 1000030
+[00:16:41.247152] [I] TryCreateOptiFeature Creating FSR 2.1.2 upscaler feature
+[00:16:41.247164] [I] IFeature::SetHandle Handle: 1000030
+[00:16:41.247172] [I] IFeature::SetInitParameters Init Flag AutoExposure: false
+[00:16:41.247175] [I] IFeature::SetInitParameters Init Flag DepthInverted: true
+[00:16:41.247178] [I] IFeature::SetInitParameters Init Flag DepthInfinite: false
+[00:16:41.247181] [I] IFeature::SetInitParameters Init Flag IsHdr: true
+[00:16:41.247183] [I] IFeature::SetInitParameters Init Flag JitteredMV: false
+[00:16:41.247186] [I] IFeature::SetInitParameters Init Flag LowResMV: false
+[00:16:41.247189] [I] IFeature::SetInitParameters Init Flag SharpenEnabled: false
+[00:16:41.247192] [I] IFeature::SetInitParameters Init Flag DynamicResolution: false
+[00:16:41.247200] [I] IFeature::SetInitParameters Render Resolution: 1166x655, Display Resolution 1166x655, Quality: 5
+[00:16:41.264585] [I] DlssNr_Dx12::Dispatch DLSS-NR guides: depth inverted, motion vector scale 1 x 1, guides 1166x655 for a 1166x655 frame
+[00:16:41.274268] [I] NVSDK_NGX_D3D12_ReleaseFeature releasing feature with id 1000030
+[00:16:41.277997] [I] TryCreateOptiFeature Creating OptiScaler feature, HandleId: 1000031
+[00:16:41.278021] [I] TryCreateOptiFeature Creating FSR 2.1.2 upscaler feature
+[00:16:41.278033] [I] IFeature::SetHandle Handle: 1000031
+[00:16:41.278039] [I] IFeature::SetInitParameters AutoExposure flag overrided by OptiScaler: true
+[00:16:41.278043] [I] IFeature::SetInitParameters Init Flag AutoExposure: true
+[00:16:41.278045] [I] IFeature::SetInitParameters Init Flag DepthInverted: true
+[00:16:41.278048] [I] IFeature::SetInitParameters Init Flag DepthInfinite: false
+[00:16:41.278051] [I] IFeature::SetInitParameters Init Flag IsHdr: true
+[00:16:41.278053] [I] IFeature::SetInitParameters Init Flag JitteredMV: false
+[00:16:41.278056] [I] IFeature::SetInitParameters Init Flag LowResMV: false
+[00:16:41.278059] [I] IFeature::SetInitParameters Init Flag SharpenEnabled: false
+[00:16:41.278061] [I] IFeature::SetInitParameters Init Flag DynamicResolution: false
+[00:16:41.278069] [I] IFeature::SetInitParameters Render Resolution: 1180x663, Display Resolution 1180x663, Quality: 5
+[00:16:41.295259] [I] DlssNr_Dx12::Dispatch DLSS-NR guides: depth inverted, motion vector scale 1 x 1, guides 1180x663 for a 1180x663 frame
+[00:16:41.543400] [I] NVSDK_NGX_D3D12_ReleaseFeature releasing feature with id 1000031
+[00:16:41.548133] [I] TryCreateOptiFeature Creating OptiScaler feature, HandleId: 1000032
+[00:16:41.548161] [I] TryCreateOptiFeature Creating FSR 2.1.2 upscaler feature
+[00:16:41.548173] [I] IFeature::SetHandle Handle: 1000032
+[00:16:41.548181] [I] IFeature::SetInitParameters Init Flag AutoExposure: false
+[00:16:41.548184] [I] IFeature::SetInitParameters Init Flag DepthInverted: true
+[00:16:41.548187] [I] IFeature::SetInitParameters Init Flag DepthInfinite: false
+[00:16:41.548190] [I] IFeature::SetInitParameters Init Flag IsHdr: true
+[00:16:41.548192] [I] IFeature::SetInitParameters Init Flag JitteredMV: false
+[00:16:41.548195] [I] IFeature::SetInitParameters Init Flag LowResMV: false
+[00:16:41.548198] [I] IFeature::SetInitParameters Init Flag SharpenEnabled: false
+[00:16:41.548201] [I] IFeature::SetInitParameters Init Flag DynamicResolution: false
+[00:16:41.548209] [I] IFeature::SetInitParameters Render Resolution: 1194x671, Display Resolution 1194x671, Quality: 5
+[00:16:41.568827] [I] DlssNr_Dx12::Dispatch DLSS-NR guides: depth inverted, motion vector scale 1 x 1, guides 1194x671 for a 1194x671 frame
+[00:16:41.578611] [I] NVSDK_NGX_D3D12_ReleaseFeature releasing feature with id 1000032
+[00:16:41.582225] [I] TryCreateOptiFeature Creating OptiScaler feature, HandleId: 1000033
+[00:16:41.582247] [I] TryCreateOptiFeature Creating FSR 2.1.2 upscaler feature
+[00:16:41.582259] [I] IFeature::SetHandle Handle: 1000033
+[00:16:41.582267] [I] IFeature::SetInitParameters AutoExposure flag overrided by OptiScaler: true
+[00:16:41.582271] [I] IFeature::SetInitParameters Init Flag AutoExposure: true
+[00:16:41.582273] [I] IFeature::SetInitParameters Init Flag DepthInverted: true
+[00:16:41.582276] [I] IFeature::SetInitParameters Init Flag DepthInfinite: false
+[00:16:41.582279] [I] IFeature::SetInitParameters Init Flag IsHdr: true
+[00:16:41.582282] [I] IFeature::SetInitParameters Init Flag JitteredMV: false
+[00:16:41.582285] [I] IFeature::SetInitParameters Init Flag LowResMV: false
+[00:16:41.582287] [I] IFeature::SetInitParameters Init Flag SharpenEnabled: false
+[00:16:41.582291] [I] IFeature::SetInitParameters Init Flag DynamicResolution: false
+[00:16:41.582299] [I] IFeature::SetInitParameters Render Resolution: 1208x679, Display Resolution 1208x679, Quality: 5
+[00:16:41.599788] [I] DlssNr_Dx12::Dispatch DLSS-NR guides: depth inverted, motion vector scale 1 x 1, guides 1208x679 for a 1208x679 frame
+[00:16:41.846260] [I] NVSDK_NGX_D3D12_ReleaseFeature releasing feature with id 1000033
+[00:16:41.850700] [I] TryCreateOptiFeature Creating OptiScaler feature, HandleId: 1000034
+[00:16:41.850723] [I] TryCreateOptiFeature Creating FSR 2.1.2 upscaler feature
+[00:16:41.850734] [I] IFeature::SetHandle Handle: 1000034
+[00:16:41.850741] [I] IFeature::SetInitParameters Init Flag AutoExposure: false
+[00:16:41.850745] [I] IFeature::SetInitParameters Init Flag DepthInverted: true
+[00:16:41.850748] [I] IFeature::SetInitParameters Init Flag DepthInfinite: false
+[00:16:41.850750] [I] IFeature::SetInitParameters Init Flag IsHdr: true
+[00:16:41.850753] [I] IFeature::SetInitParameters Init Flag JitteredMV: false
+[00:16:41.850756] [I] IFeature::SetInitParameters Init Flag LowResMV: false
+[00:16:41.850759] [I] IFeature::SetInitParameters Init Flag SharpenEnabled: false
+[00:16:41.850761] [I] IFeature::SetInitParameters Init Flag DynamicResolution: false
+[00:16:41.850769] [I] IFeature::SetInitParameters Render Resolution: 1222x687, Display Resolution 1222x687, Quality: 5
+[00:16:41.868719] [I] DlssNr_Dx12::Dispatch DLSS-NR guides: depth inverted, motion vector scale 1 x 1, guides 1222x687 for a 1222x687 frame
+[00:16:41.880375] [I] NVSDK_NGX_D3D12_ReleaseFeature releasing feature with id 1000034
+[00:16:41.883964] [I] TryCreateOptiFeature Creating OptiScaler feature, HandleId: 1000035
+[00:16:41.883986] [I] TryCreateOptiFeature Creating FSR 2.1.2 upscaler feature
+[00:16:41.883998] [I] IFeature::SetHandle Handle: 1000035
+[00:16:41.884005] [I] IFeature::SetInitParameters AutoExposure flag overrided by OptiScaler: true
+[00:16:41.884014] [I] IFeature::SetInitParameters Init Flag AutoExposure: true
+[00:16:41.884020] [I] IFeature::SetInitParameters Init Flag DepthInverted: true
+[00:16:41.884023] [I] IFeature::SetInitParameters Init Flag DepthInfinite: false
+[00:16:41.884026] [I] IFeature::SetInitParameters Init Flag IsHdr: true
+[00:16:41.884028] [I] IFeature::SetInitParameters Init Flag JitteredMV: false
+[00:16:41.884031] [I] IFeature::SetInitParameters Init Flag LowResMV: false
+[00:16:41.884034] [I] IFeature::SetInitParameters Init Flag SharpenEnabled: false
+[00:16:41.884036] [I] IFeature::SetInitParameters Init Flag DynamicResolution: false
+[00:16:41.884044] [I] IFeature::SetInitParameters Render Resolution: 1236x695, Display Resolution 1236x695, Quality: 5
+[00:16:41.901725] [I] DlssNr_Dx12::Dispatch DLSS-NR guides: depth inverted, motion vector scale 1 x 1, guides 1236x695 for a 1236x695 frame
+[00:16:42.155915] [I] NVSDK_NGX_D3D12_ReleaseFeature releasing feature with id 1000035
+[00:16:42.160384] [I] TryCreateOptiFeature Creating OptiScaler feature, HandleId: 1000036
+[00:16:42.160406] [I] TryCreateOptiFeature Creating FSR 2.1.2 upscaler feature
+[00:16:42.160418] [I] IFeature::SetHandle Handle: 1000036
+[00:16:42.160426] [I] IFeature::SetInitParameters Init Flag AutoExposure: false
+[00:16:42.160429] [I] IFeature::SetInitParameters Init Flag DepthInverted: true
+[00:16:42.160432] [I] IFeature::SetInitParameters Init Flag DepthInfinite: false
+[00:16:42.160435] [I] IFeature::SetInitParameters Init Flag IsHdr: true
+[00:16:42.160438] [I] IFeature::SetInitParameters Init Flag JitteredMV: false
+[00:16:42.160440] [I] IFeature::SetInitParameters Init Flag LowResMV: false
+[00:16:42.160444] [I] IFeature::SetInitParameters Init Flag SharpenEnabled: false
+[00:16:42.160447] [I] IFeature::SetInitParameters Init Flag DynamicResolution: false
+[00:16:42.160455] [I] IFeature::SetInitParameters Render Resolution: 1250x703, Display Resolution 1250x703, Quality: 5
+[00:16:42.176621] [I] DlssNr_Dx12::Dispatch DLSS-NR guides: depth inverted, motion vector scale 1 x 1, guides 1250x703 for a 1250x703 frame
+[00:16:42.189511] [I] NVSDK_NGX_D3D12_ReleaseFeature releasing feature with id 1000036
+[00:16:42.193254] [I] TryCreateOptiFeature Creating OptiScaler feature, HandleId: 1000037
+[00:16:42.193277] [I] TryCreateOptiFeature Creating FSR 2.1.2 upscaler feature
+[00:16:42.193289] [I] IFeature::SetHandle Handle: 1000037
+[00:16:42.193296] [I] IFeature::SetInitParameters AutoExposure flag overrided by OptiScaler: true
+[00:16:42.193300] [I] IFeature::SetInitParameters Init Flag AutoExposure: true
+[00:16:42.193303] [I] IFeature::SetInitParameters Init Flag DepthInverted: true
+[00:16:42.193306] [I] IFeature::SetInitParameters Init Flag DepthInfinite: false
+[00:16:42.193309] [I] IFeature::SetInitParameters Init Flag IsHdr: true
+[00:16:42.193311] [I] IFeature::SetInitParameters Init Flag JitteredMV: false
+[00:16:42.193314] [I] IFeature::SetInitParameters Init Flag LowResMV: false
+[00:16:42.193317] [I] IFeature::SetInitParameters Init Flag SharpenEnabled: false
+[00:16:42.193320] [I] IFeature::SetInitParameters Init Flag DynamicResolution: false
+[00:16:42.193328] [I] IFeature::SetInitParameters Render Resolution: 1264x711, Display Resolution 1264x711, Quality: 5
+[00:16:42.208832] [I] DlssNr_Dx12::Dispatch DLSS-NR guides: depth inverted, motion vector scale 1 x 1, guides 1264x711 for a 1264x711 frame
+[00:16:42.478992] [I] NVSDK_NGX_D3D12_ReleaseFeature releasing feature with id 1000037
+[00:16:42.483329] [I] TryCreateOptiFeature Creating OptiScaler feature, HandleId: 1000038
+[00:16:42.483352] [I] TryCreateOptiFeature Creating FSR 2.1.2 upscaler feature
+[00:16:42.483365] [I] IFeature::SetHandle Handle: 1000038
+[00:16:42.483373] [I] IFeature::SetInitParameters Init Flag AutoExposure: false
+[00:16:42.483377] [I] IFeature::SetInitParameters Init Flag DepthInverted: true
+[00:16:42.483379] [I] IFeature::SetInitParameters Init Flag DepthInfinite: false
+[00:16:42.483382] [I] IFeature::SetInitParameters Init Flag IsHdr: true
+[00:16:42.483391] [I] IFeature::SetInitParameters Init Flag JitteredMV: false
+[00:16:42.483396] [I] IFeature::SetInitParameters Init Flag LowResMV: false
+[00:16:42.483399] [I] IFeature::SetInitParameters Init Flag SharpenEnabled: false
+[00:16:42.483402] [I] IFeature::SetInitParameters Init Flag DynamicResolution: false
+[00:16:42.483410] [I] IFeature::SetInitParameters Render Resolution: 1278x718, Display Resolution 1278x718, Quality: 5
+[00:16:42.501012] [I] DlssNr_Dx12::Dispatch DLSS-NR guides: depth inverted, motion vector scale 1 x 1, guides 1278x718 for a 1278x718 frame
+[00:16:42.509941] [I] NVSDK_NGX_D3D12_ReleaseFeature releasing feature with id 1000038
+[00:16:42.513300] [I] TryCreateOptiFeature Creating OptiScaler feature, HandleId: 1000039
+[00:16:42.513325] [I] TryCreateOptiFeature Creating FSR 2.1.2 upscaler feature
+[00:16:42.513338] [I] IFeature::SetHandle Handle: 1000039
+[00:16:42.513345] [I] IFeature::SetInitParameters AutoExposure flag overrided by OptiScaler: true
+[00:16:42.513348] [I] IFeature::SetInitParameters Init Flag AutoExposure: true
+[00:16:42.513351] [I] IFeature::SetInitParameters Init Flag DepthInverted: true
+[00:16:42.513354] [I] IFeature::SetInitParameters Init Flag DepthInfinite: false
+[00:16:42.513357] [I] IFeature::SetInitParameters Init Flag IsHdr: true
+[00:16:42.513359] [I] IFeature::SetInitParameters Init Flag JitteredMV: false
+[00:16:42.513362] [I] IFeature::SetInitParameters Init Flag LowResMV: false
+[00:16:42.513365] [I] IFeature::SetInitParameters Init Flag SharpenEnabled: false
+[00:16:42.513368] [I] IFeature::SetInitParameters Init Flag DynamicResolution: false
+[00:16:42.513376] [I] IFeature::SetInitParameters Render Resolution: 652x366, Display Resolution 652x366, Quality: 5
+[00:16:42.628360] [I] NVSDK_NGX_D3D12_ReleaseFeature releasing feature with id 1000039
+[00:16:42.632864] [I] TryCreateOptiFeature Creating OptiScaler feature, HandleId: 1000040
+[00:16:42.632895] [I] TryCreateOptiFeature Creating FSR 2.1.2 upscaler feature
+[00:16:42.632910] [I] IFeature::SetHandle Handle: 1000040
+[00:16:42.632918] [I] IFeature::SetInitParameters Init Flag AutoExposure: false
+[00:16:42.632921] [I] IFeature::SetInitParameters Init Flag DepthInverted: true
+[00:16:42.632924] [I] IFeature::SetInitParameters Init Flag DepthInfinite: false
+[00:16:42.632927] [I] IFeature::SetInitParameters Init Flag IsHdr: true
+[00:16:42.632929] [I] IFeature::SetInitParameters Init Flag JitteredMV: false
+[00:16:42.632932] [I] IFeature::SetInitParameters Init Flag LowResMV: false
+[00:16:42.632935] [I] IFeature::SetInitParameters Init Flag SharpenEnabled: false
+[00:16:42.632938] [I] IFeature::SetInitParameters Init Flag DynamicResolution: false
+[00:16:42.632946] [I] IFeature::SetInitParameters Render Resolution: 666x374, Display Resolution 666x374, Quality: 5
+[00:16:42.650652] [I] FeatureProvider_Dx12::ChangeFeature changeBackend is true, counter: 1
+[00:16:42.650692] [I] FeatureProvider_Dx12::ChangeFeature changing backend to FSR 2.1.2
+[00:16:42.650958] [I] CreateRenderTargetDx12 done!
+[00:16:42.652585] [I] FeatureProvider_Dx12::ChangeFeature changeBackend is true, counter: 2
+[00:16:42.652603] [I] FeatureProvider_Dx12::ChangeFeature Creating new FSR 2.1.2 upscaler
+[00:16:42.652634] [I] IFeature::SetHandle Handle: 1000040
+[00:16:42.652640] [I] IFeature::SetInitParameters AutoExposure flag overrided by OptiScaler: true
+[00:16:42.652644] [I] IFeature::SetInitParameters Init Flag AutoExposure: true
+[00:16:42.652647] [I] IFeature::SetInitParameters Init Flag DepthInverted: true
+[00:16:42.652650] [I] IFeature::SetInitParameters Init Flag DepthInfinite: false
+[00:16:42.652652] [I] IFeature::SetInitParameters Init Flag IsHdr: true
+[00:16:42.652655] [I] IFeature::SetInitParameters Init Flag JitteredMV: false
+[00:16:42.652658] [I] IFeature::SetInitParameters Init Flag LowResMV: false
+[00:16:42.652660] [I] IFeature::SetInitParameters Init Flag SharpenEnabled: false
+[00:16:42.652663] [I] IFeature::SetInitParameters Init Flag DynamicResolution: false
+[00:16:42.652734] [I] IFeature::SetInitParameters Render Resolution: 666x374, Display Resolution 666x374, Quality: 5
+[00:16:42.659382] [I] FeatureProvider_Dx12::ChangeFeature changeBackend is true, counter: 3
+[00:16:42.661652] [I] FeatureProvider_Dx12::ChangeFeature init successful for FSR 2.1.2, upscaler changed
+[00:16:42.874164] [I] DlssNr_Dx12::Dispatch DLSS-NR guides: depth inverted, motion vector scale 1 x 1, guides 666x374 for a 666x374 frame
+[00:16:43.222292] [I] Util::FindFilePath nvngx_dlssnr.dll found at D:\a\optiscaler-dlss5\optiscaler-dlss5\tests\stress\run
+[00:16:43.222681] [I] DlssNr_Dx12::Dispatch DLSS-NR running at 666x374, guides 666x374 (preset 0, intensity 1, style 0)
+[00:16:43.337371] [I] DlssNr_Dx12::Dispatch DLSS-NR composition: paper white 1.00x (0: live, from the game's exposure), detail 1.00, colour 1.00, guard 2.0x, colour transform on (linear HDR), transfer matched residual, model 666x374, debug view 0, compare 0
+[00:16:43.451081] [I] DlssNr::SmoothFrame DLSS-NR: our own code held a frame of 114 ms for 65.5 ms: 65.2 of them in "after the model", at work for 2% of that; 1 frames after a new start, 97 after another Speed, video memory 0.08 of 7.35 GB given
+[00:16:51.894468] [I] `anonymous-namespace'::SafeStartTick DLSS-NR safe start: the model runs steadily, the edit cache may start
+[00:17:03.874387] [I] DlssNr_Dx12::Dispatch::<lambda_27>::operator () DLSS-NR readback DLSSNR.Intensity -> 0 (we wrote 1, result 0xBAD00010)
+[00:17:03.874449] [I] DlssNr_Dx12::Dispatch::<lambda_27>::operator () DLSS-NR readback DLSSNR.LocalStructureStrength -> 0 (we wrote 1, result 0xBAD00010)
+[00:17:03.874456] [I] DlssNr_Dx12::Dispatch::<lambda_27>::operator () DLSS-NR readback DLSSNR.LocalToneStrength -> 0 (we wrote 1, result 0xBAD00010)
+[00:17:03.874461] [I] DlssNr_Dx12::Dispatch::<lambda_27>::operator () DLSS-NR readback DLSSNR.SkinStructureStrength -> 0 (we wrote -1, result 0xBAD00010)
+[00:17:04.017566] [I] `anonymous-namespace'::Rhythm DLSS-NR: 30 s: 7.0 fps, 144 / 140 ms, late 60% of the time, longest 248 ms; GPU 99%, game 110.3 ms, DLSS 5 20.7, 20.7 at most; x1, 1 passes, 100%; video memory 0.0 of 0.0 GB, the game 0.10 of 7.35
+[00:17:05.044556] [I] NVSDK_NGX_D3D12_ReleaseFeature releasing feature with id 1000040
+[00:17:05.116320] [I] 
+[00:17:05.116358] [I] DLL_PROCESS_DETACH
+[00:17:05.116362] [I] Unloading OptiScaler

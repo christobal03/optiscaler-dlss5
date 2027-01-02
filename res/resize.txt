@@ -1,0 +1,19 @@
+the debug layer is on
+device 00000197EE317600, 0x00000000
+now, frame 36: memory 286 MB, video 108 MB, handles 373, models made 2, let go 0, at once 2, runs 15
+frame 60: set WorkingScale=0.7
+frame 120: set WorkingScale=0.5
+frame 180: set WorkingScale=1
+frame 230: set Periphery=true
+frame 280: set Periphery=false;WorkingScale=0.8
+frame 330: set FirstPassHalf=true
+frame 380: set Passes=3
+frame 430: set WorkingScale=0.6
+frame 480: size 640x360
+now, frame 509: memory 343 MB, video 171 MB, handles 379, models made 10, let go 4, at once 6, runs 269
+frame 520: set WorkingScale=0.5
+8.0 frames a second
+end, frame 570: memory 328 MB, video 154 MB, handles 373, models made 10, let go 7, at once 6, runs 313
+frame 571: the device is let go, 637 references are left
+over: 0 wrong
+code 0

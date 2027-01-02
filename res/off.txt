@@ -1,0 +1,9 @@
+the debug layer is on
+device 00000216AE2F66F0, 0x00000000
+frame 0: set Enabled=0
+now, frame 36: memory 167 MB, video 81 MB, handles 359, models made 0, let go 0, at once 0, runs 0
+33.8 frames a second
+end, frame 127: memory 179 MB, video 82 MB, handles 369, models made 1, let go 0, at once 1, runs 16
+frame 128: the device is let go, 208 references are left
+over: 0 wrong
+code 0

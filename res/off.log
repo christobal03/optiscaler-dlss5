@@ -1,0 +1,181 @@
+[00:12:24.497255] [W] OptiScaler v10.0.1-dev (d5386e5) (20270102_000453) loaded
+[00:12:24.497298] [W] ---------------------------------
+[00:12:24.497311] [W] OptiScaler is freely downloadable from
+[00:12:24.497318] [W] GitHub : https://github.com/optiscaler/OptiScaler/releases
+[00:12:24.497324] [W] Nexus  : https://www.nexusmods.com/site/mods/986
+[00:12:24.497331] [W] If you paid for these files, you've been scammed!
+[00:12:24.497336] [W] DO NOT USE IN MULTIPLAYER GAMES
+[00:12:24.497342] [I] 
+[00:12:24.497350] [I] LogLevel: 2
+[00:12:24.497360] [I] 
+[00:12:24.497377] [I] Windows version: Windows 11 (10.0.26100)
+[00:12:24.497383] [I] 
+[00:12:24.497389] [I] Config parameters:
+[00:12:24.497397] [I] Upscalers.Dx11Upscaler: fsr21_12
+[00:12:24.497574] [I] Upscalers.Dx12Upscaler: fsr21
+[00:12:24.497579] [I] DlssNr.Enabled: true
+[00:12:24.497582] [I] DlssNr.TestTools: true
+[00:12:24.497585] [I] Log.LogToFile: true
+[00:12:24.497587] [I] Log.LogLevel: 2
+[00:12:24.497590] [I] Menu.DisableSplash: true
+[00:12:24.497592] [I] Hotfix.CheckForUpdate: false
+[00:12:24.497595] [I] 
+[00:12:24.497598] [I] Setting DllPath to D:\a\optiscaler-dlss5\optiscaler-dlss5\tests\stress\run
+[00:12:24.497601] [I] 
+[00:12:24.497670] [I] 
+[00:12:24.497682] [W] IsRunningOnWine Wine not detected
+[00:12:24.497730] [I] 
+[00:12:24.497766] [I] CheckQuirks Game's Exe: game.exe
+[00:12:24.497769] [I] CheckQuirks Game Name: 
+[00:12:24.497771] [I] CheckQuirks Game Version: 
+[00:12:24.497775] [I] CheckQuirks Game Engine: Other
+[00:12:24.497871] [I] 
+[00:12:24.497874] [I] Check for DLSS files
+[00:12:24.498741] [I] 
+[00:12:24.500190] [I] CheckWorkingMode OptiScaler working as winmm.dll, system dll loaded
+[00:12:24.500301] [I] Config::CheckUpscalerFiles nvngx.dll found in game folder
+[00:12:24.500617] [W] Config::CheckUpscalerFiles libxess.dll not found!
+[00:12:24.502179] [I] CheckAgilitySDK  
+[00:12:24.502193] [I] CheckAgilitySDK Agility SDK Version: 616
+[00:12:24.502199] [I] CheckAgilitySDK Agility SDK Path: .\D3D12\
+[00:12:24.502204] [I] 
+[00:12:24.503393] [W] Util::LoadProxyLibrary Can't find amd_fidelityfx_loader_dx12.dll, returning nullptr!
+[00:12:24.504397] [W] Util::LoadProxyLibrary Can't find amd_fidelityfx_dx12.dll, returning nullptr!
+[00:12:24.504405] [I] 
+[00:12:24.505317] [W] Util::LoadProxyLibrary Can't find amd_fidelityfx_upscaler_dx12.dll, returning nullptr!
+[00:12:24.505321] [I] FfxApiProxy::InitFfxDx12_SR LoadResult: false
+[00:12:24.505326] [I] 
+[00:12:24.506458] [W] Util::LoadProxyLibrary Can't find amd_fidelityfx_framegeneration_dx12.dll, returning nullptr!
+[00:12:24.506471] [I] FfxApiProxy::InitFfxDx12_FG LoadResult: false
+[00:12:24.506474] [I] 
+[00:12:24.507398] [W] Util::LoadProxyLibrary Can't find amd_fidelityfx_denoiser_dx12.dll, returning nullptr!
+[00:12:24.507409] [I] FfxApiProxy::InitFfxDx12_Denoiser LoadResult: false
+[00:12:24.507413] [I] 
+[00:12:24.508312] [W] Util::LoadProxyLibrary Can't find amd_fidelityfx_radiancecache_dx12.dll, returning nullptr!
+[00:12:24.508317] [I] FfxApiProxy::InitFfxDx12_Radiance LoadResult: false
+[00:12:24.508320] [I] FfxApiProxy::InitFfxDx12 LoadResult: false
+[00:12:24.508323] [I] 
+[00:12:24.509179] [W] Util::LoadProxyLibrary Can't find amd_fidelityfx_upscaler_dx12.dll, returning nullptr!
+[00:12:24.509183] [I] FfxApiProxy::InitFfxDx12_SR LoadResult: false
+[00:12:24.509186] [I] 
+[00:12:24.510051] [W] Util::LoadProxyLibrary Can't find amd_fidelityfx_framegeneration_dx12.dll, returning nullptr!
+[00:12:24.510055] [I] FfxApiProxy::InitFfxDx12_FG LoadResult: false
+[00:12:24.510058] [I] 
+[00:12:24.510869] [W] Util::LoadProxyLibrary Can't find amd_fidelityfx_denoiser_dx12.dll, returning nullptr!
+[00:12:24.510873] [I] FfxApiProxy::InitFfxDx12_Denoiser LoadResult: false
+[00:12:24.510875] [I] 
+[00:12:24.511720] [W] Util::LoadProxyLibrary Can't find amd_fidelityfx_radiancecache_dx12.dll, returning nullptr!
+[00:12:24.511724] [I] FfxApiProxy::InitFfxDx12_Radiance LoadResult: false
+[00:12:24.512570] [W] Util::LoadProxyLibrary Can't find libxess.dll, returning nullptr!
+[00:12:24.512616] [I] XeSSProxy::InitXeSS LoadResult: false
+[00:12:24.513445] [W] Util::LoadProxyLibrary Can't find libxess_dx11.dll, returning nullptr!
+[00:12:24.513452] [I] XeSSProxy::InitXeSSDx11 LoadResult: false
+[00:12:24.514279] [W] Util::LoadProxyLibrary Can't find libxell.dll, returning nullptr!
+[00:12:24.514286] [I] NVNGXProxy::InitNVNGX 
+[00:12:24.514711] [I] Util::LoadProxyLibrary _nvngx.dll loaded from Opti dll path: D:\a\optiscaler-dlss5\optiscaler-dlss5\tests\stress\run\_nvngx.dll
+[00:12:24.514719] [I] NVNGXProxy::InitNVNGX Loaded from D:\a\optiscaler-dlss5\optiscaler-dlss5\tests\stress\run\_nvngx.dll
+[00:12:24.514722] [I] NVNGXProxy::InitNVNGX Getting nvngx method addresses
+[00:12:24.514845] [I] 
+[00:12:24.514861] [W] DllMain Nvngx replacement not found!
+[00:12:24.514864] [I] 
+[00:12:24.514880] [I] HookFSR2ExeInputs Trying to hook FSR2 methods
+[00:12:24.514953] [I] HookFSR3ExeInputs Trying to hook FSR3 methods
+[00:12:24.514986] [I] 
+[00:12:24.514989] [I] Init done
+[00:12:24.514991] [I] ---------------------------------------------
+[00:12:24.514994] [I] 
+[00:12:24.532946] [I] Detected GPUs:
+                      Microsoft Basic Render Driver
+                          vendorId: 1414, deviceId: 8C, VRAM: 0MB
+                          dxgi is dxvk: false, d3d12 is vkd3d-proton: false
+                          Upscaler support - fsr4: false, dlss: false
+                      Microsoft Basic Render Driver
+                          vendorId: 1414, deviceId: 8C, VRAM: 0MB
+                          dxgi is dxvk: false, d3d12 is vkd3d-proton: false
+                          Upscaler support - fsr4: false, dlss: false
+
+[00:12:24.538572] [I] hkD3D12CreateDevice Adapter Desc: Microsoft Basic Render Driver
+[00:12:24.538595] [W] hkD3D12CreateDevice D3D12Device created with non-primary GPU
+[00:12:24.551470] [I] D3D12Hooks::CaptureDevice Captured D3D12 device from command queue: 216AE2F66F0
+[00:12:24.551717] [W] FGHooks::CreateSwapChainForHwnd Can't init FG Feature or invalid FGOutput setting!
+[00:12:24.554806] [I] WrappedIDXGISwapChain4::WrappedIDXGISwapChain4 1 created, real: 216AE40EF50, refCount: 1
+[00:12:24.601443] [I] NVNGXClients::Add game.exe
+[00:12:24.601506] [I] NVSDK_NGX_D3D12_Init_ProjectID InProjectId: a0f57b54-1daf-4934-90ae-c4035c19df04
+[00:12:24.601511] [I] NVSDK_NGX_D3D12_Init_ProjectID InEngineType: 0
+[00:12:24.601515] [I] NVSDK_NGX_D3D12_Init_ProjectID InEngineVersion: 1.0
+[00:12:24.601603] [I] NVSDK_NGX_D3D12_Init_Ext AppId: 4919, Device: 216AE2F66F0
+[00:12:24.601609] [I] NVSDK_NGX_D3D12_Init_Ext SDK: 15
+[00:12:24.601618] [I] NVSDK_NGX_D3D12_Init_Ext InApplicationDataPath .
+[00:12:24.602512] [I] TryCreateOptiFeature Creating OptiScaler feature, HandleId: 1000000
+[00:12:24.602531] [I] TryCreateOptiFeature Creating FSR 2.1.2 upscaler feature
+[00:12:24.602582] [I] IFeature::SetHandle Handle: 1000000
+[00:12:24.602648] [I] IFeature::SetInitParameters Init Flag AutoExposure: false
+[00:12:24.602652] [I] IFeature::SetInitParameters Init Flag DepthInverted: true
+[00:12:24.602655] [I] IFeature::SetInitParameters Init Flag DepthInfinite: false
+[00:12:24.602658] [I] IFeature::SetInitParameters Init Flag IsHdr: true
+[00:12:24.602661] [I] IFeature::SetInitParameters Init Flag JitteredMV: false
+[00:12:24.602664] [I] IFeature::SetInitParameters Init Flag LowResMV: false
+[00:12:24.602667] [I] IFeature::SetInitParameters Init Flag SharpenEnabled: false
+[00:12:24.602670] [I] IFeature::SetInitParameters Init Flag DynamicResolution: false
+[00:12:24.602681] [I] IFeature::SetInitParameters Render Resolution: 320x180, Display Resolution 320x180, Quality: 5
+[00:12:24.627118] [I] DlssNr::EvaluateAfterUpscale DLSS-NR reached through the game's DLSS input
+[00:12:24.627153] [I] DlssNr::ReadFrameInfo DLSS-NR exposure from the game: DLSS.Pre.Exposure not supplied, ExposureTexture not supplied, auto-exposure flag clear
+[00:12:24.627347] [I] LibraryLoadHooks::LoadLibraryCheckW nvapi64.dll call!
+[00:12:24.627391] [I] NvApiHooks::Hook NvAPI_QueryInterface found, hooking!
+[00:12:24.641182] [I] OptiInput::Initialize Initialize requested target:0xa01e4 input:0x0 isUwp:0 useSubclass:1 currentPid:7512
+[00:12:24.641264] [I] OptiInput::SetTargetWindow target window set hwnd:0xa01e4 root:0xa01e4 pid:7512 tid:3832 currentPid:7512 external:0 isUwp:0 useSubclass:1
+[00:12:24.641274] [I] OptiInput::SetInputWindow input window set hwnd:0xa01e4 root:0xa01e4 pid:7512 tid:3832 explicitInput:0 useSubclass:1
+[00:12:24.641298] [I] OptiInput::InstallWindowSubclass subclass installed hwnd:0xa01e4 previousWndProc:4294902087 optiWndProc:140722294057904
+[00:12:24.641305] [I] OptiInput::InstallHooks installing Win32 input hooks currentPid:7512 targetPid:7512 inputPid:7512
+[00:12:24.641370] [I] OptiInput::InstallHooks Win32 message hooks installed
+[00:12:24.641415] [I] OptiInput::InstallHooks Win32 key state hooks installed
+[00:12:24.641444] [I] OptiInput::InstallHooks Win32 GetMessagePos hooks installed
+[00:12:24.641471] [I] OptiInput::InstallHooks Win32 clip cursor hooks installed
+[00:12:24.641523] [I] OptiInput::InstallHooks Win32 message hooks installed
+[00:12:24.641562] [I] OptiInput::InstallHooks Win32 raw input hooks installed
+[00:12:24.641592] [I] OptiInput::InstallHooks Win32 windows input hooks installed
+[00:12:24.641614] [I] OptiInput::InstallHooks Win32 position input hooks installed
+[00:12:24.641619] [I] OptiInput::Initialize Initialize completed hooksInstalled:1 target:0xa01e4 targetPid:7512 input:0xa01e4 inputPid:7512 externalTarget:0 subclassed:1
+[00:12:24.641673] [I] MenuHdrCheck Output HDR: false, UI Mode: SDR
+[00:12:24.643493] [I] DlssNr::SmoothFrame DLSS-NR: our own code held a frame of 17 ms for 13.1 ms: 10.7 of them in "before the pass", at work for 90% of that; 0 frames after a new start, 0 after another Speed, video memory 0.00 of 0.00 GB given
+[00:12:24.643526] [I] FeatureProvider_Dx12::ChangeFeature changeBackend is true, counter: 1
+[00:12:24.643534] [I] FeatureProvider_Dx12::ChangeFeature changing backend to FSR 2.1.2
+[00:12:24.643775] [I] CreateRenderTargetDx12 done!
+[00:12:24.644222] [I] FeatureProvider_Dx12::ChangeFeature changeBackend is true, counter: 2
+[00:12:24.644238] [I] FeatureProvider_Dx12::ChangeFeature Creating new FSR 2.1.2 upscaler
+[00:12:24.644275] [I] IFeature::SetHandle Handle: 1000000
+[00:12:24.644283] [I] IFeature::SetInitParameters AutoExposure flag overrided by OptiScaler: true
+[00:12:24.644288] [I] IFeature::SetInitParameters Init Flag AutoExposure: true
+[00:12:24.644292] [I] IFeature::SetInitParameters Init Flag DepthInverted: true
+[00:12:24.644295] [I] IFeature::SetInitParameters Init Flag DepthInfinite: false
+[00:12:24.644300] [I] IFeature::SetInitParameters Init Flag IsHdr: true
+[00:12:24.644303] [I] IFeature::SetInitParameters Init Flag JitteredMV: false
+[00:12:24.644307] [I] IFeature::SetInitParameters Init Flag LowResMV: false
+[00:12:24.644311] [I] IFeature::SetInitParameters Init Flag SharpenEnabled: false
+[00:12:24.644315] [I] IFeature::SetInitParameters Init Flag DynamicResolution: false
+[00:12:24.644324] [I] IFeature::SetInitParameters Render Resolution: 320x180, Display Resolution 320x180, Quality: 5
+[00:12:24.653998] [I] FeatureProvider_Dx12::ChangeFeature changeBackend is true, counter: 3
+[00:12:24.657358] [I] FeatureProvider_Dx12::ChangeFeature init successful for FSR 2.1.2, upscaler changed
+[00:12:24.666745] [I] OptiInput::`anonymous-namespace'::InstallXInputModuleHooks XInput hooks installed module:0x7ffc9cfa0000 getState:1 getStateEx:1 getKeystroke:1 setState:1
+[00:12:24.668179] [I] MenuHdrCheck Output HDR: false, UI Mode: SDR
+[00:12:25.657370] [I] DlssNr_Dx12::Dispatch DLSS-NR guides: depth inverted, motion vector scale 1 x 1, guides 320x180 for a 320x180 frame
+[00:12:25.657470] [I] Util::FindFilePath nvngx.dll_dlssnr.dll found at D:\a\optiscaler-dlss5\optiscaler-dlss5\tests\stress\run
+[00:12:25.658344] [I] `anonymous-namespace'::EnsureForwarder DLSS-NR forwarder loaded from D:\a\optiscaler-dlss5\optiscaler-dlss5\tests\stress\run\nvngx.dll_dlssnr.dll
+[00:12:25.658367] [I] NVNGXProxy::InitDx12Module module.D3D12_Init_ProjectID!
+[00:12:25.658381] [I] NVNGXProxy::InitDx12Module result: 1
+[00:12:25.658394] [I] `anonymous-namespace'::DiscoverFloatSlot DLSS-NR float parameters go through vtable slot 6
+[00:12:25.660396] [I] `anonymous-namespace'::ReportSkipOnce DLSS-NR did not run: the size of the picture has just changed
+[00:12:25.760700] [I] DlssNr_Dx12::Dispatch DLSS-NR: white point meter up, 64x64 tiles
+[00:12:25.760828] [I] Util::FindFilePath nvngx_dlssnr.dll found at D:\a\optiscaler-dlss5\optiscaler-dlss5\tests\stress\run
+[00:12:25.761820] [I] DlssNr_Dx12::Dispatch DLSS-NR running at 320x180, guides 320x180 (preset 0, intensity 1, style 0)
+[00:12:25.764947] [I] DlssNr::SmoothFrame DLSS-NR: our own code held a frame of 30 ms for 28.4 ms: 28.4 of them in "the set-up", at work for 6% of that; 0 frames after a new start, 0 after another Speed, video memory 0.08 of 7.35 GB given
+[00:12:25.765183] [I] DlssNr_Dx12::Dispatch DLSS-NR: the game's DLSS buffer is linear HDR so the colour transform is on
+[00:12:25.765441] [I] DlssNr_Dx12::Dispatch DLSS-NR exposure: option switched on, held reading discarded
+[00:12:25.765724] [I] DlssNr_Dx12::Dispatch DLSS-NR composition: paper white 1.00x (0: live, from the game's exposure), detail 1.00, colour 1.00, guard 2.0x, colour transform on (linear HDR), transfer matched residual, model 320x180, debug view 0, compare 0
+[00:12:26.564206] [I] `anonymous-namespace'::CheckCaptureTrigger DLSS-NR live setting Enabled = 0
+[00:12:26.564443] [I] `anonymous-namespace'::ReportSkipOnce DLSS-NR did not run: it is switched off
+[00:12:26.564873] [I] Util::FindFilePath nvngx_dlssnr.dll found at D:\a\optiscaler-dlss5\optiscaler-dlss5\tests\stress\run
+[00:12:28.234962] [I] NVSDK_NGX_D3D12_ReleaseFeature releasing feature with id 1000000
+[00:12:28.303541] [I] 
+[00:12:28.303572] [I] DLL_PROCESS_DETACH
+[00:12:28.303577] [I] Unloading OptiScaler

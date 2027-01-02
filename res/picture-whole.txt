@@ -1,0 +1,10 @@
+device 000001CCEB135640, 0x00000000
+frame 0: still 1
+now, frame 36: memory 190 MB, video 87 MB, handles 359, models made 1, let go 0, at once 1, runs 27
+frame 60: reset 
+28.6 frames a second
+end, frame 157: memory 193 MB, video 83 MB, handles 359, models made 1, let go 0, at once 1, runs 146
+frame 158: the device is let go, 208 references are left
+over: 0 wrong
+0.012 apart, 0 that are no number
+code 0

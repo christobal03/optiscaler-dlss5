@@ -1,0 +1,10 @@
+device 000001FE07E053D0, 0x00000000
+frame 0: still 1
+now, frame 36: memory 284 MB, video 109 MB, handles 360, models made 3, let go 0, at once 3, runs 12
+frame 60: reset 
+11.5 frames a second
+end, frame 157: memory 271 MB, video 109 MB, handles 360, models made 3, let go 0, at once 3, runs 59
+frame 158: the device is let go, 603 references are left
+over: 0 wrong
+0.286 apart, 0 that are no number
+code 0

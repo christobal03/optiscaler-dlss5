@@ -1,0 +1,6 @@
+frame 60: two 1
+frame 150: split 1
+frame 240: two 0
+end: models made 1, let go 0, at once 1, runs 191
+over: 0 wrong
+code 0

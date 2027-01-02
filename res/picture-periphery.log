@@ -1,0 +1,91 @@
+[00:47:36.137117] [W] OptiScaler v10.0.1-dev (d5386e5) (20270102_000453) loaded
+[00:47:36.137159] [W] ---------------------------------
+[00:47:36.137167] [W] OptiScaler is freely downloadable from
+[00:47:36.137170] [W] GitHub : https://github.com/optiscaler/OptiScaler/releases
+[00:47:36.137173] [W] Nexus  : https://www.nexusmods.com/site/mods/986
+[00:47:36.137175] [W] If you paid for these files, you've been scammed!
+[00:47:36.137177] [W] DO NOT USE IN MULTIPLAYER GAMES
+[00:47:36.137180] [I] 
+[00:47:36.137184] [I] LogLevel: 2
+[00:47:36.137190] [I] 
+[00:47:36.137204] [I] Windows version: Windows 11 (10.0.26100)
+[00:47:36.137206] [I] 
+[00:47:36.137209] [I] Config parameters:
+[00:47:36.137213] [I] Upscalers.Dx11Upscaler: fsr21_12
+[00:47:36.137216] [I] Upscalers.Dx12Upscaler: fsr21
+[00:47:36.137218] [I] DlssNr.Enabled: true
+[00:47:36.137220] [I] DlssNr.Periphery: true
+[00:47:36.137222] [I] DlssNr.TestTools: true
+[00:47:36.137225] [I] DlssNr.SafeStart: false
+[00:47:36.137227] [I] Log.LogToFile: true
+[00:47:36.137229] [I] Log.LogLevel: 2
+[00:47:36.137231] [I] Menu.DisableSplash: true
+[00:47:36.137233] [I] Hotfix.CheckForUpdate: false
+[00:47:36.137236] [I] 
+[00:47:36.137239] [I] Setting DllPath to D:\a\optiscaler-dlss5\optiscaler-dlss5\tests\stress\run
+[00:47:36.137242] [I] 
+[00:47:36.137298] [I] 
+[00:47:36.137310] [W] IsRunningOnWine Wine not detected
+[00:47:36.137355] [I] 
+[00:47:36.137388] [I] CheckQuirks Game's Exe: game.exe
+[00:47:36.137391] [I] CheckQuirks Game Name: 
+[00:47:36.137394] [I] CheckQuirks Game Version: 
+[00:47:36.137397] [I] CheckQuirks Game Engine: Other
+[00:47:36.137463] [I] 
+[00:47:36.137465] [I] Check for DLSS files
+[00:47:36.138266] [I] 
+[00:47:36.139697] [I] CheckWorkingMode OptiScaler working as winmm.dll, system dll loaded
+[00:47:36.139811] [I] Config::CheckUpscalerFiles nvngx.dll found in game folder
+[00:47:36.140101] [W] Config::CheckUpscalerFiles libxess.dll not found!
+[00:47:36.141629] [I] CheckAgilitySDK  
+[00:47:36.141642] [I] CheckAgilitySDK Agility SDK Version: 616
+[00:47:36.141647] [I] CheckAgilitySDK Agility SDK Path: .\D3D12\
+[00:47:36.141652] [I] 
+[00:47:36.142758] [W] Util::LoadProxyLibrary Can't find amd_fidelityfx_loader_dx12.dll, returning nullptr!
+[00:47:36.143663] [W] Util::LoadProxyLibrary Can't find amd_fidelityfx_dx12.dll, returning nullptr!
+[00:47:36.143670] [I] 
+[00:47:36.144546] [W] Util::LoadProxyLibrary Can't find amd_fidelityfx_upscaler_dx12.dll, returning nullptr!
+[00:47:36.144550] [I] FfxApiProxy::InitFfxDx12_SR LoadResult: false
+[00:47:36.144554] [I] 
+[00:47:36.145455] [W] Util::LoadProxyLibrary Can't find amd_fidelityfx_framegeneration_dx12.dll, returning nullptr!
+[00:47:36.145459] [I] FfxApiProxy::InitFfxDx12_FG LoadResult: false
+[00:47:36.145462] [I] 
+[00:47:36.146277] [W] Util::LoadProxyLibrary Can't find amd_fidelityfx_denoiser_dx12.dll, returning nullptr!
+[00:47:36.146282] [I] FfxApiProxy::InitFfxDx12_Denoiser LoadResult: false
+[00:47:36.146285] [I] 
+[00:47:36.147469] [W] Util::LoadProxyLibrary Can't find amd_fidelityfx_radiancecache_dx12.dll, returning nullptr!
+[00:47:36.147480] [I] FfxApiProxy::InitFfxDx12_Radiance LoadResult: false
+[00:47:36.147483] [I] FfxApiProxy::InitFfxDx12 LoadResult: false
+[00:47:36.147486] [I] 
+[00:47:36.148305] [W] Util::LoadProxyLibrary Can't find amd_fidelityfx_upscaler_dx12.dll, returning nullptr!
+[00:47:36.148309] [I] FfxApiProxy::InitFfxDx12_SR LoadResult: false
+[00:47:36.148311] [I] 
+[00:47:36.149158] [W] Util::LoadProxyLibrary Can't find amd_fidelityfx_framegeneration_dx12.dll, returning nullptr!
+[00:47:36.149162] [I] FfxApiProxy::InitFfxDx12_FG LoadResult: false
+[00:47:36.149165] [I] 
+[00:47:36.149959] [W] Util::LoadProxyLibrary Can't find amd_fidelityfx_denoiser_dx12.dll, returning nullptr!
+[00:47:36.149962] [I] FfxApiProxy::InitFfxDx12_Denoiser LoadResult: false
+[00:47:36.149965] [I] 
+[00:47:36.150790] [W] Util::LoadProxyLibrary Can't find amd_fidelityfx_radiancecache_dx12.dll, returning nullptr!
+[00:47:36.150794] [I] FfxApiProxy::InitFfxDx12_Radiance LoadResult: false
+[00:47:36.151643] [W] Util::LoadProxyLibrary Can't find libxess.dll, returning nullptr!
+[00:47:36.151654] [I] XeSSProxy::InitXeSS LoadResult: false
+[00:47:36.152445] [W] Util::LoadProxyLibrary Can't find libxess_dx11.dll, returning nullptr!
+[00:47:36.152449] [I] XeSSProxy::InitXeSSDx11 LoadResult: false
+[00:47:36.153254] [W] Util::LoadProxyLibrary Can't find libxell.dll, returning nullptr!
+[00:47:36.153261] [I] NVNGXProxy::InitNVNGX 
+[00:47:36.153618] [I] Util::LoadProxyLibrary _nvngx.dll loaded from Opti dll path: D:\a\optiscaler-dlss5\optiscaler-dlss5\tests\stress\run\_nvngx.dll
+[00:47:36.153625] [I] NVNGXProxy::InitNVNGX Loaded from D:\a\optiscaler-dlss5\optiscaler-dlss5\tests\stress\run\_nvngx.dll
+[00:47:36.153628] [I] NVNGXProxy::InitNVNGX Getting nvngx method addresses
+[00:47:36.153748] [I] 
+[00:47:36.153763] [W] DllMain Nvngx replacement not found!
+[00:47:36.153766] [I] 
+[00:47:36.153781] [I] HookFSR2ExeInputs Trying to hook FSR2 methods
+[00:47:36.153852] [I] HookFSR3ExeInputs Trying to hook FSR3 methods
+[00:47:36.153884] [I] 
+[00:47:36.153886] [I] Init done
+[00:47:36.153889] [I] ---------------------------------------------
+[00:47:36.153891] [I] 
+[00:47:36.157923] [I] 
+[00:47:36.157933] [I] DLL_PROCESS_DETACH
+[00:47:36.157936] [I] Unloading OptiScaler

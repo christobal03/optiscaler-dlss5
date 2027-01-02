@@ -1,0 +1,10 @@
+the debug layer is on
+device 00000251F369A2E0, 0x00000000
+now, frame 36: memory 190 MB, video 87 MB, handles 368, models made 1, let go 0, at once 1, runs 27
+frame 100: ngx 
+frame 200: ngx 
+27.6 frames a second
+end, frame 313: memory 195 MB, video 83 MB, handles 371, models made 1, let go 0, at once 1, runs 296
+frame 314: the device is let go, 208 references are left
+over: 0 wrong
+code 0

@@ -1,0 +1,30 @@
+the debug layer is on
+device 0000024CBE7536D0, 0x00000000
+frame 0: set Enabled=0
+now, frame 36: memory 180 MB, video 86 MB, handles 367, models made 1, let go 0, at once 1, runs 27
+frame 150: lost 
+  still there, 14 times: 	Live ID3D12CommandAllocator at , Refcount: 1, IntRef: 0
+  still there, 2 times: 	Live ID3D12CommandAllocator at , Refcount: 1, IntRef: 1
+  still there, 1 times: 	Live ID3D12CommandQueue at , Refcount: 0, IntRef: 1
+  still there, 63 times: 	Live ID3D12DescriptorHeap at , Refcount: 1, IntRef: 0
+  still there, 1 times: 	Live ID3D12Fence at , Name: Internal D3D12 Debug Fence, Refcount: 0, IntRef: 1
+  still there, 1 times: 	Live ID3D12Fence at , Name: Internal D3D12 Debug Fence, Refcount: 0, IntRef: 17
+  still there, 1 times: 	Live ID3D12Fence at , Refcount: 0, IntRef: 1
+  still there, 1 times: 	Live ID3D12GraphicsCommandList at , Refcount: 0, IntRef: 1
+  still there, 1 times: 	Live ID3D12GraphicsCommandList at , Refcount: 1, IntRef: 0
+  still there, 9 times: 	Live ID3D12Heap at , Refcount: 0, IntRef: 1
+  still there, 2 times: 	Live ID3D12PipelineState at , Refcount: 0, IntRef: 1
+  still there, 7 times: 	Live ID3D12PipelineState at , Refcount: 1, IntRef: 0
+  still there, 8 times: 	Live ID3D12QueryHeap at , Refcount: 1, IntRef: 0
+  still there, 1 times: 	Live ID3D12Resource at , Refcount: 0, IntRef: 1
+  still there, 8 times: 	Live ID3D12Resource at , Refcount: 1, IntRef: 0
+  still there, 1 times: 	Live ID3D12RootSignature at , Refcount: 0, IntRef: 2
+  still there, 2 times: 	Live ID3D12RootSignature at , Refcount: 1, IntRef: 1
+  still there, 1 times: 	Live ID3D12RootSignature at , Refcount: 1, IntRef: 3
+  still there, 1 times: 	Live ID3D12RootSignature at , Refcount: 2, IntRef: 2
+  still there, 1 times: 	Live ID3D12ShaderCacheSession at , Refcount: 0, IntRef: 1
+  still there, 1 times: Live ID3D12Device at , Refcount: 109
+frame 155: the device is let go, 107 references are left
+no device, 0x887A0005
+over: no new device after the loss, and nothing fell over
+code 0

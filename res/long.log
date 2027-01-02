@@ -1,0 +1,273 @@
+[00:35:49.944667] [W] OptiScaler v10.0.1-dev (d5386e5) (20270102_000453) loaded
+[00:35:49.944721] [W] ---------------------------------
+[00:35:49.944734] [W] OptiScaler is freely downloadable from
+[00:35:49.944741] [W] GitHub : https://github.com/optiscaler/OptiScaler/releases
+[00:35:49.944747] [W] Nexus  : https://www.nexusmods.com/site/mods/986
+[00:35:49.944753] [W] If you paid for these files, you've been scammed!
+[00:35:49.944759] [W] DO NOT USE IN MULTIPLAYER GAMES
+[00:35:49.944765] [I] 
+[00:35:49.944773] [I] LogLevel: 2
+[00:35:49.944783] [I] 
+[00:35:49.944800] [I] Windows version: Windows 11 (10.0.26100)
+[00:35:49.944806] [I] 
+[00:35:49.944812] [I] Config parameters:
+[00:35:49.944820] [I] Upscalers.Dx11Upscaler: fsr21_12
+[00:35:49.944997] [I] Upscalers.Dx12Upscaler: fsr21
+[00:35:49.945002] [I] DlssNr.Enabled: true
+[00:35:49.945004] [I] DlssNr.Pace: 4
+[00:35:49.945006] [I] DlssNr.TestTools: true
+[00:35:49.945009] [I] DlssNr.Passes: 2
+[00:35:49.945011] [I] DlssNr.CacheEnabled: true
+[00:35:49.945013] [I] DlssNr.SafeStart: false
+[00:35:49.945016] [I] Log.LogToFile: true
+[00:35:49.945018] [I] Log.LogLevel: 2
+[00:35:49.945020] [I] Menu.DisableSplash: true
+[00:35:49.945023] [I] Hotfix.CheckForUpdate: false
+[00:35:49.945026] [I] 
+[00:35:49.945030] [I] Setting DllPath to D:\a\optiscaler-dlss5\optiscaler-dlss5\tests\stress\run
+[00:35:49.945032] [I] 
+[00:35:49.945094] [I] 
+[00:35:49.945107] [W] IsRunningOnWine Wine not detected
+[00:35:49.945156] [I] 
+[00:35:49.945195] [I] CheckQuirks Game's Exe: game.exe
+[00:35:49.945198] [I] CheckQuirks Game Name: 
+[00:35:49.945200] [I] CheckQuirks Game Version: 
+[00:35:49.945203] [I] CheckQuirks Game Engine: Other
+[00:35:49.945273] [I] 
+[00:35:49.945276] [I] Check for DLSS files
+[00:35:49.946151] [I] 
+[00:35:49.947658] [I] CheckWorkingMode OptiScaler working as winmm.dll, system dll loaded
+[00:35:49.947773] [I] Config::CheckUpscalerFiles nvngx.dll found in game folder
+[00:35:49.948096] [W] Config::CheckUpscalerFiles libxess.dll not found!
+[00:35:49.949816] [I] CheckAgilitySDK  
+[00:35:49.949830] [I] CheckAgilitySDK Agility SDK Version: 616
+[00:35:49.949835] [I] CheckAgilitySDK Agility SDK Path: .\D3D12\
+[00:35:49.949841] [I] 
+[00:35:49.951494] [W] Util::LoadProxyLibrary Can't find amd_fidelityfx_loader_dx12.dll, returning nullptr!
+[00:35:49.952808] [W] Util::LoadProxyLibrary Can't find amd_fidelityfx_dx12.dll, returning nullptr!
+[00:35:49.952817] [I] 
+[00:35:49.953850] [W] Util::LoadProxyLibrary Can't find amd_fidelityfx_upscaler_dx12.dll, returning nullptr!
+[00:35:49.953855] [I] FfxApiProxy::InitFfxDx12_SR LoadResult: false
+[00:35:49.953860] [I] 
+[00:35:49.954868] [W] Util::LoadProxyLibrary Can't find amd_fidelityfx_framegeneration_dx12.dll, returning nullptr!
+[00:35:49.954872] [I] FfxApiProxy::InitFfxDx12_FG LoadResult: false
+[00:35:49.954875] [I] 
+[00:35:49.955803] [W] Util::LoadProxyLibrary Can't find amd_fidelityfx_denoiser_dx12.dll, returning nullptr!
+[00:35:49.955810] [I] FfxApiProxy::InitFfxDx12_Denoiser LoadResult: false
+[00:35:49.955812] [I] 
+[00:35:49.956718] [W] Util::LoadProxyLibrary Can't find amd_fidelityfx_radiancecache_dx12.dll, returning nullptr!
+[00:35:49.956722] [I] FfxApiProxy::InitFfxDx12_Radiance LoadResult: false
+[00:35:49.956725] [I] FfxApiProxy::InitFfxDx12 LoadResult: false
+[00:35:49.956728] [I] 
+[00:35:49.957610] [W] Util::LoadProxyLibrary Can't find amd_fidelityfx_upscaler_dx12.dll, returning nullptr!
+[00:35:49.957614] [I] FfxApiProxy::InitFfxDx12_SR LoadResult: false
+[00:35:49.957617] [I] 
+[00:35:49.958503] [W] Util::LoadProxyLibrary Can't find amd_fidelityfx_framegeneration_dx12.dll, returning nullptr!
+[00:35:49.958507] [I] FfxApiProxy::InitFfxDx12_FG LoadResult: false
+[00:35:49.958510] [I] 
+[00:35:49.959362] [W] Util::LoadProxyLibrary Can't find amd_fidelityfx_denoiser_dx12.dll, returning nullptr!
+[00:35:49.959366] [I] FfxApiProxy::InitFfxDx12_Denoiser LoadResult: false
+[00:35:49.959368] [I] 
+[00:35:49.960243] [W] Util::LoadProxyLibrary Can't find amd_fidelityfx_radiancecache_dx12.dll, returning nullptr!
+[00:35:49.960300] [I] FfxApiProxy::InitFfxDx12_Radiance LoadResult: false
+[00:35:49.961218] [W] Util::LoadProxyLibrary Can't find libxess.dll, returning nullptr!
+[00:35:49.961226] [I] XeSSProxy::InitXeSS LoadResult: false
+[00:35:49.962072] [W] Util::LoadProxyLibrary Can't find libxess_dx11.dll, returning nullptr!
+[00:35:49.962076] [I] XeSSProxy::InitXeSSDx11 LoadResult: false
+[00:35:49.962882] [W] Util::LoadProxyLibrary Can't find libxell.dll, returning nullptr!
+[00:35:49.962889] [I] NVNGXProxy::InitNVNGX 
+[00:35:49.963397] [I] Util::LoadProxyLibrary _nvngx.dll loaded from Opti dll path: D:\a\optiscaler-dlss5\optiscaler-dlss5\tests\stress\run\_nvngx.dll
+[00:35:49.963406] [I] NVNGXProxy::InitNVNGX Loaded from D:\a\optiscaler-dlss5\optiscaler-dlss5\tests\stress\run\_nvngx.dll
+[00:35:49.963408] [I] NVNGXProxy::InitNVNGX Getting nvngx method addresses
+[00:35:49.963531] [I] 
+[00:35:49.963549] [W] DllMain Nvngx replacement not found!
+[00:35:49.963552] [I] 
+[00:35:49.963568] [I] HookFSR2ExeInputs Trying to hook FSR2 methods
+[00:35:49.963645] [I] HookFSR3ExeInputs Trying to hook FSR3 methods
+[00:35:49.963678] [I] 
+[00:35:49.963680] [I] Init done
+[00:35:49.963683] [I] ---------------------------------------------
+[00:35:49.963685] [I] 
+[00:35:49.982143] [I] Detected GPUs:
+                      Microsoft Basic Render Driver
+                          vendorId: 1414, deviceId: 8C, VRAM: 0MB
+                          dxgi is dxvk: false, d3d12 is vkd3d-proton: false
+                          Upscaler support - fsr4: false, dlss: false
+                      Microsoft Basic Render Driver
+                          vendorId: 1414, deviceId: 8C, VRAM: 0MB
+                          dxgi is dxvk: false, d3d12 is vkd3d-proton: false
+                          Upscaler support - fsr4: false, dlss: false
+
+[00:35:49.986479] [I] hkD3D12CreateDevice Adapter Desc: Microsoft Basic Render Driver
+[00:35:49.986502] [W] hkD3D12CreateDevice D3D12Device created with non-primary GPU
+[00:35:49.998549] [I] D3D12Hooks::CaptureDevice Captured D3D12 device from command queue: 28420D405A0
+[00:35:49.998936] [W] FGHooks::CreateSwapChainForHwnd Can't init FG Feature or invalid FGOutput setting!
+[00:35:50.002769] [I] WrappedIDXGISwapChain4::WrappedIDXGISwapChain4 1 created, real: 28420E23240, refCount: 1
+[00:35:50.050145] [I] NVNGXClients::Add game.exe
+[00:35:50.050206] [I] NVSDK_NGX_D3D12_Init_ProjectID InProjectId: a0f57b54-1daf-4934-90ae-c4035c19df04
+[00:35:50.050210] [I] NVSDK_NGX_D3D12_Init_ProjectID InEngineType: 0
+[00:35:50.050214] [I] NVSDK_NGX_D3D12_Init_ProjectID InEngineVersion: 1.0
+[00:35:50.050300] [I] NVSDK_NGX_D3D12_Init_Ext AppId: 4919, Device: 28420D405A0
+[00:35:50.050305] [I] NVSDK_NGX_D3D12_Init_Ext SDK: 15
+[00:35:50.050315] [I] NVSDK_NGX_D3D12_Init_Ext InApplicationDataPath .
+[00:35:50.050706] [I] TryCreateOptiFeature Creating OptiScaler feature, HandleId: 1000000
+[00:35:50.050718] [I] TryCreateOptiFeature Creating FSR 2.1.2 upscaler feature
+[00:35:50.050765] [I] IFeature::SetHandle Handle: 1000000
+[00:35:50.050841] [I] IFeature::SetInitParameters Init Flag AutoExposure: false
+[00:35:50.050845] [I] IFeature::SetInitParameters Init Flag DepthInverted: true
+[00:35:50.050848] [I] IFeature::SetInitParameters Init Flag DepthInfinite: false
+[00:35:50.050850] [I] IFeature::SetInitParameters Init Flag IsHdr: true
+[00:35:50.050854] [I] IFeature::SetInitParameters Init Flag JitteredMV: false
+[00:35:50.050857] [I] IFeature::SetInitParameters Init Flag LowResMV: false
+[00:35:50.050859] [I] IFeature::SetInitParameters Init Flag SharpenEnabled: false
+[00:35:50.050862] [I] IFeature::SetInitParameters Init Flag DynamicResolution: false
+[00:35:50.050873] [I] IFeature::SetInitParameters Render Resolution: 320x180, Display Resolution 320x180, Quality: 5
+[00:35:50.069754] [I] DlssNr::EvaluateAfterUpscale DLSS-NR reached through the game's DLSS input
+[00:35:50.069789] [I] DlssNr::ReadFrameInfo DLSS-NR exposure from the game: DLSS.Pre.Exposure not supplied, ExposureTexture not supplied, auto-exposure flag clear
+[00:35:50.070010] [I] LibraryLoadHooks::LoadLibraryCheckW nvapi64.dll call!
+[00:35:50.070040] [I] NvApiHooks::Hook NvAPI_QueryInterface found, hooking!
+[00:35:50.078592] [I] DlssNr_Dx12::Dispatch DLSS-NR: the game asked for a history reset (1 so far)
+[00:35:50.078631] [I] DlssNr_Dx12::Dispatch DLSS-NR guides: depth inverted, motion vector scale 1 x 1, guides 320x180 for a 320x180 frame
+[00:35:50.078677] [I] Util::FindFilePath nvngx.dll_dlssnr.dll found at D:\a\optiscaler-dlss5\optiscaler-dlss5\tests\stress\run
+[00:35:50.079324] [I] `anonymous-namespace'::EnsureForwarder DLSS-NR forwarder loaded from D:\a\optiscaler-dlss5\optiscaler-dlss5\tests\stress\run\nvngx.dll_dlssnr.dll
+[00:35:50.079344] [I] NVNGXProxy::InitDx12Module module.D3D12_Init_ProjectID!
+[00:35:50.079354] [I] NVNGXProxy::InitDx12Module result: 1
+[00:35:50.079361] [I] `anonymous-namespace'::DiscoverFloatSlot DLSS-NR float parameters go through vtable slot 6
+[00:35:50.081243] [I] `anonymous-namespace'::ReportSkipOnce DLSS-NR did not run: the size of the picture has just changed
+[00:35:50.082309] [I] OptiInput::Initialize Initialize requested target:0x1101dc input:0x0 isUwp:0 useSubclass:1 currentPid:9764
+[00:35:50.082329] [I] OptiInput::SetTargetWindow target window set hwnd:0x1101dc root:0x1101dc pid:9764 tid:7600 currentPid:9764 external:0 isUwp:0 useSubclass:1
+[00:35:50.082336] [I] OptiInput::SetInputWindow input window set hwnd:0x1101dc root:0x1101dc pid:9764 tid:7600 explicitInput:0 useSubclass:1
+[00:35:50.082358] [I] OptiInput::InstallWindowSubclass subclass installed hwnd:0x1101dc previousWndProc:4294902311 optiWndProc:140722311359408
+[00:35:50.082365] [I] OptiInput::InstallHooks installing Win32 input hooks currentPid:9764 targetPid:9764 inputPid:9764
+[00:35:50.082431] [I] OptiInput::InstallHooks Win32 message hooks installed
+[00:35:50.082473] [I] OptiInput::InstallHooks Win32 key state hooks installed
+[00:35:50.082503] [I] OptiInput::InstallHooks Win32 GetMessagePos hooks installed
+[00:35:50.082527] [I] OptiInput::InstallHooks Win32 clip cursor hooks installed
+[00:35:50.082583] [I] OptiInput::InstallHooks Win32 message hooks installed
+[00:35:50.082621] [I] OptiInput::InstallHooks Win32 raw input hooks installed
+[00:35:50.082647] [I] OptiInput::InstallHooks Win32 windows input hooks installed
+[00:35:50.082672] [I] OptiInput::InstallHooks Win32 position input hooks installed
+[00:35:50.082677] [I] OptiInput::Initialize Initialize completed hooksInstalled:1 target:0x1101dc targetPid:9764 input:0x1101dc inputPid:9764 externalTarget:0 subclassed:1
+[00:35:50.082733] [I] MenuHdrCheck Output HDR: false, UI Mode: SDR
+[00:35:50.084773] [I] DlssNr::SmoothFrame DLSS-NR: our own code held a frame of 15 ms for 11.6 ms: 8.8 of them in "before the pass", at work for 87% of that; 0 frames after a new start, 0 after another Speed, video memory 0.00 of 0.00 GB given
+[00:35:50.084802] [I] FeatureProvider_Dx12::ChangeFeature changeBackend is true, counter: 1
+[00:35:50.084807] [I] FeatureProvider_Dx12::ChangeFeature changing backend to FSR 2.1.2
+[00:35:50.085057] [I] CreateRenderTargetDx12 done!
+[00:35:50.085566] [I] FeatureProvider_Dx12::ChangeFeature changeBackend is true, counter: 2
+[00:35:50.085580] [I] FeatureProvider_Dx12::ChangeFeature Creating new FSR 2.1.2 upscaler
+[00:35:50.085616] [I] IFeature::SetHandle Handle: 1000000
+[00:35:50.085623] [I] IFeature::SetInitParameters AutoExposure flag overrided by OptiScaler: true
+[00:35:50.085629] [I] IFeature::SetInitParameters Init Flag AutoExposure: true
+[00:35:50.085632] [I] IFeature::SetInitParameters Init Flag DepthInverted: true
+[00:35:50.085635] [I] IFeature::SetInitParameters Init Flag DepthInfinite: false
+[00:35:50.085638] [I] IFeature::SetInitParameters Init Flag IsHdr: true
+[00:35:50.085641] [I] IFeature::SetInitParameters Init Flag JitteredMV: false
+[00:35:50.085643] [I] IFeature::SetInitParameters Init Flag LowResMV: false
+[00:35:50.085646] [I] IFeature::SetInitParameters Init Flag SharpenEnabled: false
+[00:35:50.085649] [I] IFeature::SetInitParameters Init Flag DynamicResolution: false
+[00:35:50.085667] [I] IFeature::SetInitParameters Render Resolution: 320x180, Display Resolution 320x180, Quality: 5
+[00:35:50.093705] [I] FeatureProvider_Dx12::ChangeFeature changeBackend is true, counter: 3
+[00:35:50.096853] [I] FeatureProvider_Dx12::ChangeFeature init successful for FSR 2.1.2, upscaler changed
+[00:35:50.097456] [I] DlssNr_Dx12::Dispatch DLSS-NR: white point meter up, 64x64 tiles
+[00:35:50.097507] [I] Util::FindFilePath nvngx_dlssnr.dll found at D:\a\optiscaler-dlss5\optiscaler-dlss5\tests\stress\run
+[00:35:50.098216] [I] DlssNr_Dx12::Dispatch DLSS-NR running at 320x180, guides 320x180 (preset 0, intensity 1, style 0)
+[00:35:50.109319] [I] OptiInput::`anonymous-namespace'::InstallXInputModuleHooks XInput hooks installed module:0x7ffcaaf50000 getState:1 getStateEx:1 getKeystroke:1 setState:1
+[00:35:50.110699] [I] MenuHdrCheck Output HDR: false, UI Mode: SDR
+[00:35:50.176457] [I] DlssNr_Dx12::Dispatch DLSS-NR: the game's DLSS buffer is linear HDR so the colour transform is on
+[00:35:50.176722] [I] DlssNr_Dx12::Dispatch DLSS-NR exposure: option switched on, held reading discarded
+[00:35:50.255335] [I] DlssNrEditCache_Dx12::DlssNrEditCache_Dx12 DLSS-NR edit cache: shader ready
+[00:35:51.777910] [I] Util::FindFilePath nvngx_dlssnr.dll found at D:\a\optiscaler-dlss5\optiscaler-dlss5\tests\stress\run
+[00:35:51.777970] [I] Util::FindFilePath nvngx_dlssnr.dll found at D:\a\optiscaler-dlss5\optiscaler-dlss5\tests\stress\run
+[00:35:51.780310] [I] DlssNr_Dx12::Dispatch DLSS-NR: pass 2 built at 320x180, for up to 320x180 (Default), first evaluated next frame
+[00:35:51.780403] [I] DlssNr_Dx12::Dispatch DLSS-NR composition: paper white 1.00x (0: live, from the game's exposure), detail 1.00, colour 1.00, guard 2.0x, colour transform on (linear HDR), transfer matched residual, model 320x180, debug view 0, compare 0
+[00:35:52.031218] [I] DlssNr::SmoothFrame DLSS-NR: our own code held a frame of 1855 ms for 1774.1 ms: 1603.9 of them in "the set-up", at work for 99% of that; 1 frames after a new start, 1 after another Speed, video memory 0.00 of 0.00 GB given
+[00:35:54.079182] [I] DlssNr::SmoothFrame DLSS-NR: our own code held a frame of 132 ms for 57.0 ms: 56.7 of them in "the set-up", at work for 54% of that; 15 frames after a new start, 15 after another Speed, video memory 0.10 of 7.35 GB given
+[00:35:56.292775] [I] DlssNr::SmoothFrame DLSS-NR: our own code held a frame of 71 ms for 13.6 ms: 13.5 of them in "the set-up", at work for 3% of that; 40 frames after a new start, 40 after another Speed, video memory 0.11 of 7.35 GB given
+[00:36:00.039473] [I] DlssNr::SmoothFrame DLSS-NR: our own code held a frame of 82 ms for 9.3 ms: 7.7 of them in "after the model", at work for 1% of that; 82 frames after a new start, 82 after another Speed, video memory 0.11 of 7.35 GB given
+[00:36:00.755387] [I] DlssNr_Dx12::Dispatch::<lambda_7>::operator () DLSS-NR: the colours of what is on the screen are held, 320x180
+[00:36:03.199900] [I] DlssNr::SmoothFrame DLSS-NR: our own code held a frame of 86 ms for 9.4 ms: 7.7 of them in "holding the colours", at work for 0% of that; 117 frames after a new start, 117 after another Speed, video memory 0.11 of 7.35 GB given
+[00:36:06.433195] [I] DlssNr::SmoothFrame DLSS-NR: our own code held a frame of 85 ms for 9.0 ms: 7.3 of them in "after the model", at work for 1% of that; 153 frames after a new start, 153 after another Speed, video memory 0.11 of 7.35 GB given
+[00:36:12.249927] [I] DlssNr::SmoothFrame DLSS-NR: our own code held a frame of 88 ms for 9.4 ms: 7.6 of them in "holding the colours", at work for 1% of that; 217 frames after a new start, 217 after another Speed, video memory 0.11 of 7.35 GB given
+[00:36:14.317096] [I] DlssNr_Dx12::Dispatch::<lambda_27>::operator () DLSS-NR readback DLSSNR.Intensity -> 0 (we wrote 1, result 0xBAD00010)
+[00:36:14.317181] [I] DlssNr_Dx12::Dispatch::<lambda_27>::operator () DLSS-NR readback DLSSNR.LocalStructureStrength -> 0 (we wrote 1, result 0xBAD00010)
+[00:36:14.317206] [I] DlssNr_Dx12::Dispatch::<lambda_27>::operator () DLSS-NR readback DLSSNR.LocalToneStrength -> 0 (we wrote 1, result 0xBAD00010)
+[00:36:14.318599] [I] DlssNr_Dx12::Dispatch::<lambda_27>::operator () DLSS-NR readback DLSSNR.SkinStructureStrength -> 0 (we wrote -1, result 0xBAD00010)
+[00:36:16.662375] [I] DlssNr::SmoothFrame DLSS-NR: our own code held a frame of 78 ms for 8.5 ms: 7.8 of them in "after the model", at work for 1% of that; 266 frames after a new start, 266 after another Speed, video memory 0.11 of 7.35 GB given
+[00:36:19.736585] [I] DlssNr::SmoothFrame DLSS-NR: our own code held a frame of 70 ms for 9.5 ms: 7.8 of them in "after the model", at work for 1% of that; 300 frames after a new start, 300 after another Speed, video memory 0.11 of 7.35 GB given
+[00:36:20.094806] [I] `anonymous-namespace'::Rhythm DLSS-NR: 30 s: 11.1 fps, 125 / 70 ms, late 0% of the time, longest 238 ms; GPU 99%, game 38.8 ms, DLSS 5 49.9, 57.7 at most; x4, 2 passes, 100%; video memory 0.0 of 0.0 GB, the game 0.11 of 7.35
+[00:36:23.605938] [I] DlssNr::SmoothFrame DLSS-NR: our own code held a frame of 124 ms for 13.8 ms: 13.6 of them in "after the model", at work for 3% of that; 343 frames after a new start, 343 after another Speed, video memory 0.11 of 7.35 GB given
+[00:36:31.419316] [I] DlssNr::SmoothFrame DLSS-NR: our own code held a frame of 79 ms for 10.7 ms: 9.9 of them in "holding the colours", at work for 1% of that; 430 frames after a new start, 430 after another Speed, video memory 0.11 of 7.35 GB given
+[00:36:32.991810] [I] DlssNr::SmoothFrame DLSS-NR: our own code held a frame of 123 ms for 9.6 ms: 8.9 of them in "after the model", at work for 1% of that; 447 frames after a new start, 447 after another Speed, video memory 0.11 of 7.35 GB given
+[00:36:36.626189] [I] DlssNr::SmoothFrame DLSS-NR: our own code held a frame of 70 ms for 10.1 ms: 8.4 of them in "after the model", at work for 1% of that; 488 frames after a new start, 488 after another Speed, video memory 0.11 of 7.35 GB given
+[00:36:40.686666] [I] DlssNr::SmoothFrame DLSS-NR: our own code held a frame of 76 ms for 8.2 ms: 6.5 of them in "after the model", at work for 1% of that; 534 frames after a new start, 534 after another Speed, video memory 0.11 of 7.35 GB given
+[00:36:42.392095] [I] DlssNr::SmoothFrame DLSS-NR: our own code held a frame of 85 ms for 8.5 ms: 8.2 of them in "after the model", at work for 3% of that; 553 frames after a new start, 553 after another Speed, video memory 0.11 of 7.35 GB given
+[00:36:44.728752] [I] DlssNr::SmoothFrame DLSS-NR: our own code held a frame of 123 ms for 11.5 ms: 9.1 of them in "after the model", at work for 3% of that; 579 frames after a new start, 579 after another Speed, video memory 0.11 of 7.35 GB given
+[00:36:48.915253] [I] DlssNr::SmoothFrame DLSS-NR: our own code held a frame of 76 ms for 8.1 ms: 7.4 of them in "after the model", at work for 1% of that; 626 frames after a new start, 626 after another Speed, video memory 0.11 of 7.35 GB given
+[00:36:50.110506] [I] `anonymous-namespace'::Rhythm DLSS-NR: 30 s: 11.2 fps, 124 / 70 ms, late 0% of the time, longest 131 ms; GPU 94%, game 38.8 ms, DLSS 5 49.6, 57.4 at most; x4, 2 passes, 100%; video memory 0.0 of 0.0 GB, the game 0.11 of 7.35
+[00:36:50.983993] [I] DlssNr::SmoothFrame DLSS-NR: our own code held a frame of 84 ms for 10.5 ms: 9.1 of them in "after the model", at work for 3% of that; 649 frames after a new start, 649 after another Speed, video memory 0.11 of 7.35 GB given
+[00:36:53.602518] [I] DlssNr::SmoothFrame DLSS-NR: our own code held a frame of 76 ms for 8.7 ms: 8.0 of them in "after the model", at work for 1% of that; 678 frames after a new start, 678 after another Speed, video memory 0.11 of 7.35 GB given
+[00:36:55.751983] [I] DlssNr::SmoothFrame DLSS-NR: our own code held a frame of 78 ms for 8.5 ms: 6.8 of them in "after the model", at work for 1% of that; 702 frames after a new start, 702 after another Speed, video memory 0.11 of 7.35 GB given
+[00:36:59.598601] [I] DlssNr::SmoothFrame DLSS-NR: our own code held a frame of 83 ms for 10.1 ms: 7.6 of them in "holding the colours", at work for 0% of that; 745 frames after a new start, 745 after another Speed, video memory 0.11 of 7.35 GB given
+[00:37:05.532665] [I] DlssNr::SmoothFrame DLSS-NR: our own code held a frame of 69 ms for 8.7 ms: 7.0 of them in "after the model", at work for 1% of that; 812 frames after a new start, 812 after another Speed, video memory 0.11 of 7.35 GB given
+[00:37:07.662055] [I] DlssNr::SmoothFrame DLSS-NR: our own code held a frame of 82 ms for 11.2 ms: 9.1 of them in "after the model", at work for 1% of that; 836 frames after a new start, 836 after another Speed, video memory 0.11 of 7.35 GB given
+[00:37:19.301766] [I] DlssNr::SmoothFrame DLSS-NR: our own code held a frame of 67 ms for 9.0 ms: 8.3 of them in "after the model", at work for 1% of that; 968 frames after a new start, 968 after another Speed, video memory 0.11 of 7.35 GB given
+[00:37:20.156810] [I] `anonymous-namespace'::Rhythm DLSS-NR: 30 s: 11.4 fps, 121 / 69 ms, late 0% of the time, longest 132 ms; GPU 97%, game 36.5 ms, DLSS 5 49.2, 56.7 at most; x4, 2 passes, 100%; video memory 0.0 of 0.0 GB, the game 0.11 of 7.35
+[00:37:20.775545] [I] DlssNr::SmoothFrame DLSS-NR: our own code held a frame of 81 ms for 9.7 ms: 8.7 of them in "after the model", at work for 3% of that; 985 frames after a new start, 985 after another Speed, video memory 0.11 of 7.35 GB given
+[00:37:26.461615] [I] DlssNr::SmoothFrame DLSS-NR: our own code held a frame of 78 ms for 9.7 ms: 8.8 of them in "after the model", at work for 1% of that; 1050 frames after a new start, 1050 after another Speed, video memory 0.11 of 7.35 GB given
+[00:37:27.800787] [I] DlssNr::SmoothFrame DLSS-NR: our own code held a frame of 85 ms for 8.5 ms: 8.2 of them in "after the model", at work for 3% of that; 1065 frames after a new start, 1065 after another Speed, video memory 0.11 of 7.35 GB given
+[00:37:30.650107] [I] DlssNr::SmoothFrame DLSS-NR: our own code held a frame of 85 ms for 9.3 ms: 9.1 of them in "after the model", at work for 3% of that; 1097 frames after a new start, 1097 after another Speed, video memory 0.11 of 7.35 GB given
+[00:37:46.341666] [I] DlssNr::SmoothFrame DLSS-NR: our own code held a frame of 85 ms for 11.0 ms: 9.0 of them in "after the model", at work for 3% of that; 1273 frames after a new start, 1273 after another Speed, video memory 0.11 of 7.35 GB given
+[00:37:50.187191] [I] `anonymous-namespace'::Rhythm DLSS-NR: 30 s: 11.1 fps, 122 / 70 ms, late 0% of the time, longest 128 ms; GPU 100%, game 39.1 ms, DLSS 5 49.0, 56.7 at most; x4, 2 passes, 100%; video memory 0.0 of 0.0 GB, the game 0.11 of 7.35
+[00:37:57.010078] [I] DlssNr::SmoothFrame DLSS-NR: our own code held a frame of 71 ms for 8.8 ms: 7.2 of them in "after the model", at work for 1% of that; 1392 frames after a new start, 1392 after another Speed, video memory 0.11 of 7.35 GB given
+[00:37:58.169847] [I] DlssNr::SmoothFrame DLSS-NR: our own code held a frame of 86 ms for 9.4 ms: 7.4 of them in "holding the colours", at work for 0% of that; 1405 frames after a new start, 1405 after another Speed, video memory 0.11 of 7.35 GB given
+[00:37:59.251280] [I] DlssNr::SmoothFrame DLSS-NR: our own code held a frame of 87 ms for 10.2 ms: 9.2 of them in "after the model", at work for 3% of that; 1417 frames after a new start, 1417 after another Speed, video memory 0.11 of 7.35 GB given
+[00:38:01.631379] [I] DlssNr::SmoothFrame DLSS-NR: our own code held a frame of 125 ms for 8.6 ms: 8.4 of them in "after the model", at work for 4% of that; 1443 frames after a new start, 1443 after another Speed, video memory 0.11 of 7.35 GB given
+[00:38:04.757251] [I] DlssNr::SmoothFrame DLSS-NR: our own code held a frame of 78 ms for 9.1 ms: 7.4 of them in "holding the colours", at work for 0% of that; 1478 frames after a new start, 1478 after another Speed, video memory 0.11 of 7.35 GB given
+[00:38:07.948992] [I] DlssNr::SmoothFrame DLSS-NR: our own code held a frame of 87 ms for 10.0 ms: 7.7 of them in "holding the colours", at work for 0% of that; 1513 frames after a new start, 1513 after another Speed, video memory 0.11 of 7.35 GB given
+[00:38:09.122257] [I] DlssNr::SmoothFrame DLSS-NR: our own code held a frame of 82 ms for 11.7 ms: 11.6 of them in "the set-up", at work for 4% of that; 1526 frames after a new start, 1526 after another Speed, video memory 0.11 of 7.35 GB given
+[00:38:16.864365] [I] DlssNr::SmoothFrame DLSS-NR: our own code held a frame of 125 ms for 9.6 ms: 7.8 of them in "after the model", at work for 1% of that; 1611 frames after a new start, 1611 after another Speed, video memory 0.11 of 7.35 GB given
+[00:38:19.753293] [I] DlssNr::SmoothFrame DLSS-NR: our own code held a frame of 122 ms for 9.1 ms: 7.1 of them in "after the model", at work for 1% of that; 1643 frames after a new start, 1643 after another Speed, video memory 0.11 of 7.35 GB given
+[00:38:20.188019] [I] `anonymous-namespace'::Rhythm DLSS-NR: 30 s: 11.1 fps, 123 / 72 ms, late 0% of the time, longest 135 ms; GPU 100%, game 38.6 ms, DLSS 5 51.0, 59.1 at most; x4, 2 passes, 100%; video memory 0.0 of 0.0 GB, the game 0.11 of 7.35
+[00:38:26.369984] [I] DlssNr::SmoothFrame DLSS-NR: our own code held a frame of 86 ms for 8.1 ms: 6.4 of them in "after the model", at work for 1% of that; 1717 frames after a new start, 1717 after another Speed, video memory 0.11 of 7.35 GB given
+[00:38:28.153742] [I] DlssNr::SmoothFrame DLSS-NR: our own code held a frame of 87 ms for 9.7 ms: 8.0 of them in "holding the colours", at work for 1% of that; 1737 frames after a new start, 1737 after another Speed, video memory 0.11 of 7.35 GB given
+[00:38:30.599079] [I] DlssNr::SmoothFrame DLSS-NR: our own code held a frame of 71 ms for 10.2 ms: 7.7 of them in "holding the colours", at work for 0% of that; 1764 frames after a new start, 1764 after another Speed, video memory 0.11 of 7.35 GB given
+[00:38:32.352217] [I] DlssNr::SmoothFrame DLSS-NR: our own code held a frame of 129 ms for 9.0 ms: 7.2 of them in "holding the colours", at work for 1% of that; 1783 frames after a new start, 1783 after another Speed, video memory 0.11 of 7.35 GB given
+[00:38:37.208155] [I] DlssNr::SmoothFrame DLSS-NR: our own code held a frame of 86 ms for 8.4 ms: 8.1 of them in "after the model", at work for 3% of that; 1837 frames after a new start, 1837 after another Speed, video memory 0.11 of 7.35 GB given
+[00:38:39.735813] [I] DlssNr::SmoothFrame DLSS-NR: our own code held a frame of 87 ms for 9.3 ms: 7.5 of them in "holding the colours", at work for 0% of that; 1865 frames after a new start, 1865 after another Speed, video memory 0.11 of 7.35 GB given
+[00:38:41.538552] [I] DlssNr::SmoothFrame DLSS-NR: our own code held a frame of 86 ms for 10.1 ms: 7.6 of them in "holding the colours", at work for 0% of that; 1885 frames after a new start, 1885 after another Speed, video memory 0.11 of 7.35 GB given
+[00:38:45.201016] [I] DlssNr::SmoothFrame DLSS-NR: our own code held a frame of 77 ms for 9.2 ms: 8.6 of them in "after the model", at work for 1% of that; 1926 frames after a new start, 1926 after another Speed, video memory 0.11 of 7.35 GB given
+[00:38:46.392512] [I] DlssNr::SmoothFrame DLSS-NR: our own code held a frame of 122 ms for 11.5 ms: 9.0 of them in "after the model", at work for 3% of that; 1939 frames after a new start, 1939 after another Speed, video memory 0.11 of 7.35 GB given
+[00:38:48.922816] [I] DlssNr::SmoothFrame DLSS-NR: our own code held a frame of 122 ms for 9.2 ms: 7.5 of them in "after the model", at work for 1% of that; 1967 frames after a new start, 1967 after another Speed, video memory 0.11 of 7.35 GB given
+[00:38:50.239049] [I] DlssNr::SmoothFrame DLSS-NR: our own code held a frame of 78 ms for 10.3 ms: 8.6 of them in "after the model", at work for 1% of that; 1982 frames after a new start, 1982 after another Speed, video memory 0.11 of 7.35 GB given
+[00:38:50.239232] [I] `anonymous-namespace'::Rhythm DLSS-NR: 30 s: 11.1 fps, 122 / 71 ms, late 0% of the time, longest 129 ms; GPU 95%, game 37.4 ms, DLSS 5 51.1, 59.0 at most; x4, 2 passes, 100%; video memory 0.0 of 0.0 GB, the game 0.11 of 7.35
+[00:38:51.963956] [I] DlssNr::SmoothFrame DLSS-NR: our own code held a frame of 89 ms for 9.5 ms: 9.3 of them in "after the model", at work for 3% of that; 2001 frames after a new start, 2001 after another Speed, video memory 0.11 of 7.35 GB given
+[00:38:54.346246] [I] DlssNr::SmoothFrame DLSS-NR: our own code held a frame of 122 ms for 8.8 ms: 7.1 of them in "holding the colours", at work for 1% of that; 2027 frames after a new start, 2027 after another Speed, video memory 0.11 of 7.35 GB given
+[00:38:56.737130] [I] DlssNr::SmoothFrame DLSS-NR: our own code held a frame of 79 ms for 9.4 ms: 7.7 of them in "after the model", at work for 1% of that; 2054 frames after a new start, 2054 after another Speed, video memory 0.11 of 7.35 GB given
+[00:39:02.652621] [I] DlssNr::SmoothFrame DLSS-NR: our own code held a frame of 123 ms for 9.5 ms: 7.8 of them in "after the model", at work for 1% of that; 2119 frames after a new start, 2119 after another Speed, video memory 0.11 of 7.35 GB given
+[00:39:03.924143] [I] DlssNr::SmoothFrame DLSS-NR: our own code held a frame of 89 ms for 18.1 ms: 17.8 of them in "after the model", at work for 2% of that; 2133 frames after a new start, 2133 after another Speed, video memory 0.11 of 7.35 GB given
+[00:39:05.374775] [I] DlssNr::SmoothFrame DLSS-NR: our own code held a frame of 87 ms for 9.3 ms: 7.6 of them in "after the model", at work for 1% of that; 2149 frames after a new start, 2149 after another Speed, video memory 0.11 of 7.35 GB given
+[00:39:17.323823] [I] DlssNr::SmoothFrame DLSS-NR: our own code held a frame of 88 ms for 8.4 ms: 6.7 of them in "holding the colours", at work for 1% of that; 2281 frames after a new start, 2281 after another Speed, video memory 0.11 of 7.35 GB given
+[00:39:20.278128] [I] `anonymous-namespace'::Rhythm DLSS-NR: 30 s: 11.0 fps, 125 / 73 ms, late 0% of the time, longest 139 ms; GPU 100%, game 38.7 ms, DLSS 5 51.3, 59.3 at most; x4, 2 passes, 100%; video memory 0.0 of 0.0 GB, the game 0.11 of 7.35
+[00:39:21.283369] [I] DlssNr::SmoothFrame DLSS-NR: our own code held a frame of 73 ms for 8.3 ms: 7.6 of them in "after the model", at work for 1% of that; 2324 frames after a new start, 2324 after another Speed, video memory 0.11 of 7.35 GB given
+[00:39:22.389041] [I] DlssNr::SmoothFrame DLSS-NR: our own code held a frame of 73 ms for 9.5 ms: 7.7 of them in "after the model", at work for 1% of that; 2336 frames after a new start, 2336 after another Speed, video memory 0.11 of 7.35 GB given
+[00:39:33.075743] [I] DlssNr::SmoothFrame DLSS-NR: our own code held a frame of 130 ms for 10.3 ms: 10.1 of them in "after the model", at work for 3% of that; 2451 frames after a new start, 2451 after another Speed, video memory 0.11 of 7.35 GB given
+[00:39:38.153006] [I] DlssNr::SmoothFrame DLSS-NR: our own code held a frame of 71 ms for 9.4 ms: 8.7 of them in "after the model", at work for 1% of that; 2508 frames after a new start, 2508 after another Speed, video memory 0.11 of 7.35 GB given
+[00:39:40.691717] [I] DlssNr::SmoothFrame DLSS-NR: our own code held a frame of 122 ms for 8.8 ms: 8.6 of them in "after the model", at work for 3% of that; 2535 frames after a new start, 2535 after another Speed, video memory 0.11 of 7.35 GB given
+[00:39:46.104838] [I] DlssNr::SmoothFrame DLSS-NR: our own code held a frame of 121 ms for 8.2 ms: 6.5 of them in "after the model", at work for 1% of that; 2595 frames after a new start, 2595 after another Speed, video memory 0.11 of 7.35 GB given
+[00:39:47.980964] [I] DlssNr::SmoothFrame DLSS-NR: our own code held a frame of 71 ms for 8.6 ms: 7.9 of them in "after the model", at work for 1% of that; 2616 frames after a new start, 2616 after another Speed, video memory 0.11 of 7.35 GB given
+[00:39:50.335068] [I] `anonymous-namespace'::Rhythm DLSS-NR: 30 s: 11.1 fps, 123 / 72 ms, late 0% of the time, longest 132 ms; GPU 100%, game 38.0 ms, DLSS 5 51.7, 59.6 at most; x4, 2 passes, 100%; video memory 0.0 of 0.0 GB, the game 0.11 of 7.35
+[00:39:52.536232] [I] DlssNr::SmoothFrame DLSS-NR: our own code held a frame of 80 ms for 8.7 ms: 8.0 of them in "after the model", at work for 1% of that; 2666 frames after a new start, 2666 after another Speed, video memory 0.11 of 7.35 GB given
+[00:39:55.147719] [I] DlssNr::SmoothFrame DLSS-NR: our own code held a frame of 120 ms for 9.2 ms: 7.6 of them in "after the model", at work for 1% of that; 2695 frames after a new start, 2695 after another Speed, video memory 0.11 of 7.35 GB given
+[00:39:58.332096] [I] DlssNr::SmoothFrame DLSS-NR: our own code held a frame of 121 ms for 9.1 ms: 8.9 of them in "after the model", at work for 4% of that; 2731 frames after a new start, 2731 after another Speed, video memory 0.11 of 7.35 GB given
+[00:40:00.922099] [I] DlssNr::SmoothFrame DLSS-NR: our own code held a frame of 72 ms for 9.2 ms: 8.6 of them in "after the model", at work for 1% of that; 2760 frames after a new start, 2760 after another Speed, video memory 0.11 of 7.35 GB given
+[00:40:02.307732] [I] DlssNr::SmoothFrame DLSS-NR: our own code held a frame of 122 ms for 11.0 ms: 10.0 of them in "after the model", at work for 3% of that; 2775 frames after a new start, 2775 after another Speed, video memory 0.11 of 7.35 GB given
+[00:40:10.628936] [I] DlssNr::SmoothFrame DLSS-NR: our own code held a frame of 123 ms for 8.8 ms: 7.1 of them in "after the model", at work for 1% of that; 2867 frames after a new start, 2867 after another Speed, video memory 0.11 of 7.35 GB given
+[00:40:14.426875] [I] DlssNr::SmoothFrame DLSS-NR: our own code held a frame of 88 ms for 12.0 ms: 8.7 of them in "holding the colours", at work for 1% of that; 2909 frames after a new start, 2909 after another Speed, video memory 0.11 of 7.35 GB given
+[00:40:15.863095] [I] DlssNr::SmoothFrame DLSS-NR: our own code held a frame of 87 ms for 9.5 ms: 7.7 of them in "after the model", at work for 1% of that; 2925 frames after a new start, 2925 after another Speed, video memory 0.11 of 7.35 GB given
+[00:40:16.940898] [I] DlssNr::SmoothFrame DLSS-NR: our own code held a frame of 88 ms for 9.4 ms: 9.2 of them in "after the model", at work for 3% of that; 2937 frames after a new start, 2937 after another Speed, video memory 0.11 of 7.35 GB given
+[00:40:18.010643] [I] DlssNr::SmoothFrame DLSS-NR: our own code held a frame of 84 ms for 11.8 ms: 9.1 of them in "after the model", at work for 3% of that; 2949 frames after a new start, 2949 after another Speed, video memory 0.11 of 7.35 GB given
+[00:40:20.371293] [I] `anonymous-namespace'::Rhythm DLSS-NR: 30 s: 11.1 fps, 122 / 72 ms, late 0% of the time, longest 237 ms; GPU 100%, game 36.4 ms, DLSS 5 51.2, 58.7 at most; x4, 2 passes, 100%; video memory 0.0 of 0.0 GB, the game 0.11 of 7.35
+[00:40:22.390733] [I] NVSDK_NGX_D3D12_ReleaseFeature releasing feature with id 1000000
+[00:40:22.464241] [I] 
+[00:40:22.464384] [I] DLL_PROCESS_DETACH
+[00:40:22.464392] [I] Unloading OptiScaler

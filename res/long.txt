@@ -1,0 +1,12 @@
+device 0000028420D405A0, 0x00000000
+now, frame 36: memory 284 MB, video 107 MB, handles 360, models made 2, let go 0, at once 2, runs 15
+now, frame 506: memory 272 MB, video 107 MB, handles 360, models made 2, let go 0, at once 2, runs 250
+now, frame 1006: memory 273 MB, video 107 MB, handles 359, models made 2, let go 0, at once 2, runs 500
+now, frame 1506: memory 273 MB, video 107 MB, handles 359, models made 2, let go 0, at once 2, runs 750
+now, frame 2006: memory 274 MB, video 107 MB, handles 360, models made 2, let go 0, at once 2, runs 1000
+now, frame 2506: memory 274 MB, video 107 MB, handles 358, models made 2, let go 0, at once 2, runs 1250
+11.0 frames a second
+end, frame 3007: memory 275 MB, video 107 MB, handles 356, models made 2, let go 0, at once 2, runs 1499
+frame 3008: the device is let go, 600 references are left
+over: 0 wrong
+code 0
