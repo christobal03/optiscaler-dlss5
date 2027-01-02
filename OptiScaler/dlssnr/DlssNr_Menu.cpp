@@ -139,11 +139,54 @@ static std::string PassesText(int passes)
     return text;
 }
 
+static int TutorStep();
+static double DrawnWanted(Config* config);
+
+// The next thing to press glows gently, as the next tab of the tutorial does: one at a time, the one that matters most. Right after it is
+// drawn, and in every frame that it is wanted.
+enum class Next { LastStep, UseStyle, ForScreen, Backend, Enable, Calibrate, Faces, Save };
+
+static void CallsFor(Next what)
+{
+    // Scrolled away it would call for nothing, and keep the others from it.
+    if (!ImGui::IsItemVisible())
+        return;
+
+    static int frame = -1;
+    static Next best = Next::Save, last = Next::Save;
+    static bool any = false;
+
+    if (const int now = ImGui::GetFrameCount(); now != frame)
+    {
+        any = frame == now - 1;
+        last = best, best = Next::Save, frame = now;
+    }
+
+    best = std::min(best, what);
+
+    if (!Config::Instance()->MenuBlink.value_or_default() || (any && what > last) || what > best)
+        return;
+
+    const float glow = 0.5f - 0.5f * std::cos((float) ImGui::GetTime() * 3.2f);
+    const ImVec2 low = ImGui::GetItemRectMin(), high = ImGui::GetItemRectMax();
+    auto* const list = ImGui::GetWindowDrawList();
+    const float round = ImGui::GetStyle().FrameRounding;
+    list->AddRectFilled(low, high, ImGui::GetColorU32(ImVec4(0.45f, 0.95f, 0.5f, 0.05f + 0.20f * glow)), round);
+    list->AddRect(ImVec2(low.x - 1.0f, low.y - 1.0f), ImVec2(high.x + 1.0f, high.y + 1.0f), ImGui::GetColorU32(ImVec4(0.45f, 0.95f, 0.5f, 0.25f + 0.65f * glow)), round,
+                  0, 2.0f);
+}
+
+void CallsForScreen() { CallsFor(Next::ForScreen); }
+
 static void SectionStatus(Config* config)
 {
     bool enabled = config->DlssNrEnabled.value_or_default();
     if (ImGui::Checkbox("Enable Neural Rendering", &enabled))
         config->DlssNrEnabled = enabled;
+
+    // For who is new here. Who knows it and turned it off is left alone.
+    if (!enabled && TutorStep() == 0)
+        CallsFor(Next::Enable);
 
     HelpMarker("DLSS 5 is NVIDIA's artificial intelligence that redraws every picture of the game: more realistic light, skin and materials.\n\n"
                "Two files with nearly the same name have to be next to OptiScaler:\n"
@@ -559,6 +602,64 @@ static void FlipLine(Config* config)
                "\npage does the same without the menu, so that you can look at the same place in the game with one and the other.");
 }
 
+// Why what stands above is grey: in words of its own, without a "(?)" to be opened. nullptr: it is not.
+static void WhyGrey(const char* why)
+{
+    if (why == nullptr)
+        return;
+
+    ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 0.75f, 0.3f, 1.0f));
+    ImGui::TextWrapped("%s", Lang::T(why));
+    ImGui::PopStyleColor();
+}
+
+// The same for all that needs DLSS 5 at work.
+static const char* WhyIdle(const CostStatus& c)
+{
+    return c.measuring ? "Wait for the test to end." : !Config::Instance()->DlssNrEnabled.value_or_default() ? "DLSS 5 is off: turn it on first." :
+           !c.valid ? "DLSS 5 is not at work yet: go into the game, play for a few seconds, then come back here." : nullptr;
+}
+
+// What Calibrate goes by, as it is asked for now. Speed is not in it: that is what it looks for.
+static std::string CalibrateAsked(const Config& c, unsigned int width, unsigned int height)
+{
+    // The passes in use, not those Calibrate is to take: the menu brings these two together a frame later, and that is no wish.
+    const int passes = std::clamp((int) c.DlssNrPasses.value_or_default(), 1, 3);
+    return std::format("{} {} {} {} {} {} {} {} {}x{}", passes, c.DlssNrCalibrateScale.value_or_default(), passes > 1 ? c.DlssNrCalibrateFirst.value_or_default() : 100,
+                       c.DlssNrCalibrateScreenFps.value_or_default(), c.DlssNrCalibrateFrameGen.value_or_default(), (int) lroundf(c.DlssNrAutoMaxLoad.value_or_default()),
+                       c.DlssNrMaxPace.value_or_default(), c.DlssNrLighter.value_or_default() ? 1 : 0, width, height);
+}
+
+// At its end: this is what it was done for.
+void CalibrateDone(::Config* config)
+{
+    const auto c = GetCosts();
+    config->DlssNrCalibratedFor = CalibrateAsked(*config, c.width, c.height);
+}
+
+// Something it goes by is not as it was then. Where it was never written down, since the game was started.
+static bool CalibrateAgain(const Config& c, const CostStatus& costs)
+{
+    static std::string begun;
+    const auto now = CalibrateAsked(c, costs.width, costs.height);
+    std::string was = c.DlssNrCalibratedFor.value_or_default();
+
+    if (was.empty())
+    {
+        // The picture is there a little later than the menu.
+        if (begun.empty() && costs.width > 0)
+            begun = now;
+
+        was = begun;
+    }
+
+    const auto wishes = [](const std::string& s) { return s.substr(0, s.rfind(' ')); };
+    return !was.empty() && (wishes(was) != wishes(now) || (costs.width > 0 && !was.ends_with(" 0x0") && was != now));
+}
+
+static const char* const kNotVulkan = "Not in Vulkan games.";
+static const char* const kNotBefore = "Not while DLSS 5 works before the upscaler (pre-SR).";
+
 static void MeasureButton()
 {
     const auto& c = Costs();
@@ -589,6 +690,8 @@ static void MeasureButton()
     if (ImGui::Checkbox("and take pictures", &pictures))
         config->DlssNrMeasurePictures = pictures;
 
+    const char* const why = WhyIdle(c);
+
     HelpMarker("Stand still where the game is heavy. For about two minutes the settings are tried one after the other, each against"
                "\nyours: every mode of Periphery, a smaller first pass, a model at 95 and 90%, sharing between passes, one pass less, Clean outlines and every Speed. The picture changes"
                "\nand may stop for a moment meanwhile. Then everything is as it was, and nothing is saved."
@@ -596,6 +699,7 @@ static void MeasureButton()
                "\nAnd take pictures: a few frames of each setting are kept as well, and of DLSS 5 at its best (every pass on every frame, nothing"
                "\nsaved), in dlssnr-recordings, measure-01.nrclip: what a setting does to the picture can then be compared. Several hundred MB."
                "\nWith a frame limit the GPU slows itself down when it has less to do: the real gain can be a little larger.");
+    WhyGrey(why);
 
     if (c.saidNew)
         ImGui::TextDisabled("%s", c.said.c_str());
@@ -777,6 +881,7 @@ static void SectionAdvanced(Config* config)
                "\nNothing to do at x1.");
     ImGui::EndDisabled();
     CostTag(DlssNrEffects::gpuClock.ms[DlssNrEffects::Cost_Smooth].load());
+    WhyGrey(idle ? "Nothing to set here while Speed is x1." : nullptr);
 
     int detect = (int) lroundf(config->DlssNrOutlineDetection.value_or_default() * 100.0f);
 
@@ -882,6 +987,7 @@ static void LighterCorrections(Config* config)
                "\nAbove that, with \"Adjust the size by itself\", only once it has mostly worked at the smaller size, and behind a loading screen."
                "\n\nIf you see something wrong around hair, leaves or people, untick it and compare. Changing it loads DLSS 5 again once: a short stutter.");
     GainTag(Gains().lighter > 0.0 ? Gains().lighter : Gains().lighterCould, Gains().lighter > 0.0);
+    WhyGrey(can ? nullptr : DlssNr::IsRunningVk() ? kNotVulkan : kNotBefore);
 }
 
 static void SizeByItself(Config* config)
@@ -903,6 +1009,7 @@ static void SizeByItself(Config* config)
                "\nWith \"Adjust Speed by itself\" too, the size goes first and Speed last."
                "\nOff: the size stays where you set it."
                "\n\nNot in Vulkan games.");
+    WhyGrey(can ? nullptr : DlssNr::IsRunningVk() ? kNotVulkan : config->DlssNrPreSr.value_or_default() ? kNotBefore : "Only with a size of DLSS 5 of 100% or less.");
 
     if (const int now = DlssNr::GetAutoStatus().size; itself && can && now > 0)
     {
@@ -1180,6 +1287,11 @@ static void SectionCalibrate(Config* config)
     if (ImGui::Button("Calibrate"))
         DlssNr::StartCalibration(passes, drawn, DlssNr::ReportNow());
 
+    const bool again = c.valid && CalibrateAgain(*config, c);
+
+    if (again)
+        CallsFor(Next::Calibrate);
+
     ImGui::EndDisabled();
 
     if (c.undo)
@@ -1195,6 +1307,14 @@ static void SectionCalibrate(Config* config)
                "2. It tries the others on the same half second of the game, and compares what each one saves and what it does to the picture.\n"
                "3. It keeps the most beautiful one that is really smooth, and saves it.\n\n"
                "If nothing is better, yours stay. \"Undo\" brings the old ones back. Your look (colours, contrast, skin) is not touched.");
+    WhyGrey(WhyIdle(c));
+
+    if (again)
+    {
+        ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.45f, 0.95f, 0.5f, 1.0f));
+        ImGui::TextWrapped("%s", Lang::T("What you ask for has changed since the last calibration. Press \"Calibrate\" so that the game is smooth with it: your passes are kept, and it starts from your size."));
+        ImGui::PopStyleColor();
+    }
 
     if (!c.problem.empty())
     {
@@ -1264,6 +1384,8 @@ static void SectionSimple(Config* config)
             for (auto& [handle, change] : State::Instance().changeBackend)
                 change = true;
         }
+        else if (auto* const up = UpscalerInstances::Primary(); up != nullptr && !up->IsWithDx12())
+            CallsFor(Next::Backend);
     }
 
     if (const int fix = DlssNr::DepthFix(); fix != 0)
@@ -1344,12 +1466,14 @@ static int SizeSlider(Config* config, int most)
                "With \"Adjust the size by itself\" it is the most it works at: it goes lower when the game is too heavy, and comes back.\n"
                "Not used before the upscaler (pre-SR), which already works on fewer pixels.");
     GainTag(Gains().size);
+    WhyGrey(preSrOn ? kNotBefore : nullptr);
     return scalePercent;
 }
 
 static void SectionManual(Config* config)
 {
     const bool measuring = Costs().measuring;
+    WhyGrey(measuring ? "Wait for the test to end." : nullptr);
     ImGui::BeginDisabled(measuring);
 
     ImGui::TextWrapped("The settings that are in use. Calibrate writes what it finds here; change them if you like.");
@@ -1426,6 +1550,9 @@ static void SectionManual(Config* config)
     // Calibrate and what goes by itself take care of these two.
     const bool expert = config->MenuExpert.value_or_default();
 
+    // First pass and Cut passes in two stand under the same two conditions.
+    const char* const whyPasses = !several ? "Only with 2 or 3 passes." : shared.wanted && !shared.refused ? "Not together with \"Share between passes\": set that to Off to use this." : nullptr;
+
     if (expert || config->DlssNrSharePasses.value_or_default() > 0)
     {
         ImGui::BeginDisabled(!several);
@@ -1457,6 +1584,8 @@ static void SectionManual(Config* config)
             else
                 ImGui::TextDisabled("Measure my settings says whether it is worth it here.");
         }
+
+        WhyGrey(several ? nullptr : "Only with 2 or 3 passes.");
 
         if (several && shared.refused)
             ImGui::TextColored(ImVec4(1.0f, 0.75f, 0.3f, 1.0f), "Not possible with this nvngx_dlssnr.dll: the passes run as without it.");
@@ -1496,6 +1625,21 @@ static void SectionManual(Config* config)
     if (several && !MeasuredTag(DlssNrCosts::What::FirstSmall, first))
         GainTag(Gains().first > 0.0 ? Gains().first : Gains().firstCould, Gains().first > 0.0);
 
+    WhyGrey(whyPasses);
+
+    // Where one has just set them: the button itself is further up.
+    if (const auto& costs = Costs(); costs.valid && CalibrateAgain(*config, costs))
+    {
+        if (ImGui::Button("Calibrate##hand"))
+            DlssNr::StartCalibration(std::clamp(config->DlssNrCalibratePasses.value_or_default(), 1, 3), DrawnWanted(config), DlssNr::ReportNow());
+
+        CallsFor(Next::Calibrate);
+        ImGui::SameLine();
+        ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.45f, 0.95f, 0.5f, 1.0f));
+        ImGui::TextWrapped("%s", Lang::T("so that the game is smooth with what you have just set"));
+        ImGui::PopStyleColor();
+    }
+
     const auto cut = DlssNr::GetCutStatus();
 
     if (expert || (config->DlssNrCutPasses.value_for_config().value_or(false)))
@@ -1522,6 +1666,8 @@ static void SectionManual(Config* config)
                 ImGui::TextColored(!r.on || std::fabs(d) < 0.2 ? kPlain : d < 0.0 ? kSaves : kCosts, "longest frame %.1f -> %.1f ms",
                                    r.longWithout, r.longWith);
             }
+
+        WhyGrey(whyPasses);
 
         if (several && cut.refused)
             ImGui::TextColored(ImVec4(1.0f, 0.75f, 0.3f, 1.0f), "Not possible with this nvngx_dlssnr.dll: the passes run whole.");
@@ -1731,7 +1877,7 @@ static FlipState FlipRead(Config& config)
 static std::string FlipSaid(Config* config, const std::string& key, const std::string& value)
 {
     static constexpr struct { const char *key, *name, *off; } kNames[] = {
-        { "Pace", "Speed", nullptr }, { "Auto", "Adjust Speed by itself", nullptr }, { "AutoSize", "Adjust the size by itself", nullptr }, { "LighterCorrections", "Lighter corrections", nullptr }, { "SharePasses", "Share between passes", nullptr }, { "Passes", "Passes", nullptr },
+        { "Pace", "Speed", nullptr }, { "Auto", "Adjust Speed by itself", nullptr }, { "AutoSize", "Adjust the size by itself", nullptr }, { "LighterCorrections", "Lighter corrections", nullptr }, { "SharePasses", "Share between passes", nullptr }, { "Passes", "Passes", nullptr }, { "AutoMaxLoad", "Max GPU load", nullptr },
         { "Periphery", "Periphery", nullptr }, { "FirstPassSmall", "Smaller first pass", nullptr }, { "FirstPassHalf", "First pass at half", nullptr }, { "FirstPassRatio", "Size of the first pass", nullptr },
         { "CutPasses", "Cut passes in two", nullptr },
         { "CleanOutlines", "Clean outlines", nullptr }, { "WorkingScale", "Size of DLSS 5", nullptr },
@@ -1901,6 +2047,7 @@ template <typename Visit> static void VisitSlot(Config& c, Visit&& visit)
     visit("CalibratePasses", c.DlssNrCalibratePasses);
     visit("CalibrateScale", c.DlssNrCalibrateScale);
     visit("CalibrateFirst", c.DlssNrCalibrateFirst);
+    visit("CalibratedFor", c.DlssNrCalibratedFor);
     visit("SpreadPasses", c.DlssNrSpreadPasses);
     visit("FollowFirstPass", c.DlssNrFollowFirstPass);
     visit("FillNewScenery", c.DlssNrFillNewScenery);
@@ -2089,6 +2236,26 @@ static bool ProfileChanged(Config* config)
     return changed;
 }
 
+// After the button that saves.
+void CallsForSave()
+{
+    Config* config = Config::Instance();
+    static double looked = -1.0;
+    static bool changed = false;
+
+    // A few times a second: it is a hundred settings.
+    if (const double now = ImGui::GetTime(); now - looked > 0.3 || now < looked)
+    {
+        looked = now, changed = false;
+
+        if (config->DlssNrEnabled.value_or_default() && !ProfilesWait())
+            ProfilesOpen(config), changed = ProfileChanged(config);
+    }
+
+    if (changed)
+        CallsFor(Next::Save);
+}
+
 // At the top of the tab: which one is in use, and the way to the others.
 static void SectionProfile(Config* config)
 {
@@ -2123,6 +2290,7 @@ static void SectionProfile(Config* config)
     HelpMarker("Four sets of DLSS 5 settings for this game. \"Save Settings\" asks which one to save to.\n"
                "Frame generation, the keys and the language are the same for all of them.\n"
                "Calibrate and the help with the style save to the one in use.");
+    WhyGrey(waits ? "Wait for the test to end." : nullptr);
 }
 
 // The window of the four: which one to save to, or which one to take.
@@ -3442,6 +3610,7 @@ static void SectionFrameGen(Config* config)
                    "\nMultipliers above what NVIDIA allows on this GPU are greyed out.");
 
         ImGui::EndDisabled();
+        WhyGrey(autoMultiplier ? "\"Auto multiplier\" chooses it: untick it to choose yourself." : nullptr);
 
         if (state.dlssgMfgMax.has_value())
         {
@@ -3726,6 +3895,7 @@ static void GroupPerformance(Config* config)
                    "\nedit does not smear across edges the small picture could not resolve -- leaves,"
                    "\nhair, a sword against the sky. Both from hhkbble's multi-pass work and this fork."
                    "\n\nNo effect at 100% and above, or before the upscaler.");
+        WhyGrey(reduced ? nullptr : preSrOn ? kNotBefore : "Only with a size of DLSS 5 below 100%.");
 
         if (reduced && jbu)
         {
@@ -4012,6 +4182,7 @@ static void GroupAntiGhost(Config* config)
                    "\nless but puts each model run's change on a few frames: at long intervals the"
                    "\nbrightness then pulses at the refresh rate. The whole interval is the default (the"
                    "\nfingerprint already makes stale pixels jump). No effect at 3 frames or fewer.");
+        WhyGrey(preSrOn ? kNotBefore : !crossfade ? "Only with \"Smooth model updates\"." : nullptr);
     }
 
     if (config->DlssNrCacheGuided.has_value())
@@ -6933,6 +7104,8 @@ static DlssNrChoose::Combo StyleSizes(Config* config)
     return ComboNow(config, config->DlssNrSpreadPasses.value_or_default() && config->DlssNrSharePasses.value_or_default() == 0 && pace >= (float) passes);
 }
 
+static bool g_facesNext = false; // the whole style was just set: the faces are what comes after it
+
 // hit: left, right, this one, no difference, back.
 static void StyleTick(const LabStatus& lab, const bool (&hit)[5])
 {
@@ -6994,7 +7167,7 @@ static void StyleTick(const LabStatus& lab, const bool (&hit)[5])
 
         // A: the one that is on the screen.
         if (hit[2] || hit[4])
-            TutorProgress(2), g_tutor.styled = true;
+            TutorProgress(2), g_tutor.styled = true, g_facesNext = !s.faces;
 
         if (hit[2])
         {
@@ -7234,6 +7407,10 @@ static void StyleHelp(Config* config, const CostStatus& costs, const LabStatus& 
 {
     auto& s = g_styling;
     ImGui::TextWrapped("%s", Lang::T("Your game is shown in several versions, and you choose the most beautiful one each time. The sliders below are then set for you."));
+    // With DLSS 5 off the whole page says so.
+    if (Config::Instance()->DlssNrEnabled.value_or_default())
+        WhyGrey(WhyIdle(costs));
+
     ImGui::BeginDisabled(costs.measuring || !costs.valid || LabLooking());
 
     if (ImGui::Button("Calibrate everything##style"))
@@ -7248,7 +7425,10 @@ static void StyleHelp(Config* config, const CostStatus& costs, const LabStatus& 
     ImGui::BeginDisabled(costs.measuring || !costs.valid || LabLooking());
 
     if (ImGui::Button("Calibrate the faces##style"))
-        StyleBegin(config, true);
+        g_facesNext = false, StyleBegin(config, true);
+
+    if (g_facesNext && !LabLooking())
+        CallsFor(Next::Faces);
 
     ImGui::EndDisabled();
     HelpMarker("Only the skin: its relief, how strong DLSS 5 is on it, its colours, and how soft it is. 13 questions at most, some two minutes.\n"
@@ -7262,6 +7442,11 @@ static void StyleHelp(Config* config, const CostStatus& costs, const LabStatus& 
             LookPut(config, *g_styleBefore), g_styleBefore.reset();
     }
 
+    if (!SkinApart(config))
+        WhyGrey(config->DlssNrPeriphery.value_or_default() && !IsRunningVk()
+                    ? "\"Calibrate the faces\" only sets the relief of the skin while Periphery is on. Turn it off to set strength, colours and softness too."
+                    : "\"Calibrate the faces\" only sets the relief of the skin here.");
+
     if (g_styleFound.has_value() && !LabLooking())
     {
         ImGui::TextWrapped(Lang::T("Found, but not in use yet: %s"), LookSaid(*g_styleFound).c_str());
@@ -7272,6 +7457,8 @@ static void StyleHelp(Config* config, const CostStatus& costs, const LabStatus& 
             LookPut(config, *g_styleFound);
             g_styleFound.reset();
         }
+        else
+            CallsFor(Next::UseStyle);
     }
 
     if (!lab.said.empty())
@@ -8450,6 +8637,7 @@ static void ChooseMenu(Config* config, const CostStatus& costs, const LabStatus&
         if (!g_chooseSpeed)
             MaxPaceCombo(config);
 
+        WhyGrey(WhyIdle(costs));
         ImGui::BeginDisabled(costs.measuring || !costs.valid);
 
         if (ImGui::Button("Help me choose##go"))
@@ -8551,6 +8739,7 @@ static void ChooseMenu(Config* config, const CostStatus& costs, const LabStatus&
             ImGui::PushStyleColor(ImGuiCol_Text, green);
             ImGui::TextWrapped(Lang::T("Your choice: %s"), LabName(ChooseStep(c.best)).c_str());
             ImGui::PopStyleColor();
+            WhyGrey(WhyIdle(costs));
             ImGui::BeginDisabled(costs.measuring || !costs.valid);
 
             if (ImGui::Button("Last step: make the game smooth with my choice"))
@@ -8559,6 +8748,9 @@ static void ChooseMenu(Config* config, const CostStatus& costs, const LabStatus&
                 ShowLab(-1);
                 ChooseWalk(Choosing::At::Town);
             }
+
+            if (!costs.measuring && costs.valid)
+                CallsFor(Next::LastStep);
 
             // Not once: the menu that has just come back puts it where it was before.
             if (c.invite > 0 && !costs.measuring && costs.valid)
@@ -8724,6 +8916,8 @@ static void ChooseMenu(Config* config, const CostStatus& costs, const LabStatus&
 
     if (c.two && c.chosen.size() < 3)
     {
+        WhyGrey(WhyIdle(costs));
+
         if (ImGui::Button("Compare again in another place"))
             ChooseWalk(Choosing::At::Walk);
 
@@ -9019,6 +9213,7 @@ void RenderLabMenu(Config* config, float menuResScale)
         }
     }
 
+    WhyGrey(WhyIdle(c));
     ImGui::BeginDisabled(c.measuring || !c.valid);
 
     if (ImGui::Button("Measure every size"))
@@ -9217,6 +9412,7 @@ void RenderPeripheryMenu(Config* config, float menuResScale)
     if (config->DlssNrUseProxy.value_or_default())
         ImGui::TextDisabled("Inactive while the proxy path is in use.");
 
+    WhyGrey(Costs().measuring ? "Wait for the test to end." : nullptr);
     ImGui::BeginDisabled(Costs().measuring);
     int mode = PeripheryMode(config);
 
@@ -9234,6 +9430,19 @@ void RenderPeripheryMenu(Config* config, float menuResScale)
         GainTag(Gains().periphery);
 
     ImGui::EndDisabled();
+
+    // What it takes away elsewhere.
+    if (mode != 0 && !IsRunningVk())
+    {
+        const bool used = std::fabs(config->DlssNrSkinStrength.value_or_default() - 1.0f) > 0.005f || std::fabs(config->DlssNrSkinColour.value_or_default() - 1.0f) > 0.005f ||
+                          config->DlssNrSkinSoftness.value_or_default() > 0.005f;
+
+        if (used)
+            WhyGrey("Your settings for the skin (tab DLSS 5 Style) do nothing while Periphery is on. They are kept, and come back when you turn it off.");
+        else
+            ImGui::TextDisabled("%s", Lang::T("While it is on, strength, colours and softness of the skin cannot be set (tab DLSS 5 Style)."));
+    }
+
     ChangeLine();
     ImGui::PushID("periphery");
     MeasureButton();
@@ -9941,6 +10150,7 @@ static void StylePart(const char* name, CustomOptional<float>& of, float least, 
 void RenderStyleMenu(Config* config, float menuResScale)
 {
     static std::optional<Looks> before;
+    DlssNr::ModelFile::Start(); // which one it is decides how the skin is found
     ImGui::PushItemWidth(260.0f * menuResScale);
     ImGui::TextWrapped("%s", Lang::T("Everything about the look of the picture: colours, contrast, skin. For a smoother game, see the tab DLSS 5."));
 
@@ -9951,6 +10161,7 @@ void RenderStyleMenu(Config* config, float menuResScale)
         ImGui::PopStyleColor();
     }
 
+    WhyGrey(config->DlssNrEnabled.value_or_default() ? nullptr : "DLSS 5 is off: turn it on first.");
     ImGui::BeginDisabled(!config->DlssNrEnabled.value_or_default());
     ImGui::SeparatorText("Calibrate the style");
     StyleHelp(config, Costs(), GetLab());
@@ -10078,6 +10289,14 @@ void RenderStyleMenu(Config* config, float menuResScale)
     HelpMarker("DLSS 5 finds the skin in the picture by itself, and \"Relief of the skin\" acts on it. Leave it on: without it that slider does nothing.");
 
     const bool apart = SkinApart(config);
+
+    // Before them: it is why they are grey.
+    if (!apart)
+        WhyGrey(IsRunningVk() ? "The four settings below are for DirectX 12 games only." :
+                config->DlssNrPeriphery.value_or_default() ? "The four settings below do not work together with Periphery: turn it off to use them. What you set here is kept." :
+                config->DlssNrPreSr.value_or_default() ? "The four settings below do not work while DLSS 5 works before the upscaler (pre-SR)." :
+                GetSkinState() == SkinState_Unknown ? "The four settings below do nothing with this version of the DLSS 5 file." : "The four settings below cannot be used on this graphics card.");
+
     ImGui::BeginDisabled(!apart && GetSkinState() != SkinState_Unknown);
     StylePart("Strength on the skin", config->DlssNrSkinStrength, 0.0f, 1.0f, "%d%%");
     HelpMarker("How much DLSS 5 changes the light of faces, arms and hands, over all the other settings. 0%: as in the game. 100%: as the rest of the picture.\n200%: twice as far.");
@@ -10100,13 +10319,9 @@ void RenderStyleMenu(Config* config, float menuResScale)
     HelpMarker("To see what these three sliders act on. DLSS 5 itself says where the skin is: very close faces, tattoos and distant people are found less well.");
     ImGui::EndDisabled();
 
-    if (const auto state = GetSkinState(); !apart)
-        ImGui::TextWrapped("%s", Lang::T(IsRunningVk() ? "These three are for DirectX 12 games only." :
-                                         config->DlssNrPeriphery.value_or_default() ? "These three do not work together with Periphery: turn it off to use them." :
-                                         state == SkinState_Unknown ? "These three do not know this version of the DLSS 5 file." : "These three cannot be used here."));
-    else if (state == SkinState_Size)
-        ImGui::TextWrapped("%s", Lang::T("At this size DLSS 5 does not say where the skin is: change \"Size of DLSS 5\" by a step or two."));
-    else if (state == SkinState_Waits)
+    if (const auto state = GetSkinState(); apart && state == SkinState_Size)
+        WhyGrey("At this size DLSS 5 does not say where the skin is: change \"Size of DLSS 5\" by a step or two.");
+    else if (apart && state == SkinState_Waits)
         ImGui::TextDisabled("%s", Lang::T("The skin is being looked for..."));
 
     ImGui::SeparatorText("Only a part of the picture");

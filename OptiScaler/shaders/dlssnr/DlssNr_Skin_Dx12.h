@@ -7,6 +7,7 @@
 // The finding of the skin in the model, the steadying, the ramp and the softening follow janblade's OptiScaler-F5-DLSSNR-Multipass (GPL-3.0),
 // with his numbers, which he tuned on games. How it is read and laid is our own.
 #include <d3d12.h>
+#include <filesystem>
 
 #include <dlssnr/DlssNr_SkinRead.h>
 
@@ -21,7 +22,7 @@ class DlssNrSkin_Dx12
     // In the middle of the model's run, on its list: what it knows is made into one number a token. ours: the list is one of our own queue's, and
     // what is read there counts from Landed on.
     void Read(ID3D12GraphicsCommandList* list, const DlssNrSkinRead::Found& found, unsigned int modelWidth, unsigned int modelHeight, unsigned int frame,
-              bool ours);
+              bool ours, bool madeOver = false);
     void Landed();
 
     // Whether there is something to go by on this frame.
@@ -55,6 +56,11 @@ class DlssNrSkin_Dx12
     };
     void Run(ID3D12GraphicsCommandList* list, const Frame& f);
 
+    // For finding out how another build of the model keeps its numbers: they as they are, and the picture they are of, into a file, from the
+    // next Read and Run. Every few seconds while it is asked for, and not more than kDumps.
+    void Dump(const std::filesystem::path& folder, double now);
+    static constexpr int kDumps = 24;
+
     // So many frames after the model's last run its skin is still gone by.
     static constexpr unsigned int kOld = 30;
 
@@ -72,12 +78,25 @@ class DlssNrSkin_Dx12
     struct Got
     {
         unsigned int cols = 0, rows = 0, modelWidth = 0, modelHeight = 0, frame = 0;
+        unsigned int Tokens() const { return (cols * rows + 31) / 32 * 32; } // as they lie in the memory
     };
     static constexpr UINT kSlots = 24, kSets = 3;
     static constexpr UINT kSrvs = 5, kUavs = 1, kViews = (kSrvs + kUavs) * kSets;
     static constexpr unsigned int kTokens = 65536;
 
     bool Create(unsigned int width, unsigned int height);
+    ID3D12Resource* DumpBuffer(D3D12_HEAP_TYPE type);
+
+    // The model's numbers, a byte each, then 8 x 8 points of the picture for every token.
+    static constexpr UINT64 kDumpBytes = (UINT64) kTokens * (256 + 64 * 4);
+    ID3D12PipelineState* _dumpPso[2] {};
+    ID3D12Resource* _dump = nullptr;
+    ID3D12Resource* _dumpBack = nullptr;
+    enum class Dumping { No, Numbers, Picture, OnItsWay } _dumping = Dumping::No;
+    Got _dumpOf;
+    unsigned int _dumpBytes = 1, _dumpNet = 0, _dumpFrame = 0;
+    double _dumpAt = -100.0;
+    int _dumped = 0;
 
     ID3D12Device* _device = nullptr;
     ID3D12RootSignature* _readRoot = nullptr;

@@ -22,6 +22,7 @@ struct Found
     unsigned int cols = 0, rows = 0;
     int bytes = 1; // of one number: 1 or 2
     int net = 0;   // 0 the large network, 1 the small one
+    bool uneven = false; // of a size at which the numbers lie in another way: only to be looked at
 };
 
 class Reader
@@ -29,7 +30,8 @@ class Reader
   public:
     // Before every kernel of an evaluation, in order. launched: it is going to be; with half a pass the others are only named. True: what
     // the last one has written is complete, and this is the moment to read it.
-    bool Before(const char* name, const void* params, unsigned int size, const unsigned int (&grid)[3], bool launched, Found& found)
+    // unevenToo: with those that cannot be read.
+    bool Before(const char* name, const void* params, unsigned int size, const unsigned int (&grid)[3], bool launched, Found& found, bool unevenToo = false)
     {
         if (name == nullptr || std::strncmp(name, "cc_", 3) != 0)
             return false;
@@ -55,6 +57,9 @@ class Reader
 
             if (swin && channels == 128 && std::strncmp(role, "upsample", 8) == 0 && params != nullptr && size >= 8)
                 std::memcpy(&from, params, 8);
+
+            if (_uneven && !unevenToo)
+                return false;
 
             const bool right = from != 0 && from == _found.tensor;
             _odd = _odd || !right;
@@ -119,8 +124,7 @@ class Reader
 
         if (f.rows * f.cols % 32 != 0)
         {
-            _uneven = true;
-            return;
+            _uneven = f.uneven = true;
         }
 
         _found = f, _waits = true;

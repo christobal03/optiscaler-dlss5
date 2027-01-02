@@ -446,6 +446,9 @@ class Config
     CustomOptional<float> DlssNrSkinStrength { 1.0f };
     CustomOptional<float> DlssNrSkinColour { 1.0f };
     CustomOptional<float> DlssNrSkinSoftness { 0.0f };
+    CustomOptional<bool> DlssNrSharedWeights { true }; // one set of them for all passes (DlssNr_Weights.h)
+    CustomOptional<bool> DlssNrMemoryReport { false };  // who takes the video memory, into the log (DlssNr_Others.h)
+    CustomOptional<bool> DlssNrSkinDump { false }; // for working on it: see DlssNrSkin_Dx12::Dump
     CustomOptional<bool> DlssNrSkinShow { false }; // for this session only
     CustomOptional<bool> DlssNrAutoMask { true };
 
@@ -557,6 +560,7 @@ class Config
     CustomOptional<int> DlssNrMaxPace { 4 }; // what Calibrate aims for at most; Auto goes above it in heavier scenes
     CustomOptional<int> DlssNrCalibrateScale { 0 };   // taken from DLSS 5 Lab: these sizes stay as they are, percent. 0: it chooses them itself
     CustomOptional<int> DlssNrCalibrateFirst { 100 }; // of the first pass
+    CustomOptional<std::string> DlssNrCalibratedFor { std::string() }; // what it was last done for, in its own words
     CustomOptional<int> DlssNrCalibratePasses { 2 };  // what Calibrate was last asked for
     CustomOptional<int> DlssNrCalibrateScreenFps { 0 }; // on the screen, frame generation included; 0: as it is
     CustomOptional<int> DlssNrCalibrateFrameGen { 0 };  // frames on the screen for each one drawn; 0: as it is found
@@ -1079,6 +1083,7 @@ class Config
     CustomOptional<float> MenuRounding { 8.0f };
     CustomOptional<bool> UseHQFont { true };
     CustomOptional<int> MenuLanguage { -1 }; // menu/Language.h; -1: the one of Windows, where there is a table for it
+    CustomOptional<bool> MenuBlink { true };     // what to press next glows gently
     CustomOptional<bool> MenuExpert { false };   // everything there is, and not only what is needed
     CustomOptional<bool> MenuTutorial { true };  // who opens this for the first time is taken by the hand (DlssNr_Menu.cpp)
     CustomOptional<int> MenuTutorialStep { -1 }; // how far that has come: 0 nothing, 1 DLSS 5 Lab, 2 the style too; -1 by what is set

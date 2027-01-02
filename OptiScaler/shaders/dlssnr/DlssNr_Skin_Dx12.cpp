@@ -5,7 +5,9 @@
 #include "../Shader_Common.h"
 
 #include <cmath>
+#include <fstream>
 #include <string>
+#include <thread>
 
 // One number for each token: 256 of the model's, each by its weight. Sixteen bytes of a token lie together.
 static const char* kSkinReadHlsl = R"(
@@ -249,6 +251,32 @@ void Apply(uint3 id : SV_DispatchThreadID)
 }
 )";
 
+static const char* kSkinDumpHlsl = R"(
+cbuffer C : register(b0) { uint Count; };
+RWByteAddressBuffer Tensor : register(u0);
+RWByteAddressBuffer To : register(u1);
+
+[numthreads(64, 1, 1)]
+void Numbers(uint3 id : SV_DispatchThreadID, uint3 g : SV_GroupID)
+{
+    uint at = id.y * 65536 + id.x;
+    if (at < Count) To.Store4(at * 16, Tensor.Load4(at * 16));
+}
+)";
+
+// Put behind kSkinHlsl.
+static const char* kSkinDumpPictureHlsl = R"(
+[numthreads(8, 8, 1)]
+void Picture(uint3 id : SV_DispatchThreadID)
+{
+    if (any(id.xy >= Tokens * 8)) return;
+
+    float2 uv = (float2(id.xy) + 0.5) * 2.0 / Model;
+    uint3 c = all(uv < 1.0) ? (uint3) (Seen(T0.SampleLevel(Linear, uv * float2(Size) / Whole(T0), 0).rgb) * 255.0 + 0.5) : 0;
+    Scores.Store((Tokens.x * Tokens.y + 31) / 32 * 32 * 256 + (id.y * Tokens.x * 8 + id.x) * 4, c.r | (c.g << 8) | (c.b << 16));
+}
+)";
+
 static constexpr auto kSkinRead = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
 static constexpr auto kSkinRest = D3D12_RESOURCE_STATE_UNORDERED_ACCESS;
 
@@ -287,7 +315,7 @@ static void SkinWritten(ID3D12GraphicsCommandList* list, ID3D12Resource* r)
 
 DlssNrSkin_Dx12::~DlssNrSkin_Dx12()
 {
-    IUnknown* all[] = { _readRoot, _root, _readPso, _pso[0], _pso[1], _pso[2], _heap, _scores[0], _scores[1], _token[0], _token[1], _mask[0], _mask[1] };
+    IUnknown* all[] = { _dumpPso[0], _dumpPso[1], _dump, _dumpBack, _readRoot, _root, _readPso, _pso[0], _pso[1], _pso[2], _heap, _scores[0], _scores[1], _token[0], _token[1], _mask[0], _mask[1] };
 
     for (IUnknown* u : all)
         if (u != nullptr)
@@ -341,9 +369,9 @@ bool DlssNrSkin_Dx12::Init(ID3D12Device* device)
     if (!signature({ 3, read, 0, nullptr, D3D12_ROOT_SIGNATURE_FLAG_NONE }, &_readRoot))
         return false;
 
-    std::string weights = "static const float W[768] = {";
+    std::string weights = "static const float W[1024] = {";
 
-    for (const auto* set : { &DlssNrSkinRead::kLarge, &DlssNrSkinRead::kSmall, &DlssNrSkinRead::kSmallHalf })
+    for (const auto* set : { &DlssNrSkinRead::kLarge, &DlssNrSkinRead::kSmall, &DlssNrSkinRead::kSmallHalf, &DlssNrSkinRead::kSmallMadeOver })
         for (int k = 0; k < 256; ++k)
         {
             char text[32];
@@ -403,6 +431,89 @@ bool DlssNrSkin_Dx12::Init(ID3D12Device* device)
     return SUCCEEDED(device->CreateDescriptorHeap(&hd, IID_PPV_ARGS(&_heap)));
 }
 
+ID3D12Resource* DlssNrSkin_Dx12::DumpBuffer(D3D12_HEAP_TYPE type)
+{
+    D3D12_HEAP_PROPERTIES heap {};
+    heap.Type = type;
+    D3D12_RESOURCE_DESC d {};
+    d.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
+    d.Width = kDumpBytes;
+    d.Height = d.DepthOrArraySize = d.MipLevels = 1;
+    d.SampleDesc.Count = 1;
+    d.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+    d.Flags = type == D3D12_HEAP_TYPE_DEFAULT ? D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS : D3D12_RESOURCE_FLAG_NONE;
+    ID3D12Resource* made = nullptr;
+    _device->CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &d, type == D3D12_HEAP_TYPE_DEFAULT ? D3D12_RESOURCE_STATE_COMMON : D3D12_RESOURCE_STATE_COPY_DEST, nullptr,
+                                     IID_PPV_ARGS(&made));
+    return made;
+}
+
+void DlssNrSkin_Dx12::Dump(const std::filesystem::path& folder, double now)
+{
+    if (!Ready() || _dumped >= kDumps)
+        return;
+
+    // Six frames after it was asked of the GPU it is there.
+    if (_dumping == Dumping::OnItsWay && now - _dumpAt > 1.0)
+    {
+        void* data = nullptr;
+        const UINT64 size = (UINT64) _dumpOf.Tokens() * (256 + 64 * 4);
+        const D3D12_RANGE read { 0, (SIZE_T) size }, none {};
+        _dumping = Dumping::No;
+
+        if (SUCCEEDED(_dumpBack->Map(0, &read, &data)))
+        {
+            std::vector<char> bytes((const char*) data, (const char*) data + size);
+            _dumpBack->Unmap(0, &none);
+            const unsigned int head[8] = { 0x4E494B53u, _dumpOf.cols, _dumpOf.rows, _dumpOf.modelWidth, _dumpOf.modelHeight, _dumpBytes, _dumpNet, 1 };
+            bytes.insert(bytes.begin(), (const char*) head, (const char*) head + sizeof(head));
+            const auto file = folder / std::format("skin-{:02}.bin", ++_dumped);
+            std::thread(
+                [file, bytes = std::move(bytes)]
+                {
+                    std::error_code error;
+                    std::filesystem::create_directories(file.parent_path(), error);
+                    std::ofstream(file, std::ios::binary).write(bytes.data(), (std::streamsize) bytes.size());
+                })
+                .detach();
+            LOG_INFO("DLSS-NR: the model's numbers of the skin and their picture: skin-{:02}.bin", _dumped);
+        }
+    }
+
+    if (_dumping != Dumping::No || now - _dumpAt < 3.0)
+        return;
+
+    _dumpAt = now;
+
+    if (_dump == nullptr)
+    {
+        auto pipeline = [&](const std::string& code, const char* entry, ID3D12RootSignature* root, ID3D12PipelineState** out)
+        {
+            ID3DBlob* cs = CompileShader(code.c_str(), entry, "cs_5_0");
+
+            if (cs == nullptr)
+                return false;
+
+            D3D12_COMPUTE_PIPELINE_STATE_DESC pd {};
+            pd.pRootSignature = root;
+            pd.CS = { cs->GetBufferPointer(), cs->GetBufferSize() };
+            const HRESULT hr = _device->CreateComputePipelineState(&pd, IID_PPV_ARGS(out));
+            cs->Release();
+            return SUCCEEDED(hr);
+        };
+        _dump = DumpBuffer(D3D12_HEAP_TYPE_DEFAULT), _dumpBack = DumpBuffer(D3D12_HEAP_TYPE_READBACK);
+
+        if (_dump == nullptr || _dumpBack == nullptr || !pipeline(kSkinDumpHlsl, "Numbers", _readRoot, &_dumpPso[0]) ||
+            !pipeline(std::string(kSkinHlsl) + kSkinDumpPictureHlsl, "Picture", _root, &_dumpPso[1]))
+        {
+            _dumped = kDumps;
+            return;
+        }
+    }
+
+    _dumping = Dumping::Numbers;
+}
+
 static bool SkinTexture(ID3D12Device* device, unsigned int width, unsigned int height, DXGI_FORMAT format, ID3D12Resource** out)
 {
     D3D12_HEAP_PROPERTIES heap {};
@@ -434,9 +545,9 @@ bool DlssNrSkin_Dx12::Create(unsigned int width, unsigned int height)
 }
 
 void DlssNrSkin_Dx12::Read(ID3D12GraphicsCommandList* list, const DlssNrSkinRead::Found& found, unsigned int modelWidth, unsigned int modelHeight,
-                           unsigned int frame, bool ours)
+                           unsigned int frame, bool ours, bool madeOver)
 {
-    const unsigned int tokens = found.cols * found.rows;
+    const unsigned int tokens = (found.cols * found.rows + 31) / 32 * 32;
 
     // All of its picture is in there, and not much more than it.
     if (!Ready() || tokens == 0 || tokens > kTokens || found.cols * 16 < modelWidth || found.rows * 16 < modelHeight || found.cols * 16 > modelWidth + 256 ||
@@ -444,13 +555,13 @@ void DlssNrSkin_Dx12::Read(ID3D12GraphicsCommandList* list, const DlssNrSkinRead
         return;
 
     const int into = 1 - _ready;
-    const auto& weights = found.net == 0 ? DlssNrSkinRead::kLarge : found.bytes == 1 ? DlssNrSkinRead::kSmall : DlssNrSkinRead::kSmallHalf;
+    const auto& weights = found.net == 0 ? DlssNrSkinRead::kLarge : madeOver ? DlssNrSkinRead::kSmallMadeOver : found.bytes == 1 ? DlssNrSkinRead::kSmall : DlssNrSkinRead::kSmallHalf;
 
     struct
     {
         UINT tokens, half, set;
         float bias;
-    } c { tokens, found.bytes == 2 ? 1u : 0u, found.net == 0 ? 0u : found.bytes == 1 ? 256u : 512u, weights.bias };
+    } c { tokens, found.bytes == 2 ? 1u : 0u, found.net == 0 ? 0u : madeOver ? 768u : found.bytes == 1 ? 256u : 512u, weights.bias };
 
     SkinWritten(list, nullptr);
     list->SetComputeRootSignature(_readRoot);
@@ -458,8 +569,25 @@ void DlssNrSkin_Dx12::Read(ID3D12GraphicsCommandList* list, const DlssNrSkinRead
     list->SetComputeRootUnorderedAccessView(0, found.tensor);
     list->SetComputeRootUnorderedAccessView(1, _scores[into]->GetGPUVirtualAddress());
     list->SetComputeRoot32BitConstants(2, 4, &c, 0);
-    list->Dispatch((tokens + 63) / 64, 1, 1);
+
+    if (!found.uneven)
+        list->Dispatch((tokens + 63) / 64, 1, 1);
+
+    if (_dumping == Dumping::Numbers && !ours)
+    {
+        list->SetPipelineState(_dumpPso[0]);
+        list->SetComputeRootUnorderedAccessView(1, _dump->GetGPUVirtualAddress());
+        const UINT count = tokens * 16;
+        list->SetComputeRoot32BitConstants(2, 1, &count, 0);
+        list->Dispatch(1024, (count + 65535) / 65536, 1);
+        _dumping = Dumping::Picture, _dumpFrame = frame, _dumpBytes = (unsigned int) found.bytes, _dumpNet = (unsigned int) found.net;
+        _dumpOf = { found.cols, found.rows, modelWidth, modelHeight, frame };
+    }
+
     SkinWritten(list, nullptr);
+
+    if (found.uneven)
+        return;
 
     _got[into] = { found.cols, found.rows, modelWidth, modelHeight, frame };
     ++_reads;
@@ -543,7 +671,7 @@ void DlssNrSkin_Dx12::Run(ID3D12GraphicsCommandList* list, const Frame& f)
     auto run = [&](int pso, UINT set, UINT width, UINT height)
     {
         list->SetComputeRootDescriptorTable(0, { gpu.ptr + (UINT64) set * (kSrvs + kUavs) * step });
-        list->SetPipelineState(_pso[pso]);
+        list->SetPipelineState(pso < 3 ? _pso[pso] : _dumpPso[1]);
         list->Dispatch((width + 7) / 8, (height + 7) / 8, 1);
     };
 
@@ -562,6 +690,19 @@ void DlssNrSkin_Dx12::Run(ID3D12GraphicsCommandList* list, const Frame& f)
     SkinBarrier(list, _mask[now], kSkinRead, kSkinRest);
     SkinBarrier(list, _mask[was], kSkinRead, kSkinRest);
     SkinBarrier(list, _token[tokenNow], kSkinRead, kSkinRest);
+
+    if (_dumping == Dumping::Picture && f.frame == _dumpFrame)
+    {
+        list->SetComputeRootUnorderedAccessView(2, _dump->GetGPUVirtualAddress());
+        run(3, 1, _dumpOf.cols * 8, _dumpOf.rows * 8);
+        SkinBarrier(list, _dump, kSkinRest, D3D12_RESOURCE_STATE_COPY_SOURCE);
+        list->CopyBufferRegion(_dumpBack, 0, _dump, 0, (UINT64) _dumpOf.Tokens() * (256 + 64 * 4));
+        SkinBarrier(list, _dump, D3D12_RESOURCE_STATE_COPY_SOURCE, kSkinRest);
+        _dumping = Dumping::OnItsWay;
+    }
+    else if (_dumping == Dumping::Picture)
+        _dumping = Dumping::Numbers; // the picture was not looked at on that frame: again
+
     SkinWritten(list, f.target);
 
     _now = now, _tokenNow = tokenNow;

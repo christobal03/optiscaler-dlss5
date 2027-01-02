@@ -40,6 +40,9 @@
 #include "DlssNr_Steady_Dx12.h"
 #include "DlssNr_Hold_Dx12.h"
 #include "DlssNr_Skin_Dx12.h"
+#include <dlssnr/DlssNr_Weights.h>
+#include <dlssnr/DlssNr_ModelFile.h>
+#include <dlssnr/DlssNr_Others.h>
 #include "DlssNr_DepthSense_Dx12.h"
 #include "DlssNr_Film_Dx12.h"
 #include "DlssNr_Replay_Dx12.h"
@@ -595,6 +598,8 @@ unsigned int g_skinFrame = 0;
 unsigned long long g_skinAt = 0;  // the last one it was laid on
 std::atomic<int> g_skinSays { 0 }; // SkinState of DlssNrFeature_Dx12.h
 DlssNrSkinRead::Reader g_skinReader;
+bool g_skinMadeOver = false;  // NVIDIA's file, made over for other cards
+bool g_skinNotKnown = false;  // and the network of it that is not known
 int g_skinFrom = 0; // the pass it is read in: the first, or the next one where that is of a size that cannot be read
 
 // Around the model's run: what it knows of the skin is read on the way.
@@ -619,7 +624,7 @@ struct SkinTap
         const auto& me = *(const SkinTap*) user;
         DlssNrSkinRead::Found found;
 
-        if (!g_skinReader.Before(seen.name, seen.params, seen.size, seen.grid, seen.launched, found))
+        if (!g_skinReader.Before(seen.name, seen.params, seen.size, seen.grid, seen.launched, found, Config::Instance()->DlssNrSkinDump.value_or_default()))
         {
             static bool not_ = false;
 
@@ -628,6 +633,15 @@ struct SkinTap
 
             return;
         }
+
+        if (found.uneven)
+            return g_skin->Read(at, found, me.w, me.h, g_skinFrame, me.ours);
+
+        // The large network of those was never looked at.
+        g_skinNotKnown = g_skinMadeOver && found.net == 0 && !Config::Instance()->DlssNrSkinDump.value_or_default();
+
+        if (g_skinNotKnown)
+            return;
 
         g_skinFrom = me.pass;
         static bool said = false;
@@ -643,7 +657,7 @@ struct SkinTap
                      found.net == 0 ? "large" : "small", me.w, me.h, me.pass + 1);
 
         said = true;
-        g_skin->Read(at, found, me.w, me.h, g_skinFrame, me.ours);
+        g_skin->Read(at, found, me.w, me.h, g_skinFrame, me.ours, g_skinMadeOver);
     }
 
     ~SkinTap()
@@ -1509,6 +1523,21 @@ float WhitePointForMean(float meanLuma)
 
 std::filesystem::path g_dllDir;
 
+PFN_NrCreate g_nrCreate = nullptr;
+
+// Every model is made here: with the weights of the one before, where there is one (DlssNr_Weights.h).
+void* __cdecl NrCreate(const wchar_t* snippet, const wchar_t* data, ID3D12Device* device, ID3D12GraphicsCommandList* list, void* params, unsigned int width, unsigned int height,
+                       int preset, float intensity, int style, float structure, float tone, float skin, int autoMask, int ui)
+{
+    const DlssNr::Weights::Scope making(Config::Instance()->DlssNrSharedWeights.value_or_default(), preset);
+    void* const made = g_nrCreate(snippet, data, device, list, params, width, height, preset, intensity, style, structure, tone, skin, autoMask, ui);
+
+    if (DlssNr::Weights::Shared())
+        LOG_INFO("DLSS-NR: {}x{}: with the weights that are there already, {} MB spared", width, height, DlssNr::Weights::The().size >> 20);
+
+    return made;
+}
+
 // Loads the forwarder that owns the calls into the snippet.
 bool EnsureForwarder()
 {
@@ -1549,7 +1578,8 @@ bool EnsureForwarder()
         g_nr.forwarder, "dlssnr_query_scaling_ratio");
     g_nr.lastRatioStage = (const int*) GetProcAddress(g_nr.forwarder, "dlssnr_last_ratio_stage");
 
-    g_nr.create = (PFN_NrCreate) GetProcAddress(g_nr.forwarder, "dlssnr_call_create");
+    g_nrCreate = (PFN_NrCreate) GetProcAddress(g_nr.forwarder, "dlssnr_call_create");
+    g_nr.create = g_nrCreate != nullptr ? &NrCreate : nullptr;
     g_nr.evaluate = (PFN_NrEvaluate) GetProcAddress(g_nr.forwarder, "dlssnr_call_evaluate");
     g_nr.evaluateRect = (PFN_NrEvaluateRect) GetProcAddress(g_nr.forwarder, "dlssnr_call_evaluate_rect");
     g_nr.release = (PFN_NrRelease) GetProcAddress(g_nr.forwarder, "dlssnr_call_release");
@@ -1855,6 +1885,9 @@ void ShareAfter(bool worked)
 
 void TickNrRetired()
 {
+    if (Config::Instance()->DlssNrMemoryReport.value_or_default())
+        DlssNr::Others::Start();
+
     DlssNr::Ahead::The().Tick();
     std::erase_if(g_effectsRetired,
                   [](auto& e)
@@ -1876,7 +1909,7 @@ void TickNrRetired()
         }
 
         if (g_nrRetired[i].feature != nullptr && g_nr.release != nullptr)
-            g_nr.release(g_nrRetired[i].feature);
+            g_nr.release(g_nrRetired[i].feature), DlssNr::Weights::LetGo(false);
 
         DlssNr::LetGoBeside(g_nrRetired[i].resource);
         g_nrRetired.erase(g_nrRetired.begin() + i);
@@ -6873,6 +6906,7 @@ void CalFinish()
             AutoRestore(cfg);
         }
 
+        DlssNr::CalibrateDone(&cfg);
         cfg.SaveIni();
         DlssNr::ProfileKeeps(&cfg);
         return;
@@ -6925,6 +6959,7 @@ void CalFinish()
         g_measure.pictureYours = -1.0; // that was of the settings it began with
     }
 
+    DlssNr::CalibrateDone(&cfg);
     cfg.SaveIni();
     DlssNr::ProfileKeeps(&cfg);
     DlssNr::RequestSettleReset();
@@ -8500,7 +8535,10 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
     const float skinStrength = std::clamp(cfg.DlssNrSkinStrength.value_or_default(), 0.0f, 2.0f), skinColour = std::clamp(cfg.DlssNrSkinColour.value_or_default(), 0.0f, 2.0f);
     const float skinSoft = std::clamp(cfg.DlssNrSkinSoftness.value_or_default(), 0.0f, 1.0f);
     const bool skinWanted = skinShow || std::fabs(skinStrength - 1.0f) > 0.005f || std::fabs(skinColour - 1.0f) > 0.005f || skinSoft > 0.005f;
-    g_skinOn = skinWanted && !periphery && !g_preSrDispatch;
+    // NVIDIA's own file and those that were made over for other cards need weights of their own: with the others clothes were taken for skin.
+    const auto file = skinWanted ? DlssNr::ModelFile::Which() : DlssNr::ModelFile::Kind::NotYet;
+    g_skinMadeOver = file == DlssNr::ModelFile::Kind::MadeOver;
+    g_skinOn = skinWanted && !periphery && !g_preSrDispatch && file != DlssNr::ModelFile::Kind::NotYet;
     g_skinFrame = (unsigned int) g_frames;
 
     if (g_skinOn && g_skin == nullptr)
@@ -8511,8 +8549,8 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
             LOG_WARN("DLSS-NR: the skin cannot be treated apart here");
     }
 
-    g_skinSays = !skinWanted ? DlssNr::SkinState_Off : periphery ? DlssNr::SkinState_Periphery : g_preSrDispatch || !g_skin->Ready() ? DlssNr::SkinState_Not :
-                 g_skin->Known((unsigned int) g_frames) ? DlssNr::SkinState_On : g_skinReader.Uneven() ? DlssNr::SkinState_Size : g_skinReader.Odd() ? DlssNr::SkinState_Unknown : DlssNr::SkinState_Waits;
+    g_skinSays = !skinWanted ? DlssNr::SkinState_Off : periphery ? DlssNr::SkinState_Periphery : file == DlssNr::ModelFile::Kind::NotYet ? DlssNr::SkinState_Waits : g_preSrDispatch || !g_skin->Ready() ? DlssNr::SkinState_Not :
+                 g_skin->Known((unsigned int) g_frames) ? DlssNr::SkinState_On : g_skinReader.Uneven() ? DlssNr::SkinState_Size : g_skinReader.Odd() || g_skinNotKnown ? DlssNr::SkinState_Unknown : DlssNr::SkinState_Waits;
 
     // original in originalState; one frame's motion: readable.
     auto skinApart = [&](ID3D12Resource* original, D3D12_RESOURCE_STATES originalState, ID3D12Resource* motionReadable)
@@ -8567,6 +8605,10 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
 
         said = true;
         OurPart("the skin");
+
+        if (skinShow && cfg.DlssNrSkinDump.value_or_default())
+            g_skin->Dump(Util::DllPath().remove_filename() / "dlssnr-recordings", SmoothClock());
+
         g_skin->Run(cmdList, f);
         OurPart("after the model");
 
@@ -14525,6 +14567,7 @@ void Shutdown()
     }
 
     g_nrRetired.clear();
+    DlssNr::Weights::LetGo(true); // the models that go now hold it until they have gone
 
     if (g_nr.feature != nullptr && g_nr.release != nullptr)
         g_nr.release(g_nr.feature);
@@ -14763,6 +14806,7 @@ void Shutdown()
     }
 
     g_nrRetired.clear();
+    DlssNr::Weights::LetGo(true);
     g_nr.capabilityParams = nullptr;
     g_nr.floatSlotKnown = false;
     g_nr.width = g_nr.height = g_nr.workWidth = g_nr.workHeight = 0;

@@ -4862,15 +4862,57 @@ Une peau qui fait moins plastique ou pierre : la lumière s'y diffuse un peu, co
 Montrer la peau en vert|
 = To see what these three sliders act on. DLSS 5 itself says where the skin is: very close faces, tattoos and distant people are found less well.|
 Pour voir sur quoi agissent ces trois curseurs. C'est DLSS 5 lui-même qui dit où est la peau : les visages très proches, les tatouages et les gens au loin sont moins bien trouvés.|
-= These three are for DirectX 12 games only.|
-Ces trois réglages sont seulement pour les jeux DirectX 12.|
-= These three do not work together with Periphery: turn it off to use them.|
-Ces trois réglages ne marchent pas avec Periphery : coupe-le pour t'en servir.|
-= These three do not know this version of the DLSS 5 file.|
-Ces trois réglages ne connaissent pas cette version du fichier DLSS 5.|
-= These three cannot be used here.|
-Ces trois réglages ne peuvent pas servir ici.|
 = The skin is being looked for...|
 Recherche de la peau...|
 = At this size DLSS 5 does not say where the skin is: change \"Size of DLSS 5\" by a step or two.|
 À cette taille, DLSS 5 ne dit pas où est la peau : change « Taille de DLSS 5 » d'un cran ou deux.|
+= Wait for the test to end.|
+Attends la fin du test.|
+= DLSS 5 is off: turn it on first.|
+DLSS 5 est coupé : active-le d'abord.|
+= DLSS 5 is not at work yet: go into the game, play for a few seconds, then come back here.|
+DLSS 5 ne tourne pas encore : va dans le jeu, joue quelques secondes, puis reviens ici.|
+= Not in Vulkan games.|
+Pas dans les jeux Vulkan.|
+= Not while DLSS 5 works before the upscaler (pre-SR).|
+Pas possible quand DLSS 5 travaille avant l'upscaler (pre-SR).|
+= Nothing to set here while Speed is x1.|
+Rien à régler ici tant que la Vitesse est à x1.|
+= Only with a size of DLSS 5 of 100% or less.|
+Seulement si la taille de DLSS 5 est de 100 % ou moins.|
+= Only with a size of DLSS 5 below 100%.|
+Seulement si la taille de DLSS 5 est en dessous de 100 %.|
+= Only with 2 or 3 passes.|
+Seulement avec 2 ou 3 passes.|
+= Not together with \"Share between passes\": set that to Off to use this.|
+Pas en même temps que « Partage entre passes » : coupe-le pour utiliser ce réglage.|
+= \"Auto multiplier\" chooses it: untick it to choose yourself.|
+C'est « Multiplicateur automatique » qui le choisit : décoche-le pour choisir toi-même.|
+= Only with \"Smooth model updates\".|
+Seulement avec « Adoucir les mises à jour du modèle ».|
+= Your settings for the skin (tab DLSS 5 Style) do nothing while Periphery is on. They are kept, and come back when you turn it off.|
+Tes réglages de la peau (onglet Style DLSS 5) ne font rien tant que Periphery est allumé. Ils sont gardés et reviennent quand tu le coupes.|
+= While it is on, strength, colours and softness of the skin cannot be set (tab DLSS 5 Style).|
+Tant qu'il est allumé, la force, les couleurs et la douceur de la peau ne se règlent pas (onglet Style DLSS 5).|
+= The four settings below are for DirectX 12 games only.|
+Les quatre réglages ci-dessous sont seulement pour les jeux DirectX 12.|
+= The four settings below do not work together with Periphery: turn it off to use them. What you set here is kept.|
+Les quatre réglages ci-dessous ne marchent pas avec Periphery : coupe-le pour t'en servir. Tes valeurs sont gardées.|
+= The four settings below do not work while DLSS 5 works before the upscaler (pre-SR).|
+Les quatre réglages ci-dessous ne marchent pas quand DLSS 5 travaille avant l'upscaler (pre-SR).|
+= The four settings below do nothing with this version of the DLSS 5 file.|
+Les quatre réglages ci-dessous ne font rien avec cette version du fichier DLSS 5.|
+= The four settings below cannot be used on this graphics card.|
+Les quatre réglages ci-dessous ne peuvent pas servir avec cette carte graphique.|
+= \"Calibrate the faces\" only sets the relief of the skin while Periphery is on. Turn it off to set strength, colours and softness too.|
+« Calibrer les visages » ne règle que le relief de la peau tant que Periphery est allumé. Coupe-le pour régler aussi la force, les couleurs et la douceur.|
+= \"Calibrate the faces\" only sets the relief of the skin here.|
+« Calibrer les visages » ne règle ici que le relief de la peau.|
+= What you ask for has changed since the last calibration. Press \"Calibrate\" so that the game is smooth with it: your passes are kept, and it starts from your size.|
+Tu as changé ce que tu demandes depuis le dernier calibrage. Appuie sur « Calibrer » pour que le jeu soit fluide avec : tes passes sont gardées, et il part de ta taille.|
+= Show what to press next|
+Montrer sur quoi appuyer|
+= The button that makes sense next glows gently: \"Calibrate\" when what you ask for has changed, \"Save Settings\" when something is not saved, and so on.\nUntick it to be left alone. Nothing else changes.|
+Le bouton utile à ce moment-là clignote doucement : « Calibrer » quand tu as changé ce que tu demandes, « Enregistrer les réglages » quand quelque chose n'est pas enregistré, etc.\nDécoche pour être tranquille. Rien d'autre ne change.|
+= so that the game is smooth with what you have just set|
+pour que le jeu soit fluide avec ce que tu viens de régler|

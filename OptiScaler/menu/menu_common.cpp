@@ -123,6 +123,8 @@ void RenderLabMenu(Config* config, float menuResScale);
 void RenderLighten(Config* config, float menuResScale);
 void WaitsBox();
 void AskToSave();
+void CallsForSave();
+void CallsForScreen();
 void ProfileWindow(Config* config);
 void RenderStyleMenu(Config* config, float menuResScale);
 const char* TabWanted(); // one of its pages sends to another one; nullptr: none
@@ -11293,6 +11295,8 @@ void MenuCommon::RenderSmoothnessSettings(RenderMenuContext& ctx)
                 if (!adapts)
                     put(1);
             }
+            else
+                DlssNr::CallsForScreen();
         }
     }
 
@@ -11319,6 +11323,13 @@ void MenuCommon::RenderMenuScaleSettings(RenderMenuContext& ctx)
     auto& menuResScale = ctx.menuResScale;
 
     SectionTitle("Menu");
+
+    if (bool blink = config->MenuBlink.value_or_default(); ImGui::Checkbox("Show what to press next", &blink))
+        config->MenuBlink = blink;
+
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+        ImGui::SetTooltip("%s", Lang::T("The button that makes sense next glows gently: \"Calibrate\" when what you ask for has changed, \"Save Settings\" when something is not saved, and so on.\n"
+                                        "Untick it to be left alone. Nothing else changes."));
 
     ImGui::PushItemWidth(100.0f * menuResScale);
 
@@ -12616,6 +12627,8 @@ void MenuCommon::RenderMainMenuBottomBar(RenderMenuContext& ctx)
         if (ModernTheme::DialogButton(saveLabel, true) | PadMenu::WantsSave())
             DlssNr::AskToSave();
 
+        DlssNr::CallsForSave();
+
         DlssNr::ProfileWindow(config);
 
         ImGui::SameLine(0.0f, spacing);
@@ -12658,6 +12671,8 @@ void MenuCommon::RenderMainMenuBottomBar(RenderMenuContext& ctx)
 
     if (ImGui::Button(saveLabel) | PadMenu::WantsSave())
         DlssNr::AskToSave();
+
+    DlssNr::CallsForSave();
 
     DlssNr::ProfileWindow(config);
 

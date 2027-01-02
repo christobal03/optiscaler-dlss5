@@ -179,7 +179,7 @@ int main()
     CHECK(std::all_of(used.begin(), used.end(), [](int n) { return n == 1; }));
     CHECK(OfByte(0) == 0.0f && OfByte(0x38) == 1.0f && OfByte(0xb8) == -1.0f && OfByte(1) == 1.0f / 512.0f && OfByte(0x7f) == 480.0f && OfByte(0x3c) == 1.5f);
 
-    for (const auto* w : { &kLarge, &kSmall, &kSmallHalf })
+    for (const auto* w : { &kLarge, &kSmall, &kSmallHalf, &kSmallMadeOver })
         for (float v : w->w)
             CHECK(std::isfinite(v) && std::fabs(v) < 2.0f);
 

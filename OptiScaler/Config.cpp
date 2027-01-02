@@ -470,6 +470,7 @@ bool Config::Reload(std::filesystem::path iniPath)
             DlssNrMaxPace.set_from_config(readInt("DlssNr", "MaxPace"));
             DlssNrCalibrateScale.set_from_config(readInt("DlssNr", "CalibrateScale"));
             DlssNrCalibrateFirst.set_from_config(readInt("DlssNr", "CalibrateFirst"));
+            DlssNrCalibratedFor.set_from_config(readString("DlssNr", "CalibratedFor"));
             DlssNrCalibratePasses.set_from_config(readInt("DlssNr", "CalibratePasses"));
             DlssNrCalibrateScreenFps.set_from_config(readInt("DlssNr", "CalibrateScreenFps"));
             DlssNrCalibrateFrameGen.set_from_config(readInt("DlssNr", "CalibrateFrameGen"));
@@ -531,6 +532,9 @@ bool Config::Reload(std::filesystem::path iniPath)
             DlssNrSkinStrength.set_from_config(readFloat("DlssNr", "SkinStrength"));
             DlssNrSkinColour.set_from_config(readFloat("DlssNr", "SkinColour"));
             DlssNrSkinSoftness.set_from_config(readFloat("DlssNr", "SkinSoftness"));
+            DlssNrSkinDump.set_from_config(readBool("DlssNr", "SkinDump"));
+            DlssNrSharedWeights.set_from_config(readBool("DlssNr", "SharedWeights"));
+            DlssNrMemoryReport.set_from_config(readBool("DlssNr", "MemoryReport"));
             DlssNrAutoMask.set_from_config(readBool("DlssNr", "AutoMask"));
             DlssNrReversibleMode.set_from_config(readUInt("DlssNr", "ReversibleMode"));
             DlssNrApplyModel.set_from_config(readBool("DlssNr", "ApplyModel"));
@@ -756,6 +760,7 @@ bool Config::Reload(std::filesystem::path iniPath)
             UseHQFont.set_from_config(readBool("Menu", "UseHQFont"));
             MenuLanguage.set_from_config(readInt("Menu", "Language"));
             MenuExpert.set_from_config(readBool("Menu", "ExpertMode"));
+            MenuBlink.set_from_config(readBool("Menu", "Blink"));
             MenuTutorial.set_from_config(readBool("Menu", "Tutorial"));
             MenuTutorialStep.set_from_config(readInt("Menu", "TutorialStep"));
             DisableSplash.set_from_config(readBool("Menu", "DisableSplash"));
@@ -2123,6 +2128,7 @@ bool Config::SaveIni()
     ini.SetValue("DlssNr", "MaxPace", GetIntValue(Instance()->DlssNrMaxPace.value_for_config()).c_str());
     ini.SetValue("DlssNr", "CalibrateScale", GetIntValue(Instance()->DlssNrCalibrateScale.value_for_config()).c_str());
     ini.SetValue("DlssNr", "CalibrateFirst", GetIntValue(Instance()->DlssNrCalibrateFirst.value_for_config()).c_str());
+    ini.SetValue("DlssNr", "CalibratedFor", Instance()->DlssNrCalibratedFor.value_for_config_or("").c_str());
     ini.SetValue("DlssNr", "CalibratePasses", GetIntValue(Instance()->DlssNrCalibratePasses.value_for_config()).c_str());
     ini.SetValue("DlssNr", "CalibrateScreenFps", GetIntValue(Instance()->DlssNrCalibrateScreenFps.value_for_config()).c_str());
     ini.SetValue("DlssNr", "CalibrateFrameGen", GetIntValue(Instance()->DlssNrCalibrateFrameGen.value_for_config()).c_str());
@@ -2183,6 +2189,9 @@ bool Config::SaveIni()
     ini.SetValue("DlssNr", "SkinStrength", GetFloatValue(Instance()->DlssNrSkinStrength.value_for_config()).c_str());
     ini.SetValue("DlssNr", "SkinColour", GetFloatValue(Instance()->DlssNrSkinColour.value_for_config()).c_str());
     ini.SetValue("DlssNr", "SkinSoftness", GetFloatValue(Instance()->DlssNrSkinSoftness.value_for_config()).c_str());
+    ini.SetValue("DlssNr", "SkinDump", GetBoolValue(Instance()->DlssNrSkinDump.value_for_config()).c_str());
+    ini.SetValue("DlssNr", "SharedWeights", GetBoolValue(Instance()->DlssNrSharedWeights.value_for_config()).c_str());
+    ini.SetValue("DlssNr", "MemoryReport", GetBoolValue(Instance()->DlssNrMemoryReport.value_for_config()).c_str());
     ini.SetValue("DlssNr", "AutoMask", GetBoolValue(Instance()->DlssNrAutoMask.value_for_config()).c_str());
     ini.SetValue("DlssNr", "ReversibleMode", GetIntValue(Instance()->DlssNrReversibleMode.value_for_config()).c_str());
     ini.SetValue("DlssNr", "ApplyModel", GetBoolValue(Instance()->DlssNrApplyModel.value_for_config()).c_str());
@@ -2415,6 +2424,7 @@ bool Config::SaveIni()
         ini.SetValue("Menu", "UseHQFont", GetBoolValue(Instance()->UseHQFont.value_for_config()).c_str());
         ini.SetValue("Menu", "Language", GetIntValue(Instance()->MenuLanguage.value_for_config()).c_str());
         ini.SetValue("Menu", "ExpertMode", GetBoolValue(Instance()->MenuExpert.value_for_config()).c_str());
+        ini.SetValue("Menu", "Blink", GetBoolValue(Instance()->MenuBlink.value_for_config()).c_str());
         ini.SetValue("Menu", "Tutorial", GetBoolValue(Instance()->MenuTutorial.value_for_config()).c_str());
         ini.SetValue("Menu", "TutorialStep", GetIntValue(Instance()->MenuTutorialStep.value_for_config()).c_str());
         ini.SetValue("Menu", "DisableSplash", GetBoolValue(Instance()->DisableSplash.value_for_config()).c_str());

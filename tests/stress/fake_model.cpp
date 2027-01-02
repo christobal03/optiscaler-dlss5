@@ -17,6 +17,7 @@ struct Feature
     unsigned int atW = 0, atH = 0; // what it last worked at
     int forgot = 0; // runs in a row that were told to forget
     ID3D12Resource* weights = nullptr; // the video memory a pass takes
+    ID3D12Resource* upload = nullptr;
     unsigned long long usedAt = 0; // the game's frame it last ran on
     int number = 0, runs = 0;
     bool sick = false;
@@ -105,6 +106,31 @@ API void* dlssnr_call_create(const wchar_t*, const wchar_t*, ID3D12Device* devic
     d.Flags = D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS;
     device->CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &d, D3D12_RESOURCE_STATE_COMMON, nullptr, __uuidof(ID3D12Resource),
                                     (void**) &f->weights);
+
+    // As the real one takes its own: a large buffer, and one of the same size to fill it from (DlssNr_Weights.h).
+    if (Setting("MODEL_WEIGHTS", 0) != 0)
+    {
+        if (f->weights != nullptr)
+            f->weights->Release(), f->weights = nullptr;
+
+        d.Width = 40ull << 20;
+        device->CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &d, D3D12_RESOURCE_STATE_COMMON, nullptr, __uuidof(ID3D12Resource), (void**) &f->weights);
+        heap.Type = D3D12_HEAP_TYPE_UPLOAD;
+        d.Flags = D3D12_RESOURCE_FLAG_NONE;
+        device->CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &d, D3D12_RESOURCE_STATE_GENERIC_READ, nullptr, __uuidof(ID3D12Resource), (void**) &f->upload);
+
+        if (f->weights != nullptr && f->upload != nullptr)
+        {
+            Move(list, f->weights, D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_COPY_DEST);
+            list->CopyBufferRegion(f->weights, 0, f->upload, 0, d.Width);
+            Move(list, f->weights, D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+        }
+
+        static std::set<ID3D12Resource*> kinds;
+        kinds.insert(f->weights);
+        printf("weights: %zu of them for %llu models\n", kinds.size(), (unsigned long long) g_created + 1);
+    }
+
     g_alive.insert(f);
     g_most = g_alive.size() > g_most ? g_alive.size() : g_most;
     f->number = ++g_created;
@@ -284,6 +310,9 @@ API void dlssnr_call_release(void* feature)
 
     if (f->weights != nullptr)
         f->weights->Release();
+
+    if (f->upload != nullptr)
+        f->upload->Release();
 
     if (f->green != nullptr)
         f->green->Release();

@@ -1,5 +1,6 @@
 #include "pch.h"
 #include "D3D12_Hooks.h"
+#include <dlssnr/DlssNr_Weights.h>
 #include <dlssnr/DlssNr_ExposureScan.h>
 #include <dlssnr/DlssNr_GpuTrace.h>
 #include "Sampler_Overrides.h"
@@ -1881,6 +1882,10 @@ static HRESULT hkCreateCommittedResource(ID3D12Device* device, const D3D12_HEAP_
         }
     }
 
+    // The weights of DLSS 5, where another pass has them already.
+    if (DlssNr::Weights::Give(device, pHeapProperties, pDesc, InitialResourceState, riidResource, ppvResource))
+        return S_OK;
+
     const HRESULT created = o_CreateCommittedResource(device, pHeapProperties, HeapFlags, pDesc,
                                                       InitialResourceState, pOptimizedClearValue,
                                                       riidResource, ppvResource);
@@ -1888,7 +1893,10 @@ static HRESULT hkCreateCommittedResource(ID3D12Device* device, const D3D12_HEAP_
     // Where the exposure scan sees the game's resources. Silent and cheap for everything that does
     // not match, and it does nothing at all unless Neural Rendering is running.
     if (SUCCEEDED(created) && ppvResource != nullptr)
+    {
+        DlssNr::Weights::Made(device, pHeapProperties, pDesc, (ID3D12Resource*) *ppvResource);
         DlssNr::ExposureScan::NoteResource(pDesc, (ID3D12Resource*) *ppvResource);
+    }
 
     return created;
 }
@@ -2477,7 +2485,8 @@ static void HookToDevice(ID3D12Device* InDevice)
         // GetResourceAllocationInfo, which the scan has no use for, and attaching a detour nobody
         // asked for is how a hook becomes a bug report in a game nobody was thinking about.
         const bool wantSpoof = Config::Instance()->UESpoofIntelAtomics64.value_or_default();
-        const bool wantScan = DlssNr::ExposureScan::Capturing();
+        const bool wantScan = DlssNr::ExposureScan::Capturing() ||
+                              (Config::Instance()->DlssNrEnabled.value_or_default() && Config::Instance()->DlssNrSharedWeights.value_or_default());
 
         if (wantSpoof)
         {

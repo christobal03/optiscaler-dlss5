@@ -68,3 +68,6 @@ skin-cut|400|120:set:Periphery=true,200:set:Periphery=false,280:set:WorkingScale
 skin-background|300|150:set:WorkingScale=0.6|SafeStart=false;;CacheEnabled=true;;Pace=4;;CacheAsync=true;;SkinStrength=0.5;;SkinSoftness=0.5|DLSSNR_TEST_SKIN=1
 skin-small|300||SafeStart=false;;CacheEnabled=true;;Pace=3;;WorkingScale=0.5;;LighterCorrections=true;;SkinStrength=0.5;;SkinSoftness=0.5|STRESS_RENDER=0.5 DLSSNR_TEST_SKIN=1
 skin-two-views|200|60:two:1|SafeStart=false;;SkinStrength=0.5;;SkinSoftness=0.5|DLSSNR_TEST_SKIN=1
+weights|400|80:set:WorkingScale=0.6,160:size:640x360,240:set:Enabled=false,300:set:Enabled=true|SafeStart=false;;CacheEnabled=true;;Pace=3;;Passes=3;;SharedWeights=true|MODEL_WEIGHTS=1
+weights-at-once|500|80:set:WorkingScale=0.6,160:set:Passes=1,240:set:Passes=3,320:set:WorkingScale=0.9|SafeStart=false;;CacheEnabled=true;;Pace=4;;Passes=2;;FirstPassSmall=true;;SharedWeights=true|MODEL_WEIGHTS=1
+weights-background|300|150:set:WorkingScale=0.6|SafeStart=false;;CacheEnabled=true;;Pace=4;;CacheAsync=true;;SharedWeights=true|MODEL_WEIGHTS=1

@@ -313,6 +313,8 @@ std::string CycleTrail(::Config* config);
 void WatchFlip(::Config* config);
 // What was just saved by itself goes to the profile in use too (DlssNr_Menu.cpp). Not with any lock of Auto held.
 void ProfileKeeps(::Config* config);
+// The same, just before: what it was done for is written down, so that the menu sees when that has changed.
+void CalibrateDone(::Config* config);
 std::string FlipLast(::Config* config);
 std::string FlipName(); // empty when nothing was changed
 
