@@ -595,16 +595,18 @@ unsigned int g_skinFrame = 0;
 unsigned long long g_skinAt = 0;  // the last one it was laid on
 std::atomic<int> g_skinSays { 0 }; // SkinState of DlssNrFeature_Dx12.h
 DlssNrSkinRead::Reader g_skinReader;
+int g_skinFrom = 0; // the pass it is read in: the first, or the next one where that is of a size that cannot be read
 
-// Around the model's run of the first pass: what it knows of the skin is read on the way.
+// Around the model's run: what it knows of the skin is read on the way.
 struct SkinTap
 {
     ID3D12GraphicsCommandList* list;
+    int pass;
     unsigned int w, h;
     bool ours, on;
 
-    SkinTap(ID3D12GraphicsCommandList* onList, bool first, unsigned int width, unsigned int height, bool onOurs = false)
-        : list(onList), w(width), h(height), ours(onOurs), on(first && g_skinOn && g_skin != nullptr && g_skin->Ready())
+    SkinTap(ID3D12GraphicsCommandList* onList, int ofPass, unsigned int width, unsigned int height, bool onOurs = false)
+        : list(onList), pass(ofPass), w(width), h(height), ours(onOurs), on(ofPass <= g_skinFrom && g_skinOn && g_skin != nullptr && g_skin->Ready())
     {
         if (!on)
             return;
@@ -627,11 +629,18 @@ struct SkinTap
             return;
         }
 
+        g_skinFrom = me.pass;
         static bool said = false;
+        static int last = 0;
+
+        if (me.pass != last)
+            LOG_INFO("DLSS-NR: the skin is read in pass {} now, {}x{}", me.pass + 1, me.w, me.h);
+
+        last = me.pass;
 
         if (!said)
-            LOG_INFO("DLSS-NR: the skin is read in the model: {} x {} places, {} byte(s), the {} network, {}x{}", found.cols, found.rows, found.bytes,
-                     found.net == 0 ? "large" : "small", me.w, me.h);
+            LOG_INFO("DLSS-NR: the skin is read in the model: {} x {} places, {} byte(s), the {} network, {}x{}, pass {}", found.cols, found.rows, found.bytes,
+                     found.net == 0 ? "large" : "small", me.w, me.h, me.pass + 1);
 
         said = true;
         g_skin->Read(at, found, me.w, me.h, g_skinFrame, me.ours);
@@ -643,6 +652,9 @@ struct SkinTap
             return;
 
         NrPassBorrow::Tap(nullptr, nullptr);
+
+        if (g_skinReader.Uneven() && pass == g_skinFrom && pass < 2)
+            g_skinFrom = pass + 1;
 
         // The stand-in for the model of our own tests has no kernels: a memory of nothing but zeros is read, which is a little skin everywhere.
         static const bool test = getenv("DLSSNR_TEST_SKIN") != nullptr;
@@ -3511,7 +3523,7 @@ bool AsyncLaunch(ID3D12GraphicsCommandList* cmdList, ID3D12Device* device, const
 
     SetExtras(cfg, nullptr, nullptr, 0, 0, 0, 0);
     std::optional<SkinTap> skinTap;
-    skinTap.emplace(g_async.list, true, workW, workH, true);
+    skinTap.emplace(g_async.list, 0, workW, workH, true);
     const int result = g_nr.evaluate(
         g_async.list, g_nr.feature, g_nr.capabilityParams, modelInput, g_async.depth, g_async.motion,
         g_async.output, workW, workH, guideW, guideH, g_nr.guideDepthInverted ? 1 : 0, reset ? 1 : 0, cfg.DlssNrIntensity.value_or_default(), (int) EffStyle(cfg),
@@ -8918,7 +8930,7 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
         DlssNr::GpuTrace::Mark(cmdList, second ? L"model, second half" : L"model, first half");
         NrPassBorrow::BeginHalf(lesser ? 3u : (unsigned int) pass, second ? cutAt : 0u, second ? UINT_MAX : cutAt);
         std::optional<SkinTap> skinTap;
-        skinTap.emplace(cmdList, pass == 0, w, h);
+        skinTap.emplace(cmdList, pass, w, h);
         OurPart(second ? "the model's second half" : "the model's first half");
         const int result = g_nr.evaluate(
             cmdList, lesser ? g_nr.firstSmall : ModelOf(pass), g_nr.capabilityParams, colour, depthTo,
@@ -9586,7 +9598,7 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
         g_steps.Begin(cmdList, pass);
         OurPart("the model, one pass");
         std::optional<SkinTap> skinTap;
-        skinTap.emplace(cmdList, pass == 0, passWidth, passHeight);
+        skinTap.emplace(cmdList, pass, passWidth, passHeight);
         int result = g_nr.evaluate(
             cmdList, smallFirst ? g_nr.firstSmall : ModelOf(pass), g_nr.capabilityParams, inColour, inDepth, inMotion,
             out, passWidth, passHeight, guideW, guideH, g_nr.guideDepthInverted ? 1 : 0, resetPass ? 1 : 0,
@@ -10410,7 +10422,7 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
         DispatchPass(cmdList, down, evalColour, nullptr, nullptr, nullptr, nullptr, g_nr.firstSmallIn, nullptr);
         Barrier(cmdList, g_nr.firstSmallIn, rest, read);
         std::optional<SkinTap> skinTap;
-        skinTap.emplace(cmdList, true, g_nr.firstSmallSize[0], g_nr.firstSmallSize[1]);
+        skinTap.emplace(cmdList, 0, g_nr.firstSmallSize[0], g_nr.firstSmallSize[1]);
         int answer = g_nr.evaluate(
             cmdList, g_nr.firstSmall, g_nr.capabilityParams, g_nr.firstSmallIn, evalDepth, evalMotion, g_nr.firstSmallOut, g_nr.firstSmallSize[0],
             g_nr.firstSmallSize[1], evalGuideW, evalGuideH, g_nr.guideDepthInverted ? 1 : 0, g_nr.reset || g_nr.passReset[0] || !g_nr.firstWasSmall ? 1 : 0,
@@ -10445,7 +10457,7 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
     std::optional<SkinTap> skinTap;
 
     if (firstLaid == nullptr && !labSmall)
-        skinTap.emplace(cmdList, true, modelWidth, modelHeight);
+        skinTap.emplace(cmdList, 0, modelWidth, modelHeight);
 
     int result = firstLaid != nullptr ? (int) NVSDK_NGX_Result_Success : labSmall ? evaluateLab() : g_nr.evaluate(
         cmdList, g_nr.feature, g_nr.capabilityParams, evalColour, evalDepth, evalMotion, evalOutput,
@@ -10529,6 +10541,12 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
             NrPassBorrow::BeginEvaluation(p);
 
         g_steps.Begin(cmdList, p);
+        std::optional<SkinTap> laterTap;
+
+        // A pass that takes a part from another one has not what is looked for.
+        if (!sharing)
+            laterTap.emplace(cmdList, (int) p, modelWidth, modelHeight);
+
         result = g_nr.evaluate(
             cmdList, ModelOf((int) p), g_nr.capabilityParams, passColour, evalDepth, evalMotion, evalOutput,
             modelWidth, modelHeight, evalGuideW, evalGuideH, g_nr.guideDepthInverted ? 1 : 0,
@@ -10537,6 +10555,7 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
             cfg.DlssNrLocalTone.value_or_default(), cfg.DlssNrSkinStructure.value_or_default(),
             cfg.DlssNrAutoMask.value_or_default() ? 1 : 0, evalMvX,
             evalMvY);
+        laterTap.reset();
 
         g_steps.End();
         ModelRan((int) p);
@@ -14692,6 +14711,7 @@ void Shutdown()
     g_hold.reset();
     g_skin.reset();
     g_skinReader = {};
+    g_skinFrom = 0;
     g_depthSense.reset();
     g_film.reset();
     g_measureFilm.reset();
