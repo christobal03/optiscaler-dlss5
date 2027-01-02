@@ -61,6 +61,8 @@ thread_local bool tArmed = false;
 // this fork: somebody who looks at the kernels of this thread
 thread_local WatchFn tWatch = nullptr;
 thread_local void* tWatchUser = nullptr;
+thread_local WatchFn tTap = nullptr;
+thread_local void* tTapUser = nullptr;
 
 // this fork: half a pass
 struct Half
@@ -1001,8 +1003,9 @@ NvAPI_Status LaunchHalf(LaunchFn original, ID3D12GraphicsCommandList* list, cons
 }
 
 // this fork
-void ShowWatcher(ID3D12GraphicsCommandList* list, const NVAPI_CU_KERNEL_LAUNCH_PARAMS* kernels, NvU32 count)
+void ShowWatcher(WatchFn fn, void* user, ID3D12GraphicsCommandList* list, const NVAPI_CU_KERNEL_LAUNCH_PARAMS* kernels, NvU32 count)
 {
+    const bool launched = !tHalf.on || (tHalf.seen >= tHalf.from && tHalf.seen < tHalf.to);
     try
     {
         for (NvU32 i = 0; kernels && i < count; ++i)
@@ -1016,9 +1019,9 @@ void ShowWatcher(ID3D12GraphicsCommandList* list, const NVAPI_CU_KERNEL_LAUNCH_P
                     name = found->second.name;
             }
             const auto& g = kernels[i].gridDim;
-            tWatch(tWatchUser, list,
+            fn(user, list,
                    { name.c_str(), kernels[i].pParams, static_cast<unsigned>(kernels[i].paramSize),
-                     { static_cast<unsigned>(g.x), static_cast<unsigned>(g.y), static_cast<unsigned>(g.z) } });
+                     { static_cast<unsigned>(g.x), static_cast<unsigned>(g.y), static_cast<unsigned>(g.z) }, launched });
         }
     }
     catch (...)
@@ -1032,7 +1035,9 @@ NvAPI_Status __cdecl LaunchSlot(ID3D12GraphicsCommandList* list, const NVAPI_CU_
 {
     const auto original = GetHooks().launch[S].load(std::memory_order_acquire);
     if (tWatch)
-        ShowWatcher(list, kernels, count);
+        ShowWatcher(tWatch, tWatchUser, list, kernels, count);
+    if (tTap)
+        ShowWatcher(tTap, tTapUser, list, kernels, count);
     if (tHalf.on)
         return LaunchHalf(original, list, kernels, count);
     if (!tArmed)
@@ -1212,6 +1217,12 @@ void Watch(WatchFn fn, void* user)
 {
     tWatch = fn;
     tWatchUser = user;
+}
+
+void Tap(WatchFn fn, void* user)
+{
+    tTap = fn;
+    tTapUser = user;
 }
 
 void* WrapInterface(uint32_t id, void* original)

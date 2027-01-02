@@ -442,6 +442,11 @@ class Config
     CustomOptional<float> DlssNrLocalTone { 1.0f };
     // -1 means follow local structure, which is the model's own default. It is not a strength of zero.
     CustomOptional<float> DlssNrSkinStructure { -1.0f };
+    // What DLSS 5 makes of skin, over all the rest (DlssNr_Skin_Dx12.h): how much of it, of its colour, and how soft.
+    CustomOptional<float> DlssNrSkinStrength { 1.0f };
+    CustomOptional<float> DlssNrSkinColour { 1.0f };
+    CustomOptional<float> DlssNrSkinSoftness { 0.0f };
+    CustomOptional<bool> DlssNrSkinShow { false }; // for this session only
     CustomOptional<bool> DlssNrAutoMask { true };
 
     // How much of the model's edit reaches the frame. Separated because detail synthesis is a luminance

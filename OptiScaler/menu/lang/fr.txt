@@ -4692,8 +4692,6 @@ orange : coûté,|
 à chaque image, sur les %.1f ms qu'elle a.|
 = for each frame.|
 à chaque image.|
-= only the skin of the faces: come closer|
-seulement la peau des visages : approche-toi|
 = Load a profile|
 Charger un profil|
 = changed since, not saved|
@@ -4806,8 +4804,6 @@ Calibrer les visages|
 Calibrer le style|
 = Style, strength, contrast, colours, relief and outlines, one after the other. 17 questions at most, a few minutes.\nFor each one: four pictures, from the lowest to the highest, then three closer around your choice, then three closer still.\nIt all begins at 100%, whatever you had set. At the end you compare with what you had, and keep the one you like.\nIt does not slow the game down. Do \"Help me choose\" first, in the tab DLSS 5 Lab: it changes the picture too.|
 Style, force, contraste, couleurs, relief et contours, l'un après l'autre. 17 questions au maximum, quelques minutes.\nPour chacun : 4 images, de la plus faible à la plus forte, puis 3 plus proches de ton choix, puis 3 encore plus proches.\nTout repart de 100 %, quels que soient tes réglages. À la fin, tu compares avec ce que tu avais et tu gardes ce que tu préfères.\nÇa ne ralentit pas le jeu. Fais d'abord « Aide-moi à choisir », dans l'onglet DLSS 5 Lab : ça change aussi l'image.|
-= Only the relief of the skin: pores, wrinkles, folds. 4 questions at most, less than a minute.\nYou show a face on the screen, close and well lit. Do it after \"Calibrate everything\".|
-Seulement le relief de la peau : pores, rides, plis. 4 questions au maximum, moins d'une minute.\nTu affiches un visage en gros plan, bien éclairé. À faire après « Calibrage complet ».|
 = Show a face on the screen, close and well lit, then touch nothing.|
 Affiche un visage en gros plan, bien éclairé, puis ne touche à rien.|
 = Choose a beautiful place, with light and colours, then touch nothing.|
@@ -4816,8 +4812,6 @@ Choisis un bel endroit, avec de la lumière et des couleurs, puis ne touche à r
 Un dialogue en gros plan ou le mode photo du jeu, c'est l'idéal.|
 = A landscape or a well lit room: anything that looks like your game.|
 Un paysage ou une pièce bien éclairée : un décor typique de ton jeu.|
-= Look at the skin only: pores, wrinkles, folds.|
-Regarde seulement la peau : pores, rides, plis.|
 = Look at the whole picture, not at the faces: they are calibrated on their own.|
 Regarde l'ensemble de l'image, pas les visages : ils se calibrent à part.|
 = From the lowest to the highest, then closer and closer around the one you chose. It all begins at 100%: at the end you compare with what you had before.|
@@ -4834,3 +4828,49 @@ Aucune différence n'a été vue sur cette image.|
 Rien ne change. Affiche un visage de plus près, et recommence.|
 = Nothing changes. Try again in another place.|
 Rien ne change. Recommence à un autre endroit.|
+= Strength on the skin|
+Force sur la peau|
+= Colours of the skin|
+Couleurs de la peau|
+= Softness of the skin|
+Douceur de la peau|
+= strength on the skin|
+force sur la peau|
+= colours of the skin|
+couleurs de la peau|
+= softness of the skin|
+douceur de la peau|
+= the skin: how marked it is|
+la peau : son relief|
+= the skin: how much DLSS 5 changes it|
+la peau : la force de DLSS 5|
+= the skin: its colours|
+la peau : ses couleurs|
+= the skin: how soft it is|
+la peau : sa douceur|
+= Look at the face only: move the larger one onto it.|
+Regarde seulement le visage : déplace le zoom dessus.|
+= Only the skin: its relief, how strong DLSS 5 is on it, its colours, and how soft it is. 13 questions at most, some two minutes.\nYou show a face on the screen, close and well lit. Do it after \"Calibrate everything\".|
+Seulement la peau : son relief, la force de DLSS 5 dessus, ses couleurs et sa douceur. 13 questions au maximum, environ deux minutes.\nTu affiches un visage en gros plan, bien éclairé. À faire après « Calibrage complet ».|
+= How much DLSS 5 changes the light of faces, arms and hands, over all the other settings. 0%: as in the game. 100%: as the rest of the picture.\n200%: twice as far.|
+À quel point DLSS 5 change la lumière des visages, des bras et des mains, par-dessus tous les autres réglages. 0 % : comme dans le jeu. 100 % : comme le reste de l'image.\n200 % : deux fois plus loin.|
+= How far DLSS 5 changes the colours of the skin. Lower it where faces turn orange or too pale. 0%: the colours of the game.|
+À quel point DLSS 5 change les couleurs de la peau. Baisse-le si les visages deviennent orange ou trop pâles. 0 % : les couleurs du jeu.|
+= A skin that looks less like plastic or stone: light spreads a little in it, as in a real one. Eyes, hair and clothes stay sharp.\nAbove 50% the fine pores go too.|
+Une peau qui fait moins plastique ou pierre : la lumière s'y diffuse un peu, comme dans une vraie. Les yeux, les cheveux et les vêtements restent nets.\nAu-dessus de 50 %, les pores fins s'effacent aussi.|
+= Show the skin in green|
+Montrer la peau en vert|
+= To see what these three sliders act on. DLSS 5 itself says where the skin is: very close faces, tattoos and distant people are found less well.|
+Pour voir sur quoi agissent ces trois curseurs. C'est DLSS 5 lui-même qui dit où est la peau : les visages très proches, les tatouages et les gens au loin sont moins bien trouvés.|
+= These three are for DirectX 12 games only.|
+Ces trois réglages sont seulement pour les jeux DirectX 12.|
+= These three do not work together with Periphery: turn it off to use them.|
+Ces trois réglages ne marchent pas avec Periphery : coupe-le pour t'en servir.|
+= These three do not know this version of the DLSS 5 file.|
+Ces trois réglages ne connaissent pas cette version du fichier DLSS 5.|
+= These three cannot be used here.|
+Ces trois réglages ne peuvent pas servir ici.|
+= The skin is being looked for...|
+Recherche de la peau...|
+= At this size DLSS 5 does not say where the skin is: change \"Size of DLSS 5\" by a step or two.|
+À cette taille, DLSS 5 ne dit pas où est la peau : change « Taille de DLSS 5 » d'un cran ou deux.|

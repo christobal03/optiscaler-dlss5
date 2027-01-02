@@ -528,6 +528,9 @@ bool Config::Reload(std::filesystem::path iniPath)
             DlssNrLocalStructure.set_from_config(readFloat("DlssNr", "LocalStructure"));
             DlssNrLocalTone.set_from_config(readFloat("DlssNr", "LocalTone"));
             DlssNrSkinStructure.set_from_config(readFloat("DlssNr", "SkinStructure"));
+            DlssNrSkinStrength.set_from_config(readFloat("DlssNr", "SkinStrength"));
+            DlssNrSkinColour.set_from_config(readFloat("DlssNr", "SkinColour"));
+            DlssNrSkinSoftness.set_from_config(readFloat("DlssNr", "SkinSoftness"));
             DlssNrAutoMask.set_from_config(readBool("DlssNr", "AutoMask"));
             DlssNrReversibleMode.set_from_config(readUInt("DlssNr", "ReversibleMode"));
             DlssNrApplyModel.set_from_config(readBool("DlssNr", "ApplyModel"));
@@ -2177,6 +2180,9 @@ bool Config::SaveIni()
     ini.SetValue("DlssNr", "LocalTone", GetFloatValue(Instance()->DlssNrLocalTone.value_for_config()).c_str());
     ini.SetValue("DlssNr", "SkinStructure",
                  GetFloatValue(Instance()->DlssNrSkinStructure.value_for_config()).c_str());
+    ini.SetValue("DlssNr", "SkinStrength", GetFloatValue(Instance()->DlssNrSkinStrength.value_for_config()).c_str());
+    ini.SetValue("DlssNr", "SkinColour", GetFloatValue(Instance()->DlssNrSkinColour.value_for_config()).c_str());
+    ini.SetValue("DlssNr", "SkinSoftness", GetFloatValue(Instance()->DlssNrSkinSoftness.value_for_config()).c_str());
     ini.SetValue("DlssNr", "AutoMask", GetBoolValue(Instance()->DlssNrAutoMask.value_for_config()).c_str());
     ini.SetValue("DlssNr", "ReversibleMode", GetIntValue(Instance()->DlssNrReversibleMode.value_for_config()).c_str());
     ini.SetValue("DlssNr", "ApplyModel", GetBoolValue(Instance()->DlssNrApplyModel.value_for_config()).c_str());

@@ -1599,6 +1599,9 @@ template <typename Visit> static void VisitProfile(Config& c, Visit&& visit)
     visit("LocalStructure", c.DlssNrLocalStructure);
     visit("LocalTone", c.DlssNrLocalTone);
     visit("SkinStructure", c.DlssNrSkinStructure);
+    visit("SkinStrength", c.DlssNrSkinStrength);
+    visit("SkinColour", c.DlssNrSkinColour);
+    visit("SkinSoftness", c.DlssNrSkinSoftness);
     visit("CacheEnabled", c.DlssNrCacheEnabled);
     visit("CacheInterval", c.DlssNrCacheInterval);
     visit("CacheAdaptive", c.DlssNrCacheAdaptive);
@@ -1734,7 +1737,8 @@ static std::string FlipSaid(Config* config, const std::string& key, const std::s
         { "CleanOutlines", "Clean outlines", nullptr }, { "WorkingScale", "Size of DLSS 5", nullptr },
         { "TransferStrength", "Strength", nullptr }, { "ColourStrength", "Colour", nullptr }, { "Light", "Added light", nullptr }, { "Shadows", "Added shadows", nullptr }, { "Warmth", "Cold <> Warm", nullptr }, { "Intensity", "Intensity", nullptr },
         { "LocalStructure", "Relief and detail", nullptr }, { "LocalTone", "Local contrast", nullptr },
-        { "SkinStructure", "Relief of the skin", nullptr }, { "CacheModelHistory", "Trails <> Stability", nullptr } };
+        { "SkinStructure", "Relief of the skin", nullptr }, { "SkinStrength", "Strength on the skin", nullptr }, { "SkinColour", "Colours of the skin", nullptr },
+        { "SkinSoftness", "Softness of the skin", nullptr }, { "CacheModelHistory", "Trails <> Stability", nullptr } };
     std::string name = key;
 
     for (const auto& n : kNames)
@@ -6764,6 +6768,8 @@ static DlssNrStyle::Look LookNow(Config* config)
     l.strength = config->DlssNrTransferStrength.value_or_default(), l.tone = config->DlssNrLocalTone.value_or_default();
     l.colour = config->DlssNrColourStrength.value_or_default(), l.structure = config->DlssNrLocalStructure.value_or_default();
     l.skin = config->DlssNrSkinStructure.value_or_default(), l.outlines = config->DlssNrCleanOutlines.value_or_default();
+    l.skinStrength = config->DlssNrSkinStrength.value_or_default(), l.skinColour = config->DlssNrSkinColour.value_or_default();
+    l.skinSoft = config->DlssNrSkinSoftness.value_or_default();
     return l;
 }
 
@@ -6780,6 +6786,9 @@ static void LookPut(Config* config, const DlssNrStyle::Look& l)
     if (l.structure != now.structure) config->DlssNrLocalStructure = l.structure;
     if (l.skin != now.skin) config->DlssNrSkinStructure = l.skin;
     if (l.outlines != now.outlines) config->DlssNrCleanOutlines = l.outlines;
+    if (l.skinStrength != now.skinStrength) config->DlssNrSkinStrength = l.skinStrength;
+    if (l.skinColour != now.skinColour) config->DlssNrSkinColour = l.skinColour;
+    if (l.skinSoft != now.skinSoft) config->DlssNrSkinSoftness = l.skinSoft;
 
     config->SaveIni();
     ProfileKeeps(config);
@@ -6795,6 +6804,15 @@ static std::string LookSaid(const DlssNrStyle::Look& l)
 
     if (l.skin >= 0.0f)
         s += ", " + part("skin", l.skin);
+
+    if (std::fabs(l.skinStrength - 1.0f) > 0.005f)
+        s += ", " + part("strength on the skin", l.skinStrength);
+
+    if (std::fabs(l.skinColour - 1.0f) > 0.005f)
+        s += ", " + part("colours of the skin", l.skinColour);
+
+    if (l.skinSoft > 0.005f)
+        s += ", " + part("softness of the skin", l.skinSoft);
 
     if (l.outlines > 0.0f)
         s += std::string(", ") + Lang::T("outlines cleaned");
@@ -6868,6 +6886,14 @@ static std::string StyleValue(int place)
     }
 }
 
+// The skin can be told from the rest here.
+static bool SkinApart(Config* config)
+{
+    const auto state = GetSkinState();
+    return !IsRunningVk() && !config->DlssNrPeriphery.value_or_default() && !config->DlssNrPreSr.value_or_default() && state != SkinState_Periphery && state != SkinState_Not &&
+           state != SkinState_Unknown;
+}
+
 static bool StyleThere(int place) { return LabStyleThere(g_styling.quest.Options()[(size_t) StyleOption(place)]); }
 
 static void StyleRound()
@@ -6918,7 +6944,7 @@ static void StyleTick(const LabStatus& lab, const bool (&hit)[5])
         if (LeftToBegin(false) > 0.0)
             return;
 
-        s.quest.Start(s.yours, s.faces);
+        s.quest.Start(s.yours, s.faces, SkinApart(Config::Instance()));
 
         if (StartLabStyle(StyleSizes(Config::Instance()), s.quest.Wants()))
             s.at = At::First, s.since = ImGui::GetTime();
@@ -7113,19 +7139,16 @@ static void DrawStyling()
         {
             // Where to look, and nothing of what they are.
             static const char* const kWhere[] = { "the character of the picture", "how much DLSS 5 changes", "light and shade", "the colours",      "the relief: folds, pores, stone, bark",
-                                                  "the edges of the characters", "how much DLSS 5 changes, with all the rest as you chose it", "the colours, with all the rest as you chose it", "only the skin of the faces: come closer", "the whole picture" };
+                                                  "the edges of the characters", "how much DLSS 5 changes, with all the rest as you chose it", "the colours, with all the rest as you chose it", "the skin: how marked it is", "the skin: how much DLSS 5 changes it", "the skin: its colours", "the skin: how soft it is", "the whole picture" };
             // How far one is, and how near already.
-            if (!s.faces)
-            {
-                char text[64];
-                snprintf(text, sizeof(text), Lang::T("Step %d of %d: "), s.quest.Step(), DlssNrStyle::Quest::kSteps);
-                Panel::Words(text, 1.1f, Panel::kSoft);
-                ImGui::SameLine(0.0f, 0.0f);
-            }
+            char text[64];
+            snprintf(text, sizeof(text), Lang::T("Step %d of %d: "), s.quest.Step(), s.quest.Steps());
+            Panel::Words(text, 1.1f, Panel::kSoft);
+            ImGui::SameLine(0.0f, 0.0f);
 
             Panel::Words(say(kWhere[std::min((int) s.quest.Asking(), (int) Ask::Whole)]), 1.1f, Panel::kWhite, true);
 
-            if (const bool noted = g_note != nullptr && ImGui::GetTime() < g_noteUntil; noted || s.quest.Turn() > 0)
+            if (const bool noted = g_note != nullptr && ImGui::GetTime() < g_noteUntil; noted || (s.quest.Turn() > 0 && s.quest.Asking() != Ask::StrengthAgain && s.quest.Asking() != Ask::ColourAgain))
             {
                 ImGui::SameLine(0.0f, Panel::g.unit * 1.2f);
                 Panel::Words(noted ? Lang::T(g_note) : say("closer around what you chose"), 1.0f, noted ? Panel::kGreen : Panel::kSoft, noted);
@@ -7140,7 +7163,7 @@ static void DrawStyling()
             BoxesText(names, s.on, there, s.seen);
 
             if (s.quest.Asking() != Ask::Whole)
-                Panel::Small(say(s.faces ? "Look at the skin only: pores, wrinkles, folds." : "Look at the whole picture, not at the faces: they are calibrated on their own."));
+                Panel::Small(say(s.faces ? "Look at the face only: move the larger one onto it." : "Look at the whole picture, not at the faces: they are calibrated on their own."));
 
             RoundKeys(pad, "enough", s.quest.Options().size() > 2);
         }
@@ -7228,7 +7251,7 @@ static void StyleHelp(Config* config, const CostStatus& costs, const LabStatus& 
         StyleBegin(config, true);
 
     ImGui::EndDisabled();
-    HelpMarker("Only the relief of the skin: pores, wrinkles, folds. 4 questions at most, less than a minute.\n"
+    HelpMarker("Only the skin: its relief, how strong DLSS 5 is on it, its colours, and how soft it is. 13 questions at most, some two minutes.\n"
                "You show a face on the screen, close and well lit. Do it after \"Calibrate everything\".");
 
     if (g_styleBefore.has_value())
@@ -9768,12 +9791,16 @@ struct Looks
     decltype(Config::DlssNrLight) light;
     decltype(Config::DlssNrShadows) shadows;
     decltype(Config::DlssNrWarmth) warmth;
+    decltype(Config::DlssNrSkinStrength) skinStrength;
+    decltype(Config::DlssNrSkinColour) skinColour;
+    decltype(Config::DlssNrSkinSoftness) skinSoft;
 };
 
 static Looks LooksNow(Config* c)
 {
     return { c->DlssNrPassStyles, c->DlssNrStyle, c->DlssNrIntensity, c->DlssNrLocalStructure, c->DlssNrLocalTone, c->DlssNrSkinStructure, c->DlssNrAutoMask,
-             c->DlssNrTransferStrength, c->DlssNrColourStrength, c->DlssNrRegionMask, c->DlssNrLight, c->DlssNrShadows, c->DlssNrWarmth };
+             c->DlssNrTransferStrength, c->DlssNrColourStrength, c->DlssNrRegionMask, c->DlssNrLight, c->DlssNrShadows, c->DlssNrWarmth, c->DlssNrSkinStrength,
+             c->DlssNrSkinColour, c->DlssNrSkinSoftness };
 }
 
 static void LooksPut(Config* c, const Looks& l)
@@ -9781,6 +9808,7 @@ static void LooksPut(Config* c, const Looks& l)
     c->DlssNrPassStyles = l.passStyles, c->DlssNrStyle = l.style, c->DlssNrIntensity = l.intensity, c->DlssNrLocalStructure = l.structure, c->DlssNrLocalTone = l.tone;
     c->DlssNrSkinStructure = l.skin, c->DlssNrAutoMask = l.mask, c->DlssNrTransferStrength = l.strength, c->DlssNrColourStrength = l.colour, c->DlssNrRegionMask = l.region;
     c->DlssNrLight = l.light, c->DlssNrShadows = l.shadows, c->DlssNrWarmth = l.warmth;
+    c->DlssNrSkinStrength = l.skinStrength, c->DlssNrSkinColour = l.skinColour, c->DlssNrSkinSoftness = l.skinSoft;
     DlssNr::RequestSettleReset();
 }
 
@@ -9935,6 +9963,7 @@ void RenderStyleMenu(Config* config, float menuResScale)
         config->DlssNrIntensity = 1.0f, config->DlssNrLocalStructure = 1.0f, config->DlssNrLocalTone = 1.0f, config->DlssNrSkinStructure = -1.0f;
         config->DlssNrAutoMask = true, config->DlssNrTransferStrength = 1.0f, config->DlssNrColourStrength = 1.0f, config->DlssNrRegionMask = 0u;
         config->DlssNrLight = 1.0f, config->DlssNrShadows = 1.0f, config->DlssNrWarmth = 0.0f;
+        config->DlssNrSkinStrength = 1.0f, config->DlssNrSkinColour = 1.0f, config->DlssNrSkinSoftness = 0.0f;
         DlssNr::RequestSettleReset();
     }
 
@@ -10047,6 +10076,38 @@ void RenderStyleMenu(Config* config, float menuResScale)
         config->DlssNrAutoMask = autoMask;
 
     HelpMarker("DLSS 5 finds the skin in the picture by itself, and \"Relief of the skin\" acts on it. Leave it on: without it that slider does nothing.");
+
+    const bool apart = SkinApart(config);
+    ImGui::BeginDisabled(!apart && GetSkinState() != SkinState_Unknown);
+    StylePart("Strength on the skin", config->DlssNrSkinStrength, 0.0f, 1.0f, "%d%%");
+    HelpMarker("How much DLSS 5 changes the light of faces, arms and hands, over all the other settings. 0%: as in the game. 100%: as the rest of the picture.\n200%: twice as far.");
+    StylePart("Colours of the skin", config->DlssNrSkinColour, 0.0f, 1.0f, "%d%%");
+    HelpMarker("How far DLSS 5 changes the colours of the skin. Lower it where faces turn orange or too pale. 0%: the colours of the game.");
+
+    int soft = (int) lroundf(config->DlssNrSkinSoftness.value_or_default() * 100.0f);
+
+    if (ImGui::SliderInt("Softness of the skin", &soft, 0, 100, soft == 0 ? "Off" : "%d%%"))
+        config->DlssNrSkinSoftness = soft / 100.0f;
+
+    HelpMarker("A skin that looks less like plastic or stone: light spreads a little in it, as in a real one. Eyes, hair and clothes stay sharp.\n"
+               "Above 50% the fine pores go too.");
+
+    bool show = config->DlssNrSkinShow.value_or_default();
+
+    if (ImGui::Checkbox("Show the skin in green", &show))
+        config->DlssNrSkinShow = show;
+
+    HelpMarker("To see what these three sliders act on. DLSS 5 itself says where the skin is: very close faces, tattoos and distant people are found less well.");
+    ImGui::EndDisabled();
+
+    if (const auto state = GetSkinState(); !apart)
+        ImGui::TextWrapped("%s", Lang::T(IsRunningVk() ? "These three are for DirectX 12 games only." :
+                                         config->DlssNrPeriphery.value_or_default() ? "These three do not work together with Periphery: turn it off to use them." :
+                                         state == SkinState_Unknown ? "These three do not know this version of the DLSS 5 file." : "These three cannot be used here."));
+    else if (state == SkinState_Size)
+        ImGui::TextWrapped("%s", Lang::T("At this size DLSS 5 does not say where the skin is: change \"Size of DLSS 5\" by a step or two."));
+    else if (state == SkinState_Waits)
+        ImGui::TextDisabled("%s", Lang::T("The skin is being looked for..."));
 
     ImGui::SeparatorText("Only a part of the picture");
     static const char* regionNames[] = { "Whole frame", "Scenery only (keep characters)",

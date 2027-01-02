@@ -226,6 +226,8 @@ GPL-3.0, like OptiScaler. The original OptiScaler README is in
   [Licenses/RenoDX_ATTRIBUTION.txt](Licenses/RenoDX_ATTRIBUTION.txt).
 - Sharing between passes (`OptiScaler/dlssnr/NrPassBorrow*`): wilsjo2, from OptiScaler-DLSSNR-PreSR-Multipass (GPL-3.0), as
   carried by ShyVortex in OptiScaler-NR-PreSR-MFG.
+- Faces and skin on their own (`OptiScaler/dlssnr/DlssNr_Skin*`, `OptiScaler/shaders/dlssnr/DlssNr_Skin_Dx12*`): where DLSS 5 keeps what it
+  knows of the skin, the weights that read it, and the softening are janblade's, from OptiScaler-F5-DLSSNR-Multipass (GPL-3.0).
 
 Unofficial project, not affiliated with NVIDIA. It uses an undocumented driver feature;
 `nvngx_dlssnr.dll` belongs to NVIDIA and is not redistributed here.

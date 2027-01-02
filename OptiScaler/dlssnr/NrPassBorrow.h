@@ -103,9 +103,13 @@ struct Seen
     const void* params;
     unsigned int size;
     unsigned int grid[3];
+    bool launched = true; // with half a pass, the others are only passed over
 };
 using WatchFn = void (*)(void* user, ID3D12GraphicsCommandList* list, const Seen& seen);
 void Watch(WatchFn fn, void* user);
+
+// this fork: the same for the one who reads what is skin (DlssNr_SkinRead.h), just before each kernel. It may put work of its own on the list.
+void Tap(WatchFn fn, void* user);
 
 // this fork: half a pass. Between the two calls only the kernels [from, to) of the evaluation are launched, the others are
 // passed over. All they work on stays on the GPU, so an evaluation with the first of them and, on a later frame, one with the

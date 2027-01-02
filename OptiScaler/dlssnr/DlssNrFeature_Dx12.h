@@ -259,6 +259,19 @@ void HeavyAnew();
 void EndLabLive();
 // The same moment with every look that is wanted, the most urgent first, at the sizes that are given: they are made one after the other
 // while others are looked at. Wanted anew at any time; what is not wanted any more makes room. All of it is over with EndLabStyle.
+// Whether the skin can be treated apart from the rest (DlssNr_Skin_Dx12.h), as of the last frame.
+enum SkinState
+{
+    SkinState_Off,       // nothing is set for it
+    SkinState_On,
+    SkinState_Waits,     // for the model to run
+    SkinState_Periphery, // not together with it
+    SkinState_Unknown,   // another network than the ones that are known
+    SkinState_Size,      // not at this one
+    SkinState_Not
+};
+SkinState GetSkinState();
+
 bool StartLabStyle(const DlssNrChoose::Combo& sizes, const std::vector<DlssNrStyle::Look>& wants);
 void WantLabStyle(const std::vector<DlssNrStyle::Look>& wants);
 void EndLabStyle();

@@ -4672,8 +4672,6 @@ laranja: gasto,|
 em cada imagem, dos %.1f ms que tem.|
 = for each frame.|
 em cada imagem.|
-= only the skin of the faces: come closer|
-só a pele dos rostos: aproxima-te|
 = Load a profile|
 Carregar um perfil|
 = changed since, not saved|
@@ -4786,8 +4784,6 @@ Calibrar os rostos|
 Calibrar o estilo|
 = Style, strength, contrast, colours, relief and outlines, one after the other. 17 questions at most, a few minutes.\nFor each one: four pictures, from the lowest to the highest, then three closer around your choice, then three closer still.\nIt all begins at 100%, whatever you had set. At the end you compare with what you had, and keep the one you like.\nIt does not slow the game down. Do \"Help me choose\" first, in the tab DLSS 5 Lab: it changes the picture too.|
 Estilo, força, contraste, cores, relevo e contornos, um após outro. 17 perguntas no máximo, alguns minutos.\nPara cada um: 4 imagens, da mais fraca à mais forte, depois 3 mais perto da tua escolha, e depois 3 ainda mais perto.\nTudo começa em 100 %, seja qual for a tua opção. No fim comparas com o que tinhas e ficas com o que preferires.\nNão torna o jogo mais lento. Faz primeiro \"Ajuda-me a escolher\", no separador DLSS 5 Lab: também muda a imagem.|
-= Only the relief of the skin: pores, wrinkles, folds. 4 questions at most, less than a minute.\nYou show a face on the screen, close and well lit. Do it after \"Calibrate everything\".|
-Só o relevo da pele: poros, rugas, pregas. 4 perguntas no máximo, menos de um minuto.\nMostras um rosto de perto e bem iluminado. Faz depois de \"Calibração completa\".|
 = Show a face on the screen, close and well lit, then touch nothing.|
 Mostra um rosto de perto e bem iluminado, e não toques em nada.|
 = Choose a beautiful place, with light and colours, then touch nothing.|
@@ -4796,8 +4792,6 @@ Escolhe um lugar bonito, com luz e cores, e não toques em nada.|
 Um diálogo de perto ou o modo foto do jogo são ideais.|
 = A landscape or a well lit room: anything that looks like your game.|
 Uma paisagem ou uma sala bem iluminada: algo típico do teu jogo.|
-= Look at the skin only: pores, wrinkles, folds.|
-Olha só para a pele: poros, rugas, pregas.|
 = Look at the whole picture, not at the faces: they are calibrated on their own.|
 Olha para o conjunto da imagem, não para os rostos: calibram-se à parte.|
 = From the lowest to the highest, then closer and closer around the one you chose. It all begins at 100%: at the end you compare with what you had before.|
@@ -4814,3 +4808,49 @@ Não se viu diferença nesta imagem.|
 Nada muda. Mostra um rosto mais de perto e tenta outra vez.|
 = Nothing changes. Try again in another place.|
 Nada muda. Tenta outra vez noutro lugar.|
+= Strength on the skin|
+Força na pele|
+= Colours of the skin|
+Cores da pele|
+= Softness of the skin|
+Suavidade da pele|
+= strength on the skin|
+força na pele|
+= colours of the skin|
+cores da pele|
+= softness of the skin|
+suavidade da pele|
+= the skin: how marked it is|
+a pele: o seu relevo|
+= the skin: how much DLSS 5 changes it|
+a pele: a força do DLSS 5|
+= the skin: its colours|
+a pele: as suas cores|
+= the skin: how soft it is|
+a pele: a sua suavidade|
+= Look at the face only: move the larger one onto it.|
+Olha só para o rosto: leva o zoom até ele.|
+= Only the skin: its relief, how strong DLSS 5 is on it, its colours, and how soft it is. 13 questions at most, some two minutes.\nYou show a face on the screen, close and well lit. Do it after \"Calibrate everything\".|
+Só a pele: o seu relevo, a força do DLSS 5 nela, as suas cores e a sua suavidade. 13 perguntas no máximo, cerca de dois minutos.\nMostras um rosto no ecrã, de perto e bem iluminado. Faz isto depois de \"Calibração completa\".|
+= How much DLSS 5 changes the light of faces, arms and hands, over all the other settings. 0%: as in the game. 100%: as the rest of the picture.\n200%: twice as far.|
+Quanto o DLSS 5 muda a luz dos rostos, braços e mãos, por cima de todos os outros ajustes. 0%: como no jogo. 100%: como o resto da imagem.\n200%: o dobro.|
+= How far DLSS 5 changes the colours of the skin. Lower it where faces turn orange or too pale. 0%: the colours of the game.|
+Quanto o DLSS 5 muda as cores da pele. Baixa-o se os rostos ficarem laranja ou pálidos demais. 0%: as cores do jogo.|
+= A skin that looks less like plastic or stone: light spreads a little in it, as in a real one. Eyes, hair and clothes stay sharp.\nAbove 50% the fine pores go too.|
+Uma pele que parece menos plástico ou pedra: a luz espalha-se um pouco nela, como numa real. Os olhos, o cabelo e a roupa ficam nítidos.\nAcima de 50% os poros finos também desaparecem.|
+= Show the skin in green|
+Mostrar a pele a verde|
+= To see what these three sliders act on. DLSS 5 itself says where the skin is: very close faces, tattoos and distant people are found less well.|
+Para ver sobre o que atuam estes três controlos. É o próprio DLSS 5 que diz onde está a pele: rostos muito próximos, tatuagens e pessoas distantes são encontrados pior.|
+= These three are for DirectX 12 games only.|
+Estes três são só para jogos DirectX 12.|
+= These three do not work together with Periphery: turn it off to use them.|
+Estes três não funcionam com o Periphery: desliga-o para os usar.|
+= These three do not know this version of the DLSS 5 file.|
+Estes três não conhecem esta versão do ficheiro do DLSS 5.|
+= These three cannot be used here.|
+Estes três não podem ser usados aqui.|
+= The skin is being looked for...|
+A procurar a pele...|
+= At this size DLSS 5 does not say where the skin is: change \"Size of DLSS 5\" by a step or two.|
+Com este tamanho, o DLSS 5 não diz onde está a pele: muda \"Tamanho do DLSS 5\" um ou dois passos.|

@@ -2,7 +2,7 @@
 
 // "Help me choose the style": one setting at a time, a few versions of it side by side from the lowest to the highest, and then again closer
 // around the one that is liked best. It begins at 100% each time, whatever was set. At the end what was found meets what there was before,
-// without a word. The skin of the faces is a matter of its own, in front of a face.
+// without a word. The skin of the faces is a matter of its own, in front of a face: how marked it is, how strong DLSS 5 is on it, its colours, how soft.
 // Knows nothing of the GPU nor of the game.
 
 #include <algorithm>
@@ -19,12 +19,14 @@ struct Look
     float strength = 1.0f, tone = 1.0f, colour = 1.0f, structure = 1.0f;
     float skin = -1.0f;      // under 0: as the rest
     float outlines = 0.0f;   // cleaned
+    float skinStrength = 1.0f, skinColour = 1.0f, skinSoft = 0.0f; // on the skin only, over the rest (DlssNr_Skin_Dx12.h)
 
     bool operator==(const Look& o) const
     {
         const auto near_ = [](float a, float b) { return std::fabs(a - b) < 0.005f; };
         return style == o.style && passes == o.passes && near_(strength, o.strength) && near_(tone, o.tone) && near_(colour, o.colour) &&
-               near_(structure, o.structure) && ((skin < 0.0f && o.skin < 0.0f) || near_(skin, o.skin)) && near_(outlines, o.outlines);
+               near_(structure, o.structure) && ((skin < 0.0f && o.skin < 0.0f) || near_(skin, o.skin)) && near_(outlines, o.outlines) &&
+               near_(skinStrength, o.skinStrength) && near_(skinColour, o.skinColour) && near_(skinSoft, o.skinSoft);
     }
 
     // The model has to be built anew from the one to the other.
@@ -45,6 +47,9 @@ enum class Ask
     StrengthAgain, // the two that the others weigh on the most, close around what was chosen: only where something has changed since
     ColourAgain,
     Skin,        // of the faces, on its own: none of the others is asked about then
+    SkinStrength,
+    SkinColour,
+    SkinSoft,
     Whole, // what was found, and what there was
     Done
 };
@@ -60,14 +65,22 @@ class Quest
     static constexpr size_t kMost = 6;   // Wants() has no more
     static constexpr size_t kWide = 4;   // the first time of a setting; closer around what is liked: three
 
-    // faces: the relief of the skin and nothing else. Otherwise all but that.
-    void Start(const Look& yours, bool faces = false)
+    // faces: the skin and nothing else. Otherwise all but that, and what is set for the skin stays. apart: where the skin is, is known here, and
+    // DLSS 5 can be stronger or weaker on it.
+    void Start(const Look& yours, bool faces = false, bool apart = true)
     {
         *this = {};
-        _yours = yours, _faces = faces;
+        _yours = yours, _faces = faces, _apart = apart;
 
         if (faces)
+        {
             _kept = yours, _kept.skin = 1.0f;
+
+            if (apart)
+                _kept.skinStrength = _kept.skinColour = 1.0f, _kept.skinSoft = 0.0f;
+        }
+        else
+            _kept.skin = yours.skin, _kept.skinStrength = yours.skinStrength, _kept.skinColour = yours.skinColour, _kept.skinSoft = yours.skinSoft;
 
         _ask = faces ? Ask::Skin : Ask::Style;
         Begin();
@@ -96,6 +109,9 @@ class Quest
         case Ask::ColourAgain:
         case Ask::Colour: return l.colour;
         case Ask::Structure: return l.structure;
+        case Ask::SkinStrength: return l.skinStrength;
+        case Ask::SkinColour: return l.skinColour;
+        case Ask::SkinSoft: return l.skinSoft;
         default: return l.skin < 0.0f ? l.structure : l.skin; // it goes with the rest until it is set
         }
     }
@@ -110,8 +126,8 @@ class Quest
     }
 
     // Which one of how many.
-    int Step() const { return (int) _ask + (_ask > Ask::Skin ? 0 : 1); }
-    static constexpr int kSteps = (int) Ask::Whole;
+    int Step() const { return _ask == Ask::Whole ? Steps() : (int) _ask + 1 - (_faces ? (int) Ask::Skin : 0); }
+    int Steps() const { return !_faces ? (int) Ask::Skin + 1 : _apart ? 5 : 2; }
 
     // Of Options(), or kSame, or kUnseen.
     void Say(int which)
@@ -183,7 +199,7 @@ class Quest
 
   private:
     int Far(const Look& l, int kept) const { return std::abs((int) (std::find(_options.begin(), _options.end(), l) - _options.begin()) - kept); }
-    bool Slider() const { return _ask == Ask::Strength || _ask == Ask::Tone || _ask == Ask::Colour || _ask == Ask::Structure || _ask == Ask::Skin; }
+    bool Slider() const { return _ask == Ask::Strength || _ask == Ask::Tone || _ask == Ask::Colour || _ask == Ask::Structure || (_ask >= Ask::Skin && _ask <= Ask::SkinSoft); }
 
     void Begin()
     {
@@ -216,7 +232,7 @@ class Quest
             return;
         }
 
-        _ask = _faces || _ask == Ask::ColourAgain ? Ask::Whole : (Ask) ((int) _ask + 1);
+        _ask = _ask == Ask::ColourAgain || (_ask == Ask::Skin && !_apart) ? Ask::Whole : (Ask) ((int) _ask + 1);
         Begin();
     }
 
@@ -253,9 +269,10 @@ class Quest
         else
         {
             const bool strength = _ask == Ask::Strength || _ask == Ask::StrengthAgain;
-            static constexpr float kBy[3][3] = { { 0.3f, 0.15f, 0.05f }, { 0.4f, 0.2f, 0.1f }, { 0.5f, 0.25f, 0.1f } };
-            const float by = kBy[strength ? 0 : _ask == Ask::Skin ? 2 : 1][std::clamp(_turn, 0, 2)];
-            const float least = strength ? 0.4f : 0.0f, most = _ask == Ask::Colour || _ask == Ask::ColourAgain ? 2.2f : 2.0f, now = ValueOf(_kept);
+            static constexpr float kBy[4][3] = { { 0.3f, 0.15f, 0.05f }, { 0.4f, 0.2f, 0.1f }, { 0.5f, 0.25f, 0.1f }, { 0.35f, 0.2f, 0.1f } };
+            const float by = kBy[strength ? 0 : _ask == Ask::Skin ? 2 : _ask == Ask::SkinSoft ? 3 : 1][std::clamp(_turn, 0, 2)];
+            const float least = strength ? 0.4f : 0.0f, now = ValueOf(_kept);
+            const float most = _ask == Ask::Colour || _ask == Ask::ColourAgain ? 2.2f : _ask == Ask::SkinSoft ? 1.0f : 2.0f;
             std::vector<float> at { now };
 
             // One lower, one higher, and the first time as many more as there is room for.
@@ -282,7 +299,8 @@ class Quest
     Look With(float v) const
     {
         Look l = _kept;
-        (_ask == Ask::Strength || _ask == Ask::StrengthAgain ? l.strength : _ask == Ask::Tone ? l.tone : _ask == Ask::Colour || _ask == Ask::ColourAgain ? l.colour : _ask == Ask::Structure ? l.structure : l.skin) = v;
+        (_ask == Ask::Strength || _ask == Ask::StrengthAgain ? l.strength : _ask == Ask::Tone ? l.tone : _ask == Ask::Colour || _ask == Ask::ColourAgain ? l.colour : _ask == Ask::Structure ? l.structure :
+         _ask == Ask::SkinStrength ? l.skinStrength : _ask == Ask::SkinColour ? l.skinColour : _ask == Ask::SkinSoft ? l.skinSoft : l.skin) = v;
         return l;
     }
 
@@ -291,7 +309,7 @@ class Quest
     std::vector<Look> _options;
     Ask _ask = Ask::Done;
     int _turn = 0, _round = 0;
-    bool _faces = false;
+    bool _faces = false, _apart = true;
     bool _seen[(int) Ask::Done + 1] {};
 };
 } // namespace DlssNrStyle

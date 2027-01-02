@@ -39,6 +39,7 @@
 #include "DlssNr_Small_Dx12.h"
 #include "DlssNr_Steady_Dx12.h"
 #include "DlssNr_Hold_Dx12.h"
+#include "DlssNr_Skin_Dx12.h"
 #include "DlssNr_DepthSense_Dx12.h"
 #include "DlssNr_Film_Dx12.h"
 #include "DlssNr_Replay_Dx12.h"
@@ -588,6 +589,97 @@ std::shared_ptr<DlssNrPeriphery_Dx12> g_periphery;
 unsigned long long g_steadyAt = 0; // the frame it last ran on
 std::unique_ptr<DlssNrHold_Dx12> g_hold;
 unsigned long long g_holdAt = 0;
+std::unique_ptr<DlssNrSkin_Dx12> g_skin;
+bool g_skinOn = false;            // on this frame
+unsigned int g_skinFrame = 0;
+unsigned long long g_skinAt = 0;  // the last one it was laid on
+std::atomic<int> g_skinSays { 0 }; // SkinState of DlssNrFeature_Dx12.h
+DlssNrSkinRead::Reader g_skinReader;
+
+// Around the model's run of the first pass: what it knows of the skin is read on the way.
+struct SkinTap
+{
+    ID3D12GraphicsCommandList* list;
+    unsigned int w, h;
+    bool ours, on;
+
+    SkinTap(ID3D12GraphicsCommandList* onList, bool first, unsigned int width, unsigned int height, bool onOurs = false)
+        : list(onList), w(width), h(height), ours(onOurs), on(first && g_skinOn && g_skin != nullptr && g_skin->Ready())
+    {
+        if (!on)
+            return;
+
+        NrPassBorrow::Tap(&Look, this);
+    }
+
+    static void Look(void* user, ID3D12GraphicsCommandList* at, const NrPassBorrow::Seen& seen)
+    {
+        const auto& me = *(const SkinTap*) user;
+        DlssNrSkinRead::Found found;
+
+        if (!g_skinReader.Before(seen.name, seen.params, seen.size, seen.grid, seen.launched, found))
+        {
+            static bool not_ = false;
+
+            if (!not_ && (g_skinReader.Odd() || g_skinReader.Uneven()))
+                not_ = true, LOG_INFO("DLSS-NR: the skin cannot be read in the model here ({}, {}x{}, {})", g_skinReader.Uneven() ? "its size" : "not as it is known", me.w, me.h, seen.name);
+
+            return;
+        }
+
+        static bool said = false;
+
+        if (!said)
+            LOG_INFO("DLSS-NR: the skin is read in the model: {} x {} places, {} byte(s), the {} network, {}x{}", found.cols, found.rows, found.bytes,
+                     found.net == 0 ? "large" : "small", me.w, me.h);
+
+        said = true;
+        g_skin->Read(at, found, me.w, me.h, g_skinFrame, me.ours);
+    }
+
+    ~SkinTap()
+    {
+        if (!on)
+            return;
+
+        NrPassBorrow::Tap(nullptr, nullptr);
+
+        // The stand-in for the model of our own tests has no kernels: a memory of nothing but zeros is read, which is a little skin everywhere.
+        static const bool test = getenv("DLSSNR_TEST_SKIN") != nullptr;
+        static ID3D12Resource* zeros = nullptr;
+        static ID3D12Device* of = nullptr;
+        ID3D12Device* device = nullptr;
+
+        if (!test || FAILED(list->GetDevice(IID_PPV_ARGS(&device))))
+            return;
+
+        DlssNrSkinRead::Found found;
+        found.cols = (w + 63) / 64 * 4, found.rows = (h + 127) / 128 * 8, found.bytes = 2, found.net = 1;
+
+        if (of != device)
+        {
+            D3D12_HEAP_PROPERTIES heap {};
+            heap.Type = D3D12_HEAP_TYPE_DEFAULT;
+            D3D12_RESOURCE_DESC d {};
+            d.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
+            d.Width = 65536ull * 512;
+            d.Height = d.DepthOrArraySize = d.MipLevels = 1;
+            d.SampleDesc.Count = 1;
+            d.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+            d.Flags = D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS;
+            zeros = nullptr, of = device;
+            device->CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &d, D3D12_RESOURCE_STATE_COMMON, nullptr, IID_PPV_ARGS(&zeros));
+        }
+
+        if (zeros != nullptr)
+            found.tensor = zeros->GetGPUVirtualAddress(), g_skin->Read(list, found, w, h, g_skinFrame, ours);
+
+        device->Release();
+    }
+
+    SkinTap(const SkinTap&) = delete;
+    SkinTap& operator=(const SkinTap&) = delete;
+};
 unsigned long long g_ourReset = 0, g_ourPaced = 0; // the frames a history began anew, and another Speed was set
 std::unique_ptr<DlssNrDepthSense_Dx12> g_depthSense; // which way the depth really runs
 DlssNrDepth::Judge g_depthJudge;
@@ -1317,6 +1409,10 @@ void CheckCaptureTrigger()
             else if (k == "RegionMaskStrength") c->DlssNrRegionMaskStrength = v;
             else if (k == "RegionMaskIgnoreFloor") c->DlssNrRegionMaskIgnoreFloor = b;
             else if (k == "RegionMaskShow") c->DlssNrRegionMaskShow = b;
+            else if (k == "SkinStrength") c->DlssNrSkinStrength = v;
+            else if (k == "SkinColour") c->DlssNrSkinColour = v;
+            else if (k == "SkinSoftness") c->DlssNrSkinSoftness = v;
+            else if (k == "SkinShow") c->DlssNrSkinShow = b;
             else if (k == "SyncedFrames") c->FGSyncedFrames = (uint32_t) v;
             else if (k == "SyncedDebug") c->FGSyncedDebug = b;
             else if (k == "FGActive")
@@ -3414,11 +3510,14 @@ bool AsyncLaunch(ID3D12GraphicsCommandList* cmdList, ID3D12Device* device, const
         g_async.list->EndQuery(g_async.stamps, D3D12_QUERY_TYPE_TIMESTAMP, 2 * s);
 
     SetExtras(cfg, nullptr, nullptr, 0, 0, 0, 0);
+    std::optional<SkinTap> skinTap;
+    skinTap.emplace(g_async.list, true, workW, workH, true);
     const int result = g_nr.evaluate(
         g_async.list, g_nr.feature, g_nr.capabilityParams, modelInput, g_async.depth, g_async.motion,
         g_async.output, workW, workH, guideW, guideH, g_nr.guideDepthInverted ? 1 : 0, reset ? 1 : 0, cfg.DlssNrIntensity.value_or_default(), (int) EffStyle(cfg),
         cfg.DlssNrLocalStructure.value_or_default(), cfg.DlssNrLocalTone.value_or_default(),
         cfg.DlssNrSkinStructure.value_or_default(), cfg.DlssNrAutoMask.value_or_default() ? 1 : 0, mvScaleX, mvScaleY);
+    skinTap.reset();
 
     if (g_async.stamps != nullptr && g_async.stampsBack != nullptr)
     {
@@ -5404,6 +5503,9 @@ struct LooksKept
     decltype(Config::DlssNrColourStrength) colour;
     decltype(Config::DlssNrLocalStructure) structure;
     decltype(Config::DlssNrSkinStructure) skin;
+    decltype(Config::DlssNrSkinStrength) skinStrength;
+    decltype(Config::DlssNrSkinColour) skinColour;
+    decltype(Config::DlssNrSkinSoftness) skinSoft;
 };
 
 std::optional<LooksKept> g_looksKept;
@@ -5419,6 +5521,7 @@ void MeasureRestore(Config& cfg)
         const auto& k = *g_looksKept;
         cfg.DlssNrStyle = k.style, cfg.DlssNrPassStyles = k.passes, cfg.DlssNrTransferStrength = k.strength, cfg.DlssNrLocalTone = k.tone;
         cfg.DlssNrColourStrength = k.colour, cfg.DlssNrLocalStructure = k.structure, cfg.DlssNrSkinStructure = k.skin;
+        cfg.DlssNrSkinStrength = k.skinStrength, cfg.DlssNrSkinColour = k.skinColour, cfg.DlssNrSkinSoftness = k.skinSoft;
     }
 }
 
@@ -6217,6 +6320,9 @@ void StyleApply(Config& cfg, const DlssNrStyle::Look& look)
     cfg.DlssNrLocalStructure.set_volatile_value(look.structure);
     cfg.DlssNrSkinStructure.set_volatile_value(look.skin < 0.0f ? -1.0f : look.skin);
     cfg.DlssNrCleanOutlines.set_volatile_value(look.outlines);
+    cfg.DlssNrSkinStrength.set_volatile_value(look.skinStrength);
+    cfg.DlssNrSkinColour.set_volatile_value(look.skinColour);
+    cfg.DlssNrSkinSoftness.set_volatile_value(look.skinSoft);
 }
 
 void StyleTick(Config& cfg, double now, bool building)
@@ -8377,6 +8483,87 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
         Barrier(cmdList, g_nr.maskEdited, read, rest);
     };
 
+    // The skin apart from the rest (DlssNr_Skin_Dx12.h). It is read in the model's run of this very frame already, so all is made ready here.
+    const bool skinShow = cfg.DlssNrSkinShow.value_or_default() && !g_measuring;
+    const float skinStrength = std::clamp(cfg.DlssNrSkinStrength.value_or_default(), 0.0f, 2.0f), skinColour = std::clamp(cfg.DlssNrSkinColour.value_or_default(), 0.0f, 2.0f);
+    const float skinSoft = std::clamp(cfg.DlssNrSkinSoftness.value_or_default(), 0.0f, 1.0f);
+    const bool skinWanted = skinShow || std::fabs(skinStrength - 1.0f) > 0.005f || std::fabs(skinColour - 1.0f) > 0.005f || skinSoft > 0.005f;
+    g_skinOn = skinWanted && !periphery && !g_preSrDispatch;
+    g_skinFrame = (unsigned int) g_frames;
+
+    if (g_skinOn && g_skin == nullptr)
+    {
+        g_skin = std::make_unique<DlssNrSkin_Dx12>();
+
+        if (!g_skin->Init(device))
+            LOG_WARN("DLSS-NR: the skin cannot be treated apart here");
+    }
+
+    g_skinSays = !skinWanted ? DlssNr::SkinState_Off : periphery ? DlssNr::SkinState_Periphery : g_preSrDispatch || !g_skin->Ready() ? DlssNr::SkinState_Not :
+                 g_skin->Known((unsigned int) g_frames) ? DlssNr::SkinState_On : g_skinReader.Uneven() ? DlssNr::SkinState_Size : g_skinReader.Odd() ? DlssNr::SkinState_Unknown : DlssNr::SkinState_Waits;
+
+    // original in originalState; one frame's motion: readable.
+    auto skinApart = [&](ID3D12Resource* original, D3D12_RESOURCE_STATES originalState, ID3D12Resource* motionReadable)
+    {
+        if (!g_skinOn || ActiveCompare() == 1 || original == nullptr || motionReadable == nullptr || cfg.DlssNrCompare.value_or_default() != 0 ||
+            cfg.DlssNrDebugView.value_or_default() != 0 || g_capture.isActive() || !g_skin->Ready() || !g_skin->Known((unsigned int) g_frames) ||
+            !g_skin->Ensure(width, height, [](ID3D12Resource*& r) { ParkNrResource(r); }))
+            return;
+
+        // The same copy the outlines and the region mask take.
+        const D3D12_RESOURCE_DESC td = target->GetDesc(), md = motionReadable->GetDesc();
+
+        if (g_nr.maskEdited != nullptr)
+            if (const D3D12_RESOURCE_DESC have = g_nr.maskEdited->GetDesc(); have.Width != td.Width || have.Height != td.Height || have.Format != td.Format)
+                ParkNrResource(g_nr.maskEdited);
+
+        if (g_nr.maskEdited == nullptr)
+            g_nr.maskEdited = CreateScratch(device, td.Format, (unsigned int) td.Width, td.Height);
+
+        if (g_nr.maskEdited == nullptr)
+            return;
+
+        const DlssNrEffects::Timed timed(cmdList, DlssNrEffects::Cost_Smooth);
+        constexpr auto read = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
+        constexpr auto rest = D3D12_RESOURCE_STATE_UNORDERED_ACCESS;
+        Barrier(cmdList, g_nr.maskEdited, rest, D3D12_RESOURCE_STATE_COPY_DEST);
+        Barrier(cmdList, target, rest, D3D12_RESOURCE_STATE_COPY_SOURCE);
+        cmdList->CopyResource(g_nr.maskEdited, target);
+        Barrier(cmdList, target, D3D12_RESOURCE_STATE_COPY_SOURCE, rest);
+        Barrier(cmdList, g_nr.maskEdited, D3D12_RESOURCE_STATE_COPY_DEST, read);
+
+        if (originalState != read)
+            Barrier(cmdList, original, originalState, read);
+
+        const D3D12_RESOURCE_DESC dd = depth->GetDesc();
+        const bool asDepth = md.Width == dd.Width && md.Height == dd.Height;
+        DlssNrSkin_Dx12::Frame f {};
+        f.edited = g_nr.maskEdited, f.game = original, f.motion = motionReadable, f.target = target;
+        f.motionWidth = asDepth ? guideWidth : (unsigned int) md.Width, f.motionHeight = asDepth ? guideHeight : md.Height;
+        f.mvToUvX = g_nr.guideMvScaleX / (float) std::max(f.motionWidth, 1u), f.mvToUvY = g_nr.guideMvScaleY / (float) std::max(f.motionHeight, 1u);
+        f.restart = frame.Reset || g_skinAt + 1 != g_frames;
+        f.show = skinShow;
+        f.white = isHdrBuffer ? std::max(whitePoint, 1e-4f) : 0.0f;
+        f.dark = whitePoint / 512.0f;
+        f.strength = skinStrength, f.colour = skinColour, f.soft = skinSoft;
+        f.frame = (unsigned int) g_frames;
+        g_skinAt = g_frames;
+        static bool said = false;
+
+        if (!said)
+            LOG_INFO("DLSS-NR: the skin is treated apart, {}x{}", width, height);
+
+        said = true;
+        OurPart("the skin");
+        g_skin->Run(cmdList, f);
+        OurPart("after the model");
+
+        if (originalState != read)
+            Barrier(cmdList, original, read, originalState);
+
+        Barrier(cmdList, g_nr.maskEdited, read, rest);
+    };
+
     // Speed 1: what the model changes its mind about from frame to frame (DlssNr_Steady_Dx12.h). original, depth, motion: readable.
     auto steadyLight = [&](ID3D12Resource* original, ID3D12Resource* depthReadable, ID3D12Resource* motionReadable)
     {
@@ -8730,6 +8917,8 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
         SetExtras(cfg, nullptr, nullptr, 0, 0, 0, 0);
         DlssNr::GpuTrace::Mark(cmdList, second ? L"model, second half" : L"model, first half");
         NrPassBorrow::BeginHalf(lesser ? 3u : (unsigned int) pass, second ? cutAt : 0u, second ? UINT_MAX : cutAt);
+        std::optional<SkinTap> skinTap;
+        skinTap.emplace(cmdList, pass == 0, w, h);
         OurPart(second ? "the model's second half" : "the model's first half");
         const int result = g_nr.evaluate(
             cmdList, lesser ? g_nr.firstSmall : ModelOf(pass), g_nr.capabilityParams, colour, depthTo,
@@ -8737,6 +8926,7 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
             cfg.DlssNrIntensity.value_or_default(), (int) (pass > 0 ? g_nr.passStyle[pass] : EffStyle(cfg)),
             cfg.DlssNrLocalStructure.value_or_default(), cfg.DlssNrLocalTone.value_or_default(),
             cfg.DlssNrSkinStructure.value_or_default(), cfg.DlssNrAutoMask.value_or_default() ? 1 : 0, mvX, mvY);
+        skinTap.reset();
         OurPart("after the model");
         steps = NrPassBorrow::EndHalf();
         cmdList->ResourceBarrier(1, &written);
@@ -9395,12 +9585,15 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
         DlssNr::GpuTrace::Mark(cmdList, L"model, pass ahead");
         g_steps.Begin(cmdList, pass);
         OurPart("the model, one pass");
+        std::optional<SkinTap> skinTap;
+        skinTap.emplace(cmdList, pass == 0, passWidth, passHeight);
         int result = g_nr.evaluate(
             cmdList, smallFirst ? g_nr.firstSmall : ModelOf(pass), g_nr.capabilityParams, inColour, inDepth, inMotion,
             out, passWidth, passHeight, guideW, guideH, g_nr.guideDepthInverted ? 1 : 0, resetPass ? 1 : 0,
             cfg.DlssNrIntensity.value_or_default(), (int) (pass > 0 ? g_nr.passStyle[pass] : EffStyle(cfg)), cfg.DlssNrLocalStructure.value_or_default(),
             cfg.DlssNrLocalTone.value_or_default(), cfg.DlssNrSkinStructure.value_or_default(),
             cfg.DlssNrAutoMask.value_or_default() ? 1 : 0, mvX, mvY);
+        skinTap.reset();
         OurPart("after the model");
         g_steps.End();
 
@@ -9499,6 +9692,9 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
             g_frameKind = 3;
             g_async.gameQueue->Wait(g_async.modelDone, g_async.job);
 
+            if (g_skin != nullptr)
+                g_skin->Landed();
+
             bool landed = false;
 
             if (depthIn != nullptr && motionIn != nullptr)
@@ -9538,7 +9734,7 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
                 Barrier(cmdList, g_async.composed, read, rest);
 
                 if (landed)
-                    holdColours(g_async.keep, rest, depthIn, motionIn), regionMask(g_async.keep, rest, depthIn, motionIn);
+                    holdColours(g_async.keep, rest, depthIn, motionIn), skinApart(g_async.keep, rest, motionIn), regionMask(g_async.keep, rest, depthIn, motionIn);
             }
 
             AsyncRelease(cmdList);
@@ -9565,7 +9761,7 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
                         D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
 
             if (applied)
-                holdColours(keep, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, depthIn, motionIn), regionMask(keep, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, depthIn, motionIn);
+                holdColours(keep, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, depthIn, motionIn), skinApart(keep, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, motionIn), regionMask(keep, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, depthIn, motionIn);
         }
 
         g_cache->EndFrame(cmdList);
@@ -9777,7 +9973,7 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
         // The motion since the model's last run was just taken for it; this frame's is not chained again.
         if (cacheActive && g_async.keep != nullptr &&
             g_cache->RunCached(cmdList, device, target, g_async.keep, cacheIn, false))
-            holdColours(g_async.keep, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, depthIn, motionIn), regionMask(g_async.keep, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, depthIn, motionIn);
+            holdColours(g_async.keep, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, depthIn, motionIn), skinApart(g_async.keep, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, motionIn), regionMask(g_async.keep, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, depthIn, motionIn);
 
         if (cacheActive)
             g_cache->EndFrame(cmdList);
@@ -10158,7 +10354,7 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
             Barrier(cmdList, aheadComposed, read, rest);
 
         if (applied)
-            holdColours(g_nr.hdrCopy, rest, depthIn, frameMotion), regionMask(g_nr.hdrCopy, rest, depthIn, frameMotion);
+            holdColours(g_nr.hdrCopy, rest, depthIn, frameMotion), skinApart(g_nr.hdrCopy, rest, frameMotion), regionMask(g_nr.hdrCopy, rest, depthIn, frameMotion);
 
         g_cache->EndFrame(cmdList);
         FinishPassTiming(cmdList, timingQueue);
@@ -10213,12 +10409,15 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
         down.Height = g_nr.firstSmallSize[1];
         DispatchPass(cmdList, down, evalColour, nullptr, nullptr, nullptr, nullptr, g_nr.firstSmallIn, nullptr);
         Barrier(cmdList, g_nr.firstSmallIn, rest, read);
+        std::optional<SkinTap> skinTap;
+        skinTap.emplace(cmdList, true, g_nr.firstSmallSize[0], g_nr.firstSmallSize[1]);
         int answer = g_nr.evaluate(
             cmdList, g_nr.firstSmall, g_nr.capabilityParams, g_nr.firstSmallIn, evalDepth, evalMotion, g_nr.firstSmallOut, g_nr.firstSmallSize[0],
             g_nr.firstSmallSize[1], evalGuideW, evalGuideH, g_nr.guideDepthInverted ? 1 : 0, g_nr.reset || g_nr.passReset[0] || !g_nr.firstWasSmall ? 1 : 0,
             cfg.DlssNrIntensity.value_or_default(), (int) EffStyle(cfg), cfg.DlssNrLocalStructure.value_or_default(), cfg.DlssNrLocalTone.value_or_default(),
             cfg.DlssNrSkinStructure.value_or_default(), cfg.DlssNrAutoMask.value_or_default() ? 1 : 0,
             evalMvX * (float) g_nr.firstSmallSize[0] / (float) modelWidth, evalMvY * (float) g_nr.firstSmallSize[1] / (float) modelHeight);
+        skinTap.reset();
         Barrier(cmdList, g_nr.firstSmallOut, rest, read);
         ID3D12Resource* up = answer == NVSDK_NGX_Result_Success && g_cache->IsInit()
                                  ? g_cache->UpsampleModel(cmdList, device, evalColour, g_nr.firstSmallIn, g_nr.firstSmallOut, !isHdrBuffer,
@@ -10243,6 +10442,11 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
     };
 
     OurPart("the model");
+    std::optional<SkinTap> skinTap;
+
+    if (firstLaid == nullptr && !labSmall)
+        skinTap.emplace(cmdList, true, modelWidth, modelHeight);
+
     int result = firstLaid != nullptr ? (int) NVSDK_NGX_Result_Success : labSmall ? evaluateLab() : g_nr.evaluate(
         cmdList, g_nr.feature, g_nr.capabilityParams, evalColour, evalDepth, evalMotion, evalOutput,
         modelWidth, modelHeight, evalGuideW, evalGuideH, g_nr.guideDepthInverted ? 1 : 0,
@@ -10251,6 +10455,7 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
         cfg.DlssNrLocalTone.value_or_default(), cfg.DlssNrSkinStructure.value_or_default(),
         cfg.DlssNrAutoMask.value_or_default() ? 1 : 0, evalMvX,
         evalMvY);
+    skinTap.reset();
     OurPart("after the model");
 
     g_steps.End();
@@ -10606,6 +10811,7 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
             g_cache->CaptureRefresh(cmdList, device, target, g_nr.hdrCopy, cacheIn);
 
         holdColours(g_nr.hdrCopy, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE, depthIn, motionIn);
+        skinApart(g_nr.hdrCopy, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE, motionIn);
         regionMask(g_nr.hdrCopy, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE, depthIn, motionIn);
 
         // On-demand capture works in this path too: the staging copy still holds the frame as the
@@ -12122,7 +12328,7 @@ bool StartLabStyle(const DlssNrChoose::Combo& sizes, const std::vector<DlssNrSty
     }
 
     g_looksKept.emplace(LooksKept { cfg.DlssNrStyle, cfg.DlssNrPassStyles, cfg.DlssNrTransferStrength, cfg.DlssNrLocalTone, cfg.DlssNrColourStrength,
-                                    cfg.DlssNrLocalStructure, cfg.DlssNrSkinStructure });
+                                    cfg.DlssNrLocalStructure, cfg.DlssNrSkinStructure, cfg.DlssNrSkinStrength, cfg.DlssNrSkinColour, cfg.DlssNrSkinSoftness });
     g_labPlace = kStylePlace;
     g_labAbout = {};
     g_labNow = {};
@@ -12190,6 +12396,8 @@ void ShowLabStyle(const DlssNrStyle::Look& look)
     std::lock_guard<std::mutex> lock(g_costMutex);
     TheLab().Show(StyleSlot(look));
 }
+
+SkinState GetSkinState() { return (SkinState) g_skinSays.load(); }
 
 double LabStyleDiffers(const DlssNrStyle::Look& a, const DlssNrStyle::Look& b)
 {
@@ -14482,6 +14690,8 @@ void Shutdown()
     g_small.target = nullptr;
     g_small.part = 1.0f;
     g_hold.reset();
+    g_skin.reset();
+    g_skinReader = {};
     g_depthSense.reset();
     g_film.reset();
     g_measureFilm.reset();
