@@ -121,6 +121,9 @@ void LabKeys(bool menuOpen);
 bool LabLooking();
 void RenderLabMenu(Config* config, float menuResScale);
 void RenderLighten(Config* config, float menuResScale);
+void WaitsBox();
+void AskToSave();
+void ProfileWindow(Config* config);
 void RenderStyleMenu(Config* config, float menuResScale);
 const char* TabWanted(); // one of its pages sends to another one; nullptr: none
 }
@@ -11752,6 +11755,7 @@ struct MenuCommon::MenuBox
     // Function that draws several boxes, ScopedCard::Shows(id) selects the one to draw
     void (*source)(RenderMenuContext&) = nullptr;
     bool pinnable = true;
+    bool expert = false; // only in expert mode
 };
 
 // Every box of every tab in the order they are drawn
@@ -11764,13 +11768,13 @@ const MenuCommon::MenuBox* MenuCommon::GetMenuBoxes(size_t& count)
         { "sharpness", "Upscaling", "Sharpness",
           [](RenderMenuContext& c) { if (IsUpscalerActive(c.currentFeature)) RenderCard(c, RenderActiveImageSettings); } },
         { "upscale_ratio", "Upscaling", "Upscale Ratio Override",
-          [](RenderMenuContext& c) { if (IsUpscalerActive(c.currentFeature)) RenderCard(c, RenderUpscaleRatioSettings); } },
+          [](RenderMenuContext& c) { if (IsUpscalerActive(c.currentFeature)) RenderCard(c, RenderUpscaleRatioSettings); }, nullptr, true, true },
         { "output_scaling", "Upscaling", "Output Scaling",
-          [](RenderMenuContext& c) { if (IsUpscalerActive(c.currentFeature)) RenderCard(c, RenderOutputScalingSettings); } },
+          [](RenderMenuContext& c) { if (IsUpscalerActive(c.currentFeature)) RenderCard(c, RenderOutputScalingSettings); }, nullptr, true, true },
         { "shader_times", "Upscaling", "Per shader GPU times",
-          [](RenderMenuContext& c) { if (IsUpscalerActive(c.currentFeature)) RenderCard(c, RenderShaderTimes); } },
+          [](RenderMenuContext& c) { if (IsUpscalerActive(c.currentFeature)) RenderCard(c, RenderShaderTimes); }, nullptr, true, true },
         { "magnifier", "Upscaling", "Magnifier",
-          [](RenderMenuContext& c) { if (IsUpscalerActive(c.currentFeature)) RenderCard(c, RenderMagnifierSettings); } },
+          [](RenderMenuContext& c) { if (IsUpscalerActive(c.currentFeature)) RenderCard(c, RenderMagnifierSettings); }, nullptr, true, true },
 
         { "dlss5", "DLSS 5", "DLSS 5 Neural Rendering", [](RenderMenuContext& c) { RenderCard(c, RenderDlssNrSettings); } },
         { "periphery", "Periphery", "Periphery", [](RenderMenuContext& c) { RenderCard(c, RenderPeripherySettings); } },
@@ -11781,15 +11785,15 @@ const MenuCommon::MenuBox* MenuCommon::GetMenuBoxes(size_t& count)
 
         { "fg_find", "Frame Gen", "Find one that works", [](RenderMenuContext& c) { RenderCard(c, RenderFindFrameGeneration); } },
         { "fg_selection", "Frame Gen", "Frame Generation", [](RenderMenuContext& c) { RenderCard(c, RenderFrameGenerationSelection); } },
-        { "fg_compare", "Frame Gen", "Compare frame generations", [](RenderMenuContext& c) { RenderCard(c, RenderCompareFrameGeneration); } },
+        { "fg_compare", "Frame Gen", "Compare frame generations", [](RenderMenuContext& c) { RenderCard(c, RenderCompareFrameGeneration); }, nullptr, true, true },
         { "fg_fsrfg", "Frame Gen", "FSR FG Settings", nullptr, RenderFrameGenerationRuntimeSettings },
         { "fg_xefg", "Frame Gen", "XeFG Settings", nullptr, RenderFrameGenerationRuntimeSettings },
         { "fg_dlssg", "Frame Gen", "DLSSG Settings", nullptr, RenderFrameGenerationRuntimeSettings },
         { "fg_synced", "Frame Gen", "Synced FG Settings", nullptr, RenderFrameGenerationRuntimeSettings },
-        { "fg_flipmeter", "Frame Gen", "Flip Meter Settings", nullptr, RenderFrameGenerationRuntimeSettings },
-        { "fg_nvngx", "Frame Gen", "Nvngx FG replacement", nullptr, RenderFrameGenerationRuntimeSettings },
-        { "fg_reprojection", "Frame Gen", "Reprojection Settings", nullptr, RenderFrameGenerationRuntimeSettings },
-        { "fg_optifg", "Frame Gen", "OptiFG Settings", nullptr, RenderFrameGenerationRuntimeSettings },
+        { "fg_flipmeter", "Frame Gen", "Flip Meter Settings", nullptr, RenderFrameGenerationRuntimeSettings, true, true },
+        { "fg_nvngx", "Frame Gen", "Nvngx FG replacement", nullptr, RenderFrameGenerationRuntimeSettings, true, true },
+        { "fg_reprojection", "Frame Gen", "Reprojection Settings", nullptr, RenderFrameGenerationRuntimeSettings, true, true },
+        { "fg_optifg", "Frame Gen", "OptiFG Settings", nullptr, RenderFrameGenerationRuntimeSettings, true, true },
 
         { "smoothness", "Sync and limit", "For a regular picture", [](RenderMenuContext& c) { RenderCard(c, RenderSmoothnessSettings); } },
         { "framerate", "Sync and limit", "Framerate", [](RenderMenuContext& c) { RenderCard(c, RenderFramerateSettings); } },
@@ -12073,6 +12077,17 @@ static std::vector<CompactStatus> GetCompactStatus(State& state, Config* config,
     return items;
 }
 
+static void ExpertBox(Config* config)
+{
+    bool expert = config->MenuExpert.value_or_default();
+
+    if (ImGui::Checkbox("Expert mode", &expert))
+        config->MenuExpert = expert;
+
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+        ImGui::SetTooltip("%s", Lang::T("Ticked: every option there is. Unticked: only those one needs.\nNothing that is set changes, only what is shown."));
+}
+
 void MenuCommon::RenderMainMenuTabs(RenderMenuContext& ctx)
 {
     auto& state = ctx.state;
@@ -12089,6 +12104,16 @@ void MenuCommon::RenderMainMenuTabs(RenderMenuContext& ctx)
         DrawFn draw = nullptr;                                     // Drawn above the boxes of the tab
         bool (*visible)(RenderMenuContext&) = nullptr;             // Tab hidden when returned false
         const char* (*displayLabel)(RenderMenuContext&) = nullptr; // Name shown in the sidebar
+    };
+
+    // The tabs for who knows what they are after: in expert mode.
+    const auto forExperts = [](const char* label)
+    {
+        for (const char* const of : { "Periphery", "Latency", "Custom", "Textures", "Compatibility", "Quirks", "Status" })
+            if (strcmp(label, of) == 0)
+                return true;
+
+        return false;
     };
 
     // Boxes of a tab come from GetMenuBoxes, by the label of the tab
@@ -12125,6 +12150,10 @@ void MenuCommon::RenderMainMenuTabs(RenderMenuContext& ctx)
     {
         if (i >= builtinTabCount)
             return true;
+        // Not taken away from under who is in it, nor where something of the menu leads to.
+        if (!config->MenuExpert.value_or_default() && i != selectedMenuTab && forExperts(tabs[i].label) &&
+            !(config->DlssNrPeriphery.value_or_default() && strcmp(tabs[i].label, "Periphery") == 0))
+            return false;
         if (i == customTab)
             return customTabEnabled;
         return tabs[i].visible == nullptr || tabs[i].visible(ctx);
@@ -12183,11 +12212,14 @@ void MenuCommon::RenderMainMenuTabs(RenderMenuContext& ctx)
 
         for (size_t i = 0; i < boxCount; i++)
         {
-            if (strcmp(boxes[i].tab, tab.label) != 0)
+            if (strcmp(boxes[i].tab, tab.label) != 0 || (boxes[i].expert && !config->MenuExpert.value_or_default()))
                 continue;
 
+            // Some of them only.
+            if (boxes[i].draw == nullptr && !config->MenuExpert.value_or_default())
+                RenderMenuBox(ctx, boxes[i]);
             // A function with several boxes is drawn once for all of them
-            if (boxes[i].draw == nullptr)
+            else if (boxes[i].draw == nullptr)
             {
                 if (boxes[i].source != lastSource)
                     boxes[i].source(ctx);
@@ -12201,6 +12233,7 @@ void MenuCommon::RenderMainMenuTabs(RenderMenuContext& ctx)
         }
     };
 
+    DlssNr::WaitsBox();
     DlssNr::RenderLighten(config, menuResScale);
 
     // Tabs on top of the content instead of a sidebar
@@ -12231,6 +12264,7 @@ void MenuCommon::RenderMainMenuTabs(RenderMenuContext& ctx)
             itemTabs.push_back(i);
         }
 
+        ExpertBox(config);
         const float pageHeight = ImGui::GetContentRegionAvail().y - FooterHeight();
 
         const int clicked = ModernTheme::TabStrip(items, selectedItem, pageHeight);
@@ -12330,6 +12364,7 @@ void MenuCommon::RenderMainMenuTabs(RenderMenuContext& ctx)
 
         ImGui::Spacing();
         DlssNr::TutorialBox(config);
+        ExpertBox(config);
 
         // Compact state of the upscaler and FG pinned to the bottom of the sidebar
         const auto statusItems = GetCompactStatus(state, config, currentFeature, ctx.upscalers);
@@ -12578,10 +12613,10 @@ void MenuCommon::RenderMainMenuBottomBar(RenderMenuContext& ctx)
 
         ImGui::SetCursorPosX(ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - buttonsWidth);
 
-        if (ModernTheme::DialogButton(saveLabel, true))
-            config->SaveIni();
+        if (ModernTheme::DialogButton(saveLabel, true) | PadMenu::WantsSave())
+            DlssNr::AskToSave();
 
-        PadMenu::ThisSaves();
+        DlssNr::ProfileWindow(config);
 
         ImGui::SameLine(0.0f, spacing);
 
@@ -12621,10 +12656,10 @@ void MenuCommon::RenderMainMenuBottomBar(RenderMenuContext& ctx)
     float avail = ImGui::GetContentRegionAvail().x;
     ImGui::SetCursorPosX(ImGui::GetCursorPosX() + avail - rightButtonsWidth);
 
-    if (ImGui::Button(saveLabel))
-        config->SaveIni();
+    if (ImGui::Button(saveLabel) | PadMenu::WantsSave())
+        DlssNr::AskToSave();
 
-    PadMenu::ThisSaves();
+    DlssNr::ProfileWindow(config);
 
     ImGui::SameLine(0.0f, 6.0f);
 
@@ -12975,7 +13010,10 @@ void MenuCommon::RenderMainMenuWindow(RenderMenuContext& ctx)
     const float maxMenuWidth = io.DisplaySize.x - 20.0f;
     const float minMenuWidth = std::min((modernTheme ? 560.0f : 760.0f) * menuResScale, maxMenuWidth);
     const float menuWidth = std::clamp(config->MenuWidth.value_or(0.0f) * menuResScale, minMenuWidth, maxMenuWidth);
-    const float maxMenuHeight = io.DisplaySize.y - 20.0f;
+    // Above the line that says what the buttons do, and never under it.
+    const float hints = PadMenu::HintsTop();
+    const float menuBottom = (hints > io.DisplaySize.y * 0.5f && hints < io.DisplaySize.y ? hints : io.DisplaySize.y * 0.94f) - 8.0f;
+    const float maxMenuHeight = menuBottom - 8.0f;
     const float minMenuHeight = std::min(300.0f * menuResScale, maxMenuHeight);
     const float menuHeight = std::clamp(config->MenuHeight.value_or(modernTheme ? 680.0f : 815.0f) * menuResScale,
                                         minMenuHeight, maxMenuHeight);
@@ -13027,7 +13065,7 @@ void MenuCommon::RenderMainMenuWindow(RenderMenuContext& ctx)
             float posY;
 
             posX = ((float) io.DisplaySize.x - winSize.x) / 2.0f;
-            posY = ((float) io.DisplaySize.y - winSize.y) / 2.0f;
+            posY = std::max((menuBottom - winSize.y) / 2.0f, 4.0f);
 
             // don't position menu outside of screen
             if (posX < 0.0 || posY < 0.0)

@@ -23,6 +23,10 @@ class D3D12Hooks
     static bool CanRestoreRootSignature(ID3D12GraphicsCommandList* cmdList);
     static void HookToCommandListLate(ID3D12GraphicsCommandList* commandList);
     static void RestoreRoot(ID3D12GraphicsCommandList* cmdList);
+
+    // What the game has set on this list, as far as it is known; nullptr: not.
+    static ID3D12RootSignature* GamesComputeRoot(ID3D12GraphicsCommandList* cmdList);
+    static void PutComputeRootBack(ID3D12GraphicsCommandList* cmdList, ID3D12RootSignature* games);
     static bool IsForcedHDRBuffer(ID3D12Resource* resource);
     static DXGI_FORMAT ForcedHDRFormat();
 };

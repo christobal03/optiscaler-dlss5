@@ -6,6 +6,7 @@
 #include "DlssNr_Upright.h"
 #include "DlssNr_Fits.h"
 #include "DlssNr_TooHeavy.h"
+#include "DlssNr_Profiles.h"
 #include <State.h>
 #include <dlssnr/DlssNr_GpuTrace.h>
 
@@ -16,6 +17,7 @@
 #include <Config.h>
 #include <menu/menu_common.h>
 #include <menu/Panel.h>
+#include <menu/PadMenu.h>
 #include <upscalers/UpscalerInstances.h>
 #include <misc/Vrr.h>
 #include <menu/input/input_system.h>
@@ -26,6 +28,7 @@
 
 #include <imgui/imgui.h>
 #include <imgui/imgui_internal.h>
+#include <imgui/ImGuiNotify.hpp>
 
 #include <shellapi.h>
 
@@ -52,7 +55,7 @@ static void MaxPaceCombo(Config* config);
 static void HelpMarker(const char* tip)
 {
     ImGui::SameLine();
-    ImGui::TextDisabled("(?)");
+    PadMenu::Mark(tip);
 
     if (ImGui::IsItemHovered())
     {
@@ -220,7 +223,7 @@ static void SectionStatus(Config* config)
             ImGui::TextColored(ImVec4(0.4f, 0.9f, 0.5f, 1.0f), "Running.%s", runSuffix);
 
         ImGui::SameLine();
-        ImGui::TextDisabled("(?)");
+        PadMenu::Mark("cost");
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
             ImGui::SetTooltip("The whole pass: the staging copies and the resolve as well as the"
                               "\nmodel. Timing only the model would flatter the number."
@@ -1419,41 +1422,47 @@ static void SectionManual(Config* config)
 
     SizeSlider(config, 100);
     const bool several = passes == 2 || passes == 3;
-    ImGui::BeginDisabled(!several);
-    static const char* const kShares[] = { "Off", "Light", "Medium", "Strong" };
-    int share = std::clamp(config->DlssNrSharePasses.value_or_default(), 0, 3);
-
-    if (ImGui::SliderInt("Share between passes", &share, 0, 3, kShares[share], ImGuiSliderFlags_NoInput))
-        config->DlssNrSharePasses = share;
-
-    ImGui::EndDisabled();
-    HelpMarker("With 2 or 3 passes: the later passes take the heavy inner part of the work from the first one, on the same frame, and"
-               "\nonly redo the finer detail. Strong is the cheapest, up to three quarters off a later pass where it was measured."
-               "\nLight keeps closest to whole passes. The picture is close, not the same: compare."
-               "\nAll passes then run on one frame, from the same moment: nothing is handed from one frame to the next."
-               "\nAt Speed 1 every frame gets shorter. From 2 on the average falls but the longest frame grows by a few ms:"
-               "\nworth it where the average has room to spare, as with frame generation, and better off where it has not."
-               "\nIt stands in for the passes on frames of their own and for the first pass at two thirds."
-               "\nMethod by wilsjo2.");
-    MeasuredTag(DlssNrCosts::What::Share, share);
     const auto shared = DlssNr::GetShareStatus();
+    // Calibrate and what goes by itself take care of these two.
+    const bool expert = config->MenuExpert.value_or_default();
 
-    if (const auto& verdict = Costs().share; several && !shared.refused)
+    if (expert || config->DlssNrSharePasses.value_or_default() > 0)
     {
-        if (!verdict.text.empty())
-        {
-            ImGui::PushStyleColor(ImGuiCol_Text, verdict.worth ? kSaves : kCosts);
-            ImGui::TextWrapped("%s", verdict.text.c_str());
-            ImGui::PopStyleColor();
-        }
-        else
-            ImGui::TextDisabled("Measure my settings says whether it is worth it here.");
-    }
+        ImGui::BeginDisabled(!several);
+        static const char* const kShares[] = { "Off", "Light", "Medium", "Strong" };
+        int share = std::clamp(config->DlssNrSharePasses.value_or_default(), 0, 3);
 
-    if (several && shared.refused)
-        ImGui::TextColored(ImVec4(1.0f, 0.75f, 0.3f, 1.0f), "Not possible with this nvngx_dlssnr.dll: the passes run as without it.");
-    else if (several && shared.wanted && config->DlssNrEnabled.value_or_default())
-        ImGui::TextDisabled(shared.working ? "At work: the later passes share the first one's." : "Starting...");
+        if (ImGui::SliderInt("Share between passes", &share, 0, 3, kShares[share], ImGuiSliderFlags_NoInput))
+            config->DlssNrSharePasses = share;
+
+        ImGui::EndDisabled();
+        HelpMarker("With 2 or 3 passes: the later passes take the heavy inner part of the work from the first one, on the same frame, and"
+                   "\nonly redo the finer detail. Strong is the cheapest, up to three quarters off a later pass where it was measured."
+                   "\nLight keeps closest to whole passes. The picture is close, not the same: compare."
+                   "\nAll passes then run on one frame, from the same moment: nothing is handed from one frame to the next."
+                   "\nAt Speed 1 every frame gets shorter. From 2 on the average falls but the longest frame grows by a few ms:"
+                   "\nworth it where the average has room to spare, as with frame generation, and better off where it has not."
+                   "\nIt stands in for the passes on frames of their own and for the first pass at two thirds."
+                   "\nMethod by wilsjo2.");
+        MeasuredTag(DlssNrCosts::What::Share, share);
+
+        if (const auto& verdict = Costs().share; several && !shared.refused)
+        {
+            if (!verdict.text.empty())
+            {
+                ImGui::PushStyleColor(ImGuiCol_Text, verdict.worth ? kSaves : kCosts);
+                ImGui::TextWrapped("%s", verdict.text.c_str());
+                ImGui::PopStyleColor();
+            }
+            else
+                ImGui::TextDisabled("Measure my settings says whether it is worth it here.");
+        }
+
+        if (several && shared.refused)
+            ImGui::TextColored(ImVec4(1.0f, 0.75f, 0.3f, 1.0f), "Not possible with this nvngx_dlssnr.dll: the passes run as without it.");
+        else if (several && shared.wanted && config->DlssNrEnabled.value_or_default())
+            ImGui::TextDisabled(shared.working ? "At work: the later passes share the first one's." : "Starting...");
+    }
 
     ImGui::BeginDisabled(!several || (shared.wanted && !shared.refused));
     const float ownFirst = config->DlssNrFirstPassRatio.value_or_default();
@@ -1487,39 +1496,42 @@ static void SectionManual(Config* config)
     if (several && !MeasuredTag(DlssNrCosts::What::FirstSmall, first))
         GainTag(Gains().first > 0.0 ? Gains().first : Gains().firstCould, Gains().first > 0.0);
 
-    ImGui::BeginDisabled(!several || (shared.wanted && !shared.refused));
-    bool cutPasses = config->DlssNrCutPasses.value_or_default();
-
-    if (ImGui::Checkbox("Cut passes in two", &cutPasses))
-        config->DlssNrCutPasses = cutPasses;
-
-    ImGui::EndDisabled();
-    HelpMarker("With 2 passes from x4, or 3 from x6: each pass does one half on a frame and the other half on the next, so that"
-               "\nno frame is much longer than the others. The average stays about the same: it is for smoothness, not for more"
-               "\nframes. Where to cut is found by itself, in the first seconds."
-               "\nThe answer comes one frame later: a little more ghosting, on shadows that move above all. Compare with F4."
-               "\nNot together with Share between passes."
-               "\n\"Adjust Speed by itself\" also does it, when frames come late for the passes.");
-
-    for (const auto& r : Costs().rows)
-        if (r.what == DlssNrCosts::What::Cut)
-        {
-            const double d = r.longWith - r.longWithout;
-            ImGui::SameLine();
-            ImGui::TextColored(!r.on || std::fabs(d) < 0.2 ? kPlain : d < 0.0 ? kSaves : kCosts, "longest frame %.1f -> %.1f ms",
-                               r.longWithout, r.longWith);
-        }
-
     const auto cut = DlssNr::GetCutStatus();
 
-    if (several && cut.refused)
-        ImGui::TextColored(ImVec4(1.0f, 0.75f, 0.3f, 1.0f), "Not possible with this nvngx_dlssnr.dll: the passes run whole.");
-    else if (several && cut.wanted && config->DlssNrEnabled.value_or_default())
+    if (expert || (config->DlssNrCutPasses.value_for_config().value_or(false)))
     {
-        if (cut.working)
-            ImGui::TextDisabled("At work, half a pass a frame: %s.", cut.text.c_str());
-        else
-            ImGui::TextDisabled("Not at work: it needs Speed x%d or more.", passes * 2);
+        ImGui::BeginDisabled(!several || (shared.wanted && !shared.refused));
+        bool cutPasses = config->DlssNrCutPasses.value_or_default();
+
+        if (ImGui::Checkbox("Cut passes in two", &cutPasses))
+            config->DlssNrCutPasses = cutPasses;
+
+        ImGui::EndDisabled();
+        HelpMarker("With 2 passes from x4, or 3 from x6: each pass does one half on a frame and the other half on the next, so that"
+                   "\nno frame is much longer than the others. The average stays about the same: it is for smoothness, not for more"
+                   "\nframes. Where to cut is found by itself, in the first seconds."
+                   "\nThe answer comes one frame later: a little more ghosting, on shadows that move above all. Compare with F4."
+                   "\nNot together with Share between passes."
+                   "\n\"Adjust Speed by itself\" also does it, when frames come late for the passes.");
+
+        for (const auto& r : Costs().rows)
+            if (r.what == DlssNrCosts::What::Cut)
+            {
+                const double d = r.longWith - r.longWithout;
+                ImGui::SameLine();
+                ImGui::TextColored(!r.on || std::fabs(d) < 0.2 ? kPlain : d < 0.0 ? kSaves : kCosts, "longest frame %.1f -> %.1f ms",
+                                   r.longWithout, r.longWith);
+            }
+
+        if (several && cut.refused)
+            ImGui::TextColored(ImVec4(1.0f, 0.75f, 0.3f, 1.0f), "Not possible with this nvngx_dlssnr.dll: the passes run whole.");
+        else if (several && cut.wanted && config->DlssNrEnabled.value_or_default())
+        {
+            if (cut.working)
+                ImGui::TextDisabled("At work, half a pass a frame: %s.", cut.text.c_str());
+            else
+                ImGui::TextDisabled("Not at work: it needs Speed x%d or more.", passes * 2);
+        }
     }
 
     if (several && !cut.working && config->DlssNrEnabled.value_or_default() && config->DlssNrSpreadPasses.value_or_default() &&
@@ -1537,14 +1549,14 @@ static void SectionManual(Config* config)
             ImGui::TextDisabled("All passes on one frame now. Evener from x%d, after the upscaler.", passes);
     }
 
-    SectionAdvanced(config);
+    if (expert)
+        SectionAdvanced(config);
+
     ImGui::EndDisabled();
     SectionCosts();
 }
 
-// ---- Profiles: the look and the cost of DLSS 5, shared between games ---------------------------------------------
-// One small text file each under %LOCALAPPDATA%, outside any game's folder, so every game sees the same ones. What
-// belongs to one game stays out: exposure and white point, the region mask's distances, keys, debug views.
+// ---- The look and the cost of DLSS 5: every setting of it, by its name ---------------------------------------------
 
 template <typename Visit> static void VisitProfile(Config& c, Visit&& visit)
 {
@@ -1635,17 +1647,6 @@ template <typename Visit> static void VisitProfile(Config& c, Visit&& visit)
     visit("JbuSigma", c.DlssNrJbuSigma);
     visit("SpeckleCleanup", c.FGSpeckleCleanup);
     visit("SpeckleCleanupStrength", c.FGSpeckleCleanupStrength);
-}
-
-static std::filesystem::path ProfilePath(int slot)
-{
-    wchar_t base[MAX_PATH] = {};
-    const DWORD n = GetEnvironmentVariableW(L"LOCALAPPDATA", base, MAX_PATH);
-
-    if (n == 0 || n >= MAX_PATH)
-        return {};
-
-    return std::filesystem::path(base) / L"OptiScaler-DLSS5" / (L"profile" + std::to_wstring(slot + 1) + L".txt");
 }
 
 template <typename T> static std::string ProfileText(const std::optional<T>& value)
@@ -1877,139 +1878,520 @@ std::string FlipLast(Config* config)
     return FlipSaid(config, g_flip.after[at].first, g_flip.after[at].second);
 }
 
-static bool SaveProfile(Config* config, int slot)
+// ---- Four profiles for each game (DlssNr_Profiles.h) -------------------------------------------------------------------
+
+static std::mutex g_profilesMutex; // Calibrate keeps its own from the thread that draws the game
+static DlssNrProfiles::Store g_profiles;
+
+// What one holds: the settings above, and what goes with them. What belongs to the game whatever is set stays out, as the exposure,
+// and so does what is no setting of DLSS 5: keys, frame generation, the language.
+template <typename Visit> static void VisitSlot(Config& c, Visit&& visit)
 {
-    const auto path = ProfilePath(slot);
-    std::error_code error;
-
-    if (path.empty())
-        return false;
-
-    std::filesystem::create_directories(path.parent_path(), error);
-    std::ofstream out(path, std::ios::trunc);
-
-    SYSTEMTIME t {};
-    GetLocalTime(&t);
-    char date[32];
-    snprintf(date, sizeof(date), "%04d-%02d-%02d", t.wYear, t.wMonth, t.wDay);
-
-    // The first line is what the menu shows.
-    const auto& state = State::Instance();
-    out << "from " << (state.gameName.empty() ? state.gameExe : state.gameName) << ", " << date << "\n";
-
-    // The user's own values, not what Auto is running at the moment.
-    VisitProfile(*config, [&](const char* key, auto& setting)
-                 { out << key << "=" << ProfileText(setting.value_for_config()) << "\n"; });
-
-    out.flush();
-    return out.good();
+    VisitProfile(c, [&](const char* key, auto& setting)
+                 {
+                     // Of frame generation, though they are found among the others.
+                     if (std::string_view(key) != "FGSync" && !std::string_view(key).starts_with("Speckle"))
+                         visit(key, setting);
+                 });
+    visit("MaxPace", c.DlssNrMaxPace);
+    visit("CalibratePasses", c.DlssNrCalibratePasses);
+    visit("CalibrateScale", c.DlssNrCalibrateScale);
+    visit("CalibrateFirst", c.DlssNrCalibrateFirst);
+    visit("SpreadPasses", c.DlssNrSpreadPasses);
+    visit("FollowFirstPass", c.DlssNrFollowFirstPass);
+    visit("FillNewScenery", c.DlssNrFillNewScenery);
+    visit("CleanTurns", c.DlssNrCleanTurns);
+    visit("SteadyLight", c.DlssNrSteadyLight);
+    visit("HoldColours", c.DlssNrHoldColours);
+    visit("RegionMask", c.DlssNrRegionMask);
+    visit("RegionMaskDistance", c.DlssNrRegionMaskDistance);
+    visit("RegionMaskSoftness", c.DlssNrRegionMaskSoftness);
+    visit("RegionMaskStrength", c.DlssNrRegionMaskStrength);
+    visit("RegionMaskIgnoreFloor", c.DlssNrRegionMaskIgnoreFloor);
 }
 
-static bool LoadProfile(Config* config, int slot)
+// 0 to 3.
+static int ProfileInUse(Config* config) { return std::clamp(config->DlssNrProfile.value_or_default(), 1, DlssNrProfiles::kSlots) - 1; }
+
+// The user's own values, not what Auto is running at the moment.
+static DlssNrProfiles::Profile ProfileNow(Config* config)
 {
-    std::ifstream in(ProfilePath(slot));
-    std::string line;
+    DlssNrProfiles::Profile p;
+    VisitSlot(*config, [&](const char* key, auto& setting) { p.values.emplace_back(key, ProfileText(setting.value_for_config())); });
 
-    if (!in || !std::getline(in, line))
-        return false;
+    const auto live = GetAutoStatus();
+    const int pace = PaceIndex(config);
+    SYSTEMTIME t {};
+    GetLocalTime(&t);
+    p.said = { { "passes", std::to_string(config->DlssNrPasses.value_or_default()) },
+               { "pace", std::to_string(pace < 0 ? 0 : (int) kPaces[pace]) },
+               { "auto", config->DlssNrAuto.value_or_default() ? "1" : "0" },
+               { "size", std::to_string((int) lroundf(config->DlssNrWorkingScale.value_or_default() * 100.0f)) },
+               { "style", std::to_string(std::min(config->DlssNrStyle.value_or_default(), 2u)) },
+               { "fps", std::to_string(live.frames.valid ? (int) lround(live.frames.fps) : 0) },
+               { "date", std::format("{:04}-{:02}-{:02} {:02}:{:02}", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute) } };
+    return p;
+}
 
-    std::unordered_map<std::string, std::string> values;
+// Called before anything is done with them. What is set when there is none yet is the first one.
+static std::filesystem::path ProfilesFolder(Config* config) { return config->IniPath().parent_path() / L"DLSS5-Profiles"; }
 
-    while (std::getline(in, line))
-        if (const auto at = line.find('='); at != std::string::npos)
-            values[line.substr(0, at)] = line.substr(at + 1);
+static void ProfilesOpen(Config* config)
+{
+    static std::atomic<bool> opened { false };
 
+    if (opened)
+        return;
+
+    const auto now = ProfileNow(config); // not under the lock: it asks Auto
+    std::lock_guard<std::mutex> lock(g_profilesMutex);
+
+    if (g_profiles.Opened())
+        return;
+
+    g_profiles.Open(ProfilesFolder(config));
+    opened = true;
+
+    for (int i = 0; i < DlssNrProfiles::kSlots; ++i)
+        if (g_profiles.At(i).Used())
+            return;
+
+    g_profiles.Save(ProfileInUse(config), now, false);
+}
+
+// What has just been written to the ini by itself, as Calibrate does, is what the profile in use holds from now on.
+void ProfileKeeps(Config* config)
+{
+    ProfilesOpen(config);
+    const int slot = ProfileInUse(config);
+    const auto now = ProfileNow(config);
+    std::lock_guard<std::mutex> lock(g_profilesMutex);
+
+    if (!g_profiles.Save(slot, now, false))
+        LOG_WARN("DLSS-NR: profile {} could not be written", slot + 1);
+}
+
+static void ProfilePut(Config* config, const DlssNrProfiles::Profile& p)
+{
     // Auto first hands back what it borrowed, or it would later restore the settings of before the profile.
     DlssNr::StopAuto(config);
 
-    VisitProfile(*config,
-                 [&](const char* key, auto& setting)
-                 {
-                     const auto found = values.find(key);
+    VisitSlot(*config,
+              [&](const char* key, auto& setting)
+              {
+                  const auto* text = DlssNrProfiles::Profile::Find(p.values, key);
 
-                     if (found == values.end())
-                         return;
+                  if (text == nullptr)
+                      return;
 
-                     auto value = setting.value_for_config();
+                  auto value = setting.value_for_config();
 
-                     if (ProfileValue(found->second, value))
-                         setting = value;
-                 });
-
-    // One from an older version, with a speed in between.
-    if (const float pace = config->DlssNrPace.value_or_default(); pace > 1.0f && PaceIndex(config) < 0)
-        config->DlssNrPace = (float) std::max(DlssNrAuto::Controller::Nearest(pace), 2);
+                  if (ProfileValue(*text, value))
+                      setting = value;
+              });
 
     DlssNr::RequestSettleReset();
-    return true;
 }
 
-static std::string ProfileTitle(int slot)
+static std::string ProfileDate(const std::string& date)
 {
-    std::ifstream in(ProfilePath(slot));
-    std::string line;
-    return in && std::getline(in, line) ? line : std::string();
+    if (date.size() != 16)
+        return "";
+
+    SYSTEMTIME t {};
+    GetLocalTime(&t);
+    const auto day = [](const SYSTEMTIME& of) { return std::format("{:04}-{:02}-{:02}", of.wYear, of.wMonth, of.wDay); };
+    FILETIME f {};
+    SYSTEMTIME before {};
+    SystemTimeToFileTime(&t, &f);
+    ULARGE_INTEGER n { { f.dwLowDateTime, f.dwHighDateTime } };
+    n.QuadPart -= 24ull * 3600ull * 10000000ull;
+    f = { n.LowPart, n.HighPart };
+    FileTimeToSystemTime(&f, &before);
+    const std::string on = date.substr(0, 10), hour = date.substr(11);
+
+    if (on == day(t))
+        return std::string(Lang::T("today")) + " " + hour;
+
+    if (on == day(before))
+        return std::string(Lang::T("yesterday")) + " " + hour;
+
+    return on + " " + hour;
 }
 
-static void SectionProfiles(Config* config)
+static std::string ProfileSaid(const DlssNrProfiles::Profile& p, bool dated = true)
 {
-    if (!ImGui::TreeNode("Profiles (shared between games)"))
+    if (!p.Used())
+        return Lang::T("(empty)");
+
+    const auto number = [&](const char* key) { const auto s = p.Said(key); int v = 0; std::from_chars(s.data(), s.data() + s.size(), v); return v; };
+    static const char* const kStyles[] = { "Default", "Natural", "Cinematic" };
+    const int pace = number("pace"), fps = number("fps");
+    std::string s = PassesText(number("passes"));
+    s += number("auto") != 0 ? std::string(" · ") + Lang::T("Speed by itself") : pace > 0 ? std::format(" · x{}", pace) : std::string(" · ") + Lang::T("custom");
+    s += std::format(" · {}% · {}", number("size"), Lang::T(kStyles[std::clamp(number("style"), 0, 2)]));
+
+    if (fps > 0)
+        s += std::format(" · {} fps", fps);
+
+    if (const auto date = dated ? ProfileDate(p.Said("date")) : std::string(); !date.empty())
+        s += " · " + date;
+
+    return s;
+}
+
+// A sentence with the name of one in it.
+static std::string ProfileWords(const char* words, const std::string& name)
+{
+    char text[256];
+    snprintf(text, sizeof(text), Lang::T(words), name.c_str());
+    return text;
+}
+
+static std::string ProfileName(int slot) { return std::format("{} {}", Lang::T("Profile"), slot + 1); }
+
+// The settings are tried, one after the other: they are nobody's.
+static bool ProfilesWait() { return GetCosts().measuring || LabLooking(); }
+
+enum class ProfileWants { Nothing, Save, Load };
+static ProfileWants g_profileWants = ProfileWants::Nothing;
+
+void AskToSave()
+{
+    g_profileWants = ProfileWants::Save;
+}
+
+static bool ProfileChanged(Config* config)
+{
+    std::lock_guard<std::mutex> lock(g_profilesMutex);
+    const auto& p = g_profiles.At(ProfileInUse(config));
+
+    if (!p.Used())
+        return true;
+
+    bool changed = false;
+    VisitSlot(*config,
+              [&](const char* key, auto& setting)
+              {
+                  // What Calibrate is to do next follows the others by itself. Neither is it another setting to say what is so anyway.
+                  const auto* kept = DlssNrProfiles::Profile::Find(p.values, key);
+
+                  if (kept == nullptr || std::string_view(key).starts_with("Calibrate"))
+                      return;
+
+                  const auto usual = ProfileText(std::optional(setting.default_value())), now = ProfileText(setting.value_for_config());
+                  changed = changed || (*kept == "auto" ? usual : *kept) != (now == "auto" ? usual : now);
+              });
+    return changed;
+}
+
+// At the top of the tab: which one is in use, and the way to the others.
+static void SectionProfile(Config* config)
+{
+    const bool waits = ProfilesWait();
+
+    if (!waits)
+        ProfilesOpen(config);
+
+    ImGui::BeginDisabled(waits);
+
+    if (ImGui::Button("Load a profile"))
+        g_profileWants = ProfileWants::Load;
+
+    ImGui::EndDisabled();
+    ImGui::SameLine();
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextUnformatted(ProfileName(ProfileInUse(config)).c_str());
+
+    // Looked at a few times a second: it is a hundred settings.
+    static double looked = -1.0;
+    static bool changed = false;
+
+    if (const double now = ImGui::GetTime(); !waits && (now - looked > 0.3 || now < looked))
+        looked = now, changed = ProfileChanged(config);
+
+    if (changed && !waits)
+    {
+        ImGui::SameLine();
+        ImGui::TextDisabled("%s", Lang::T("changed since, not saved"));
+    }
+
+    HelpMarker("Four sets of DLSS 5 settings for this game. \"Save Settings\" asks which one to save to.\n"
+               "Frame generation, the keys and the language are the same for all of them.\n"
+               "Calibrate and the help with the style save to the one in use.");
+}
+
+// The window of the four: which one to save to, or which one to take.
+void ProfileWindow(Config* config)
+{
+    enum class At { List, Replace, Empty, Unsaved };
+    static At at = At::List;
+    static bool saves = true;
+    static int slot = 0;    // the one that is asked about
+    static std::string note; // what went wrong, or what was done
+    static bool focus = false;
+    static int useBefore = 1; // the one in use before the last save, for when that is taken back
+    const auto toast = [](const std::string& what, const std::string& of)
+    {
+        ImGuiToast t { ImGuiToastType::Info, 2500 };
+        t.setTitle(what.c_str());
+        t.setContent(of.c_str());
+        ImGui::InsertNotification(t);
+    };
+
+    // Nothing to ask: who never used DLSS 5 has no profiles, and with it off only something else can have been changed.
+    const auto plain = [&]
+    {
+        std::error_code error;
+        return !config->DlssNrEnabled.value_or_default() && (!std::filesystem::exists(ProfilesFolder(config), error) || (ProfilesOpen(config), !ProfileChanged(config)));
+    };
+
+    if (g_profileWants != ProfileWants::Nothing && (ProfilesWait() || (g_profileWants == ProfileWants::Save && plain())))
+    {
+        // While they are tried out it is saved as it always was.
+        if (g_profileWants == ProfileWants::Save && config->SaveIni())
+            toast(Lang::T("Saved"), "OptiScaler.ini");
+
+        g_profileWants = ProfileWants::Nothing;
+    }
+
+    if (g_profileWants != ProfileWants::Nothing)
+    {
+        ProfilesOpen(config);
+        saves = g_profileWants == ProfileWants::Save;
+        g_profileWants = ProfileWants::Nothing;
+        at = At::List, slot = ProfileInUse(config), note.clear(), focus = true;
+        ImGui::OpenPopup("##profiles");
+    }
+
+    const float em = ImGui::GetFontSize();
+    ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+    ImGui::SetNextWindowSize(ImVec2(std::min(em * 40.0f, ImGui::GetMainViewport()->Size.x * 0.9f), 0.0f));
+
+    if (!ImGui::BeginPopupModal("##profiles", nullptr, ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings))
         return;
 
-    HelpMarker("Keeps DLSS 5's look and speed settings to use in another game. Exposure, keys and region distances"
-               "\nstay each game's own. After Load, use Save Settings to keep them in this game.");
-
-    static std::string titles[3];
-    static bool read = false;
-    static int asking = -1;
-    static std::string note;
-
-    if (!read)
+    const bool opens = ImGui::IsWindowAppearing();
+    const ImVec2 wide(-1.0f, 0.0f);
+    const auto title = [&](const std::string& text)
     {
-        for (int i = 0; i < 3; ++i)
-            titles[i] = ProfileTitle(i);
+        ImGui::PushFontSize(em * 1.25f);
+        ImGui::TextWrapped("%s", text.c_str());
+        ImGui::PopFontSize();
+        ImGui::Spacing();
+    };
+    bool closes = false;
+    const auto save = [&](int to)
+    {
+        const auto now = ProfileNow(config);
+        const int was = config->DlssNrProfile.value_or_default();
+        config->DlssNrProfile = to + 1;
+        const bool ini = config->SaveIni();
+        bool kept = false;
+        {
+            std::lock_guard<std::mutex> lock(g_profilesMutex);
+            kept = g_profiles.Save(to, now, true);
+        }
 
-        read = true;
+        if (kept)
+            useBefore = was;
+        else
+            config->DlssNrProfile = was;
+
+        LOG_INFO("DLSS-NR: saved to profile {}: {}, ini {}", to + 1, kept, ini);
+        at = At::List, focus = true;
+
+        if (kept && ini)
+            closes = true, toast(Lang::T("Saved"), ProfileName(to));
+        else
+            note = Lang::T("The profile could not be written.");
+    };
+    const auto load = [&](int from)
+    {
+        DlssNrProfiles::Profile p;
+        {
+            std::lock_guard<std::mutex> lock(g_profilesMutex);
+            p = g_profiles.At(from);
+        }
+
+        ProfilePut(config, p);
+        config->DlssNrProfile = from + 1;
+        config->SaveIni();
+        LOG_INFO("DLSS-NR: profile {} is on", from + 1);
+        closes = true, toast(ProfileName(from), ProfileSaid(p, false));
+    };
+    // Both of them, one under the other.
+    const auto beside = [&](const char* first, const std::string& one, const char* second, const std::string& other)
+    {
+        ImGui::TextDisabled("%s", Lang::T(first));
+        ImGui::TextWrapped("%s", one.c_str());
+        ImGui::TextDisabled("%s", Lang::T(second));
+        ImGui::TextWrapped("%s", other.c_str());
+        ImGui::Spacing();
+    };
+    const auto here = [&] { if (focus) ImGui::SetItemDefaultFocus(), ImGui::SetKeyboardFocusHere(-1), focus = false; };
+
+    std::string said[DlssNrProfiles::kSlots];
+    bool used[DlssNrProfiles::kSlots] {};
+    int undo = -1;
+    bool undoEmpties = false;
+    {
+        std::lock_guard<std::mutex> lock(g_profilesMutex);
+
+        for (int i = 0; i < DlssNrProfiles::kSlots; ++i)
+            said[i] = ProfileSaid(g_profiles.At(i)), used[i] = g_profiles.At(i).Used();
+
+        undo = g_profiles.UndoSlot(), undoEmpties = g_profiles.UndoEmpties();
     }
 
-    for (int i = 0; i < 3; ++i)
-    {
-        ImGui::PushID(i);
-        const bool used = !titles[i].empty();
+    const int inUse = ProfileInUse(config);
+    const bool back = !opens && (ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, false) || ImGui::IsKeyPressed(ImGuiKey_Escape, false));
 
-        if (ImGui::SmallButton(asking == i ? "Replace it?" : "Save"))
+    if (at == At::List)
+    {
+        title(Lang::T(saves ? "Save to which profile?" : "Load which profile?"));
+
+        if (saves)
         {
-            // A second click to write over one.
-            if (used && asking != i)
-                asking = i;
-            else
+            ImGui::TextDisabled("%s", Lang::T("What is set now:"));
+            ImGui::TextWrapped("%s", ProfileSaid(ProfileNow(config), false).c_str());
+            ImGui::Spacing();
+        }
+
+        const float side = ImGui::CalcTextSize(Lang::T("Empty it")).x + ImGui::GetStyle().FramePadding.x * 2.0f;
+
+        for (int i = 0; i < DlssNrProfiles::kSlots; ++i)
+        {
+            ImGui::PushID(i);
+            const bool dead = !saves && !used[i];
+            ImGui::BeginDisabled(dead);
+            ImGui::PushStyleVar(ImGuiStyleVar_ButtonTextAlign, ImVec2(0.0f, 0.5f));
+            const std::string text = std::format("      {}     {}##slot", ProfileName(i), said[i]);
+
+            if (ImGui::Button(text.c_str(), ImVec2(ImGui::GetContentRegionAvail().x - side - ImGui::GetStyle().ItemSpacing.x, 0.0f)))
             {
-                note = SaveProfile(config, i) ? "Saved." : "The profile could not be written.";
-                titles[i] = ProfileTitle(i);
-                asking = -1;
+                slot = i, note.clear();
+
+                if (saves && (i == inUse || !used[i]))
+                    save(i);
+                else if (saves)
+                    at = At::Replace, focus = true;
+                else if (ProfileChanged(config))
+                    at = At::Unsaved, focus = true;
+                else
+                    load(i);
             }
+
+            const bool on = ImGui::IsItemFocused();
+
+            // The one in use. A letter for it is not in the menu's font.
+            if (i == inUse)
+            {
+                const ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
+                ImGui::GetWindowDrawList()->AddCircleFilled(ImVec2(a.x + em * 0.75f, (a.y + b.y) * 0.5f), em * 0.22f, IM_COL32(110, 220, 120, 255));
+            }
+
+            if (i == slot && !dead)
+                here();
+
+            ImGui::PopStyleVar();
+            ImGui::EndDisabled();
+            ImGui::SameLine();
+            ImGui::BeginDisabled(!used[i]);
+
+            if ((ImGui::Button("Empty it", ImVec2(side, 0.0f)) || (on && PadMenu::PressedY())) && used[i])
+                slot = i, at = At::Empty, focus = true, note.clear();
+
+            ImGui::EndDisabled();
+            ImGui::PopID();
         }
 
-        ImGui::SameLine();
-        ImGui::BeginDisabled(!used);
+        ImGui::Spacing();
 
-        if (ImGui::SmallButton("Load"))
+        if (undo >= 0 && ImGui::Button((ProfileWords(undoEmpties ? "Undo: %s empty again" : "Undo: %s as it was before", ProfileName(undo)) + "##undo").c_str(), wide))
         {
-            note = LoadProfile(config, i) ? "Loaded. Save Settings keeps it in this game."
-                                          : "The profile could not be read.";
-            asking = -1;
+            bool did = false;
+            {
+                std::lock_guard<std::mutex> lock(g_profilesMutex);
+                did = g_profiles.Undo();
+            }
+
+            // Saved to it by mistake: then the one of before is in use again.
+            if (did && undo == inUse && useBefore != inUse + 1)
+                config->DlssNrProfile = useBefore, config->SaveIni();
+
+            note = Lang::T(did ? "It is back. What is set now has not changed." : "The profile could not be written.");
+            slot = ProfileInUse(config), focus = true;
         }
 
-        ImGui::EndDisabled();
-        ImGui::SameLine();
-        ImGui::Text("%d  %s", i + 1, used ? titles[i].c_str() : Lang::T("(empty)"));
-        ImGui::PopID();
+        if (ImGui::Button("Close", wide) || back)
+            closes = true;
+
+        if (!note.empty())
+            ImGui::TextWrapped("%s", note.c_str());
+    }
+    else if (at == At::Replace)
+    {
+        title(ProfileWords("Replace %s?", ProfileName(slot)));
+        beside("In it now:", said[slot], "In its place:", ProfileSaid(ProfileNow(config), false));
+
+        if (ImGui::Button("Replace it", wide))
+            save(slot);
+
+        if (ImGui::Button("No", wide) || back)
+            at = At::List, focus = true;
+        else
+            here();
+    }
+    else if (at == At::Empty)
+    {
+        title(ProfileWords("Empty %s?", ProfileName(slot)));
+        ImGui::TextWrapped("%s", said[slot].c_str());
+        ImGui::Spacing();
+
+        if (ImGui::Button("Empty it", wide))
+        {
+            std::lock_guard<std::mutex> lock(g_profilesMutex);
+            note = Lang::T(g_profiles.Empty(slot) ? "It is empty. What is set now has not changed." : "The profile could not be written.");
+            at = At::List, focus = true;
+
+            if (!saves)
+                slot = inUse;
+        }
+
+        if (ImGui::Button("No", wide) || back)
+            at = At::List, focus = true;
+        else if (at == At::Empty)
+            here();
+    }
+    else
+    {
+        title(Lang::T("What you changed is not saved"));
+        beside("What is set now:", ProfileSaid(ProfileNow(config), false), "To load:", said[slot]);
+
+        if (ImGui::Button((ProfileWords("Save to %s first, then load", ProfileName(inUse)) + "##first").c_str(), wide))
+        {
+            const int to = slot;
+            closes = false;
+            save(inUse);
+
+            if (closes)
+                load(to);
+        }
+
+        here();
+
+        if (ImGui::Button("Load without saving", wide))
+            load(slot);
+
+        if (ImGui::Button("Cancel", wide) || back)
+            at = At::List, focus = true;
     }
 
-    if (!note.empty())
-        ImGui::TextDisabled("%s", note.c_str());
+    if (closes)
+        at = At::List, ImGui::CloseCurrentPopup();
 
-    ImGui::TreePop();
+    ImGui::EndPopup();
 }
 
 // Everything needed to understand how DLSS 5 runs here, as text to paste somewhere.
@@ -2543,137 +2925,6 @@ static void SectionQuickSetup(Config* config)
     //   Quality      before the upscaler (pre-SR), every frame        47 fps, detail x1.12, 0.49%
     //   Balanced     after the upscaler, 67%, every other frame       48 fps, detail x1.12, 0.53%
     //   Performance  pre-SR, every other frame                        55 fps, detail x1.09, 0.58%
-    auto preset = [&](unsigned int interval, float scale, float temporal, bool preSr)
-    {
-        // A preset is a choice by hand.
-        if (config->DlssNrAuto.value_or_default())
-            DlssNr::StopAuto(config);
-
-        config->DlssNrPace = 0.0f;
-        config->DlssNrCacheEnabled = true;
-        config->DlssNrCacheInterval = interval;
-        config->DlssNrCacheAdaptive = interval > 1;
-        config->DlssNrCacheAdaptiveThreshold = 0.10f;
-        config->DlssNrCacheHighDecay = 1.0f;
-        config->DlssNrCacheDepthTolerance = 0.10f;
-        config->DlssNrCacheColourTolerance = 0.50f;
-        config->DlssNrCacheRefreshBlend = 1.0f;
-        config->DlssNrCacheModelHistory = 1u;
-        config->DlssNrCacheBilateral = true;
-        config->DlssNrCacheCrossfade = true;
-        config->DlssNrCacheSoftRefresh = true;
-        config->DlssNrCacheStabilize = 0.5f;
-        config->DlssNrCacheDespeckle = true;
-        config->DlssNrCacheTemporal = temporal;
-        config->DlssNrCacheLowTemporal = 0.95f;
-        config->DlssNrCacheFingerprint = true;
-        config->DlssNrCacheContext = true;
-        config->DlssNrCacheFingerprintTolerance = 0.25f;
-        config->DlssNrCacheSurfaceFill = true;
-        config->DlssNrCacheCrossfadeFrames = 0u;
-        config->DlssNrCacheGuided = false;
-        config->DlssNrCacheAging = false;
-        config->DlssNrCacheAdaptiveSpeed = true;
-        config->DlssNrCacheAdaptiveMin = 2u;
-        config->DlssNrCacheAntiPop = true;
-        config->DlssNrCacheAntiPopRate = 0.75f;
-        config->DlssNrCacheMotionPriority = 0.5f;
-        config->DlssNrCacheBudgetMs = 0.0f;
-        config->DlssNrCacheStillMax = 8u;
-        config->DlssNrCacheStillHold = true;
-        config->DlssNrPasses = 1u;
-        config->DlssNrPreSr = preSr;
-        config->DlssNrWorkingScale = scale;
-        config->DlssNrJbuUpsample = scale < 0.999f;
-        config->DlssNrTransfer = 1u;
-        // The x8 preset turns these off; every other preset puts them back.
-        config->DlssNrPreSrReduced = false;
-        // The model in the background needs the pass after the upscaler: left on, it silently moved the
-        // pre-SR presets (x8 above all) back after the upscaler and took their frame rate with it.
-        config->DlssNrCacheAsync = false;
-        config->DlssNrCacheFingerprint = true;
-        config->DlssNrCacheSurfaceFill = true;
-        config->DlssNrCacheAntiPop = true;
-        DlssNr::SetCompareMode(DlssNr::CompareMode::Yours);
-        DlssNr::RequestSettleReset();
-    };
-
-    ImGui::TextUnformatted("Presets:");
-    ImGui::SameLine();
-
-    // The model every frame after the upscaler with the edge-aware enlargement: at 4K, 67% is what a
-    // tester on an RTX 5090 found indistinguishable from the stock pass at 3.8 ms instead of 5.15.
-    if (ImGui::SmallButton("Max quality"))
-    {
-        // At least 1440 lines for the model: 67% at 4K, full size at 1440p and below, where 67% visibly
-        // loses detail (measured in Control with Ray Reconstruction at 1440p: x1.16 against x1.41).
-        const float outH = ImGui::GetIO().DisplaySize.y;
-        preset(1, outH > 0.0f ? std::clamp(1440.0f / outH, 0.67f, 1.0f) : 1.0f, 0.5f, false);
-    }
-
-    ImGui::SameLine();
-
-    // The full look: after the upscaler (works with Ray Reconstruction too), the Natural style, two
-    // model passes -- a stronger effect than one pass -- and the model every other frame so the two
-    // passes cost about what one pass every frame does.
-    if (ImGui::SmallButton("Strong"))
-    {
-        preset(2, 0.67f, 0.5f, false);
-        config->DlssNrPasses = 2u;
-        config->DlssNrStyle = 1u;
-    }
-
-    ImGui::SameLine();
-
-    if (ImGui::SmallButton("Quality"))
-        preset(1, 0.67f, 0.5f, true);
-
-    ImGui::SameLine();
-
-    if (ImGui::SmallButton("Balanced"))
-        preset(2, 0.67f, 0.5f, false);
-
-    ImGui::SameLine();
-
-    if (ImGui::SmallButton("Performance"))
-        preset(2, 0.67f, 0.5f, true);
-
-    ImGui::SameLine();
-
-    // Frame rate first: the model every 8th frame, before the upscaler and reduced to half the render
-    // resolution, so the frame it runs on is cheap and the frame times stay even; the anti-ghosting
-    // fingerprint, the same-surface fill and the light pop-in smoothing off. The Last of Us (RTX 4070,
-    // 1440p): 77.3 fps against 66.7 for x8 after the upscaler, frame-time swing 1.8 ms against 2.3 (p99
-    // 6.1 against 8.9). Where pre-SR cannot run it falls back after the upscaler, model at 50%.
-    if (ImGui::SmallButton("x8"))
-    {
-        preset(8, 0.5f, 0.5f, true);
-        config->DlssNrPreSrReduced = true;
-        config->DlssNrCacheFingerprint = false;
-        config->DlssNrCacheSurfaceFill = false;
-        config->DlssNrCacheAntiPop = false;
-    }
-
-    HelpMarker("Starting points -- each sets the controls below, which stay editable. Measured in"
-               "\nControl (RTX 4070, 1440p, DLSS Balanced, frames the game renders). Vanilla: 34 fps,"
-               "\nflicker 0.6%, detail added x1.11:"
-               "\n\n  Max quality  after the upscaler, every frame, the model on at least 1440 lines (67% at"
-               "\n               4K, full size at 1440p): the stock look, cheaper at 4K"
-               "\n  Strong       after the upscaler, Natural style, 2 passes, every other frame: twice"
-               "\n               vanilla's effect with as much detail, and faster (measured with Ray"
-               "\n               Reconstruction on: vanilla 26 fps, Strong 32 fps)"
-               "\n  Quality      before the upscaler (pre-SR), every frame: 47 fps, all of vanilla's"
-               "\n               detail, steadier than vanilla (0.49%)"
-               "\n  Balanced     after the upscaler, 67%, every other frame: 48 fps -- for games"
-               "\n               where pre-SR cannot run"
-               "\n  Performance  pre-SR, every other frame: 55 fps, most of the detail (x1.09)"
-               "\n  x8           frame rate first: pre-SR at half the render resolution, every 8th frame,"
-               "\n               no anti-ghosting -- The Last of Us: 77 fps against 67 for x8 after the"
-               "\n               upscaler, and steadier frame times"
-               "\n\nWith frame generation, pick the one that keeps the game's own frame rate above ~45"
-               "\nfps and keep the generation factor modest (x2-x3): generated frames are only as"
-               "\nclean as the real frames they are built from.");
-
     // Where the model runs.
     int placement = config->DlssNrPreSr.value_or_default() ? 1 : 0;
 
@@ -2708,94 +2959,98 @@ static void SectionQuickSetup(Config* config)
                    "\nsteadier. Off is the model at the whole render resolution, as before.");
     }
 
-    bool cacheOn = config->DlssNrCacheEnabled.value_or_default();
-
-    if (ImGui::Checkbox("Reuse the model's edit between runs (edit cache)", &cacheOn))
-        config->DlssNrCacheEnabled = cacheOn;
-
-    HelpMarker("Runs the model only one frame in N and carries its edit onto the frames between."
-               "\n\nWhat is carried is what the model CHANGED -- a per-pixel ratio -- never the"
-               "\npicture: the game's own frame is rendered fresh every frame, grass and"
-               "\ncharacters included, and the edit is moved along the game's motion vectors and"
-               "\nchecked pixel by pixel (depth, colour) before it is laid on top."
-               "\n\nThe model's broad lighting and tone (the low band) is carried everywhere and"
-               "\nborrowed from neighbours where a pixel's own history fails. Its fine detail"
-               "\n(the high band) is kept only where the checks pass, and fades with age."
-               "\n\nOff is Neural Rendering exactly as before. Stands aside while Hold frame, Compare"
-               "\nor a Debug view is on. D3D12 only.");
-
-    if (cacheOn)
+    // Speed is the two of them now, and what goes by itself beside it: only where a file from before has it otherwise.
+    if (PaceIndex(config) < 0)
     {
-        ScopedIndent cacheIndent {};
+        bool cacheOn = config->DlssNrCacheEnabled.value_or_default();
 
-        if (DlssNr::IsRunningVk())
+        if (ImGui::Checkbox("Reuse the model's edit between runs (edit cache)", &cacheOn))
+            config->DlssNrCacheEnabled = cacheOn;
+
+        HelpMarker("Runs the model only one frame in N and carries its edit onto the frames between."
+                   "\n\nWhat is carried is what the model CHANGED -- a per-pixel ratio -- never the"
+                   "\npicture: the game's own frame is rendered fresh every frame, grass and"
+                   "\ncharacters included, and the edit is moved along the game's motion vectors and"
+                   "\nchecked pixel by pixel (depth, colour) before it is laid on top."
+                   "\n\nThe model's broad lighting and tone (the low band) is carried everywhere and"
+                   "\nborrowed from neighbours where a pixel's own history fails. Its fine detail"
+                   "\n(the high band) is kept only where the checks pass, and fades with age."
+                   "\n\nOff is Neural Rendering exactly as before. Stands aside while Hold frame, Compare"
+                   "\nor a Debug view is on. D3D12 only.");
+
+        if (cacheOn)
         {
-            ImGui::TextColored(ImVec4(1.0f, 0.75f, 0.3f, 1.0f),
-                               "Does nothing with this upscaler: choose \"DLSS w/Dx12\" at the top of the menu.");
-        }
-        else
-        {
-            const auto st = DlssNr::GetCacheStatus();
-            const unsigned long long total = st.refreshes + st.cached;
+            ScopedIndent cacheIndent {};
 
-            // The counters run since the session began: show the share over about the last second instead.
-            static unsigned long long seenRuns = 0, seenTotal = 0;
-            static double recentShare = 0.0, seenAt = 0.0;
-            const double now = ImGui::GetTime();
-
-            if (total < seenTotal || now - seenAt > 1.0)
+            if (DlssNr::IsRunningVk())
             {
-                if (total > seenTotal && now - seenAt < 3.0)
-                    recentShare = 100.0 * (double) (st.refreshes - seenRuns) / (double) (total - seenTotal);
-                else if (total > 0)
-                    recentShare = 100.0 * (double) st.refreshes / (double) total;
-
-                seenRuns = st.refreshes, seenTotal = total, seenAt = now;
-            }
-
-            if (total > 0)
-            {
-                ImGui::TextColored(ImVec4(0.4f, 0.9f, 0.5f, 1.0f),
-                                   "Model on %.0f%% of frames - %.2f ms average per frame",
-                                   recentShare, st.averageMs);
-                ImGui::TextDisabled("Last run: %s. Revealed since: %.1f%% (last frame %.1f%%).",
-                                    st.lastRefreshReason, 100.0f * st.cumulativeRejected,
-                                    100.0f * st.lastRejected);
+                ImGui::TextColored(ImVec4(1.0f, 0.75f, 0.3f, 1.0f),
+                                   "Does nothing with this upscaler: choose \"DLSS w/Dx12\" at the top of the menu.");
             }
             else
             {
-                ImGui::TextUnformatted("Waiting for the model to run.");
+                const auto st = DlssNr::GetCacheStatus();
+                const unsigned long long total = st.refreshes + st.cached;
+
+                // The counters run since the session began: show the share over about the last second instead.
+                static unsigned long long seenRuns = 0, seenTotal = 0;
+                static double recentShare = 0.0, seenAt = 0.0;
+                const double now = ImGui::GetTime();
+
+                if (total < seenTotal || now - seenAt > 1.0)
+                {
+                    if (total > seenTotal && now - seenAt < 3.0)
+                        recentShare = 100.0 * (double) (st.refreshes - seenRuns) / (double) (total - seenTotal);
+                    else if (total > 0)
+                        recentShare = 100.0 * (double) st.refreshes / (double) total;
+
+                    seenRuns = st.refreshes, seenTotal = total, seenAt = now;
+                }
+
+                if (total > 0)
+                {
+                    ImGui::TextColored(ImVec4(0.4f, 0.9f, 0.5f, 1.0f),
+                                       "Model on %.0f%% of frames - %.2f ms average per frame",
+                                       recentShare, st.averageMs);
+                    ImGui::TextDisabled("Last run: %s. Revealed since: %.1f%% (last frame %.1f%%).",
+                                        st.lastRefreshReason, 100.0f * st.cumulativeRejected,
+                                        100.0f * st.lastRejected);
+                }
+                else
+                {
+                    ImGui::TextUnformatted("Waiting for the model to run.");
+                }
             }
+
+            const bool paced = config->DlssNrPace.value_or_default() > 1.0f;
+
+            if (paced)
+                ImGui::TextDisabled("How often the model runs is set by Speed, above.");
+
+            bool adaptive = !paced && config->DlssNrCacheAdaptive.value_or_default();
+
+            if (!paced && ImGui::Checkbox("Adapt to motion", &adaptive))
+                config->DlssNrCacheAdaptive = adaptive;
+
+            if (adaptive)
+            {
+                const auto st = DlssNr::GetCacheStatus();
+                static const char* regimeNames[] = { "still -- model half as often",
+                                                     "moving -- interval as set",
+                                                     "fast motion -- model twice as often" };
+                ImGui::SameLine();
+                ImGui::TextDisabled("(%s)", regimeNames[std::clamp(st.regime, 0, 2)]);
+            }
+
+            if (!paced)
+                HelpMarker("Changes how often the model runs with how much of the picture is changing, in"
+                       "\nthree steady regimes rather than runs fired early at random moments (an uneven"
+                       "\nrhythm flickers by itself):"
+                       "\n\n  standing still  -- half as often (up to 1 frame in 8): nothing to redo"
+                       "\n  moving          -- the interval set above"
+                       "\n  fast motion     -- twice as often: more of each frame is new"
+                       "\n\nA regime only changes once the motion has clearly left it, so the rhythm holds.");
         }
-
-        const bool paced = config->DlssNrPace.value_or_default() > 1.0f;
-
-        if (paced)
-            ImGui::TextDisabled("How often the model runs is set by Speed, above.");
-
-        bool adaptive = !paced && config->DlssNrCacheAdaptive.value_or_default();
-
-        if (!paced && ImGui::Checkbox("Adapt to motion", &adaptive))
-            config->DlssNrCacheAdaptive = adaptive;
-
-        if (adaptive)
-        {
-            const auto st = DlssNr::GetCacheStatus();
-            static const char* regimeNames[] = { "still -- model half as often",
-                                                 "moving -- interval as set",
-                                                 "fast motion -- model twice as often" };
-            ImGui::SameLine();
-            ImGui::TextDisabled("(%s)", regimeNames[std::clamp(st.regime, 0, 2)]);
-        }
-
-        if (!paced)
-            HelpMarker("Changes how often the model runs with how much of the picture is changing, in"
-                   "\nthree steady regimes rather than runs fired early at random moments (an uneven"
-                   "\nrhythm flickers by itself):"
-                   "\n\n  standing still  -- half as often (up to 1 frame in 8): nothing to redo"
-                   "\n  moving          -- the interval set above"
-                   "\n  fast motion     -- twice as often: more of each frame is new"
-                   "\n\nA regime only changes once the motion has clearly left it, so the rhythm holds.");
     }
 }
 
@@ -3480,6 +3735,11 @@ static void GroupPerformance(Config* config)
         }
     }
 
+    // From before the passes had frames of their own and were cut in two; the size by itself is not possible with the first. Shown where
+    // they were switched on once.
+    if (!config->DlssNrCacheAsync.has_value() && !config->DlssNrFGSync.has_value())
+        return;
+
     const bool cacheForAsync = config->DlssNrCacheEnabled.value_or_default();
 
     if (!cacheForAsync)
@@ -3729,69 +3989,79 @@ static void GroupAntiGhost(Config* config)
                "\nso a character whose edit was rejected could wear the wall behind them. Where"
                "\nnothing similar is near, no edit at all until the model runs.");
 
-    if (preSrOn || !crossfade)
-        ImGui::BeginDisabled();
-
-    int xfFrames = (int) config->DlssNrCacheCrossfadeFrames.value_or_default();
-
-    if (ImGui::SliderInt("Smooth updates over", &xfFrames, 0, 8,
-                         xfFrames == 0 ? "the whole interval" : "%d frames"))
-        config->DlssNrCacheCrossfadeFrames = (uint32_t) std::clamp(xfFrames, 0, 16);
-
-    if (preSrOn || !crossfade)
-        ImGui::EndDisabled();
-
-    HelpMarker("Smooth model updates reach the model's answer within this many frames. Shorter trails"
-               "\nless but puts each model run's change on a few frames: at long intervals the"
-               "\nbrightness then pulses at the refresh rate. The whole interval is the default (the"
-               "\nfingerprint already makes stale pixels jump). No effect at 3 frames or fewer.");
-
-    bool guided = config->DlssNrCacheGuided.value_or_default();
-
-    if (ImGui::Checkbox("Guided filter", &guided))
-        config->DlssNrCacheGuided = guided;
-
-    HelpMarker("On frames without the model, the carried edit is rebuilt from the frame itself,"
-               "\nwindow by window, so it only keeps structure where the frame has some: the outline"
-               "\nof something that moved away has nothing to hold on to. Blended in by how far the"
-               "\nedit has travelled -- standing still nothing changes."
-               "\n\nOff by default: on top of the fingerprint it measured slightly less faithful.");
-
-    if (guided)
+    // These three made it worse where they were measured: shown where they were switched on once.
+    if (config->DlssNrCacheCrossfadeFrames.has_value())
     {
-        ScopedIndent guidedIndent {};
-        float strength = config->DlssNrCacheGuidedStrength.value_or_default();
+        if (preSrOn || !crossfade)
+            ImGui::BeginDisabled();
 
-        if (ImGui::SliderFloat("Guided strength", &strength, 0.0f, 1.0f, "%.2f"))
-            config->DlssNrCacheGuidedStrength = std::clamp(strength, 0.0f, 1.0f);
+        int xfFrames = (int) config->DlssNrCacheCrossfadeFrames.value_or_default();
+
+        if (ImGui::SliderInt("Smooth updates over", &xfFrames, 0, 8,
+                             xfFrames == 0 ? "the whole interval" : "%d frames"))
+            config->DlssNrCacheCrossfadeFrames = (uint32_t) std::clamp(xfFrames, 0, 16);
+
+        if (preSrOn || !crossfade)
+            ImGui::EndDisabled();
+
+        HelpMarker("Smooth model updates reach the model's answer within this many frames. Shorter trails"
+                   "\nless but puts each model run's change on a few frames: at long intervals the"
+                   "\nbrightness then pulses at the refresh rate. The whole interval is the default (the"
+                   "\nfingerprint already makes stale pixels jump). No effect at 3 frames or fewer.");
     }
 
-    bool aging = config->DlssNrCacheAging.value_or_default();
-
-    if (ImGui::Checkbox("Aging", &aging))
-        config->DlssNrCacheAging = aging;
-
-    HelpMarker("The carried detail fades with the motion it has been through, toward the edit's"
-               "\nbroad part; the model's next run brings it back. A still camera does not age it,"
-               "\nso nothing pulses standing still."
-               "\n\nOff by default: on top of the fingerprint it measured slightly less faithful.");
-
-    if (aging)
+    if (config->DlssNrCacheGuided.has_value())
     {
-        ScopedIndent agingIndent {};
-        float halfLife = config->DlssNrCacheAgeHalfLife.value_or_default();
+        bool guided = config->DlssNrCacheGuided.value_or_default();
 
-        if (ImGui::SliderFloat("Half-life", &halfLife, 1.0f, 32.0f, "%.1f frames of motion",
-                               ImGuiSliderFlags_Logarithmic))
-            config->DlssNrCacheAgeHalfLife = std::clamp(halfLife, 0.5f, 64.0f);
+        if (ImGui::Checkbox("Guided filter", &guided))
+            config->DlssNrCacheGuided = guided;
 
-        bool neutral = config->DlssNrCacheAgeNeutral.value_or_default();
+        HelpMarker("On frames without the model, the carried edit is rebuilt from the frame itself,"
+                   "\nwindow by window, so it only keeps structure where the frame has some: the outline"
+                   "\nof something that moved away has nothing to hold on to. Blended in by how far the"
+                   "\nedit has travelled -- standing still nothing changes."
+                   "\n\nOff by default: on top of the fingerprint it measured slightly less faithful.");
 
-        if (ImGui::Checkbox("Fade the whole edit", &neutral))
-            config->DlssNrCacheAgeNeutral = neutral;
+        if (guided)
+        {
+            ScopedIndent guidedIndent {};
+            float strength = config->DlssNrCacheGuidedStrength.value_or_default();
 
-        HelpMarker("Fades all of the edit toward none rather than only its detail. Stronger"
-                   "\nagainst trails, but the effect then visibly breathes while moving.");
+            if (ImGui::SliderFloat("Guided strength", &strength, 0.0f, 1.0f, "%.2f"))
+                config->DlssNrCacheGuidedStrength = std::clamp(strength, 0.0f, 1.0f);
+        }
+    }
+
+    if (config->DlssNrCacheAging.has_value())
+    {
+        bool aging = config->DlssNrCacheAging.value_or_default();
+
+        if (ImGui::Checkbox("Aging", &aging))
+            config->DlssNrCacheAging = aging;
+
+        HelpMarker("The carried detail fades with the motion it has been through, toward the edit's"
+                   "\nbroad part; the model's next run brings it back. A still camera does not age it,"
+                   "\nso nothing pulses standing still."
+                   "\n\nOff by default: on top of the fingerprint it measured slightly less faithful.");
+
+        if (aging)
+        {
+            ScopedIndent agingIndent {};
+            float halfLife = config->DlssNrCacheAgeHalfLife.value_or_default();
+
+            if (ImGui::SliderFloat("Half-life", &halfLife, 1.0f, 32.0f, "%.1f frames of motion",
+                                   ImGuiSliderFlags_Logarithmic))
+                config->DlssNrCacheAgeHalfLife = std::clamp(halfLife, 0.5f, 64.0f);
+
+            bool neutral = config->DlssNrCacheAgeNeutral.value_or_default();
+
+            if (ImGui::Checkbox("Fade the whole edit", &neutral))
+                config->DlssNrCacheAgeNeutral = neutral;
+
+            HelpMarker("Fades all of the edit toward none rather than only its detail. Stronger"
+                       "\nagainst trails, but the effect then visibly breathes while moving.");
+        }
     }
 }
 
@@ -5410,6 +5680,8 @@ static void LabTable(Config* config, const DlssNrLab::Run& run, const char* id, 
 // Which picture is on the screen, and the way back and forth from it to the whole size.
 static int g_labAt = -1;
 static bool g_menuOpen = false;
+static bool g_labWaits = false; // "Help me choose", or the one of the style, while the menu is open over it
+static bool g_labStop = false;  // and it is given up from there
 static double g_backUntil = -1.0; // Calibrate is done and the game is smooth: said over the game until then, and the menu stays closed
 static std::vector<int> g_labList; // the ones that are gone through, in that order. Empty: all of them
 static bool g_labFlip = false;
@@ -5535,7 +5807,7 @@ struct Choosing
 
 static Choosing g_choosing;
 static constexpr double kChooseLook = 2.5; // seconds each of two Speeds is to be looked at
-static bool g_chooseThorough = true;
+static constexpr bool kChooseThorough = true; // every size there is room for, and the last two once more
 
 static bool g_chooseSpeed = true; // the Speed too, while playing
 
@@ -5724,6 +5996,35 @@ static void TwoText(bool second)
     ImGui::SameLine(0.0f, Panel::g.unit * 0.8f);
 }
 
+// The same for more than two, and with what each of them is. Those that are not made yet are faint.
+static void BoxesText(const std::vector<std::string>& names, int on, unsigned int there, unsigned int seen)
+{
+    const float side = Panel::g.unit * 1.32f, gap = side * 0.2f, room = side * 0.45f;
+    const ImVec2 from = ImGui::GetCursorScreenPos();
+    auto* d = ImGui::GetWindowDrawList();
+    ImGui::PushFont(Panel::Face(true), side * 0.72f);
+    float x = from.x;
+
+    for (int i = 0; i < (int) names.size(); ++i)
+    {
+        const bool lit = i == on, made = (there >> i & 1u) != 0;
+        const ImVec2 s = ImGui::CalcTextSize(names[(size_t) i].c_str());
+        const float wide = std::max(s.x + room * 2.0f, side * 1.5f);
+        d->AddRectFilled(ImVec2(x, from.y), ImVec2(x + wide, from.y + side), Panel::Colour(lit ? Panel::kGreen : Panel::kWhite, lit ? 1.0f : made ? 0.16f : 0.05f), side * 0.3f);
+        d->AddText(ImVec2(x + (wide - s.x) * 0.5f, from.y + side * 0.48f - s.y * 0.5f),
+                   lit ? IM_COL32(12, 24, 12, 255) : Panel::Colour(made ? Panel::kWhite : Panel::kFaint, made ? 0.9f : 0.45f), names[(size_t) i].c_str());
+
+        // Not looked at yet.
+        if (!lit && (seen >> i & 1u) == 0)
+            d->AddCircleFilled(ImVec2(x + wide - side * 0.16f, from.y + side * 0.16f), side * 0.13f, Panel::Colour(Panel::kOrange));
+
+        x += wide + gap;
+    }
+
+    ImGui::PopFont();
+    ImGui::Dummy(ImVec2(x - gap - from.x, side));
+}
+
 static void WhichText(int question, bool second)
 {
     char text[96];
@@ -5887,7 +6188,7 @@ static void ChoosePictures(const std::vector<DlssNrChoose::Combo>& only)
     Config* config = Config::Instance();
     g_labAt = -1;
     ShowLab(-1);
-    g_choosing.at = StartLabChoose(g_chooseSpeed ? std::max(config->DlssNrMaxPace.value_or_default(), 4) : std::max(config->DlssNrMaxPace.value_or_default(), 1), DrawnWanted(config), g_chooseThorough, only) ? Choosing::At::Pictures
+    g_choosing.at = StartLabChoose(g_chooseSpeed ? std::max(config->DlssNrMaxPace.value_or_default(), 4) : std::max(config->DlssNrMaxPace.value_or_default(), 1), DrawnWanted(config), kChooseThorough, only) ? Choosing::At::Pictures
                                                                                                                                      : Choosing::At::Off;
 }
 
@@ -5963,19 +6264,14 @@ static void ChooseDone(const LabStatus& lab)
         ChooseNext(lab);
 }
 
-// After a face a landscape, with only the two that are left: the one shows the look of DLSS 5, the other how fine it is.
+// After the busy place a landscape, with only the two that are left: the one shows the look of DLSS 5, the other how fine it is.
 static void ChooseNext(const LabStatus& lab)
 {
     auto& c = g_choosing;
     c.offers = 0;
 
-    if (g_chooseThorough && c.chosen.size() == 1 && c.two)
-    {
-        ShowLab(-1);
-        ChooseWalk(Choosing::At::Walk);
-    }
-    else
-        ChooseSpeed(lab);
+    // One place is enough; another one can be asked for at the end.
+    ChooseSpeed(lab);
 }
 
 // What is on does not keep up, while playing: it was reckoned to, but the game takes more here, or the video memory is full. Nobody is to
@@ -6131,9 +6427,9 @@ static void ChooseTick(const LabStatus& lab, const bool (&hit)[5])
         }
 
         if (c.chosen.empty())
-            c.all = lab.combos, c.duels.Start(lab.combos, g_chooseThorough);
+            c.all = lab.combos, c.duels.Start(lab.combos, kChooseThorough);
         else
-            c.duels.Again(c.best, c.other, g_chooseThorough);
+            c.duels.Again(c.best, c.other, kChooseThorough);
 
         c.at = At::Ready;
         return;
@@ -6181,12 +6477,11 @@ static void ChooseTick(const LabStatus& lab, const bool (&hit)[5])
         const bool high = c.second != c.turned; // the higher Speed is on
 
         // Only once both were looked at for a while.
-        if ((hit[2] || hit[3]) && enough)
+        if (hit[2] && enough)
         {
             if (c.even)
             {
-                // No difference: the one whose Speed is lower, for what moves.
-                const bool rival = hit[3] ? c.pace[1] < c.pace[0] : high;
+                const bool rival = high;
                 LOG_INFO("DLSS 5 Lab: for the same time, the {} one", rival ? "second" : "first");
 
                 if (rival)
@@ -6202,7 +6497,7 @@ static void ChooseTick(const LabStatus& lab, const bool (&hit)[5])
                 return;
             }
 
-            c.speeds.Say(!hit[3] && !high);
+            c.speeds.Say(!high);
 
             if (c.speeds.On())
             {
@@ -6219,7 +6514,7 @@ static void ChooseTick(const LabStatus& lab, const bool (&hit)[5])
             if (c.at == At::Result)
                 EndLabLive();
         }
-        else if (hit[0] || hit[1] || ((hit[2] || hit[3]) && c.looked[c.second] >= kChooseLook)) // an answer too early is none, and goes nowhere
+        else if (hit[0] || hit[1] || (hit[2] && c.looked[c.second] >= kChooseLook)) // an answer too early is none, and goes nowhere
         {
             c.second = !c.second;
             ChooseLive(c.second != c.turned);
@@ -6249,10 +6544,9 @@ static void ChooseTick(const LabStatus& lab, const bool (&hit)[5])
         if (hit[4])
             c.second = false, c.offers = 2;
 
-        if (hit[2] || hit[3] || hit[4])
+        if (hit[2] || hit[4])
         {
-            // No difference: the one that costs less.
-            if (c.second || hit[3])
+            if (c.second)
             {
                 c.other = c.dear = c.best, c.two = true;
                 c.best = c.cheap;
@@ -6264,7 +6558,7 @@ static void ChooseTick(const LabStatus& lab, const bool (&hit)[5])
             // Too much was lost for it: one between the two then, that costs less all the same. Its picture has to be made.
             DlssNrChoose::Combo between;
 
-            if (!c.second && !hit[3] && c.offers == 1 && DlssNrChoose::Between(c.best, c.cheap, lab.cost, lab.room, Config::Instance()->DlssNrMaxPace.value_or_default(), between))
+            if (!c.second && c.offers == 1 && DlssNrChoose::Between(c.best, c.cheap, lab.cost, lab.room, Config::Instance()->DlssNrMaxPace.value_or_default(), between))
             {
                 LOG_INFO("DLSS 5 Lab: one between the two: passes {}, last {}%, first {}%, {:.1f} ms", between.passes, between.size, between.first, between.ms);
                 c.offers = 2, c.offer = true, c.cheap = between;
@@ -6307,12 +6601,12 @@ static void ChooseTick(const LabStatus& lab, const bool (&hit)[5])
     const bool two = c.second != c.turned; // which one is on the screen
 
     // Only once both were looked at.
-    if ((hit[2] || hit[3]) && !c.seen[1])
+    if (hit[2] && !c.seen[1])
         c.second = c.seen[1] = true, Note("Look at this one too, then answer");
-    else if (hit[2] || hit[3])
+    else if (hit[2])
     {
-        Note(hit[3] ? "Noted: neither. Here are two others" : "Noted. Here are two others");
-        c.duels.Say(hit[3] ? DlssNrChoose::Answer::Same : two ? DlssNrChoose::Answer::Two : DlssNrChoose::Answer::One);
+        Note("Noted. Here are two others");
+        c.duels.Say(two ? DlssNrChoose::Answer::Two : DlssNrChoose::Answer::One);
 
         if (!c.duels.On())
         {
@@ -6378,13 +6672,13 @@ static std::string MoveKeys(bool pad)
 static int g_labZoomed = 1; // how much larger the picture is
 
 // On one line while two pictures are compared, all the time and the picture larger too: which button does what.
-static void RoundKeys(bool pad, const char* back)
+static void RoundKeys(bool pad, const char* back, bool several = false)
 {
+    Panel::Small(Lang::T("No difference to be seen? Take whichever you like."));
     const std::string closer = std::string(pad ? "RT" : Lang::T("Enter"));
     const std::string larger = std::string(Lang::T("closer")) + (g_labZoomed > 1 ? " (x" + std::to_string(g_labZoomed) + ")" : "");
-    std::vector<Panel::Press> keys = { { pad ? "LB|RB" : "<|>", Lang::T("the other picture") },
+    std::vector<Panel::Press> keys = { { pad ? "LB|RB" : "<|>", Lang::T(several ? "the other pictures" : "the other picture") },
                                        { pad ? "A" : "^", Lang::T("I like this one"), true },
-                                       { pad ? "Y" : "v", Lang::T("neither, or the same") },
                                        { closer, larger.c_str() } };
 
     if (g_labZoomed > 1)
@@ -6441,30 +6735,24 @@ struct Styling
         Walk,   // to where the pictures are to be of; the game has its gamepad
         First,  // the first two are being made
         Ready,  // what to press is said
-        Round,  // two pictures, and not a word
+        Round,  // a few pictures, and what each of them is set to
         Result
     };
     At at = At::Off;
-    bool all = false; // everything, and not one thing alone
+    bool faces = false; // only them
     DlssNrStyle::Quest quest;
     DlssNrStyle::Look yours, found;
-    int place = 0;              // 0 a face, 1 an open scene
-    int liked[2] = { -1, -1 };  // at each place: 1 what was found, 0 what there was, -1 not asked
-    bool second = false;        // which of the two is on the screen
-    bool seen[2] {};
-    bool turned = false;        // the first of the two is not always the one there was
-    bool shown = false;         // both of them are there
+    int on = 0;                 // which of them is on the screen, from the left
+    unsigned int seen = 0;      // a bit each
+    bool turned = false;        // of the last question the first of the two is not always what was found
+    bool shown = false;         // two of them are there: enough to begin with
+    bool whole = false;         // all of them are
     bool old = false;           // at the end: what there was is on
-    int choice = 0;             // rounds asked, at both places
+    int choice = 0;             // rounds asked
     double since = 0.0;
 };
 
 static Styling g_styling;
-static bool g_styleThorough = true;
-static bool g_styleFine = false;
-static int g_styleOnly = 0; // of kStyleAsks
-static constexpr DlssNrStyle::Ask kStyleAsks[] = { DlssNrStyle::Ask::Done, DlssNrStyle::Ask::Strength, DlssNrStyle::Ask::Tone, DlssNrStyle::Ask::Colour, DlssNrStyle::Ask::Structure,
-                                                   DlssNrStyle::Ask::Skin };
 static std::optional<DlssNrStyle::Look> g_styleBefore; // what the last choice has replaced
 static std::optional<DlssNrStyle::Look> g_styleFound;  // and not decided on: it was stopped before the end
 
@@ -6494,6 +6782,7 @@ static void LookPut(Config* config, const DlssNrStyle::Look& l)
     if (l.outlines != now.outlines) config->DlssNrCleanOutlines = l.outlines;
 
     config->SaveIni();
+    ProfileKeeps(config);
     RequestSettleReset();
 }
 
@@ -6546,21 +6835,49 @@ static void StyleOff()
     g_styling.at = Styling::At::Off;
 }
 
-static void StyleWalk(int place)
+static void StyleWalk()
 {
     auto& s = g_styling;
-    s.at = Styling::At::Walk, s.place = place;
+    s.at = Styling::At::Walk;
     s.since = ImGui::GetTime();
     g_hands.Forget();
 }
+
+// Of Options(), from the left. Which one is which is not said of the last two.
+static int StyleOption(int place) { return g_styling.quest.Asking() == DlssNrStyle::Ask::Whole && g_styling.turned ? 1 - place : place; }
+
+// What one of them is set to. Of the last two only a number.
+static std::string StyleValue(int place)
+{
+    using Ask = DlssNrStyle::Ask;
+    const auto& q = g_styling.quest;
+    static const char* const kStyle[] = { "Default", "Natural", "Cinematic" };
+
+    if (place < 0 || place >= (int) q.Options().size())
+        return "";
+
+    const auto& l = q.Options()[(size_t) StyleOption(place)];
+
+    switch (q.Asking())
+    {
+    case Ask::Style: return Lang::T(kStyle[std::clamp(l.style, 0, 2)]);
+    case Ask::Outlines: return Lang::T(l.outlines > 0.0f ? "cleaned" : "as they are");
+    case Ask::Whole:
+    case Ask::Done: return std::to_string(place + 1);
+    default: return std::to_string((int) lroundf(q.ValueOf(l) * 100.0f)) + "%";
+    }
+}
+
+static bool StyleThere(int place) { return LabStyleThere(g_styling.quest.Options()[(size_t) StyleOption(place)]); }
 
 static void StyleRound()
 {
     auto& s = g_styling;
     s.at = Styling::At::Round;
-    s.second = false, s.shown = false;
-    s.seen[0] = true, s.seen[1] = false;
+    s.shown = s.whole = false;
     s.turned = (GetTickCount64() / 7 + (unsigned long long) s.choice * 3) % 2 == 1;
+    s.on = StyleOption(s.quest.KeptIndex());
+    s.seen = 1u << s.on;
     s.since = ImGui::GetTime();
     WantLabStyle(s.quest.Wants());
 }
@@ -6570,24 +6887,9 @@ static void StyleDone()
 {
     auto& s = g_styling;
 
-    if (s.place == 0)
-    {
-        s.found = s.quest.Kept();
-        g_styleFound = s.found == s.yours ? std::nullopt : std::optional(s.found);
-    }
-    else
-        s.liked[1] = s.quest.Changed() ? 1 : 0;
-
-    LOG_INFO("DLSS 5 style: place {}, {} rounds: {}", s.place + 1, s.choice, LookSaid(s.quest.Kept()));
-
-    // What pleases on a face is to please in the distance as well.
-    if (s.place == 0 && g_styleThorough && !(s.found == s.yours))
-    {
-        EndLabStyle();
-        StyleWalk(1);
-        return;
-    }
-
+    s.found = s.quest.Kept();
+    g_styleFound = s.found == s.yours ? std::nullopt : std::optional(s.found);
+    LOG_INFO("DLSS 5 style: {} rounds: {}", s.choice, LookSaid(s.found));
     s.at = Styling::At::Result;
     s.old = false;
     WantLabStyle({ s.found, s.yours });
@@ -6613,13 +6915,10 @@ static void StyleTick(const LabStatus& lab, const bool (&hit)[5])
 
     if (s.at == At::Walk)
     {
-        if (LeftToBegin(s.place > 0) > 0.0)
+        if (LeftToBegin(false) > 0.0)
             return;
 
-        if (s.place == 0)
-            s.all = g_styleOnly <= 0, s.quest.Start(s.yours, kStyleAsks[std::clamp(g_styleOnly, 0, (int) std::size(kStyleAsks) - 1)], g_styleFine);
-        else
-            s.quest.Again(s.found, s.yours);
+        s.quest.Start(s.yours, s.faces);
 
         if (StartLabStyle(StyleSizes(Config::Instance()), s.quest.Wants()))
             s.at = At::First, s.since = ImGui::GetTime();
@@ -6640,12 +6939,9 @@ static void StyleTick(const LabStatus& lab, const bool (&hit)[5])
     {
         if (hit[4])
             StyleOff();
-        else if (LabStyleThere(s.quest.Kept()) && LabStyleThere(s.quest.Other()))
+        else if (const auto& o = s.quest.Options(); LabStyleThere(s.quest.Kept()) && std::count_if(o.begin(), o.end(), LabStyleThere) >= 2)
         {
-            if (s.place == 0)
-                s.at = At::Ready;
-            else
-                StyleRound();
+            s.at = At::Ready;
         }
 
         return;
@@ -6701,47 +6997,67 @@ static void StyleTick(const LabStatus& lab, const bool (&hit)[5])
         return;
     }
 
+    const auto& options = s.quest.Options();
+    const int count = (int) options.size(), there = (int) std::count_if(options.begin(), options.end(), LabStyleThere);
+
     if (!s.shown)
     {
         ShowLabStyle(s.quest.Kept());
 
-        if (!LabStyleThere(s.quest.Kept()) || !LabStyleThere(s.quest.Other()))
+        if (there < 2 || !LabStyleThere(s.quest.Kept()))
             return;
-
-        const double differs = LabStyleDiffers(s.quest.Kept(), s.quest.Other());
-        LOG_INFO("DLSS 5 style: question {}, {} against {}: something to see on {:.2f}% of the picture", (int) s.quest.Asking(), LookSaid(s.quest.Kept()),
-                 LookSaid(s.quest.Other()), differs);
-
-        // Nobody can choose between two that are the same.
-        if (differs >= 0.0 && differs < DlssNrStyle::kSeen)
-        {
-            s.quest.Say(DlssNrStyle::Answer::Unseen);
-            s.quest.On() ? StyleRound() : StyleDone();
-            return;
-        }
 
         s.shown = true;
         s.since = ImGui::GetTime();
         ++s.choice;
     }
 
-    if (hit[0] || hit[1])
-        s.second = !s.second, s.seen[s.second] = true;
-
-    // Only once both were looked at.
-    if ((hit[2] || hit[3]) && !s.seen[1])
-        s.second = s.seen[1] = true, Note("Look at this one too, then answer");
-    else if (hit[2] || hit[3])
+    // Nobody can choose between pictures that are the same.
+    if (!s.whole && there == count)
     {
-        Note(hit[3] ? "Noted: neither. Here are two others" : "Noted. Here are two others");
-        const bool other = s.second != s.turned;
-        LOG_INFO("DLSS 5 style: question {}: {}", (int) s.quest.Asking(), hit[3] ? "no difference" : other ? "the other one" : "what there was");
-        s.quest.Say(hit[3] ? DlssNrStyle::Answer::Same : other ? DlssNrStyle::Answer::Other : DlssNrStyle::Answer::Kept);
+        s.whole = true;
+        const double differs = LabStyleDiffers(options.front(), options.back());
+        LOG_INFO("DLSS 5 style: question {}.{}, {} pictures, {} to {}: something to see on {:.2f}% of the picture", (int) s.quest.Asking() + 1, s.quest.Turn() + 1, count,
+                 LookSaid(options.front()), LookSaid(options.back()), differs);
+
+        if (differs >= 0.0 && differs < DlssNrStyle::kSeen)
+        {
+            s.quest.Say(DlssNrStyle::Quest::kUnseen);
+            s.quest.On() ? StyleRound() : StyleDone();
+            return;
+        }
+    }
+
+    // Those that are made already: the others are passed over until they are there.
+    if (const int way = hit[1] ? 1 : hit[0] ? -1 : 0; way != 0)
+        for (int to = s.on + way; to >= 0 && to < count; to += way)
+            if (StyleThere(to))
+            {
+                s.on = to, s.seen |= 1u << to;
+                // What comes after this one, should it be the one.
+                WantLabStyle(s.quest.Wants(StyleOption(to)));
+                break;
+            }
+
+    // Only once all of them were looked at.
+    if (hit[2] && s.seen != (1u << count) - 1)
+        Note(there < count ? "One moment: one more is being made" : "Look at the ones with a dot too, then answer"), g_noteUntil += 2.0;
+    else if (hit[2])
+    {
+        static char kept[160];
+
+        if (s.quest.Asking() != DlssNrStyle::Ask::Whole)
+            snprintf(kept, sizeof(kept), Lang::T("Kept: %s"), StyleValue(s.on).c_str()), Note(kept);
+        else
+            Note("Noted");
+
+        LOG_INFO("DLSS 5 style: question {}.{}: {}", (int) s.quest.Asking() + 1, s.quest.Turn() + 1, LookSaid(options[(size_t) StyleOption(s.on)]));
+        s.quest.Say(StyleOption(s.on));
         s.quest.On() ? StyleRound() : StyleDone();
         return;
     }
 
-    ShowLabStyle(s.second != s.turned ? s.quest.Other() : s.quest.Kept());
+    ShowLabStyle(options[(size_t) StyleOption(s.on)]);
 }
 
 // Of the size of the screen, to be read from a sofa.
@@ -6759,7 +7075,7 @@ static void BeginsText(double left)
     }
 
     Panel::Plain(Lang::T("Let go of the controls: it begins by itself."));
-    Panel::Small(Lang::T("Opening the menu stops it."));
+    Panel::Small(Lang::T("Opening the menu only makes it wait."));
 }
 
 static void PreparedText(float part, bool pad)
@@ -6797,31 +7113,42 @@ static void DrawStyling()
         {
             // Where to look, and nothing of what they are.
             static const char* const kWhere[] = { "the character of the picture", "how much DLSS 5 changes", "light and shade", "the colours",      "the relief: folds, pores, stone, bark",
-                                                  "the edges of the characters", "only the skin of the faces: come closer", "the whole picture" };
+                                                  "the edges of the characters", "how much DLSS 5 changes, with all the rest as you chose it", "the colours, with all the rest as you chose it", "only the skin of the faces: come closer", "the whole picture" };
+            // How far one is, and how near already.
+            if (!s.faces)
+            {
+                char text[64];
+                snprintf(text, sizeof(text), Lang::T("Step %d of %d: "), s.quest.Step(), DlssNrStyle::Quest::kSteps);
+                Panel::Words(text, 1.1f, Panel::kSoft);
+                ImGui::SameLine(0.0f, 0.0f);
+            }
+
             Panel::Words(say(kWhere[std::min((int) s.quest.Asking(), (int) Ask::Whole)]), 1.1f, Panel::kWhite, true);
-            ImGui::SameLine(0.0f, Panel::g.unit * 1.2f);
-            WhichText(s.choice, s.second);
 
-            // What is beautiful but for the faces may be taken all the same.
-            if (s.all && s.quest.Asking() < Ask::Skin)
-                Panel::Small(say("Judge the whole picture: the skin of the faces has questions of its own at the end."));
-            else if (s.all && s.quest.Asking() == Ask::Skin)
-                Panel::Small(say("The whole picture is done. Only the relief of the skin changes now: pores, wrinkles, folds."));
+            if (const bool noted = g_note != nullptr && ImGui::GetTime() < g_noteUntil; noted || s.quest.Turn() > 0)
+            {
+                ImGui::SameLine(0.0f, Panel::g.unit * 1.2f);
+                Panel::Words(noted ? Lang::T(g_note) : say("closer around what you chose"), 1.0f, noted ? Panel::kGreen : Panel::kSoft, noted);
+            }
 
-            RoundKeys(pad, "enough");
+            std::vector<std::string> names;
+            unsigned int there = 0;
+
+            for (int i = 0; i < (int) s.quest.Options().size(); ++i)
+                names.push_back(StyleValue(i)), there |= StyleThere(i) ? 1u << i : 0u;
+
+            BoxesText(names, s.on, there, s.seen);
+
+            if (s.quest.Asking() != Ask::Whole)
+                Panel::Small(say(s.faces ? "Look at the skin only: pores, wrinkles, folds." : "Look at the whole picture, not at the faces: they are calibrated on their own."));
+
+            RoundKeys(pad, "enough", s.quest.Options().size() > 2);
         }
         else if (s.at == At::Walk)
         {
-            const auto only = kStyleAsks[std::clamp(g_styleOnly, 0, (int) std::size(kStyleAsks) - 1)];
-            Panel::Title(say(s.place == 0 && only != Ask::Done && only != Ask::Skin ? "Go in front of what you want to look at, and stand still."
-                             : s.place == 0 ? "Go in front of a face, well lit, and stand still." : "Now a landscape: go where you can see far, and stand still."));
-
-            if (s.place > 0)
-                Panel::Plain(say("Only one question there: the look you have just found, or the one you had before."));
-            else if (only == Ask::Done)
-                Panel::Plain(say("First the whole picture. The skin of the faces has questions of its own at the end."));
-
-            BeginsText(LeftToBegin(s.place > 0));
+            Panel::Title(say(s.faces ? "Show a face on the screen, close and well lit, then touch nothing." : "Choose a beautiful place, with light and colours, then touch nothing."));
+            Panel::Plain(say(s.faces ? "A close conversation or the photo mode of the game are ideal." : "A landscape or a well lit room: anything that looks like your game."));
+            BeginsText(LeftToBegin(false));
         }
         else if (s.at == At::First)
         {
@@ -6831,28 +7158,34 @@ static void DrawStyling()
         }
         else if (s.at == At::Ready)
         {
-            Panel::Title(say("You will see the same picture in two versions. Which one do you like better?"));
-            Panel::Plain(say("One of the two is your game as it is now. You are told what changes, the colours for example, but not which one is yours."));
+            Panel::Title(say("You will see the same picture in a few versions. Which one do you like best?"));
+            Panel::Plain(say("From the lowest to the highest, then closer and closer around the one you chose. It all begins at 100%: at the end you compare with what you had before."));
             Panel::Gap();
-            Panel::List({ { key("LB|RB", "<|>"), say("from one to the other") }, { key("A", "^"), say("the one on the screen") }, { key("Y", "v"), say("neither, or the same") },
+            Panel::List({ { key("LB|RB", "<|>"), say("from one to the other") }, { key("A", "^"), say("the one on the screen") },
                           { key("RT", say("Enter")), say("closer") }, { MoveKeys(pad), say("move it") }, { key("B", Lang::T("Backspace")), say("enough, on to the last question") } });
             Panel::Rule();
             Panel::Key(key("A", "^"), say("begin"), false, true, 1.15f);
         }
         else if (s.found == s.yours)
         {
-            Panel::Words(say("Nothing was better than what you have: it stays."), 1.25f, Panel::kGreen, true);
-            Panel::Plain(LookSaid(s.yours).c_str());
+            // None of the pictures were different enough to be asked about.
+            if (s.quest.Round() == 0)
+            {
+                Panel::Words(say(s.faces ? "No skin was seen on this picture." : "No difference was seen on this picture."), 1.25f, Panel::kOrange, true);
+                Panel::Plain(say(s.faces ? "Nothing changes. Show a face closer, and try again." : "Nothing changes. Try again in another place."));
+            }
+            else
+            {
+                Panel::Words(say("You preferred the settings you began with: nothing changes."), 1.25f, Panel::kGreen, true);
+                Panel::Plain(LookSaid(s.yours).c_str());
+            }
+
             Panel::Key(key("A", "^"), say("back to the menu"), false, true);
         }
         else
         {
             Panel::Words(say(s.old ? "What you had before:" : "What you found:"), 1.25f, s.old ? Panel::kWhite : Panel::kGreen, true);
             Panel::Plain(LookSaid(s.old ? s.yours : s.found).c_str());
-
-            // Without knowing which it was.
-            if (s.liked[1] == 0)
-                Panel::Words(say("In front of the landscape you liked the one from before better."), 1.0f, Panel::kOrange);
 
             Panel::Row({ { key("LB|RB", "<|>"), say("before, after") }, { key("A", "^"), say("keep the one on the screen"), true }, { key("B", Lang::T("Backspace")), say("change nothing") } });
         }
@@ -6862,56 +7195,41 @@ static void DrawStyling()
 }
 
 // In the tab DLSS 5 Style, on top of it.
-static void StyleBegin(Config* config)
+static void StyleBegin(Config* config, bool faces = false)
 {
     auto& s = g_styling;
     g_labAt = -1;
     ShowLab(-1);
     s = {};
+    s.faces = faces;
     s.yours = s.found = LookNow(config);
     g_styleFound.reset();
-    StyleWalk(0);
+    StyleWalk();
 }
 
 static void StyleHelp(Config* config, const CostStatus& costs, const LabStatus& lab)
 {
     auto& s = g_styling;
-    ImGui::TextWrapped("%s", Lang::T("The menu closes, and a picture of your game is shown on the whole screen, in two versions. You say which one is more beautiful, several times over. The sliders below are then set for you."));
-
-    const char* const kWhat[] = { "Everything", "How much DLSS 5 changes", "Light and shade", "The colours", "The relief: folds, pores, stone", "The skin" };
-    ImGui::SetNextItemWidth(ComboWide(kWhat, IM_ARRAYSIZE(kWhat)));
-
-    // One thing alone is chosen to go into it.
-    if (ImGui::Combo("What##style", &g_styleOnly, kWhat, IM_ARRAYSIZE(kWhat)))
-        g_styleFine = g_styleOnly > 0;
-
-    const char* const kFinely[] = { "Quick: 2 or 3 questions for each setting", "Precise: up to 5 questions for each setting" };
-    int finely = g_styleFine ? 1 : 0;
-    ImGui::SetNextItemWidth(ComboWide(kFinely, 2));
-
-    if (ImGui::Combo("How finely##style", &finely, kFinely, 2))
-        g_styleFine = finely == 1;
-
-    HelpMarker("Precise: the two versions become more and more alike, to come as close as possible to your taste.\n"
-               "About twenty-five questions for everything, a few minutes. For one setting alone, less than a minute.");
-
-    int length = g_styleThorough ? 1 : 0;
-    const char* const kLength[] = { "Quick: one place, in front of a face", "Thorough: two places, a face and then a landscape" };
-
-    ImGui::SetNextItemWidth(ComboWide(kLength, 2));
-
-    if (ImGui::Combo("How long##style", &length, kLength, IM_ARRAYSIZE(kLength)))
-        g_styleThorough = length == 1;
-
+    ImGui::TextWrapped("%s", Lang::T("Your game is shown in several versions, and you choose the most beautiful one each time. The sliders below are then set for you."));
     ImGui::BeginDisabled(costs.measuring || !costs.valid || LabLooking());
 
-    if (ImGui::Button("Help me choose the style"))
+    if (ImGui::Button("Calibrate everything##style"))
         StyleBegin(config);
 
     ImGui::EndDisabled();
-    HelpMarker("It starts from your settings of now. A new one is only kept if you like it better, and at the end you compare before and after.\n"
-               "Where two versions cannot be told apart, you are not asked.\n"
-               "The look does not slow the game down. Do \"Help me choose\" of the tab DLSS 5 Lab first: what you choose there changes the look too.");
+    HelpMarker("Style, strength, contrast, colours, relief and outlines, one after the other. 17 questions at most, a few minutes.\n"
+               "For each one: four pictures, from the lowest to the highest, then three closer around your choice, then three closer still.\n"
+               "It all begins at 100%, whatever you had set. At the end you compare with what you had, and keep the one you like.\n"
+               "It does not slow the game down. Do \"Help me choose\" first, in the tab DLSS 5 Lab: it changes the picture too.");
+    ImGui::SameLine();
+    ImGui::BeginDisabled(costs.measuring || !costs.valid || LabLooking());
+
+    if (ImGui::Button("Calibrate the faces##style"))
+        StyleBegin(config, true);
+
+    ImGui::EndDisabled();
+    HelpMarker("Only the relief of the skin: pores, wrinkles, folds. 4 questions at most, less than a minute.\n"
+               "You show a face on the screen, close and well lit. Do it after \"Calibrate everything\".");
 
     if (g_styleBefore.has_value())
     {
@@ -7440,7 +7758,6 @@ static void TutorAnswer()
         t.at = At::Off, t.stay = true;
     else if (t.at == At::AskStyle)
     {
-        g_styleOnly = 0;
         StyleBegin(config);
         t.at = At::Style;
     }
@@ -7604,7 +7921,7 @@ static void DrawTutor()
         {
             const bool style = t.at == At::AskStyle;
             Panel::Title(say(style ? "The game is smooth! Shall we choose the look too?" : "Shall we set up DLSS 5 for this game?"));
-            Panel::Plain(say(style ? "Colours, light, contrast, skin: two versions of your game again, and you say which is more beautiful. It does not slow the game down. A few minutes."
+            Panel::Plain(say(style ? "Colours, light, contrast, skin: your game in a few versions again, and you say which is the most beautiful. It does not slow the game down. A few minutes."
                                    : "DLSS 5 makes the light, the skin and the materials of your game look more real. You are shown pictures of your own game and say which ones you like best: the settings "
                                      "are then made for you. Five to ten minutes."));
 
@@ -7675,11 +7992,11 @@ void LabKeys(bool menuOpen)
     const bool there = OptiInput::ReadGamepad(pad);
     g_hands.Tick(ours, there, pad);
 
-    // Opened again: that is the end of it. So is what is being made on its own, from the menu.
+    // Opened again over a picture from the list: that is the end of it. So is what is being made on its own, from the menu.
     const bool own = choosing && (g_choosing.at == At::Pictures || g_choosing.at == At::LiveReady || g_choosing.at == At::Live);
     const bool without = own || g_choosing.at == At::Street || g_choosing.at == At::Walk || g_choosing.at == At::Town || styling; // the pictures are not needed
 
-    if ((lab.on && !own && !styling) || (lab.pictures.empty() && !without) || (menuOpen && closed))
+    if ((lab.on && !own && !styling) || (lab.pictures.empty() && !without) || (menuOpen && closed && !choosing && !styling) || std::exchange(g_labStop, false))
     {
         if (g_choosing.at == At::Pictures && lab.on)
             CancelMeasure();
@@ -7687,8 +8004,29 @@ void LabKeys(bool menuOpen)
         StyleOff();
         ChooseOff();
         g_labAt = -1;
+        g_labWaits = false;
         LabHold(OptiInput::Hold::None);
         return;
+    }
+
+    // Between two questions something else may have to be set: it waits, and goes on where it was once the menu is closed.
+    if (menuOpen && closed)
+    {
+        if (!std::exchange(g_labWaits, true))
+        {
+            LOG_INFO("DLSS 5 Lab: it waits while the menu is open");
+            ShowLab(-1);
+            LabHold(OptiInput::Hold::None);
+        }
+
+        return;
+    }
+
+    if (std::exchange(g_labWaits, false))
+    {
+        LOG_INFO("DLSS 5 Lab: it goes on");
+        g_hands.Forget();
+        std::fill(std::begin(before), std::end(before), true); // what closed the menu is no answer
     }
 
     const bool live = g_choosing.at == At::LiveReady || g_choosing.at == At::Live;
@@ -7897,11 +8235,11 @@ static void DrawChoosing()
                 Panel::Small(text, Panel::kSoft);
             }
 
-            Panel::Small(say("Opening the menu stops it."));
+            Panel::Small(say("Opening the menu only makes it wait."));
         }
         else if (c.at == At::Walk)
         {
-            Panel::Title(say(c.chosen.empty()       ? "Go in front of a face, well lit, and stand still."
+            Panel::Title(say(c.chosen.empty()       ? "Stay where there is much on the screen, and stand still."
                              : c.chosen.size() == 1 ? "Now a landscape: go where you can see far, and stand still."
                                                     : "Go somewhere dark, and stand still."));
             BeginsText(ChooseLeft());
@@ -7920,7 +8258,7 @@ static void DrawChoosing()
             else
             {
                 Panel::Plain(say("Once you are there, let go of the controls."));
-                Panel::Small(say("Opening the menu stops it."));
+                Panel::Small(say("Opening the menu only makes it wait."));
             }
         }
         else if (c.at == At::Pictures)
@@ -7932,7 +8270,7 @@ static void DrawChoosing()
         {
             Panel::Title(say("You will see the same picture in two versions. Which one do you like better?"));
             Panel::Gap();
-            Panel::List({ { key("LB|RB", "<|>"), say("from one to the other") }, { key("A", "^"), say("the one on the screen") }, { key("Y", "v"), say("neither, or the same") },
+            Panel::List({ { key("LB|RB", "<|>"), say("from one to the other") }, { key("A", "^"), say("the one on the screen") },
                           { key("RT", say("Enter")), say("closer") }, { MoveKeys(pad), say("move it") }, { key("B", Lang::T("Backspace")), say("stop") } });
             Panel::Rule();
             Panel::Key(key("A", "^"), say("begin"), false, true, 1.15f);
@@ -7947,17 +8285,12 @@ static void DrawChoosing()
             else
             {
                 Panel::Title(say("Now in motion: play normally, walk, and turn the view. You go between a finer version and a lighter one."));
-                Panel::Plain(say("Does either of them bother you while playing, with trails or flicker for example?"));
+                Panel::Plain(say("Keep the lighter one if nothing bothers you in it, no trails and no flicker for example."));
             }
 
             Panel::Gap();
 
-            if (c.even)
-                Panel::List({ { key("LB|RB", "<|>"), say("from one to the other") }, { key("A", "^"), say("the one on the screen") }, { key("Y", "v"), say("neither, or the same") },
-                              { key("B", Lang::T("Backspace")), say("stop") } });
-            else
-                Panel::List({ { key("LB|RB", "<|>"), say("from one to the other") }, { key("Y", "v"), say("neither, both are fine") },
-                              { key("A", "^"), say("the other one bothers me, keep the one on the screen") }, { key("B", Lang::T("Backspace")), say("stop") } });
+            Panel::List({ { key("LB|RB", "<|>"), say("from one to the other") }, { key("A", "^"), say("the one on the screen") }, { key("B", Lang::T("Backspace")), say("stop") } });
 
             Panel::Gap(0.1f);
             Panel::Plain(say(c.even ? "The game stutters for a moment at every change: DLSS 5 is loaded anew. That does not count."
@@ -7986,10 +8319,8 @@ static void DrawChoosing()
             }
             else if (!enough)
                 Panel::Key(key("LB|RB", "<|>"), say("now the other one"), false, true);
-            else if (c.even)
-                Panel::Row({ { key("LB|RB", "<|>"), say("the other one") }, { key("A", "^"), say("this one"), true }, { key("Y", "v"), say("neither, or the same") }, { key("B", Lang::T("Backspace")), say("stop") } });
             else
-                Panel::Row({ { key("LB|RB", "<|>"), say("the other one") }, { key("Y", "v"), say("both are fine"), true }, { key("A", "^"), say("only this one") }, { key("B", Lang::T("Backspace")), say("stop") } });
+                Panel::Row({ { key("LB|RB", "<|>"), say("the other one") }, { key("A", "^"), say("this one"), true }, { key("B", Lang::T("Backspace")), say("stop") } });
 
             // What the game makes of it meanwhile: which of the two is less fluid is not to be guessed.
             if (const auto now = GetAutoStatus(); GetLab().liveReady && now.frames.valid && now.frames.fps > 1.0)
@@ -8096,14 +8427,6 @@ static void ChooseMenu(Config* config, const CostStatus& costs, const LabStatus&
         if (!g_chooseSpeed)
             MaxPaceCombo(config);
 
-        int length = g_chooseThorough ? 1 : 0;
-        const char* const kLength[] = { "Quick: one place, in front of a face", "Thorough: two places, a face and then a landscape" };
-
-        ImGui::SetNextItemWidth(ComboWide(kLength, 2));
-
-        if (ImGui::Combo("How long##choose", &length, kLength, IM_ARRAYSIZE(kLength)))
-            g_chooseThorough = length == 1;
-
         ImGui::BeginDisabled(costs.measuring || !costs.valid);
 
         if (ImGui::Button("Help me choose##go"))
@@ -8116,7 +8439,7 @@ static void ChooseMenu(Config* config, const CostStatus& costs, const LabStatus&
         }
 
         ImGui::EndDisabled();
-        HelpMarker("Before you start: stand in front of a character's face, well lit.\n"
+        HelpMarker("The faces are for later: they are calibrated in the tab DLSS 5 Style.\n"
                    "Then everything is explained on the screen, and you answer with the gamepad or the arrow keys. The menu comes back at the end.\n"
                    "How many frames per second you want is set in the tab DLSS 5.");
         return;
@@ -8411,6 +8734,27 @@ static DlssNrChoose::Combo ComboNow(Config* config, bool own)
     return now;
 }
 
+// Over every tab: what was begun is not lost by opening the menu.
+void WaitsBox()
+{
+    if (!g_labWaits)
+        return;
+
+    ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0.45f, 0.95f, 0.5f, 0.10f));
+    ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0.45f, 0.95f, 0.5f, 0.65f));
+
+    if (ImGui::BeginChild("##labwaits", ImVec2(0.0f, 0.0f), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_NavFlattened))
+    {
+        ImGui::TextWrapped("%s", Lang::T(StylingOn() ? "The calibration of the style waits. Close the menu: it goes on where you were." : "\"Help me choose\" waits. Close the menu: it goes on where you were."));
+
+        if (ImGui::Button("Give it up##lab"))
+            g_labStop = true;
+    }
+
+    ImGui::EndChild();
+    ImGui::PopStyleColor(2);
+}
+
 void RenderLighten(Config* config, float menuResScale)
 {
     // Of where it was begun: a step to the right and one to the left is what there was before.
@@ -8595,6 +8939,7 @@ void RenderLighten(Config* config, float menuResScale)
     LOG_INFO("DLSS-NR: the game at {:.1f} images a second at the start, {:.1f} at step {}, graphics card at {:.0f}%", fps[start], fps[(size_t) at], at, GetAutoStatus().load);
     LOG_INFO("DLSS-NR: from step {} to {} of {}: passes {}, {}%, first {}%", at, go, last, ladder[(size_t) go].passes, ladder[(size_t) go].size, ladder[(size_t) go].first);
     config->SaveIni();
+    ProfileKeeps(config);
     RequestSettleReset();
 }
 
@@ -9295,6 +9640,7 @@ static void RenderMenuParts(Config* config, float menuResScale)
     ImGui::Spacing();
     {
         SectionStatus(config);
+        SectionProfile(config);
         SectionSteps();
 
         ImGui::Spacing();
@@ -9303,10 +9649,16 @@ static void RenderMenuParts(Config* config, float menuResScale)
         SectionSimple(config);
         ImGui::Spacing();
 
-        if (ImGui::TreeNodeEx("Report, profiles, tests", ImGuiTreeNodeFlags_Framed | ImGuiTreeNodeFlags_SpanAvailWidth))
+        if (!config->MenuExpert.value_or_default())
+        {
+            ImGui::TextDisabled("%s", Lang::T("All the other settings: tick \"Expert mode\" in the list on the left."));
+            ImGui::PopItemWidth();
+            return;
+        }
+
+        if (ImGui::TreeNodeEx("Report, tests", ImGuiTreeNodeFlags_Framed | ImGuiTreeNodeFlags_SpanAvailWidth))
         {
             SectionReport(config);
-            SectionProfiles(config);
             bool tools = config->DlssNrTestTools.value_or_default();
 
             if (ImGui::Checkbox("Show Test tools", &tools))
@@ -9362,7 +9714,7 @@ static void RenderMenuParts(Config* config, float menuResScale)
             ImGui::TreePop();
         }
 
-        if (BeginGroup("Model cadence (how often it runs)"))
+        if (PaceIndex(config) < 0 && BeginGroup("Model cadence (how often it runs)"))
         {
             GroupCadence(config);
             ImGui::TreePop();
@@ -9572,7 +9924,7 @@ void RenderStyleMenu(Config* config, float menuResScale)
     }
 
     ImGui::BeginDisabled(!config->DlssNrEnabled.value_or_default());
-    ImGui::SeparatorText("Help me choose the style");
+    ImGui::SeparatorText("Calibrate the style");
     StyleHelp(config, Costs(), GetLab());
     ImGui::SeparatorText("By hand");
 
@@ -9801,7 +10153,8 @@ static bool StatsWanted()
 static bool AutoLineWanted()
 {
     const Config* config = Config::Instance();
-    return config->DlssNrStatusLine.value_or_default() && config->DlssNrEnabled.value_or_default() &&
+    // Not under the menu, which says the same.
+    return config->DlssNrStatusLine.value_or_default() && config->DlssNrEnabled.value_or_default() && (!g_menuOpen || PadMenu::Aside()) &&
            DlssNr::GetAutoStatus().frames.valid;
 }
 
@@ -10109,6 +10462,9 @@ bool OverlayWanted() { return LabLooking() || TutorWaits() || TooMuchWanted() ||
 
 void RenderOverlay(float alpha)
 {
+    if (g_labWaits)
+        return;
+
     if (TutorAsks())
     {
         DrawTutor();

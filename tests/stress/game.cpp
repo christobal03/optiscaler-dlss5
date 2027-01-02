@@ -16,6 +16,7 @@
 //   chains        a second swap chain is made and let go           reset         the game asks for a fresh start
 #include "block.h"
 #include <d3d12.h>
+#include <d3dcompiler.h>
 #include <d3d12sdklayers.h>
 #include <dxgi1_6.h>
 #include <mmsystem.h>
@@ -462,6 +463,86 @@ void Resize(unsigned int w, unsigned int h)
     OK(g.chain->ResizeBuffers(3, w, h, DXGI_FORMAT_UNKNOWN, 0));
 }
 
+// A game that sets its compute root signature once and goes on with it after the upscaler, as the RE Engine does (STRESS_GOES_ON). With
+// any other left on the list its next pass writes nothing of what it should, or falls over in the driver.
+struct GoesOn
+{
+    ID3D12RootSignature* root = nullptr;
+    ID3D12PipelineState* pso = nullptr;
+    ID3D12Resource *buffer = nullptr, *back = nullptr;
+    unsigned long long asked[kInFlight] {};
+    bool on = getenv("STRESS_GOES_ON") != nullptr;
+
+    void Init()
+    {
+        const char shader[] = "RWByteAddressBuffer to : register(u0); cbuffer A : register(b0) { uint a; } cbuffer B : register(b1) { uint b; }"
+                              "[numthreads(1,1,1)] void main() { to.Store(0, a + b); }";
+        const auto compile = (decltype(&D3DCompile)) (void*) GetProcAddress(LoadLibraryA("d3dcompiler_47.dll"), "D3DCompile");
+        ID3DBlob *code = nullptr, *sig = nullptr, *error = nullptr;
+
+        if (compile == nullptr || FAILED(compile(shader, sizeof(shader) - 1, nullptr, nullptr, nullptr, "main", "cs_5_0", 0, 0, &code, &error)))
+            return Bad("the game's own pass could not be compiled", E_FAIL);
+
+        D3D12_ROOT_PARAMETER p[3] {};
+        p[0].ParameterType = D3D12_ROOT_PARAMETER_TYPE_UAV;
+        p[1].ParameterType = p[2].ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS;
+        p[1].Constants = { 0, 0, 1 }, p[2].Constants = { 1, 0, 1 };
+        const D3D12_ROOT_SIGNATURE_DESC rd { 3, p, 0, nullptr, D3D12_ROOT_SIGNATURE_FLAG_NONE };
+        OK(D3D12SerializeRootSignature(&rd, D3D_ROOT_SIGNATURE_VERSION_1_0, &sig, &error));
+        OK(g.device->CreateRootSignature(0, sig->GetBufferPointer(), sig->GetBufferSize(), IID_PPV_ARGS(&root)));
+        D3D12_COMPUTE_PIPELINE_STATE_DESC pd {};
+        pd.pRootSignature = root, pd.CS = { code->GetBufferPointer(), code->GetBufferSize() };
+        OK(g.device->CreateComputePipelineState(&pd, IID_PPV_ARGS(&pso)));
+        D3D12_HEAP_PROPERTIES heap {};
+        D3D12_RESOURCE_DESC b {};
+        b.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER, b.Width = 256, b.Height = b.DepthOrArraySize = b.MipLevels = 1;
+        b.SampleDesc.Count = 1, b.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+        heap.Type = D3D12_HEAP_TYPE_READBACK;
+        OK(g.device->CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &b, D3D12_RESOURCE_STATE_COPY_DEST, nullptr, IID_PPV_ARGS(&back)));
+        heap.Type = D3D12_HEAP_TYPE_DEFAULT, b.Flags = D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS;
+        OK(g.device->CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &b, D3D12_RESOURCE_STATE_COMMON, nullptr, IID_PPV_ARGS(&buffer)));
+        LetGo(code), LetGo(sig), LetGo(error);
+    }
+
+    void Before()
+    {
+        if (on && root == nullptr)
+            Init();
+
+        if (root != nullptr)
+            g.list->SetComputeRootSignature(root);
+    }
+
+    void After()
+    {
+        if (root == nullptr)
+            return;
+
+        // What this one wrote when its turn came last: that frame is over.
+        const auto slot = (unsigned int) (g.frame % kInFlight);
+        unsigned int* p = nullptr;
+
+        if (asked[slot] != 0 && SUCCEEDED(back->Map(0, nullptr, (void**) &p)))
+        {
+            if (p[slot] != (unsigned int) asked[slot] + 7000)
+                Bad("the game's own root signature was not there any more after the upscaler", S_FALSE);
+
+            back->Unmap(0, nullptr);
+        }
+
+        g.list->SetPipelineState(pso);
+        g.list->SetComputeRootUnorderedAccessView(0, buffer->GetGPUVirtualAddress());
+        g.list->SetComputeRoot32BitConstant(1, 7000, 0);
+        g.list->SetComputeRoot32BitConstant(2, (unsigned int) g.frame, 0);
+        Move(buffer, D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+        g.list->Dispatch(1, 1, 1);
+        Move(buffer, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_COPY_SOURCE);
+        g.list->CopyBufferRegion(back, slot * 4, buffer, 0, 4);
+        Move(buffer, D3D12_RESOURCE_STATE_COPY_SOURCE, D3D12_RESOURCE_STATE_COMMON);
+        asked[slot] = g.frame;
+    }
+} g_goesOn;
+
 void Draw(View& v, int shift)
 {
     constexpr auto read = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
@@ -503,8 +584,12 @@ void Draw(View& v, int shift)
     v.block->SetUInt("DLSS.Render.Subrect.Dimensions.Height", h);
     v.fresh = false;
 
+    g_goesOn.Before();
+
     if (const int r = g_evaluate(g.list, v.feature, v.block, nullptr); r != 1)
         Bad("DLSS would not run", r);
+
+    g_goesOn.After();
 }
 
 void Show(View& v)

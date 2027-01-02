@@ -1,5 +1,9 @@
 # name | frames | frame:what:value,... | settings, ;; between them | environment
 base|200|||
+goes-on|200||SafeStart=false;;[Hotfix];;RestoreComputeSignature=true|STRESS_GOES_ON=1
+goes-on-passes|200||SafeStart=false;;CacheEnabled=true;;Pace=4;;Passes=2;;WorkingScale=0.7;;[Hotfix];;RestoreComputeSignature=true|STRESS_GOES_ON=1
+goes-on-unasked|200||SafeStart=false;;CacheEnabled=true;;Pace=4;;Passes=2|STRESS_GOES_ON=1
+goes-on-mistake|200||SafeStart=false|STRESS_GOES_ON=1 DLSSNR_TEST_LEAVES=1
 off|120|0:set:Enabled=0||
 speed|300||SafeStart=false;;CacheEnabled=true;;Pace=4;;Passes=2|
 passes|300||SafeStart=false;;CacheEnabled=true;;Pace=4;;Passes=3|

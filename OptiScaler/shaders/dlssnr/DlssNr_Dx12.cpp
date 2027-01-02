@@ -3532,6 +3532,28 @@ struct ScopedNrStateEnvelope
     }
 };
 
+// Around all that DLSS 5 does to the game's list: whatever was put on it outside of an envelope was written down as the game's own, and the
+// game would go on with it. Then the game's is put back, and it is said: that is a mistake of ours (the watch over the colours, RE9).
+struct GamesRootStays
+{
+    ID3D12GraphicsCommandList* cmd;
+    ID3D12RootSignature* games;
+
+    explicit GamesRootStays(ID3D12GraphicsCommandList* c) : cmd(c), games(c != nullptr ? D3D12Hooks::GamesComputeRoot(c) : nullptr) {}
+
+    ~GamesRootStays()
+    {
+        if (games == nullptr || D3D12Hooks::GamesComputeRoot(cmd) == games)
+            return;
+
+        D3D12Hooks::PutComputeRootBack(cmd, games);
+        static bool said = false;
+
+        if (!std::exchange(said, true))
+            LOG_ERROR("DLSS-NR: something of ours was left on the game's list as its own; the game's root signature is put back");
+    }
+};
+
 // Every way out of the pass before it does anything is silent on purpose -- an evaluate that carries
 // no depth is normal and would otherwise print every frame forever. That silence is fine until the
 // pass does nothing at all and the log has no opinion about why.
@@ -4846,6 +4868,94 @@ bool HurryTick(Config& cfg, double seconds, double budget)
     return true;
 }
 
+// ---- Where it begins after a loading (DlssNr_Held.h) ----
+
+DlssNrAuto::Held g_held; // under g_autoMutex, all of it
+
+// What it was learnt with: with anything else set it says nothing.
+std::string HeldWith(const Config& cfg)
+{
+    return std::format("{} passes, {:.0f} %, first {:.0f} %, from x{} to x{}, size {}", cfg.DlssNrPasses.value_or_default(), cfg.DlssNrWorkingScale.value_or_default() * 100.0f,
+                       cfg.DlssNrFirstPassSmall.value_or_default() ? cfg.DlssNrFirstPassRatio.value_or_default() * 100.0f : 100.0f, (int) std::lround(cfg.DlssNrAutoMinPace.value_or_default()),
+                       cfg.DlssNrMaxPace.value_or_default(), cfg.DlssNrAutoSize.value_or_default());
+}
+
+std::filesystem::path HeldPath()
+{
+    auto path = RemadePath();
+    return path.empty() ? path : path.parent_path() / (L"held" + path.filename().wstring().substr(5)); // "loads-game.txt"
+}
+
+// span: seconds since the last reading, 0 on the frames between.
+void HeldTick(Config& cfg, double span, double seconds)
+{
+    static std::string with, written;
+    static DlssNrAuto::Held::What toBegin;
+    static double waits = 0.0; // for the model to be there: until then no size can be taken
+    static bool wasUnseen = false, first = true;
+    const bool unseen = g_unseen && !wasUnseen;
+    wasUnseen = g_unseen;
+
+    if (!g_auto.active)
+        return;
+
+    if (first || span > 0.0)
+        if (auto now = HeldWith(cfg); now != with)
+            with = std::move(now), g_held.Start(), waits = 0.0;
+
+    if (first)
+    {
+        // The time before.
+        first = false;
+        std::ifstream in(HeldPath());
+        std::string was;
+        int pace = 0, size = 0;
+
+        if (std::getline(in, was) && was == with && in >> pace >> size && pace >= 1 && pace <= DlssNrAuto::Controller::kMost && size >= 0 && size < DlssNrAuto::SizeController::kLevels)
+            toBegin = { pace, size }, waits = 30.0, written = std::format("{}\n{} {}\n", with, pace, size);
+    }
+    else if (unseen && g_held.Known())
+    {
+        toBegin = g_held.Now(), waits = 10.0;
+
+        // Nobody sees it here. Of the next time the game is started, too.
+        if (const auto text = std::format("{}\n{} {}\n", with, toBegin.pace, toBegin.size); text != written)
+            if (const auto path = HeldPath(); !path.empty())
+            {
+                std::error_code error;
+                std::filesystem::create_directories(path.parent_path(), error);
+                std::ofstream(path, std::ios::trunc) << text;
+                written = text;
+            }
+    }
+
+    if (waits > 0.0 && !g_cacheHeld && g_nr.feature != nullptr)
+    {
+        waits = 0.0;
+        // Above what was asked for it goes only when it has to.
+        const int pace = std::min(toBegin.pace, DlssNrAuto::Controller::Known(std::clamp(cfg.DlssNrMaxPace.value_or_default(), 1, DlssNrAuto::Controller::kMost)));
+        const bool faster = g_auto.controller.Begin(pace), smaller = AutoSizeCan(cfg) && g_autoSize.Begin(toBegin.size);
+
+        if (faster)
+            AutoApply(cfg), g_ourPaced = g_frames;
+
+        if (smaller)
+            g_sizePart = g_autoSize.Part();
+
+        if (faster || smaller)
+        {
+            g_journal.Event("as it held before: Speed x%d, size %.0f%% of what is set", g_auto.controller.Pace(), g_sizePart * 100.0f);
+            LOG_INFO("DLSS-NR: begins as it held before the loading: Speed x{}, size {:.0f}% of what is set", g_auto.controller.Pace(), g_sizePart * 100.0f);
+        }
+    }
+    else if (waits > 0.0)
+        waits -= std::min(seconds, 1.0);
+
+    // A menu, or the game left alone: that says nothing of what the game needs.
+    if (span > 0.0 && !g_unseen && !g_cacheHeld && g_meterRead.valid && g_loadRead >= 60.0)
+        g_held.Sample(span, g_auto.controller.Pace(), AutoSizeCan(cfg) ? g_autoSize.Level() : 0);
+}
+
 // Once per rendered frame the pass runs on.
 void AutoTick()
 {
@@ -4943,6 +5053,9 @@ void AutoTick()
     frame.uneven = g_meterRead.valid ? g_meterRead.uneven : 0, frame.slow = g_meterRead.valid ? g_meterRead.slowMs : 0.0;
     bool late = span > 0.0 && (frame.Late() || (behind && g_loadRead >= 80.0));
     Rhythm(cfg, seconds, span, late);
+
+    if (inFront && g_benchCompare < 0 && ActiveCompare() == 0)
+        HeldTick(cfg, span, seconds);
 
     if (inFront && HurryTick(cfg, seconds, g_target.Budget()))
         return;
@@ -6637,9 +6750,13 @@ void CalFinish()
     // They were chosen in "Help me choose" a moment before, more often than not, and are nowhere but here until now.
     if (kept)
     {
-        std::lock_guard<std::mutex> lock(g_autoMutex);
-        AutoRestore(cfg);
+        {
+            std::lock_guard<std::mutex> lock(g_autoMutex);
+            AutoRestore(cfg);
+        }
+
         cfg.SaveIni();
+        DlssNr::ProfileKeeps(&cfg);
         return;
     }
 
@@ -6691,6 +6808,7 @@ void CalFinish()
     }
 
     cfg.SaveIni();
+    DlssNr::ProfileKeeps(&cfg);
     DlssNr::RequestSettleReset();
 }
 
@@ -12268,6 +12386,7 @@ void UndoCalibration()
     }
 
     cfg.SaveIni();
+    ProfileKeeps(&cfg);
     RequestSettleReset();
 }
 
@@ -13212,6 +13331,7 @@ void EvaluateAfterUpscale(ID3D12GraphicsCommandList* cmdList, NVSDK_NGX_Paramete
                           ID3D12CommandQueue* timingQueue)
 {
     ScopedHudfixSkip skipHudfix {};
+    const GamesRootStays gamesRootStays(cmdList);
     const OurTime ourTime;
 
     SameDevice(cmdList);
@@ -13571,9 +13691,17 @@ static void WatchColours(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* tar
     {
         ScopedNrStateEnvelope envelope(cmdList);
         g_watch->Look(device, cmdList, g_nr.hdrCopy, target, usual);
+
+        // Inside of it, as after a film: outside, ours was taken for the game's own, and Resident Evil Requiem went on with it and
+        // fell over in the driver.
+        if (g_compose != nullptr)
+            g_compose->LeaveAsUsual(cmdList);
     }
 
-    if (g_compose != nullptr)
+    // Of the tests: the mistake itself, for GamesRootStays.
+    static const bool leaves = getenv("DLSSNR_TEST_LEAVES") != nullptr;
+
+    if (leaves && g_compose != nullptr)
         g_compose->LeaveAsUsual(cmdList);
 
     device->Release();
@@ -13591,6 +13719,7 @@ bool EvaluateBeforeUpscale(ID3D12GraphicsCommandList* cmdList, NVSDK_NGX_Paramet
                            ID3D12CommandQueue* timingQueue)
 {
     ScopedHudfixSkip skipHudfix {};
+    const GamesRootStays gamesRootStays(cmdList);
     const OurTime ourTime;
 
     const Config& cfg = *Config::Instance();

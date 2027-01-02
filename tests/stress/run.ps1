@@ -1,6 +1,6 @@
 # Builds the small games and runs every line of cases.txt. In a prompt that has Visual C++ (vcvars64), on Windows 10 or later:
-#   ./run.ps1 -Dll path\OptiScaler.dll [-Only name]
-param([Parameter(Mandatory)][string]$Dll, [string]$Only = "", [string]$Out = "$PSScriptRoot\results")
+#   ./run.ps1 -Dll path\OptiScaler.dll [-Only name] [-Part 1 -Parts 3]
+param([Parameter(Mandatory)][string]$Dll, [string]$Only = "", [int]$Part = 1, [int]$Parts = 1, [string]$Out = "$PSScriptRoot\results")
 $ErrorActionPreference = "Stop"
 $Dll = (Resolve-Path $Dll).Path; $here = "$PSScriptRoot\run"
 New-Item -ItemType Directory -Force $here, "$here\D3D12", $Out | Out-Null
@@ -23,11 +23,16 @@ Copy-Item $Dll winmm.dll -Force
 "a stand-in" | Out-File nvngx_dlssnr.dll
 
 $failed = @()
+$number = 0
 
 foreach ($line in Get-Content "$PSScriptRoot\cases.txt") {
     if (!$line -or $line.StartsWith("#")) { continue }
     $name, $frames, $steps, $settings, $environment = $line -split '\|'
     if ($Only -and $name -notlike $Only) { continue }
+
+    # On several machines at once. Those that are held against one another stay together.
+    $mine = if ($name -like "picture-*") { 1 } else { $number++ % $Parts + 1 }
+    if ($mine -ne $Part) { continue }
 
     @("[Upscalers]", "Dx12Upscaler=fsr21", "Dx11Upscaler=fsr21_12", "[DlssNr]", "Enabled=true", "TestTools=true") + ($settings -split ';;') +
         @("[Menu]", "DisableSplash=true", "[Log]", "LogToFile=true", "LogLevel=2", "[Hotfix]", "CheckForUpdate=false") | Out-File OptiScaler.ini -Encoding ascii

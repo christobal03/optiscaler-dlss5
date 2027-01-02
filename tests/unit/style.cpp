@@ -19,6 +19,19 @@ int main()
 {
     std::mt19937 r(1);
     auto within = [&](float a, float b) { return std::round((a + (b - a) * (float) (r() % 1000) / 1000.f) * 100) / 100; };
+    auto at = [](const Quest& q) { std::vector<int> v; for (const Look& l : q.Options()) v.push_back((int) std::lround(q.ValueOf(l) * 100)); return v; };
+    auto nearest = [](const Quest& q, const Look& taste)
+    {
+        int best = q.KeptIndex();
+
+        for (int i = 0; i < (int) q.Options().size(); ++i)
+            if (Far(q.Options()[(size_t) i], taste) < Far(q.Options()[(size_t) best], taste) - 1e-5)
+                best = i;
+
+        return best;
+    };
+    int most = 0, mostFaces = 0;
+    double off = 0, offSkin = 0;
 
     for (int game = 0; game < 40000; ++game)
     {
@@ -30,41 +43,126 @@ int main()
         if (r() % 4 == 0)
             yours.passes = "1,2";
 
-        taste = yours;
-        taste.style = (int) (r() % 3), taste.strength = within(0, 2), taste.tone = within(0, 2), taste.colour = within(0, 2);
-        taste.structure = within(0, 2), taste.skin = within(0, 2), taste.outlines = (float) (r() % 2);
-        const bool any = game % 3 == 0; // answers without a reason
+        taste.style = (int) (r() % 3), taste.strength = within(.7f, 1.6f), taste.tone = within(.6f, 1.8f), taste.colour = within(.6f, 1.8f);
+        taste.structure = within(.6f, 1.8f), taste.outlines = (float) (r() % 2);
+        const bool any = game % 3 == 0, faces = game % 4 == 0; // any: answers without a reason
+
+        if (faces)
+            taste = yours, taste.skin = within(.5f, 2);
 
         Quest q;
-        q.Start(yours, game % 4 == 0 ? Ask::Done : std::array { Ask::Strength, Ask::Tone, Ask::Colour, Ask::Structure, Ask::Skin }[r() % 5], game % 5 != 0);
-        int duels = 0;
+        q.Start(yours, faces);
+        CHECK(q.On() && !(q.Kept() == yours && !faces && yours.strength != 1.0f)); // not from what there was
+        int asked = 0;
 
-        while (q.On() && duels++ < 60)
+        while (q.On() && asked++ < 40)
         {
-            CHECK(!(q.Kept() == q.Other())); // two pictures that are the same are no question
-            const auto wants = q.Wants();
-            CHECK(wants.size() >= 2 && wants.size() <= Quest::kMost);
-            CHECK(wants[0] == q.Kept() && wants[1] == q.Other());
-            const double a = Far(q.Kept(), taste), b = Far(q.Other(), taste);
-            q.Say(any ? (Answer) (r() % 4) : std::fabs(a - b) < .05 ? Answer::Same : b < a ? Answer::Other : Answer::Kept);
+            const auto& o = q.Options();
+            CHECK(o.size() >= 2 && o.size() <= Quest::kWide && q.KeptIndex() < (int) o.size() && q.Step() >= 1 && q.Step() <= Quest::kSteps);
+            CHECK(!faces || q.Asking() == Ask::Skin || q.Asking() == Ask::Whole);
+            CHECK(faces || q.Asking() != Ask::Skin);
+
+            if (q.Turn() == 0 && q.Asking() >= Ask::Strength && q.Asking() <= Ask::Structure)
+                CHECK(q.ValueOf(q.Kept()) == 1.0f); // at 100%, whatever was set
+
+            for (size_t i = 0; i < o.size(); ++i)
+                for (size_t k = i + 1; k < o.size(); ++k)
+                    CHECK(!(o[i] == o[k])); // two pictures that are the same are no question
+
+            if ((q.Asking() >= Ask::Strength && q.Asking() <= Ask::Structure) || q.Asking() == Ask::Skin)
+                for (size_t i = 1; i < o.size(); ++i)
+                    CHECK(q.ValueOf(o[i]) > q.ValueOf(o[i - 1])); // from the lowest to the highest
+
+            const auto wants = q.Wants((int) (r() % o.size()));
+            CHECK(wants.size() >= 2 && wants.size() <= Quest::kMost && wants[0] == q.Kept());
+
+            for (const Look& l : o)
+                CHECK(std::find(wants.begin(), wants.end(), l) != wants.end());
+
+            q.Say(any ? (int) (r() % (o.size() + 2)) - 2 : nearest(q, taste));
         }
 
-        CHECK(duels < 60); // it ends
-        CHECK(any || Far(q.Kept(), taste) <= Far(yours, taste) + 1e-4); // and never worse than what it began with
+        CHECK(asked < 40); // it ends
+        CHECK(any || Far(q.Kept(), taste) <= Far(yours, taste) + 1e-4); // never worse than what there was: that is the last question
+
+        if (faces)
+        {
+            mostFaces = std::max(mostFaces, q.Round());
+            CHECK(q.Kept().tone == yours.tone && q.Kept().style == yours.style && q.Kept().passes == yours.passes);
+        }
+        else
+            most = std::max(most, q.Round());
+
+        if (!any && faces)
+            offSkin = std::max(offSkin, (double) std::fabs((q.Kept().skin < 0 ? q.Kept().structure : q.Kept().skin) - taste.skin));
+        else if (!any && !(q.Kept() == yours))
+            off = std::max({ off, (double) std::fabs(q.Kept().tone - taste.tone), (double) std::fabs(q.Kept().colour - taste.colour) });
     }
 
-    // Enough of the whole picture: the faces still, and only then the last question.
+    printf("everything: %d questions at most, %.0f %% off at most; faces: %d, %.0f %%\n", most, off * 100, mostFaces, offSkin * 100);
+    CHECK(most <= 17 && off <= 0.101 && mostFaces <= 4 && offSkin <= 0.131);
+
+    // As it is told: 60, 100, 140, 180; then 120, 140, 160; then 110, 120, 130.
+    {
+        Look yours;
+        yours.colour = 0.2f;
+        Quest q;
+        q.Start(yours);
+
+        while (q.Asking() != Ask::Colour)
+            q.Say(Quest::kSame);
+
+        CHECK((at(q) == std::vector { 60, 100, 140, 180 }) && q.KeptIndex() == 1);
+        q.Say(2);
+        CHECK((at(q) == std::vector { 120, 140, 160 }) && q.KeptIndex() == 1);
+        q.Say(0);
+        CHECK((at(q) == std::vector { 110, 120, 130 }));
+        q.Say(1);
+
+        while (q.Asking() != Ask::Whole)
+            q.Say(Quest::kSame);
+
+        CHECK(q.Options().size() == 2 && q.Kept().colour == 1.2f && q.Options()[1] == yours);
+        q.Say(1);
+        CHECK(!q.On() && q.Kept() == yours); // what there was is liked better
+        // A face: only its skin, from 100% as well.
+        yours.skin = 1.8f;
+        q.Start(yours, true);
+        CHECK((at(q) == std::vector { 50, 100, 150, 200 }) && q.Kept().colour == 0.2f);
+    }
+
+    // What was changed after the strength was chosen makes it look another way: once more, close around it. With nothing changed, not.
+    for (int tone : { 1, 2 })
     {
         Quest q;
         q.Start({});
-        q.Enough();
-        CHECK(q.Asking() == Ask::Skin && q.Other().skin != q.Kept().skin && q.Other().structure == q.Kept().structure);
-        q.Say(Answer::Other);
+        bool strength = false, colour = false;
+
+        while (q.On())
+        {
+            strength |= q.Asking() == Ask::StrengthAgain, colour |= q.Asking() == Ask::ColourAgain;
+
+            if (q.Asking() == Ask::StrengthAgain)
+                CHECK((at(q) == std::vector { 85, 100, 115 }));
+
+            q.Say(q.Asking() == Ask::Tone && q.Turn() == 0 ? tone : Quest::kSame);
+        }
+
+        CHECK(strength == (tone == 2) && !colour);
+    }
+
+    // Enough: the last question, and then it is over.
+    {
+        Look yours;
+        yours.tone = 1.5f;
+        Quest q;
+        q.Start(yours);
+        q.Say(1);
         q.Enough();
         CHECK(q.Asking() == Ask::Whole);
         q.Enough();
         CHECK(!q.On());
-        q.Start({}, Ask::Colour);
+        q.Start({});
         q.Enough();
         CHECK(!q.On()); // nothing was changed: nothing to ask
     }

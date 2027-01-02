@@ -388,6 +388,11 @@ static void TrackCreatedRootSignature(ID3D12RootSignature* rootSignature,
         ResTrack_Dx12::RegisterRootSignature(rootSignature, desc);
 }
 
+// A game that says nothing of it may still go on with its compute root signature after the upscaler: every RE Engine one does, and whatever
+// counts on Streamline to put it back. With DLSS 5 it is written down and put back for all of them, where it is known, and nothing is
+// skipped where it is not. Only with Reset and Close hooked from the start, or what is written down could be of a list long gone.
+static std::atomic<bool> s_keepsCompute { false };
+
 // Per pipeline accessors so record / restore code is written once
 template <Pipeline P> struct PipelineTraits;
 
@@ -395,7 +400,7 @@ template <> struct PipelineTraits<Pipeline::Compute>
 {
     static constexpr const char* Name = "Compute";
     static RootBindings& Bindings(CommandListState& s) { return s.compute; }
-    static bool Enabled() { return Config::Instance()->RestoreComputeSignature.value_or_default(); }
+    static bool Enabled() { return Config::Instance()->RestoreComputeSignature.value_or_default() || s_keepsCompute; }
     static auto& Signature() { return s_SetComputeRootSignature; }
     static auto& Table() { return s_SetComputeRootDescriptorTable; }
     static auto& Constants() { return s_SetComputeRoot32BitConstants; }
@@ -1075,13 +1080,14 @@ static void HookToCommandList(ID3D12Device* InDevice)
         const auto c = CmdListHookConfig::Get();
         const bool computeArgs = c.extended && c.restoreCompute;
         const bool graphicsArgs = c.extended && c.restoreGraphics;
+        const bool keeps = Config::Instance()->DlssNrEnabled.value_or_default();
 
         DetourTransactionBegin();
         DetourUpdateThread(GetCurrentThread());
 
         // Common
-        AttachIf(c.restoreCompute || c.restoreGraphics, s_Reset.o_earlyHook, hkReset);
-        AttachIf(c.restoreCompute || c.restoreGraphics, s_Close.o_earlyHook, hkClose);
+        AttachIf(c.restoreCompute || c.restoreGraphics || keeps, s_Reset.o_earlyHook, hkReset);
+        AttachIf(c.restoreCompute || c.restoreGraphics || keeps, s_Close.o_earlyHook, hkClose);
         AttachIf(c.extended, s_SetPipelineState.o_earlyHook, hkSetPipelineState);
         AttachIf(c.hookDescriptorHeaps, s_SetDescriptorHeaps.o_earlyHook, hkSetDescriptorHeaps);
 
@@ -1108,6 +1114,7 @@ static void HookToCommandList(ID3D12Device* InDevice)
         if (DetourTransactionCommit() == NO_ERROR)
         {
             LOG_DEBUG("Hooked command list functions");
+            s_keepsCompute = keeps;
         }
         else
         {
@@ -1272,7 +1279,7 @@ bool D3D12Hooks::CanRestoreRootSignature(ID3D12GraphicsCommandList* cmdList)
 void D3D12Hooks::RestoreRoot(ID3D12GraphicsCommandList* cmdList)
 {
     auto config = Config::Instance();
-    const bool restoreCompute = config->RestoreComputeSignature.value_or_default();
+    const bool restoreCompute = config->RestoreComputeSignature.value_or_default() || s_keepsCompute;
     const bool restoreGraphics = config->RestoreGraphicSignature.value_or_default();
 
     if (!restoreCompute && !restoreGraphics)
@@ -1317,6 +1324,18 @@ void D3D12Hooks::RestoreRoot(ID3D12GraphicsCommandList* cmdList)
         else
             LOG_TRACE("Can't restore PipelineState for CmdList: {:X}", (UINT64) cmdList);
     }
+}
+
+ID3D12RootSignature* D3D12Hooks::GamesComputeRoot(ID3D12GraphicsCommandList* cmdList)
+{
+    auto* state = GetCmdListState(cmdList, false);
+    return state != nullptr ? state->compute.signature : nullptr;
+}
+
+void D3D12Hooks::PutComputeRootBack(ID3D12GraphicsCommandList* cmdList, ID3D12RootSignature* games)
+{
+    if (games != nullptr)
+        cmdList->SetComputeRootSignature(games); // and written down again on the way
 }
 
 // ============================================================================================

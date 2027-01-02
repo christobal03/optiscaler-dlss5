@@ -10,6 +10,7 @@
 #include <proxies/FfxApi_Proxy.h>
 #include <proxies/XeFG_Proxy.h>
 
+#include <menu/PadMenu.h>
 #include <imgui/imgui.h>
 
 #include <algorithm>
@@ -626,7 +627,7 @@ static void DrawChoice(Config* config)
                 Begin(config, true);
 
             ImGui::SameLine();
-            ImGui::TextDisabled("(?)");
+            PadMenu::Mark("place");
 
             if (ImGui::IsItemHovered())
                 ImGui::SetTooltip("%s", Lang::T("Leave frame generation on in the game's settings. From the next start of the game on, OptiScaler makes the frames from what the game"
@@ -665,7 +666,7 @@ static void DrawChoice(Config* config)
         Begin(config);
 
     ImGui::SameLine();
-    ImGui::TextDisabled("(?)");
+    PadMenu::Mark("find");
 
     if (ImGui::IsItemHovered())
         ImGui::SetTooltip("%s", Lang::T("One try per start of the game: FSR FG, then XeFG, which is heavier and often cleaner on the interface.\nOne that makes no"

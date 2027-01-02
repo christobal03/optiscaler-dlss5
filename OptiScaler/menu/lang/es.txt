@@ -2444,10 +2444,6 @@ Una pasada por fotograma: primera %.0f ms, segunda %.0f ms.|
 Ahora todas las pasadas en un fotograma. Más regular desde x%d, tras el escalador.|
 = Against the light rim DLSS 5 draws around characters and close objects.\nThe light it adds to the scenery beside them is taken off, the detail stays. The character is not touched.|
 Contra el borde claro que DLSS 5 dibuja alrededor de personajes y objetos cercanos.\nSe quita la luz que añade al decorado de al lado, el detalle se queda. El personaje no se toca.|
-= Loaded. Save Settings keeps it in this game.|
-Cargado. Guardar ajustes lo conserva en este juego.|
-= The profile could not be read.|
-No se pudo leer el perfil.|
 = (empty)|
 (vacío)|
 = its key|
@@ -2816,16 +2812,8 @@ Detalle de DLSS 5: %d%% en el borde|
 Estos pertenecen al edit cache: actívalo en Ajuste rápido (cualquier ajuste predefinido lo hace).|
 = Enable Neural Rendering|
 Activar Neural Rendering|
-= Profiles (shared between games)|
-Perfiles (compartidos entre juegos)|
-= Keeps DLSS 5's look and speed settings to use in another game. Exposure, keys and region distances\nstay each game's own. After Load, use Save Settings to keep them in this game.|
-Guarda el aspecto y la velocidad de DLSS 5 para otro juego. La exposición, las teclas y las distancias son de cada juego.\nTras Cargar, usa Guardar ajustes para conservarlo en este juego.|
-= Replace it?|
-¿Reemplazarlo?|
 = Save|
 Guardar|
-= Saved.|
-Guardado.|
 = The profile could not be written.|
 No se pudo escribir el perfil.|
 = Load|
@@ -4018,10 +4006,6 @@ Velocidad de DLSS 5: x%d como máximo|
 Ve a un sitio oscuro y no te muevas.|
 = The menu closes, and a picture of your game is shown on the whole screen, in two versions. You go from one to the other and say which one is more beautiful. After a few questions, the DLSS 5 settings you like best are known. Your graphics card can run every version you are shown.|
 El menú se cierra y una imagen de tu juego aparece a pantalla completa, en dos versiones. Pasas de una a otra y dices cuál es más bonita. Tras unas preguntas, se sabe qué ajustes de DLSS 5 te gustan más. Tu tarjeta gráfica puede con todas las versiones que ves.|
-= How long|
-Duración|
-= Before you start: stand in front of a character's face, well lit.\nThen everything is explained on the screen, and you answer with the gamepad or the arrow keys. The menu comes back at the end.\nHow many frames per second you want is set in the tab DLSS 5.|
-Antes de empezar: ponte delante de la cara bien iluminada de un personaje.\nDespués todo se explica en pantalla y respondes con el mando o con las flechas del teclado. El menú vuelve al final.\nCuántas imágenes por segundo quieres se ajusta en la pestaña DLSS 5.|
 = Calibrate with it|
 Calibrar con esto|
 = Calibrate has put on: %s|
@@ -4038,10 +4022,6 @@ x4 significa que DLSS 5 trabaja en una imagen de cada cuatro, y su trabajo se tr
 Esta cuesta un %.0f%% menos. ¿Te basta?|
 = The one you chose. The other costs %.0f%% less.|
 La que elegiste. La otra cuesta un %.0f%% menos.|
-= Opening the menu stops it.|
-Abrir el menú lo detiene.|
-= Go in front of a face, well lit, and stand still.|
-Ponte delante de una cara bien iluminada y quédate quieto.|
 = The pictures of your game are being prepared|
 Se están preparando las imágenes de tu juego|
 = Now in motion: play normally, walk, and turn the view. You go between a finer version and a lighter one.|
@@ -4070,8 +4050,6 @@ Tu elección está en verde. Encima, versiones que hacen el juego más rápido; 
 Tu elección|
 = Taken|
 Elegido|
-= Does either of them bother you while playing, with trails or flicker for example?|
-¿Alguna de las dos te molesta al jugar, con estelas o parpadeo por ejemplo?|
 = The lighter one makes the game smoother, and keeps some reserve for heavy scenes.|
 La más ligera hace el juego más fluido y deja reserva para las escenas pesadas.|
 = Now a landscape: go where you can see far, and stand still.|
@@ -4080,10 +4058,6 @@ Ahora un paisaje: ve donde se vea lejos, y no te muevas.|
 Ahora una escena abierta, donde se vea a lo lejos: solo los dos últimos se vuelven a comparar, en medio minuto.|
 = One more, somewhere dark.|
 Uno más, en un sitio oscuro.|
-= Quick: one place, in front of a face|
-Rápido: un solo sitio, delante de una cara|
-= Thorough: two places, a face and then a landscape|
-Completo: dos sitios, una cara y luego un paisaje|
 = Is the game laggy, or stuttering?|
 ¿El juego va lento o a tirones?|
 = Your graphics card is at %.0f%% only: something else than DLSS 5 may be slowing the game down.|
@@ -4174,10 +4148,6 @@ La calibración decidirá entonces todo por sí sola. Nada cambia hasta que la i
 Ayúdame a elegir el estilo|
 = By hand|
 A mano|
-= The menu closes, and a picture of your game is shown on the whole screen, in two versions. You say which one is more beautiful, several times over. The sliders below are then set for you.|
-El menú se cierra y una imagen de tu juego aparece a pantalla completa, en dos versiones. Dices cuál es más bonita, varias veces seguidas. Luego los controles de abajo se ajustan por ti.|
-= It starts from your settings of now. A new one is only kept if you like it better, and at the end you compare before and after.\nWhere two versions cannot be told apart, you are not asked.\nThe look does not slow the game down. Do \"Help me choose\" of the tab DLSS 5 Lab first: what you choose there changes the look too.|
-Se parte de tus ajustes de ahora. Uno nuevo solo se queda si te gusta más, y al final comparas antes y después.\nCuando no se pueden distinguir dos versiones, no se te pregunta.\nEl estilo no ralentiza el juego. Haz antes «Ayúdame a elegir» en la pestaña DLSS 5 Lab: lo que elijas allí también cambia el aspecto.|
 = Found, but not in use yet: %s|
 Encontrado, pero aún sin aplicar: %s|
 = Use it|
@@ -4210,24 +4180,14 @@ la piel: acércate a la cara|
 el borde de los personajes|
 = the whole picture|
 la imagen entera|
-= Only one question there: the look you have just found, or the one you had before.|
-Allí solo una pregunta: el estilo que acabas de encontrar, o el que tenías antes.|
-= One of the two is your game as it is now. You are told what changes, the colours for example, but not which one is yours.|
-Una de las dos es tu juego tal como está ahora. Se te dice qué cambia, los colores por ejemplo, pero no cuál es la tuya.|
-= Nothing was better than what you have: it stays.|
-Nada te gustó más que lo que tienes: se queda así.|
 = What you had before:|
 Lo que tenías antes:|
 = What you found:|
 Lo que has encontrado:|
-= In front of the landscape you liked the one from before better.|
-Delante del paisaje preferiste el de antes.|
 = Stopped: DLSS 5 did not take the settings that were to be compared|
 Detenido: DLSS 5 no tomó los ajustes que se iban a comparar|
 = Keys|
 Teclas|
-= Report, profiles, tests|
-Informe, perfiles, pruebas|
 = First time in this game? Do these three steps, in order:|
 ¿Primera vez en este juego? Haz estos tres pasos, en orden:|
 = 1. Help me choose|
@@ -4256,30 +4216,6 @@ Calmar el centelleo a velocidad 1|
 A velocidad 1, DLSS 5 responde de nuevo en cada imagen, y en cosas claras detrás de hojas cambia de idea: hay manchas\nque se oscurecen y se aclaran. Donde la imagen del juego está quieta, la luz que añade DLSS 5 cambia con suavidad.\nEl detalle no se toca. Desde la velocidad 2 ya se hace.|
 = the relief: folds, pores, stone, bark|
 el relieve: pliegues, poros, piedra, corteza|
-= Everything|
-Todo|
-= How much DLSS 5 changes|
-Cuánto cambia DLSS 5|
-= Light and shade|
-Luces y sombras|
-= The colours|
-Los colores|
-= The relief: folds, pores, stone|
-El relieve: pliegues, poros, piedra|
-= The skin|
-La piel|
-= What|
-Qué ajustar|
-= How finely|
-Precisión|
-= Quick: 2 or 3 questions for each setting|
-Rápido: 2 o 3 preguntas por ajuste|
-= Precise: up to 5 questions for each setting|
-Preciso: hasta 5 preguntas por ajuste|
-= Precise: the two versions become more and more alike, to come as close as possible to your taste.\nAbout twenty-five questions for everything, a few minutes. For one setting alone, less than a minute.|
-Preciso: las dos versiones se parecen cada vez más, para acercarse lo máximo a tu gusto.\nUnas veinticinco preguntas para todo, unos minutos. Para un solo ajuste, menos de un minuto.|
-= Go in front of what you want to look at, and stand still.|
-Ponte delante de lo que quieras mirar, y no te muevas.|
 =  |  VRAM %.1f / %.1f GB|
  |  VRAM %.1f / %.1f GB|
 = Off for a moment: %s. It will be tried again.|
@@ -4416,8 +4352,6 @@ DLSS 5 se está iniciando...|
 ¡El juego va fluido! ¿Elegimos también el aspecto?|
 = Shall we set up DLSS 5 for this game?|
 ¿Ajustamos DLSS 5 para este juego?|
-= Colours, light, contrast, skin: two versions of your game again, and you say which is more beautiful. It does not slow the game down. A few minutes.|
-Colores, luz, contraste, piel: otra vez dos versiones de tu juego, y dices cuál es más bonita. No ralentiza el juego. Unos minutos.|
 = DLSS 5 makes the light, the skin and the materials of your game look more real. You are shown pictures of your own game and say which ones you like best: the settings are then made for you. Five to ten minutes.|
 DLSS 5 hace más reales la luz, la piel y los materiales de tu juego. Ves imágenes de tu propio juego y dices cuáles te gustan más: luego todo se ajusta por ti. De cinco a diez minutos.|
 = DLSS 5 is off for now: \"Yes\" switches it on.|
@@ -4452,8 +4386,6 @@ Pregunta %d|
 Mira también esta y luego responde|
 = No difference: noted. Here are two others|
 Sin diferencia: anotado. Aquí tienes otras dos|
-= Noted. Here are two others|
-Anotado. Aquí tienes otras dos|
 = Sync and limit|
 Sincro y límite|
 = For a regular picture|
@@ -4558,20 +4490,12 @@ mantenido: 100 %|
 Ve a un sitio pesado, una ciudad o una multitud: lo que va fluido ahí va fluido en todas partes.|
 = start the test (2 to 3 minutes, without moving)|
 iniciar la prueba (2 a 3 minutos, sin moverte)|
-= neither, both are fine|
-ninguna, las dos me valen|
-= the other one bothers me, keep the one on the screen|
-la otra me molesta, quedarme con la de la pantalla|
 = now the other one|
 ahora la otra|
 = the other one|
 la otra|
 = this one|
 esta|
-= both are fine|
-las dos me valen|
-= only this one|
-solo esta|
 = last step: keep the game smooth|
 último paso: mantener el juego fluido|
 = compare again in another place first|
@@ -4712,8 +4636,6 @@ La memoria de vídeo está llena|
 DLSS 5 sigue con %d pasada(s) en lugar de %d, para que el juego siga fluido.|
 = DLSS 5 works on a smaller picture, so that the game stays smooth.|
 DLSS 5 trabaja con una imagen más pequeña, para que el juego siga fluido.|
-= to \"Save Settings\"|
-a «Guardar ajustes»|
 = Lighter corrections|
 Correcciones más ligeras|
 = What is done beside DLSS 5 on every frame (trails, outlines, light, smoothing) is done on a smaller picture too: about a quarter\nless work for the graphics card. The game's own picture stays whole.\n\nAt 70% where the size of DLSS 5 is set to 70% or less, at 85% up to 85%: there is nothing finer to keep there.\nAbove that, with \"Adjust the size by itself\", only once it has mostly worked at the smaller size, and behind a loading screen.\n\nIf you see something wrong around hair, leaves or people, untick it and compare. Changing it loads DLSS 5 again once: a short stutter.|
@@ -4736,10 +4658,6 @@ Aquí hasta el 200 %. Es el mismo ajuste que en «A mano», donde también está
 Rendimiento (tamaño por encima del 100 %, modelo en segundo plano)|
 = Stopped: DLSS 5 is off|
 Detenido: DLSS 5 está apagado|
-= neither, or the same|
-ninguna de las dos, o igual|
-= Noted: neither. Here are two others|
-Anotado: ninguna de las dos. Aquí tienes otras dos|
 = would save about %.1f ms|
 ahorraría unos %.1f ms|
 = saves about %.1f ms|
@@ -4756,9 +4674,143 @@ en cada imagen, de los %.1f ms que tiene.|
 en cada imagen.|
 = only the skin of the faces: come closer|
 solo la piel de las caras: acércate|
-= Judge the whole picture: the skin of the faces has questions of its own at the end.|
-Juzga la imagen entera: la piel de las caras tiene sus propias preguntas al final.|
-= The whole picture is done. Only the relief of the skin changes now: pores, wrinkles, folds.|
-La imagen entera ya está. Ahora solo cambia el relieve de la piel: poros, arrugas, pliegues.|
-= First the whole picture. The skin of the faces has questions of its own at the end.|
-Primero la imagen entera. La piel de las caras tiene sus propias preguntas al final.|
+= Load a profile|
+Cargar un perfil|
+= changed since, not saved|
+cambiado desde entonces, sin guardar|
+= Four sets of DLSS 5 settings for this game. \"Save Settings\" asks which one to save to.\nFrame generation, the keys and the language are the same for all of them.\nCalibrate and the help with the style save to the one in use.|
+Cuatro conjuntos de ajustes de DLSS 5 para este juego. «Guardar ajustes» pregunta en cuál guardar.\nLa generación de fotogramas, las teclas y el idioma son los mismos para todos.\nCalibrar y la ayuda con el estilo guardan en el que está en uso.|
+= Profile|
+Perfil|
+= today|
+hoy|
+= yesterday|
+ayer|
+= Speed by itself|
+velocidad automática|
+= Save to which profile?|
+¿En qué perfil guardar?|
+= Load which profile?|
+¿Qué perfil cargar?|
+= What is set now:|
+Ajustes actuales:|
+= Empty it|
+Vaciar|
+= Undo: %s as it was before|
+Deshacer: %s como antes|
+= It is back. What is set now has not changed.|
+Ha vuelto. Los ajustes actuales no han cambiado.|
+= It is empty. What is set now has not changed.|
+Está vacío. Los ajustes actuales no han cambiado.|
+= Replace %s?|
+¿Reemplazar %s?|
+= In it now:|
+Contiene ahora:|
+= In its place:|
+En su lugar:|
+= Replace it|
+Reemplazar|
+= Empty %s?|
+¿Vaciar %s?|
+= What you changed is not saved|
+Los cambios no están guardados|
+= To load:|
+Para cargar:|
+= Save to %s first, then load|
+Guardar primero en %s y luego cargar|
+= Load without saving|
+Cargar sin guardar|
+= save|
+guardar|
+= Report, tests|
+Informe, pruebas|
+= \"Help me choose the style\" waits. Close the menu: it goes on where you were.|
+«Ayúdame a elegir el estilo» espera. Cierra el menú: sigue donde estabas.|
+= \"Help me choose\" waits. Close the menu: it goes on where you were.|
+«Ayúdame a elegir» espera. Cierra el menú: sigue donde estabas.|
+= Give it up|
+Dejarlo|
+= Opening the menu only makes it wait.|
+Abrir el menú solo lo pone en espera.|
+= Stay where there is much on the screen, and stand still.|
+Quédate donde haya mucho en pantalla, y no te muevas.|
+= Undo: %s empty again|
+Deshacer: %s vacío de nuevo|
+= Expert mode|
+Modo experto|
+= Ticked: every option there is. Unticked: only those one needs.\nNothing that is set changes, only what is shown.|
+Marcado: todas las opciones. Sin marcar: solo las necesarias.\nNo cambia ningún ajuste, solo lo que se muestra.|
+= All the other settings: tick \"Expert mode\" in the list on the left.|
+Todos los demás ajustes: marca «Modo experto» en la lista de la izquierda.|
+= cleaned|
+limpios|
+= as they are|
+tal cual|
+= Kept: %s|
+Guardado: %s|
+= Noted|
+Anotado|
+= Step %d of %d: |
+Paso %d de %d: |
+= Noted. Here are two others|
+Anotado. Aquí tienes otras dos|
+= Colours, light, contrast, skin: your game in a few versions again, and you say which is the most beautiful. It does not slow the game down. A few minutes.|
+Colores, luz, contraste, piel: otra vez tu juego en varias versiones, y dices cuál es la más bonita. No ralentiza el juego. Unos minutos.|
+= You will see the same picture in a few versions. Which one do you like best?|
+Verás la misma imagen en varias versiones. ¿Cuál prefieres?|
+= closer around what you chose|
+más cerca de tu elección|
+= the other pictures|
+las otras imágenes|
+= Look at the ones with a dot too, then answer|
+Mira también las que tienen un punto y luego responde|
+= One moment: one more is being made|
+Un momento: falta una|
+= how much DLSS 5 changes, with all the rest as you chose it|
+cuánto cambia DLSS 5, con todo lo demás ya elegido|
+= the colours, with all the rest as you chose it|
+los colores, con todo lo demás ya elegido|
+= No difference to be seen? Take whichever you like.|
+¿No ves diferencia? Elige cualquiera.|
+= Keep the lighter one if nothing bothers you in it, no trails and no flicker for example.|
+Quédate con la más ligera si nada te molesta, como estelas o parpadeos.|
+= The faces are for later: they are calibrated in the tab DLSS 5 Style.\nThen everything is explained on the screen, and you answer with the gamepad or the arrow keys. The menu comes back at the end.\nHow many frames per second you want is set in the tab DLSS 5.|
+Las caras son para después: se calibran en la pestaña DLSS 5 Style.\nDespués todo se explica en pantalla y respondes con el mando o con las flechas del teclado. El menú vuelve al final.\nCuántas imágenes por segundo quieres se ajusta en la pestaña DLSS 5.|
+= Your game is shown in several versions, and you choose the most beautiful one each time. The sliders below are then set for you.|
+Tu juego se muestra en varias versiones, y eliges cada vez la más bonita. Los controles de abajo se ajustan después solos.|
+= Calibrate everything|
+Calibración completa|
+= Calibrate the faces|
+Calibrar las caras|
+= Calibrate the style|
+Calibrar el estilo|
+= Style, strength, contrast, colours, relief and outlines, one after the other. 17 questions at most, a few minutes.\nFor each one: four pictures, from the lowest to the highest, then three closer around your choice, then three closer still.\nIt all begins at 100%, whatever you had set. At the end you compare with what you had, and keep the one you like.\nIt does not slow the game down. Do \"Help me choose\" first, in the tab DLSS 5 Lab: it changes the picture too.|
+Estilo, fuerza, contraste, colores, relieve y contornos, uno tras otro. 17 preguntas como máximo, unos minutos.\nPara cada uno: 4 imágenes, de menos a más, luego 3 más cerca de tu elección, y luego 3 aún más cerca.\nTodo empieza en 100 %, sea cual sea tu ajuste. Al final comparas con lo que tenías y te quedas con lo que prefieras.\nNo ralentiza el juego. Haz primero «Ayúdame a elegir», en la pestaña DLSS 5 Lab: también cambia la imagen.|
+= Only the relief of the skin: pores, wrinkles, folds. 4 questions at most, less than a minute.\nYou show a face on the screen, close and well lit. Do it after \"Calibrate everything\".|
+Solo el relieve de la piel: poros, arrugas, pliegues. 4 preguntas como máximo, menos de un minuto.\nMuestras una cara de cerca y bien iluminada. Hazlo después de «Calibración completa».|
+= Show a face on the screen, close and well lit, then touch nothing.|
+Muestra una cara de cerca y bien iluminada, y no toques nada.|
+= Choose a beautiful place, with light and colours, then touch nothing.|
+Elige un lugar bonito, con luz y colores, y no toques nada.|
+= A close conversation or the photo mode of the game are ideal.|
+Un diálogo de cerca o el modo foto del juego son ideales.|
+= A landscape or a well lit room: anything that looks like your game.|
+Un paisaje o una sala bien iluminada: algo típico de tu juego.|
+= Look at the skin only: pores, wrinkles, folds.|
+Mira solo la piel: poros, arrugas, pliegues.|
+= Look at the whole picture, not at the faces: they are calibrated on their own.|
+Mira el conjunto de la imagen, no las caras: se calibran aparte.|
+= From the lowest to the highest, then closer and closer around the one you chose. It all begins at 100%: at the end you compare with what you had before.|
+De menos a más, y luego cada vez más cerca de tu elección. Todo empieza en 100 %: al final comparas con lo que tenías.|
+= The calibration of the style waits. Close the menu: it goes on where you were.|
+La calibración del estilo espera. Cierra el menú: sigue donde estabas.|
+= You preferred the settings you began with: nothing changes.|
+Has preferido tus ajustes iniciales: no cambia nada.|
+= No skin was seen on this picture.|
+No se ha visto piel en esta imagen.|
+= No difference was seen on this picture.|
+No se ha visto diferencia en esta imagen.|
+= Nothing changes. Show a face closer, and try again.|
+No cambia nada. Muestra una cara más de cerca y vuelve a probar.|
+= Nothing changes. Try again in another place.|
+No cambia nada. Vuelve a probar en otro lugar.|

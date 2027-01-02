@@ -485,6 +485,7 @@ bool Config::Reload(std::filesystem::path iniPath)
             DlssNrFlipKey.set_from_config(readInt("DlssNr", "FlipKey"));
             DlssNrFollowFirstPass.set_from_config(readBool("DlssNr", "FollowFirstPass"));
             DlssNrTestTools.set_from_config(readBool("DlssNr", "TestTools"));
+            DlssNrProfile.set_from_config(readInt("DlssNr", "Profile"));
             DlssNrCleanTurns.set_from_config(readBool("DlssNr", "CleanTurns"));
             DlssNrSteadyLight.set_from_config(readBool("DlssNr", "SteadyLight"));
             DlssNrLighter.set_from_config(readBool("DlssNr", "LighterCorrections"));
@@ -751,6 +752,7 @@ bool Config::Reload(std::filesystem::path iniPath)
             ShowFps.set_from_config(readBool("Menu", "ShowFps"));
             UseHQFont.set_from_config(readBool("Menu", "UseHQFont"));
             MenuLanguage.set_from_config(readInt("Menu", "Language"));
+            MenuExpert.set_from_config(readBool("Menu", "ExpertMode"));
             MenuTutorial.set_from_config(readBool("Menu", "Tutorial"));
             MenuTutorialStep.set_from_config(readInt("Menu", "TutorialStep"));
             DisableSplash.set_from_config(readBool("Menu", "DisableSplash"));
@@ -2132,6 +2134,7 @@ bool Config::SaveIni()
     ini.SetValue("DlssNr", "FirstPassHalf", GetBoolValue(Instance()->DlssNrFirstPassHalf.value_for_config()).c_str());
     ini.SetValue("DlssNr", "FirstPassRatio", GetFloatValue(Instance()->DlssNrFirstPassRatio.value_for_config()).c_str());
     ini.SetValue("DlssNr", "FollowFirstPass", GetBoolValue(Instance()->DlssNrFollowFirstPass.value_for_config()).c_str());
+    ini.SetValue("DlssNr", "Profile", GetIntValue(Instance()->DlssNrProfile.value_for_config()).c_str());
     ini.SetValue("DlssNr", "TestTools", GetBoolValue(Instance()->DlssNrTestTools.value_for_config()).c_str());
     ini.SetValue("DlssNr", "CleanTurns", GetBoolValue(Instance()->DlssNrCleanTurns.value_for_config()).c_str());
     ini.SetValue("DlssNr", "SteadyLight", GetBoolValue(Instance()->DlssNrSteadyLight.value_for_config()).c_str());
@@ -2405,6 +2408,7 @@ bool Config::SaveIni()
         ini.SetValue("Menu", "ShowFps", GetBoolValue(Instance()->ShowFps.value_for_config()).c_str());
         ini.SetValue("Menu", "UseHQFont", GetBoolValue(Instance()->UseHQFont.value_for_config()).c_str());
         ini.SetValue("Menu", "Language", GetIntValue(Instance()->MenuLanguage.value_for_config()).c_str());
+        ini.SetValue("Menu", "ExpertMode", GetBoolValue(Instance()->MenuExpert.value_for_config()).c_str());
         ini.SetValue("Menu", "Tutorial", GetBoolValue(Instance()->MenuTutorial.value_for_config()).c_str());
         ini.SetValue("Menu", "TutorialStep", GetIntValue(Instance()->MenuTutorialStep.value_for_config()).c_str());
         ini.SetValue("Menu", "DisableSplash", GetBoolValue(Instance()->DisableSplash.value_for_config()).c_str());

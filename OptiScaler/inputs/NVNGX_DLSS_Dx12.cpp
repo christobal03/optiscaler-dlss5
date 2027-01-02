@@ -751,8 +751,7 @@ static NVSDK_NGX_Result TryCreateOptiFeature(ID3D12GraphicsCommandList* InCmdLis
     }
 
     // Restore root signatures
-    if (shouldRestoreSigs)
-        D3D12Hooks::RestoreRoot(InCmdList);
+    D3D12Hooks::RestoreRoot(InCmdList); // it knows whether to
 
     D3D12Hooks::SetRootSignatureTracking(true);
 
@@ -1105,8 +1104,7 @@ static NVSDK_NGX_Result TryEvaluateOptiFeature(ID3D12GraphicsCommandList* InCmdL
 
         if (ctxData.changeBackendCounter != 0 || !successfulPhase)
         {
-            if (shouldRestoreSigs)
-                D3D12Hooks::RestoreRoot(InCmdList);
+            D3D12Hooks::RestoreRoot(InCmdList); // it knows whether to
 
             D3D12Hooks::SetRootSignatureTracking(true);
             return NVSDK_NGX_Result_Success;
@@ -1117,8 +1115,7 @@ static NVSDK_NGX_Result TryEvaluateOptiFeature(ID3D12GraphicsCommandList* InCmdL
     {
         LOG_DEBUG("trying to use released handle, returning NVSDK_NGX_Result_Success");
 
-        if (shouldRestoreSigs)
-            D3D12Hooks::RestoreRoot(InCmdList);
+        D3D12Hooks::RestoreRoot(InCmdList); // it knows whether to
 
         D3D12Hooks::SetRootSignatureTracking(true);
         return NVSDK_NGX_Result_Success;
@@ -1145,8 +1142,7 @@ static NVSDK_NGX_Result TryEvaluateOptiFeature(ID3D12GraphicsCommandList* InCmdL
 
         state.changeBackend[handleId] = true;
 
-        if (shouldRestoreSigs)
-            D3D12Hooks::RestoreRoot(InCmdList);
+        D3D12Hooks::RestoreRoot(InCmdList); // it knows whether to
 
         D3D12Hooks::SetRootSignatureTracking(true);
 
@@ -1181,8 +1177,7 @@ static NVSDK_NGX_Result TryEvaluateOptiFeature(ID3D12GraphicsCommandList* InCmdL
     }
 
     // Restore root signatures
-    if (shouldRestoreSigs)
-        D3D12Hooks::RestoreRoot(InCmdList);
+    D3D12Hooks::RestoreRoot(InCmdList); // it knows whether to
 
     D3D12Hooks::SetRootSignatureTracking(true);
 

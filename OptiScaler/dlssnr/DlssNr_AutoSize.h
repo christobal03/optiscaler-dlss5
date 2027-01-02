@@ -58,6 +58,9 @@ class SizeController
         return Move(_floor);
     }
 
+    // Behind a loading, as Speed does (DlssNr_Auto.h). True when the level has changed.
+    bool Begin(int level) { return std::min(level, _floor) > _level && Move(std::min(level, _floor)); }
+
     // load: percent, negative when unknown. modelMs: what DLSS 5 takes of a frame on average, at the size of now. ratio(level): what a pass costs at
     // that level against the one of now. mayGrow: Speed is back where it was set. late: frames come late, whatever the load is, and it is the
     // passes (DlssNr_Even.h). fits: the longest frame would still be short enough one level up. True when the level has changed.

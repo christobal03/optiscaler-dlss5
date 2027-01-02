@@ -10,6 +10,7 @@
 #include <Xinput.h>
 #include <bit>
 #include <unordered_map>
+#include <utility>
 
 // [OptiScaler] in imgui_widgets.cpp: the slider that is steered to, each frame it is drawn. True: it was changed here.
 extern bool (*GImGuiSliderSteered)(ImGuiID id, ImGuiDataType type, void* data, const char* label, const char* format);
@@ -22,10 +23,11 @@ static WORD g_was = 0;      // the buttons, a frame ago
 static bool g_last = false; // the gamepad was used later than the keyboard and the mouse
 static bool g_open = false;
 static bool g_wantsClosed = false, g_wantsFocus = false;
-static bool g_wantsSave = false; // to the button that saves: it is at the very end of every tab
+static bool g_wantsSave = false; // as the button that saves, at the very end of every tab
 static bool g_showFocus = false; // and it is seen where that is
 static int g_tab = 0;
 static bool g_aside = false;
+static float g_hintsTop = 0.0f; // where the line with the buttons begins, as it was last drawn
 
 static bool g_capturing = false;
 static WORD g_captured = 0;
@@ -463,17 +465,34 @@ void ThisTab()
     ImGui::SetNavCursorVisible(true);
 }
 
-void ThisSaves()
+void Mark(const void* of)
 {
-    if (!g_wantsSave)
+    ImGuiWindow* window = ImGui::GetCurrentWindow();
+
+    if (window->SkipItems)
         return;
 
-    g_wantsSave = false;
-    ImGuiContext& g = *ImGui::GetCurrentContext();
-    ImGui::FocusWindow(g.CurrentWindow);
-    ImGui::SetNavID(g.LastItemData.ID, ImGuiNavLayer_Main, g.CurrentFocusScopeId, ImGui::WindowRectAbsToRel(g.CurrentWindow, g.LastItemData.Rect));
-    ImGui::SetNavCursorVisible(true);
+    constexpr const char* kMark = "(?)";
+    const ImGuiID id = window->GetID(of);
+    const ImVec2 pos(window->DC.CursorPos.x, window->DC.CursorPos.y + window->DC.CurrLineTextBaseOffset), size = ImGui::CalcTextSize(kMark);
+    const ImRect box(pos, ImVec2(pos.x + size.x, pos.y + size.y));
+    ImGui::ItemSize(size, 0.0f);
+    // What cannot be changed just now can be read about all the same.
+    ImGui::PushItemFlag(ImGuiItemFlags_Disabled, false);
+
+    if (ImGui::ItemAdd(box, id))
+    {
+        ImGui::ItemHoverable(box, id, ImGui::GetCurrentContext()->LastItemData.ItemFlags);
+        ImGui::RenderNavCursor(box, id);
+        ImGui::GetWindowDrawList()->AddText(pos, ImGui::GetColorU32(ImGuiCol_TextDisabled), kMark);
+    }
+
+    ImGui::PopItemFlag();
 }
+
+bool WantsSave() { return std::exchange(g_wantsSave, false); }
+
+bool PressedY() { return g_open && !g_aside && Pressed(XINPUT_GAMEPAD_Y); }
 
 void TabChosen()
 {
@@ -487,6 +506,8 @@ bool Aside() { return g_open && g_aside; }
 
 void Closed() { g_aside = false; }
 
+float HintsTop() { return g_hintsTop; }
+
 void Draw(float scale, float textSize)
 {
     if (Aside())
@@ -499,6 +520,10 @@ void Draw(float scale, float textSize)
     if (Panel::Begin("OptiPadHints", 0.993f, 0.96f, textSize, true, Aside() ? 0.6f : 0.9f))
     {
         ImGui::BringWindowToDisplayFront(ImGui::GetCurrentWindow());
+
+        if (!Aside())
+            g_hintsTop = ImGui::GetWindowPos().y;
+
         std::vector<Panel::Press> keys;
         auto say = [&](const std::string& what, const char* does) { keys.push_back({ what, Lang::T(does) }); };
 
@@ -533,7 +558,7 @@ void Draw(float scale, float textSize)
             if (!held)
             {
                 say("LB|RB", "tabs");
-                say("Select", "to \"Save Settings\"");
+                say("Select", "save");
                 say("B", "back, close");
             }
         }

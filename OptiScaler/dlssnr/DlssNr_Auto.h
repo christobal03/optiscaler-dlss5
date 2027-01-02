@@ -154,6 +154,9 @@ class Controller
         return true;
     }
 
+    // Behind a loading, where what was held before is known (DlssNr_Held.h): from there, and down again as from anywhere. True when it has changed.
+    bool Begin(int pace) { return Known(pace) > _pace && Move(Known(pace)); }
+
     // About once a second. load: percent, negative when unknown. modelMs: what a frame with the model costs the
     // GPU more than one without. apart: the lowest Speed above 1 that leaves each model pass a frame of its own (Spread
     // passes); those under it are passed over. minPace: the Speed it always comes back to. stay: not lower just now, whatever room there is

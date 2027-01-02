@@ -25,8 +25,13 @@ int TabStep();
 void FocusHere();
 // Right after the tab that is shown, in the list of them: where left leads to when nothing else is left of where one was.
 void ThisTab();
-// Right after the button that saves: Select goes there.
-void ThisSaves();
+// Select: as the button that saves. Said once.
+bool WantsSave();
+// Just now, in a window of ours: on what it stands there.
+bool PressedY();
+// The "(?)" beside an option: something to go to, left and right, and not only for the mouse. ImGui::IsItemHovered() right after it says
+// whether it is to be read.
+void Mark(const void* of);
 // A tab was taken from the list of them: on to what is in it, if that was not done with the mouse.
 void TabChosen();
 
@@ -35,6 +40,9 @@ bool Aside();
 
 // After the menu, before the end of the frame: what each button does, or the one line that is left while the menu is aside.
 void Draw(float scale, float textSize);
+
+// Where that begins: the menu ends above it. 0: not drawn yet.
+float HintsTop();
 
 // Closed another way than by the gamepad.
 void Closed();

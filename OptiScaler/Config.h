@@ -33,6 +33,8 @@ template <class T, HasDefaultValue defaultState = WithDefault> class CustomOptio
     {
     }
 
+    const T& default_value() const { return _defaultValue; }
+
     // Prevents a change from being saved to ini
     constexpr void set_volatile_value(const T& value)
     {
@@ -555,6 +557,7 @@ class Config
     CustomOptional<int> DlssNrCalibrateFrameGen { 0 };  // frames on the screen for each one drawn; 0: as it is found
     // Real speed, frame rate, GPU load and evenness of the frames, on screen while playing.
     CustomOptional<bool> DlssNrStatusLine { true };
+    CustomOptional<int> DlssNrProfile { 1 }; // the one in use, of the four of this game (dlssnr/DlssNr_Profiles.h)
     // The edit cache takes everything further than 1 / this times the picture's typical distance for one surface:
     // distant leaves against the sky otherwise change side with every jitter. 0 = the game's depth as it is.
     CustomOptional<float> DlssNrCacheFarMerge { 0.4f };
@@ -1071,6 +1074,7 @@ class Config
     CustomOptional<float> MenuRounding { 8.0f };
     CustomOptional<bool> UseHQFont { true };
     CustomOptional<int> MenuLanguage { -1 }; // menu/Language.h; -1: the one of Windows, where there is a table for it
+    CustomOptional<bool> MenuExpert { false };   // everything there is, and not only what is needed
     CustomOptional<bool> MenuTutorial { true };  // who opens this for the first time is taken by the hand (DlssNr_Menu.cpp)
     CustomOptional<int> MenuTutorialStep { -1 }; // how far that has come: 0 nothing, 1 DLSS 5 Lab, 2 the style too; -1 by what is set
     CustomOptional<bool> DisableSplash { false };
@@ -1486,6 +1490,7 @@ class Config
 
     bool LoadFromPath(const wchar_t* InPath);
     bool SaveIni();
+    std::filesystem::path IniPath() const { return absoluteFileName; }
     bool SaveXeFG();
     bool SaveTutorial();
 

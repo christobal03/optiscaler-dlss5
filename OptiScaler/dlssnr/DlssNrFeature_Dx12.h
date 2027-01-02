@@ -7,6 +7,7 @@
 #include <dlssnr/DlssNr_Guard.h>
 #include <dlssnr/DlssNr_Gains.h>
 #include <dlssnr/DlssNr_Hurry.h>
+#include <dlssnr/DlssNr_Held.h>
 #include <dlssnr/DlssNr_Costs.h>
 #include <dlssnr/DlssNr_Calibrate.h>
 #include <dlssnr/DlssNr_LabLook.h>
@@ -297,6 +298,8 @@ std::string CycleTrail(::Config* config);
 // The last setting that was changed, between what it was and what it is now. Watch: every frame. Flip: the key, returns
 // what to show on screen.
 void WatchFlip(::Config* config);
+// What was just saved by itself goes to the profile in use too (DlssNr_Menu.cpp). Not with any lock of Auto held.
+void ProfileKeeps(::Config* config);
 std::string FlipLast(::Config* config);
 std::string FlipName(); // empty when nothing was changed
 
