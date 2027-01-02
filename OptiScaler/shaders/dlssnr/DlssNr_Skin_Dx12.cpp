@@ -51,7 +51,8 @@ cbuffer C : register(b0)
     float2 Model; uint2 MotionSize;
     float2 MvToUv; float Age; float Restart;
     float WhiteInv; float Dark; float Strength; float Colour;
-    float Soft; float Radius; float Show; float TokenRestart;
+    float Soft; float Radius; float Show; float TokenSince;
+    uint2 Less; float Follow; float Pad;
 };
 Texture2D<float4> T0 : register(t0);
 Texture2D<float4> T1 : register(t1);
@@ -60,6 +61,7 @@ Texture2D<float4> T3 : register(t3);
 Texture2D<float4> T4 : register(t4);
 RWTexture2D<float4> Out0 : register(u0);
 RWByteAddressBuffer Scores : register(u1);
+RWTexture2D<float4> Out1 : register(u2);
 SamplerState Linear : register(s0);
 
 static const float3 kLuma = float3(0.2126, 0.7152, 0.0722);
@@ -110,10 +112,18 @@ void Token(uint3 id : SV_DispatchThreadID)
         [unroll] for (int x = 0; x < 4; ++x)
             sum += Seen(T0.SampleLevel(Linear, saturate(lerp(first, last, (float2(x, y) + 0.5) / 4.0) / Model - by) * part, 0).rgb);
 
-    float raw = asfloat(Scores.Load((id.y * Tokens.x + id.x) * 4)), was = T2.Load(int3(id.xy, 0)).a;
+    float raw = asfloat(Scores.Load((id.y * Tokens.x + id.x) * 4));
+    float2 from = centre + mv * TokenSince;
 
-    if (TokenRestart < 0.5)
-        raw += (was - raw) * 0.94 * (1.0 - smoothstep(0.15, 0.4, abs(raw - was))) * (1.0 - smoothstep(0.5, 2.0, length(mv * Model)));
+    // Where things move it goes along with them, and is held to less firmly.
+    if (TokenSince > 0.5 && all(from >= 0.0) && all(from <= 1.0))
+    {
+        float2 size;
+        T2.GetDimensions(size.x, size.y);
+        float2 at = clamp(from * Model / 16.0, 0.5, float2(Tokens) - 0.5);
+        float was = T2.SampleLevel(Linear, at / size, 0).a;
+        raw += (was - raw) * lerp(0.94, 0.75, smoothstep(0.5, 2.0, length(mv * Model))) * (1.0 - smoothstep(0.15, 0.4, abs(raw - was)));
+    }
 
     Out0[id.xy] = float4(sum / 16.0, raw);
 }
@@ -216,7 +226,73 @@ float3 Softened(float2 centre, float3 pixel, float by)
     return lerp(pixel, sum / weights + (0.6 - 0.45 * saturate(Soft * 2.0 - 1.0)) * (pixel - low), by);
 }
 
-// T0 edited, T1 game, T2 the skin.
+float3 Logs(Texture2D<float4> t, float2 at)
+{
+    return log2(max(t.SampleLevel(Linear, clamp(at, 0.5, float2(Size) - 0.5) / Whole(t), 0).rgb, 0.0) + Dark);
+}
+
+// T0 edited, T1 game, T2 the skin, T3 motion, T4 these a frame before. The model changes its mind about the light of a face from one run to the
+// next, in patches as large as its tokens, and the more where things move. What it does to the skin is followed slowly, then, along with the
+// motion. All by how much of it is skin.
+[numthreads(8, 8, 1)]
+void Hold(uint3 id : SV_DispatchThreadID)
+{
+    if (any(id.xy >= Less)) return;
+
+    float4 sum = 0.0;
+
+    [unroll] for (int k = 0; k < 4; ++k)
+    {
+        float2 at = float2(id.xy * 4) + 1.0 + 2.0 * float2(k & 1, k >> 1);
+        float m = T2.SampleLevel(Linear, clamp(at, 0.5, float2(Size) - 0.5) / float2(Size), 0).r;
+
+        [branch] if (m > 0.004)
+            sum += float4(clamp(Logs(T0, at) - Logs(T1, at), -4.0, 4.0), 1.0) * m;
+    }
+
+    if (sum.a < 0.02)
+    {
+        Out0[id.xy] = 0.0;
+        Out1[id.xy] = 0.0;
+        return;
+    }
+
+    float3 now = sum.rgb / sum.a, held = now;
+    float2 uv = (float2(id.xy * 4) + 2.0) / float2(Size), q = uv + Moved(T3, uv);
+
+    if (Restart < 0.5 && all(q >= 0.0) && all(q <= 1.0))
+    {
+        float4 was = T4.SampleLevel(Linear, clamp(q * float2(Size) / 4.0, 0.5, float2(Less) - 0.5) / float2(Less), 0);
+
+        if (was.a > 0.02)
+            held = lerp(clamp(was.rgb / was.a, now - 0.5, now + 0.5), now, Follow);
+    }
+
+    float part = sum.a * 0.25;
+    Out0[id.xy] = float4(held * part, part);
+    Out1[id.xy] = float4((held - now) * part, part);
+}
+
+// T0 how far that is from what it did on this frame. The features of the face, which are finer, are left as they are.
+[numthreads(8, 8, 1)]
+void Even(uint3 id : SV_DispatchThreadID)
+{
+    if (any(id.xy >= Less)) return;
+
+    float part = T0.Load(int3(id.xy, 0)).a;
+    float4 sum = 0.0;
+
+    [branch] if (part > 0.0)
+    {
+        [unroll] for (int y = -2; y <= 2; ++y)
+            [unroll] for (int x = -2; x <= 2; ++x)
+                sum += T0.Load(int3(clamp(int2(id.xy) + int2(x, y) * 2, 0, int2(Less) - 1), 0)) * exp(-0.5 * float(x * x + y * y));
+    }
+
+    Out0[id.xy] = sum.a > 0.0 ? float4(sum.rgb / sum.a * part, part) : 0.0;
+}
+
+// T0 edited, T1 game, T2 the skin, T3 what the model has too much or too little of on this frame.
 [numthreads(8, 8, 1)]
 void Apply(uint3 id : SV_DispatchThreadID)
 {
@@ -242,7 +318,11 @@ void Apply(uint3 id : SV_DispatchThreadID)
     // What DLSS 5 has made of the pixel, in its light and in its colour: more of it or less.
     float3 g = max(T1.Load(int3(id.xy, 0)).rgb, 0.0) + Dark, by = log2((c + Dark) / g);
     float light = log2(dot(c + Dark, kLuma) / dot(g, kLuma));
-    float3 more = clamp(light * (Strength - 1.0) + (by - light) * (Colour - 1.0), -2.0, 2.0) * m;
+    float4 late = T3.SampleLevel(Linear, clamp((float2(id.xy) + 0.5) / 4.0, 0.5, float2(Less) - 0.5) / float2(Less), 0);
+    float3 d = late.a > 0.004 ? late.rgb / late.a : 0.0;
+    float dark = log2(dot((c + Dark) * exp2(d), kLuma) / dot(c + Dark, kLuma));
+    by += d, light += dark;
+    float3 more = clamp(d + light * (Strength - 1.0) + (by - light) * (Colour - 1.0), -2.0, 2.0) * m;
 
     if (any(abs(more) > 0.002))
         result = max((result + Dark) * exp2(more) - Dark, 0.0);
@@ -315,7 +395,7 @@ static void SkinWritten(ID3D12GraphicsCommandList* list, ID3D12Resource* r)
 
 DlssNrSkin_Dx12::~DlssNrSkin_Dx12()
 {
-    IUnknown* all[] = { _dumpPso[0], _dumpPso[1], _dump, _dumpBack, _readRoot, _root, _readPso, _pso[0], _pso[1], _pso[2], _heap, _scores[0], _scores[1], _token[0], _token[1], _mask[0], _mask[1] };
+    IUnknown* all[] = { _dumpPso[0], _dumpPso[1], _dump, _dumpBack, _readRoot, _root, _readPso, _pso[0], _pso[1], _pso[2], _pso[3], _pso[4], _held[0], _held[1], _late[0], _late[1], _heap, _scores[0], _scores[1], _token[0], _token[1], _mask[0], _mask[1] };
 
     for (IUnknown* u : all)
         if (u != nullptr)
@@ -384,13 +464,15 @@ bool DlssNrSkin_Dx12::Init(ID3D12Device* device)
     if (!pipeline(weights + ";\n" + kSkinReadHlsl, "Read", _readRoot, &_readPso))
         return false;
 
-    D3D12_DESCRIPTOR_RANGE ranges[2] {};
+    // u1 is the numbers', in the root.
+    D3D12_DESCRIPTOR_RANGE ranges[3] {};
     ranges[0] = { D3D12_DESCRIPTOR_RANGE_TYPE_SRV, kSrvs, 0, 0, 0 };
-    ranges[1] = { D3D12_DESCRIPTOR_RANGE_TYPE_UAV, kUavs, 0, 0, kSrvs };
+    ranges[1] = { D3D12_DESCRIPTOR_RANGE_TYPE_UAV, 1, 0, 0, kSrvs };
+    ranges[2] = { D3D12_DESCRIPTOR_RANGE_TYPE_UAV, 1, 2, 0, kSrvs + 1 };
 
     D3D12_ROOT_PARAMETER params[3] {};
     params[0].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
-    params[0].DescriptorTable = { 2, ranges };
+    params[0].DescriptorTable = { 3, ranges };
     params[1].ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS;
     params[1].Constants = { 0, 0, sizeof(Constants) / 4 };
     params[2].ParameterType = D3D12_ROOT_PARAMETER_TYPE_UAV;
@@ -405,9 +487,9 @@ bool DlssNrSkin_Dx12::Init(ID3D12Device* device)
     if (!signature({ 3, params, 1, &smooth, D3D12_ROOT_SIGNATURE_FLAG_NONE }, &_root))
         return false;
 
-    const char* entries[3] = { "Token", "Lay", "Apply" };
+    const char* entries[] = { "Token", "Lay", "Apply", "Hold", "Even" };
 
-    for (int i = 0; i < 3; ++i)
+    for (int i = 0; i < (int) std::size(entries); ++i)
         if (!pipeline(kSkinHlsl, entries[i], _root, &_pso[i]))
             return false;
 
@@ -541,7 +623,14 @@ bool DlssNrSkin_Dx12::Create(unsigned int width, unsigned int height)
         if (t == nullptr && !SkinTexture(_device, 512, 512, DXGI_FORMAT_R16G16B16A16_FLOAT, &t))
             return false;
 
-    return SkinTexture(_device, width, height, DXGI_FORMAT_R16_FLOAT, &_mask[0]) && SkinTexture(_device, width, height, DXGI_FORMAT_R16_FLOAT, &_mask[1]);
+    if (!SkinTexture(_device, width, height, DXGI_FORMAT_R16_FLOAT, &_mask[0]) || !SkinTexture(_device, width, height, DXGI_FORMAT_R16_FLOAT, &_mask[1]))
+        return false;
+
+    for (ID3D12Resource** r : { &_held[0], &_held[1], &_late[0], &_late[1] })
+        if (!SkinTexture(_device, (width + 3) / 4, (height + 3) / 4, DXGI_FORMAT_R16G16B16A16_FLOAT, r))
+            return false;
+
+    return true;
 }
 
 void DlssNrSkin_Dx12::Read(ID3D12GraphicsCommandList* list, const DlssNrSkinRead::Found& found, unsigned int modelWidth, unsigned int modelHeight,
@@ -617,7 +706,7 @@ void DlssNrSkin_Dx12::Run(ID3D12GraphicsCommandList* list, const Frame& f)
     cpu.ptr += (SIZE_T) base * step;
     gpu.ptr += (UINT64) base * step;
 
-    auto views = [&](std::initializer_list<ID3D12Resource*> reads, ID3D12Resource* write)
+    auto views = [&](std::initializer_list<ID3D12Resource*> reads, ID3D12Resource* write, ID3D12Resource* second = nullptr)
     {
         for (UINT i = 0; i < kSrvs; ++i)
         {
@@ -631,11 +720,14 @@ void DlssNrSkin_Dx12::Run(ID3D12GraphicsCommandList* list, const Frame& f)
             cpu.ptr += step;
         }
 
-        D3D12_UNORDERED_ACCESS_VIEW_DESC u {};
-        u.Format = SkinViewFormat(write->GetDesc().Format);
-        u.ViewDimension = D3D12_UAV_DIMENSION_TEXTURE2D;
-        _device->CreateUnorderedAccessView(write, nullptr, &u, cpu);
-        cpu.ptr += step;
+        for (ID3D12Resource* r : { write, second })
+        {
+            D3D12_UNORDERED_ACCESS_VIEW_DESC u {};
+            u.Format = r != nullptr ? SkinViewFormat(r->GetDesc().Format) : DXGI_FORMAT_R16G16B16A16_FLOAT;
+            u.ViewDimension = D3D12_UAV_DIMENSION_TEXTURE2D;
+            _device->CreateUnorderedAccessView(r, nullptr, &u, cpu);
+            cpu.ptr += step;
+        }
     };
 
     // Of another size than before: nothing of before is of any use.
@@ -645,7 +737,9 @@ void DlssNrSkin_Dx12::Run(ID3D12GraphicsCommandList* list, const Frame& f)
     const int was = _now, now = 1 - _now;
     views({ f.game, f.motion, _token[1 - tokenNow] }, _token[tokenNow]);
     views({ f.game, f.motion, _token[tokenNow], _mask[was] }, _mask[now]);
-    views({ f.edited, f.game, _mask[now] }, f.target);
+    views({ f.edited, f.game, _mask[now], _late[1] }, f.target);
+    views({ f.edited, f.game, _mask[now], f.motion, _held[was] }, _held[now], _late[0]);
+    views({ _late[0] }, _late[1]);
 
     Constants c {};
     c.size[0] = _w, c.size[1] = _h;
@@ -655,7 +749,12 @@ void DlssNrSkin_Dx12::Run(ID3D12GraphicsCommandList* list, const Frame& f)
     c.mvToUv[0] = f.mvToUvX, c.mvToUv[1] = f.mvToUvY;
     c.age = (float) std::min(f.frame - got.frame, 8u);
     c.restart = f.restart || _fresh ? 1.0f : 0.0f;
-    c.tokenRestart = f.restart || _tokenFresh || other ? 1.0f : 0.0f;
+    c.tokenSince = f.restart || _tokenFresh || other ? 0.0f : (float) std::clamp(got.frame - _tokenFrame, 1u, 30u);
+    c.less[0] = (_w + 3) / 4, c.less[1] = (_h + 3) / 4;
+    // A third of a second, whatever the rate.
+    const auto time = std::chrono::steady_clock::now();
+    c.follow = 1.0f - (float) std::exp(-std::clamp(std::chrono::duration<double>(time - _ranAt).count(), 0.002, 0.1) / 0.35);
+    _ranAt = time;
     c.whiteInv = f.white > 0.0f ? 1.0f / f.white : 0.0f;
     c.dark = std::max(f.dark, 1e-7f);
     c.strength = f.strength, c.colour = f.colour, c.soft = f.soft;
@@ -671,7 +770,7 @@ void DlssNrSkin_Dx12::Run(ID3D12GraphicsCommandList* list, const Frame& f)
     auto run = [&](int pso, UINT set, UINT width, UINT height)
     {
         list->SetComputeRootDescriptorTable(0, { gpu.ptr + (UINT64) set * (kSrvs + kUavs) * step });
-        list->SetPipelineState(pso < 3 ? _pso[pso] : _dumpPso[1]);
+        list->SetPipelineState(pso < 0 ? _dumpPso[1] : _pso[pso]);
         list->Dispatch((width + 7) / 8, (height + 7) / 8, 1);
     };
 
@@ -686,7 +785,20 @@ void DlssNrSkin_Dx12::Run(ID3D12GraphicsCommandList* list, const Frame& f)
     SkinBarrier(list, _mask[was], kSkinRest, kSkinRead);
     run(1, 1, _w, _h);
     SkinBarrier(list, _mask[now], kSkinRest, kSkinRead);
+
+    if (!f.show)
+    {
+        SkinBarrier(list, _held[was], kSkinRest, kSkinRead);
+        run(3, 3, c.less[0], c.less[1]);
+        SkinBarrier(list, _held[was], kSkinRead, kSkinRest);
+        SkinBarrier(list, _late[0], kSkinRest, kSkinRead);
+        run(4, 4, c.less[0], c.less[1]);
+        SkinBarrier(list, _late[0], kSkinRead, kSkinRest);
+    }
+
+    SkinBarrier(list, _late[1], kSkinRest, kSkinRead);
     run(2, 2, _w, _h);
+    SkinBarrier(list, _late[1], kSkinRead, kSkinRest);
     SkinBarrier(list, _mask[now], kSkinRead, kSkinRest);
     SkinBarrier(list, _mask[was], kSkinRead, kSkinRest);
     SkinBarrier(list, _token[tokenNow], kSkinRead, kSkinRest);
@@ -694,7 +806,7 @@ void DlssNrSkin_Dx12::Run(ID3D12GraphicsCommandList* list, const Frame& f)
     if (_dumping == Dumping::Picture && f.frame == _dumpFrame)
     {
         list->SetComputeRootUnorderedAccessView(2, _dump->GetGPUVirtualAddress());
-        run(3, 1, _dumpOf.cols * 8, _dumpOf.rows * 8);
+        run(-1, 1, _dumpOf.cols * 8, _dumpOf.rows * 8);
         SkinBarrier(list, _dump, kSkinRest, D3D12_RESOURCE_STATE_COPY_SOURCE);
         list->CopyBufferRegion(_dumpBack, 0, _dump, 0, (UINT64) _dumpOf.Tokens() * (256 + 64 * 4));
         SkinBarrier(list, _dump, D3D12_RESOURCE_STATE_COPY_SOURCE, kSkinRest);
@@ -707,5 +819,9 @@ void DlssNrSkin_Dx12::Run(ID3D12GraphicsCommandList* list, const Frame& f)
 
     _now = now, _tokenNow = tokenNow;
     _tokenCols = got.cols, _tokenRows = got.rows;
+
+    if (token)
+        _tokenFrame = got.frame;
+
     _fresh = _tokenFresh = _new = false;
 }

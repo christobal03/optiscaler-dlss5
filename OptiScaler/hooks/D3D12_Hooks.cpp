@@ -1,6 +1,8 @@
 #include "pch.h"
 #include "D3D12_Hooks.h"
 #include <dlssnr/DlssNr_Weights.h>
+#include <dlssnr/DlssNr_OursTaken.h>
+#include <intrin.h>
 #include <dlssnr/DlssNr_ExposureScan.h>
 #include <dlssnr/DlssNr_GpuTrace.h>
 #include "Sampler_Overrides.h"
@@ -1895,6 +1897,11 @@ static HRESULT hkCreateCommittedResource(ID3D12Device* device, const D3D12_HEAP_
     if (SUCCEEDED(created) && ppvResource != nullptr)
     {
         DlssNr::Weights::Made(device, pHeapProperties, pDesc, (ID3D12Resource*) *ppvResource);
+
+        // With [DlssNr] MemoryReport: what we take ourselves, as it is made.
+        if (pDesc != nullptr && pHeapProperties != nullptr && pHeapProperties->Type == D3D12_HEAP_TYPE_DEFAULT && Config::Instance()->DlssNrMemoryReport.value_or_default())
+            DlssNr::NoteOurs(device, pDesc, (ID3D12Resource*) *ppvResource, _ReturnAddress());
+
         DlssNr::ExposureScan::NoteResource(pDesc, (ID3D12Resource*) *ppvResource);
     }
 

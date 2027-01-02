@@ -579,9 +579,10 @@ bool DlssNrSpread_Dx12::Create(DXGI_FORMAT format, unsigned int width, unsigned 
     _mw = motionWidth, _mh = motionHeight;
     _count = std::min(tracks, 2u);
 
+    // Halves: a two thousandth of a movement, whatever it is counted in, and half the memory.
     for (unsigned int i = 0; i < _count; ++i)
         for (ID3D12Resource*& r : _track[i].sum)
-            if (!SpreadPicture(_device, { DXGI_FORMAT_R32G32_FLOAT, motionWidth, motionHeight, kSpreadRest }, &r))
+            if (!SpreadPicture(_device, { DXGI_FORMAT_R16G16_FLOAT, motionWidth, motionHeight, kSpreadRest }, &r))
                 return false;
 
     return CreatePictures(format, width, height);

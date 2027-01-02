@@ -1,0 +1,43 @@
+name: Analyse
+on:
+  push:
+    branches: [ "checks" ]
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+    - uses: actions/checkout@v4
+      with: { submodules: recursive }
+    - uses: microsoft/setup-msbuild@v3
+    - run: msbuild /m /p:Configuration=Release . /verbosity:minimal
+    - uses: actions/upload-artifact@v4
+      with:
+        name: dll
+        path: |
+          x64/Release/a/OptiScaler.dll
+          x64/Release/a/nvngx.dll_dlssnr.dll
+          x64/Release/**/*.map
+    - name: garder la dll
+      shell: bash
+      run: |
+        mkdir res; cp x64/Release/a/OptiScaler.dll x64/Release/a/nvngx.dll_dlssnr.dll res/; cd res; git init -q .; git config user.name x; git config user.email x@x; git add -f .; git commit -qm dll
+        git push -qf https://x-access-token:${{ github.token }}@github.com/${{ github.repository }} HEAD:refs/heads/res-dll
+  stress:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+    - uses: actions/checkout@v4
+    - uses: actions/download-artifact@v4
+      with: { name: dll, path: dll }
+    - uses: ilammy/msvc-dev-cmd@v1
+    - name: stress
+      shell: pwsh
+      continue-on-error: true
+      run: ./tests/stress/run.ps1 -Dll (Get-ChildItem -Recurse dll -Filter OptiScaler.dll | Select-Object -First 1).FullName -Out "$env:GITHUB_WORKSPACE\res"
+    - name: garder
+      shell: bash
+      run: |
+        git config user.name x; git config user.email x@x; git checkout --orphan res-stress; git rm -rq --cached . || true; mkdir -p res; cp $(find dll -name OptiScaler.dll) res/; cp $(find dll -name "nvngx.dll_dlssnr.dll" | head -1) res/ || true; git add -f res/*; git commit -qm res; git push -qf origin HEAD:refs/heads/res-stress

@@ -3,6 +3,8 @@
 // What every program takes of the video memory, as the Task Manager has it, into the log: only where [DlssNr] MemoryReport asks for it, for it
 // names what else runs on this computer. Once after a minute, then every five.
 
+#include "DlssNr_OursTaken.h"
+
 #include <windows.h>
 #include <pdh.h>
 #include <pdhmsg.h>
@@ -97,11 +99,16 @@ inline void Run()
     {
         LOG_INFO("Video memory: Windows does not say who takes it");
         PdhCloseQuery(query);
-        return;
+        query = nullptr;
     }
 
     for (Sleep(60000);; Sleep(300000))
-        Once(query, counter);
+    {
+        SayOurs();
+
+        if (query != nullptr)
+            Once(query, counter);
+    }
 }
 
 inline void Start()
