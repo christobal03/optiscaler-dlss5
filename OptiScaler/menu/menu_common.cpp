@@ -12120,7 +12120,7 @@ void MenuCommon::RenderMainMenuTabs(RenderMenuContext& ctx)
     // The tabs for who knows what they are after: in expert mode.
     const auto forExperts = [](const char* label)
     {
-        for (const char* const of : { "Periphery", "Latency", "Custom", "Textures", "Compatibility", "Quirks", "Status" })
+        for (const char* const of : { "Latency", "Custom", "Textures", "Compatibility", "Quirks", "Status" })
             if (strcmp(label, of) == 0)
                 return true;
 
@@ -12162,8 +12162,7 @@ void MenuCommon::RenderMainMenuTabs(RenderMenuContext& ctx)
         if (i >= builtinTabCount)
             return true;
         // Not taken away from under who is in it, nor where something of the menu leads to.
-        if (!config->MenuExpert.value_or_default() && i != selectedMenuTab && forExperts(tabs[i].label) &&
-            !(config->DlssNrPeriphery.value_or_default() && strcmp(tabs[i].label, "Periphery") == 0))
+        if (!config->MenuExpert.value_or_default() && i != selectedMenuTab && forExperts(tabs[i].label))
             return false;
         if (i == customTab)
             return customTabEnabled;

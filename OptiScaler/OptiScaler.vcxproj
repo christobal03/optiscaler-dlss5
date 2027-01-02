@@ -435,6 +435,7 @@ copy NUL "$(SolutionDir)x64\Release\a\!! EXTRACT ALL FILES TO GAME FOLDER !!" /Y
     <ClInclude Include="dlssnr\DlssNr_SkinRead.h" />
     <ClInclude Include="dlssnr\DlssNr_Weights.h" />
     <ClInclude Include="dlssnr\DlssNr_Others.h" />
+    <ClInclude Include="dlssnr\DlssNr_OursTaken.h" />
     <ClInclude Include="dlssnr\DlssNr_SkinWeights.h" />
     <ClInclude Include="dlssnr\DlssNr_Costs.h" />
     <ClInclude Include="dlssnr\DlssNr_GpuLoad.h" />

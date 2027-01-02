@@ -569,7 +569,6 @@ bool DlssNrEditCache_Dx12::EnsureResources(ID3D12Device* device, unsigned int wi
                                   true, kUav);
 
     _levelGuide = CreateTexture(device, DXGI_FORMAT_R32G32_FLOAT, LevelDim(width, 0), LevelDim(height, 0), true, kUav);
-    _finalRaw = CreateTexture(device, DXGI_FORMAT_R16G16B16A16_FLOAT, width, height, true, kUav);
 
     for (auto& h : _finalHist)
         h = CreateTexture(device, DXGI_FORMAT_R16G16B16A16_FLOAT, width, height, true, kUav);
@@ -578,7 +577,7 @@ bool DlssNrEditCache_Dx12::EnsureResources(ID3D12Device* device, unsigned int wi
     for (auto& rb : _statsReadback)
         rb = CreateReadback(device, 256 * kDlssNrCacheStatRows);
 
-    bool ok = _stats != nullptr && _levelGuide != nullptr && _finalRaw != nullptr && _finalHist[0] != nullptr &&
+    bool ok = _stats != nullptr && _levelGuide != nullptr && _finalHist[0] != nullptr &&
               _finalHist[1] != nullptr;
 
     for (unsigned int i = 0; i < 2; ++i)
@@ -1769,7 +1768,45 @@ void DlssNrEditCache_Dx12::LearnPass(ID3D12GraphicsCommandList* cmd, const DlssN
     _lawValid = true;
 }
 
-// The guided filter, on a cached frame: _finalRaw holds Apply's edit. Writes the frame to target, or, with
+ID3D12Resource* DlssNrEditCache_Dx12::Spare(bool make)
+{
+    if (!_late)
+    {
+        Park(_turnEdit);
+        _lent = true;
+        return _histEdit[1 - _cur];
+    }
+
+    if (_turnEdit == nullptr && make)
+        _turnEdit = CreateTexture(_device, DXGI_FORMAT_R16G16B16A16_FLOAT, _width, _height, true, kUav);
+
+    return _turnEdit;
+}
+
+void DlssNrEditCache_Dx12::TakeSpare(ID3D12Resource* spare)
+{
+    if (spare == _turnEdit)
+        std::swap(_histEdit[_cur], _turnEdit);
+    else
+        std::swap(_histEdit[_cur], _histEdit[1 - _cur]);
+}
+
+ID3D12Resource* DlssNrEditCache_Dx12::Unsmoothed()
+{
+    if (!_late)
+    {
+        Park(_finalRaw);
+        _lent = true;
+        return _histTarget[1 - _cur];
+    }
+
+    if (_finalRaw == nullptr)
+        _finalRaw = CreateTexture(_device, DXGI_FORMAT_R16G16B16A16_FLOAT, _width, _height, true, kUav);
+
+    return _finalRaw;
+}
+
+// The guided filter, on a cached frame: Unsmoothed() holds Apply's edit. Writes the frame to target, or, with
 // the temporal stabiliser after it, its edit to _guidedOut.
 void DlssNrEditCache_Dx12::GuidedPass(ID3D12GraphicsCommandList* cmd, ID3D12Resource* target,
                                       ID3D12Resource* original, const DlssNrCacheInputs& in, bool toTemporal)
@@ -1777,8 +1814,9 @@ void DlssNrEditCache_Dx12::GuidedPass(ID3D12GraphicsCommandList* cmd, ID3D12Reso
     const unsigned int hw = (_width + 1) / 2;
     const unsigned int hh = (_height + 1) / 2;
     DlssNrCacheConstants c = BaseConstants(in);
+    ID3D12Resource* const raw = Unsmoothed();
 
-    Barrier(cmd, _finalRaw, kUav, kSrv);
+    Barrier(cmd, raw, kUav, kSrv);
 
     c.Mode = DlssNrCacheMode_GuidedDown;
     c.Width = hw;
@@ -1786,7 +1824,7 @@ void DlssNrEditCache_Dx12::GuidedPass(ID3D12GraphicsCommandList* cmd, ID3D12Reso
     c.SourceWidth = _width;
     c.SourceHeight = _height;
     {
-        ID3D12Resource* srv[kSrvCount] = { nullptr, nullptr, original, nullptr, nullptr, _finalRaw };
+        ID3D12Resource* srv[kSrvCount] = { nullptr, nullptr, original, nullptr, nullptr, raw };
         ID3D12Resource* uav[kUavCount] = { _guideSum[0], _guideSum[1] };
         Pass(cmd, c, srv, uav, Groups(hw), Groups(hh));
     }
@@ -1812,7 +1850,7 @@ void DlssNrEditCache_Dx12::GuidedPass(ID3D12GraphicsCommandList* cmd, ID3D12Reso
     c.Width = _width;
     c.Height = _height;
     {
-        ID3D12Resource* srv[kSrvCount] = { nullptr, nullptr, original, nullptr, nullptr, _finalRaw };
+        ID3D12Resource* srv[kSrvCount] = { nullptr, nullptr, original, nullptr, nullptr, raw };
         srv[12] = _histMeta[_cur];
         srv[14] = _guideCoef[0];
         srv[15] = _guideCoef[1];
@@ -1822,7 +1860,7 @@ void DlssNrEditCache_Dx12::GuidedPass(ID3D12GraphicsCommandList* cmd, ID3D12Reso
 
     Barrier(cmd, _guideCoef[0], kSrv, kUav);
     Barrier(cmd, _guideCoef[1], kSrv, kUav);
-    Barrier(cmd, _finalRaw, kSrv, kUav);
+    Barrier(cmd, raw, kSrv, kUav);
 }
 
 void DlssNrEditCache_Dx12::ApplyPass(ID3D12GraphicsCommandList* cmd, ID3D12Resource* target,
@@ -1850,8 +1888,13 @@ void DlssNrEditCache_Dx12::ApplyPass(ID3D12GraphicsCommandList* cmd, ID3D12Resou
     // (it is too broad to care about the jitter) -- and it only ran when the anti pop-in did. With that off (the
     // x8 preset) the whole picture's light jumped on every model run: 0.018 stop against 0.004 on the other
     // frames (The Last of Us, pre-SR, 8 frames between runs). CacheLowTemporal 0 is the pass as before.
-    const bool stabilise = c.Temporal > 0.0f || c.AntiPopStep > 0.0f || c.LowTemporal > 0.0f;
-    const bool guided = _guidedNow && c.DebugView == 0 && _guideSum[0] != nullptr && meta != nullptr;
+    bool stabilise = c.Temporal > 0.0f || c.AntiPopStep > 0.0f || c.LowTemporal > 0.0f;
+    bool guided = _guidedNow && c.DebugView == 0 && _guideSum[0] != nullptr && meta != nullptr;
+    ID3D12Resource* const raw = stabilise || guided ? Unsmoothed() : nullptr;
+
+    // No memory for it: the frame as it is then.
+    if (raw == nullptr)
+        stabilise = guided = false;
 
     if (!guided)
         c.GhostFlags &= ~DlssNrCacheGhost_Guided;
@@ -1861,7 +1904,7 @@ void DlssNrEditCache_Dx12::ApplyPass(ID3D12GraphicsCommandList* cmd, ID3D12Resou
     srv[12] = meta;
     srv[16] = surface ? _levelGuideCoarse[0] : nullptr;
     srv[17] = surface ? _levelGuideCoarse[1] : nullptr;
-    ID3D12Resource* uav[kUavCount] = { target, nullptr, nullptr, (stabilise || guided) ? _finalRaw : nullptr };
+    ID3D12Resource* uav[kUavCount] = { target, nullptr, nullptr, raw };
     {
         const DlssNrEffects::Timed timed(cmd, DlssNrEffects::Cost_Apply);
         Pass(cmd, c, srv, uav, Groups(_width), Groups(_height));
@@ -1891,7 +1934,7 @@ void DlssNrEditCache_Dx12::ApplyPass(ID3D12GraphicsCommandList* cmd, ID3D12Resou
 
     if (stabilise)
     {
-        TemporalPass(cmd, target, original, in, guided ? _guidedOut : _finalRaw);
+        TemporalPass(cmd, target, original, in, guided ? _guidedOut : raw);
         Stamp(cmd, 5);
     }
 }
@@ -1921,10 +1964,6 @@ void DlssNrEditCache_Dx12::TurnPass(ID3D12GraphicsCommandList* cmd, ID3D12Device
     // Between two answers the carry has taken care of it.
     if (!refresh && _turnMerged)
     {
-        // What the steps after it write into, all the same.
-        if (_turnEdit == nullptr)
-            _turnEdit = CreateTexture(device, DXGI_FORMAT_R16G16B16A16_FLOAT, _width, _height, true, kUav);
-
         _turned = true;
         return;
     }
@@ -1941,18 +1980,17 @@ void DlssNrEditCache_Dx12::TurnPass(ID3D12GraphicsCommandList* cmd, ID3D12Device
         return;
     }
 
-    if (_turnEdit == nullptr)
-        _turnEdit = CreateTexture(device, DXGI_FORMAT_R16G16B16A16_FLOAT, _width, _height, true, kUav);
+    ID3D12Resource* const spare = Spare(true);
 
     if (_turnGuide == nullptr)
         _turnGuide = CreateTexture(device, DXGI_FORMAT_R32_FLOAT, _width, _height, true, kUav);
 
-    if (_turnEdit == nullptr || _turnGuide == nullptr)
+    if (spare == nullptr || _turnGuide == nullptr)
         return;
 
-    in.turn->Fade(cmd, _histEdit[_cur], _crossfadeOn ? _histTarget[_cur] : nullptr, _histGuide[_cur], _turnEdit,
+    in.turn->Fade(cmd, _histEdit[_cur], _crossfadeOn ? _histTarget[_cur] : nullptr, _histGuide[_cur], spare,
                   _turnGuide, _histMeta[_cur], _width, _height, refresh, _depthTol);
-    std::swap(_histEdit[_cur], _turnEdit);
+    TakeSpare(spare);
     _turned = true;
 }
 
@@ -1974,8 +2012,7 @@ void DlssNrEditCache_Dx12::FillPass(ID3D12GraphicsCommandList* cmd, ID3D12Device
         return;
     }
 
-    if (_turnEdit == nullptr)
-        _turnEdit = CreateTexture(device, DXGI_FORMAT_R16G16B16A16_FLOAT, _width, _height, true, kUav);
+    ID3D12Resource* const spare = Spare(true);
 
     if (_fillLow == nullptr)
         _fillLow = CreateTexture(device, DXGI_FORMAT_R16G16B16A16_FLOAT, LevelDim(_width, 0), LevelDim(_height, 0), true,
@@ -1989,7 +2026,7 @@ void DlssNrEditCache_Dx12::FillPass(ID3D12GraphicsCommandList* cmd, ID3D12Device
         _fillEven = CreateTexture(device, DXGI_FORMAT_R16G16B16A16_FLOAT, LevelDim(_width, 0), LevelDim(_height, 0), true,
                                   kUav);
 
-    if (_turnEdit == nullptr || _fillLow == nullptr || _fillSurface == nullptr || _fillEven == nullptr)
+    if (spare == nullptr || _fillLow == nullptr || _fillSurface == nullptr || _fillEven == nullptr)
         return;
 
     DlssNrFill_Dx12::Inputs f {};
@@ -2028,8 +2065,8 @@ void DlssNrEditCache_Dx12::FillPass(ID3D12GraphicsCommandList* cmd, ID3D12Device
         f.ahead = in.ahead;
     }
 
-    in.fill->Run(cmd, f, _fillLow, _fillSurface, _fillEven, _fillFresh, _turnEdit, _width, _height);
-    std::swap(_histEdit[_cur], _turnEdit);
+    in.fill->Run(cmd, f, _fillLow, _fillSurface, _fillEven, _fillFresh, spare, _width, _height);
+    TakeSpare(spare);
 }
 
 // Follow the first pass. Between two answers, original in UNORDERED_ACCESS: the edit with its correction goes into the texture
@@ -2047,7 +2084,7 @@ void DlssNrEditCache_Dx12::ListenPass(ID3D12GraphicsCommandList* cmd, const Dlss
         return;
     }
 
-    if (answer ? _heardAt == 0 || _heardAt + 1 != _frame : !in.aheadLast || _turnEdit == nullptr)
+    if (answer ? _heardAt == 0 || _heardAt + 1 != _frame : !in.aheadLast || (in.turn == nullptr && in.fill == nullptr))
         return;
 
     // Carried on only from the frame before.
@@ -2117,8 +2154,13 @@ void DlssNrEditCache_Dx12::ListenPass(ID3D12GraphicsCommandList* cmd, const Dlss
         return;
     }
 
-    in.listen->Hear(cmd, l, _ear, in.aheadFresh, _turnEdit);
-    _corrected = _turnEdit;
+    ID3D12Resource* const spare = Spare(true);
+
+    if (spare == nullptr)
+        return;
+
+    in.listen->Hear(cmd, l, _ear, in.aheadFresh, spare);
+    _corrected = spare;
     _heardAt = _frame;
 }
 
@@ -2276,6 +2318,7 @@ bool DlssNrEditCache_Dx12::RunCached(ID3D12GraphicsCommandList* cmd, ID3D12Devic
 
     const unsigned int prev = _cur;
     const unsigned int next = 1 - _cur;
+    _lent = false;
 
     DlssNrCacheConstants c = BaseConstants(in);
 
@@ -2448,6 +2491,7 @@ bool DlssNrEditCache_Dx12::CaptureRefresh(ID3D12GraphicsCommandList* cmd, ID3D12
 
     const unsigned int prev = _cur;
     const unsigned int next = 1 - _cur;
+    _lent = false;
 
     Barrier(cmd, target, kUav, kSrv);
     Barrier(cmd, _histEdit[prev], kUav, kSrv);
@@ -2573,7 +2617,8 @@ void DlssNrEditCache_Dx12::CarryOn()
 bool DlssNrEditCache_Dx12::CaptureBefore(ID3D12GraphicsCommandList* cmd, ID3D12Device* device, ID3D12Resource* composed,
                                          ID3D12Resource* original, const DlssNrCacheInputs& in)
 {
-    if (!_init || !_historyValid)
+    // Written over already, where they have only just become possible.
+    if (!_init || !_historyValid || _lent)
         return false;
 
     // This frame's own settings, for its RunCached.

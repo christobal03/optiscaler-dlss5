@@ -144,6 +144,9 @@ class DlssNrEditCache_Dx12 : public Shader_Dx12
 
     // Decides this frame. True means the model must run (a refresh); false means a cached frame.
     // Call once per frame while the cache is active, before anything else here.
+    // Answers can land a frame late from here on (passes cut in two).
+    void LateAnswers(bool can) { _late = can; }
+
     // preSr: the frame is the game's jittered render, before its upscaler (see BeginFrame).
     // async: the model runs in the background (CacheAsync) -- at least kAsyncMinInterval frames apart, and
     // asyncBusy (an answer on its way) holds the next run until it has landed.
@@ -307,6 +310,14 @@ class DlssNrEditCache_Dx12 : public Shader_Dx12
     // Clean turns: the edit with the stretched detail taken out (it trades places with _histEdit), and the depth the
     // temporal stabiliser compares with, pushed away where a surface turned.
     ID3D12Resource* _turnEdit = nullptr;
+    // Once carried to this frame, the history of the frame before is read by nobody: what a step writes on its way goes there, its edit into
+    // _histEdit's and the unsmoothed one into _histTarget's. Only an answer that lands a frame late goes back to it (CaptureBefore): where
+    // those can come, the two have pictures of their own.
+    bool _late = true;
+    bool _lent = false; // it was written over on this frame
+    ID3D12Resource* Spare(bool make);
+    ID3D12Resource* Unsmoothed();
+    void TakeSpare(ID3D12Resource* spare); // it becomes this frame's edit
     ID3D12Resource* _turnGuide = nullptr;
     bool _turned = false; // _turnGuide is this frame's
     bool _turnMerged = false; // or the carry has read the map itself, and the smoothing does too

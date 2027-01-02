@@ -7592,13 +7592,29 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
     {
         g_nr.output = CreateScratch(device, desc.Format, workWidth, workHeight);
         g_nr.colorCopy = CreateScratch(device, desc.Format, width, height);
-        g_nr.hdrCopy = CreateScratch(device, desc.Format, width, height);
         g_nr.workWidth = workWidth;
         g_nr.workHeight = workHeight;
         g_nr.shape = wanted;
         builtModelWidth = modelWidth;
         builtModelHeight = modelHeight;
     }
+
+    // The frame as the game drew it. Where the pass works on a smaller copy of it that is there already, kept to be laid on the whole one
+    // afterwards: one picture for both, each step writes the same into it.
+    if (ID3D12Resource* const kept = g_small.target != nullptr ? g_small.before : nullptr; kept != nullptr && kept != g_nr.hdrCopy)
+    {
+        const D3D12_RESOURCE_DESC have = kept->GetDesc();
+
+        if (have.Width == width && have.Height == height && have.Format == desc.Format)
+        {
+            ParkNrResource(g_nr.hdrCopy);
+            kept->AddRef();
+            g_nr.hdrCopy = kept;
+        }
+    }
+
+    if (g_nr.hdrCopy == nullptr)
+        g_nr.hdrCopy = CreateScratch(device, desc.Format, width, height);
 
     if (reduced && g_nr.colorSmall == nullptr)
         g_nr.colorSmall = CreateScratch(device, desc.Format, workWidth, workHeight);
@@ -8070,6 +8086,7 @@ void DlssNr_Dx12::Dispatch(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* c
                 AsyncAbandon(cmdList);
 
             g_cache->SetFrameCosts(asyncOn ? AsyncRefreshCost() : g_costRefresh, g_costCached);
+            g_cache->LateAnswers(EffCut(cfg));
             cacheRefresh = g_cache->BeginFrame(cfg, device, width, height, desc.Format, frame.Reset || g_nr.reset,
                                                g_preSrDispatch, asyncOn, g_async.phase != 0);
             g_frameKind = cacheRefresh ? 1 : 2;

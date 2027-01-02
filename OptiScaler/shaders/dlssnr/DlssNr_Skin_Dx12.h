@@ -7,6 +7,7 @@
 // The finding of the skin in the model, the steadying, the ramp and the softening follow janblade's OptiScaler-F5-DLSSNR-Multipass (GPL-3.0),
 // with his numbers, which he tuned on games. How it is read and laid is our own.
 #include <d3d12.h>
+#include <chrono>
 #include <filesystem>
 
 #include <dlssnr/DlssNr_SkinRead.h>
@@ -31,11 +32,11 @@ class DlssNrSkin_Dx12
 
     template <typename Park> bool Ensure(unsigned int width, unsigned int height, Park park)
     {
-        if (_mask[1] != nullptr && width == _w && height == _h)
+        if (_late[1] != nullptr && width == _w && height == _h)
             return true;
 
-        for (int i = 0; i < 2; ++i)
-            park(_mask[i]);
+        for (ID3D12Resource** r : { &_mask[0], &_mask[1], &_held[0], &_held[1], &_late[0], &_late[1] })
+            park(*r);
 
         return Create(width, height);
     }
@@ -73,15 +74,17 @@ class DlssNrSkin_Dx12
         float mvToUv[2];
         float age, restart;
         float whiteInv, dark, strength, colour;
-        float soft, radius, show, tokenRestart;
+        float soft, radius, show, tokenSince;
+        unsigned int less[2];
+        float follow, pad;
     };
     struct Got
     {
         unsigned int cols = 0, rows = 0, modelWidth = 0, modelHeight = 0, frame = 0;
         unsigned int Tokens() const { return (cols * rows + 31) / 32 * 32; } // as they lie in the memory
     };
-    static constexpr UINT kSlots = 24, kSets = 3;
-    static constexpr UINT kSrvs = 5, kUavs = 1, kViews = (kSrvs + kUavs) * kSets;
+    static constexpr UINT kSlots = 24, kSets = 5;
+    static constexpr UINT kSrvs = 5, kUavs = 2, kViews = (kSrvs + kUavs) * kSets;
     static constexpr unsigned int kTokens = 65536;
 
     bool Create(unsigned int width, unsigned int height);
@@ -102,12 +105,18 @@ class DlssNrSkin_Dx12
     ID3D12RootSignature* _readRoot = nullptr;
     ID3D12RootSignature* _root = nullptr;
     ID3D12PipelineState* _readPso = nullptr;
-    ID3D12PipelineState* _pso[3] {}; // token, lay, apply
+    ID3D12PipelineState* _pso[5] {}; // token, lay, apply, hold, even
     ID3D12DescriptorHeap* _heap = nullptr;
     ID3D12Resource* _scores[2] {};
     ID3D12Resource* _token[2] {}; // the colour of each, and its number, steadied
     ID3D12Resource* _mask[2] {};
+    // What the model did to the skin, a quarter of the size: as it has been of late, and how far it is from that on this frame, before and
+    // after it is evened out.
+    ID3D12Resource* _held[2] {};
+    ID3D12Resource* _late[2] {};
     Got _got[2];
+    unsigned int _tokenFrame = 0;
+    std::chrono::steady_clock::time_point _ranAt {};
     int _ready = 0, _pending = -1;
     bool _has = false, _new = false;
     unsigned int _reads = 0;
